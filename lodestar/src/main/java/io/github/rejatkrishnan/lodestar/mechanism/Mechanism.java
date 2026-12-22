@@ -5,6 +5,7 @@ import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
+import java.util.Map;
 
 /**
  * A part of the robot other than the drivetrain. Lodestar comes with {@link Flywheel} for launchers,
@@ -57,6 +58,17 @@ public abstract class Mechanism {
     /** Turns everything off. Called when the OpMode ends. */
     protected void stop() {}
 
+    /**
+     * Guides a person through tuning this mechanism, and returns the numbers to save. "Lodestar 5: Tune
+     * Mechanisms" calls it. By default there is nothing to tune, which is what null means.
+     */
+    protected Map<String, Double> tune(TuningConsole console) {
+        return null;
+    }
+
+    /** Takes the numbers {@link #tune} returned. Called before {@link #connect} on every start after that. */
+    protected void useTuning(Map<String, Double> numbers) {}
+
     /** One line for telemetry, or null for nothing. */
     public String status() {
         return null;
@@ -98,8 +110,14 @@ public abstract class Mechanism {
     // The robot calls these. They are separate so that connect, update and stop can stay protected.
 
     /** For internal use. */
-    public final void doConnect(Devices devices) {
+    public final void doConnect(Devices devices, Map<String, Double> tuned) {
+        if (tuned != null && !tuned.isEmpty()) useTuning(tuned);
         connect(devices);
+    }
+
+    /** For internal use. */
+    public final Map<String, Double> doTune(TuningConsole console) {
+        return tune(console);
     }
 
     /** For internal use. */

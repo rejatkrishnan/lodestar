@@ -5,6 +5,8 @@ import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
+import io.github.rejatkrishnan.lodestar.sim.SimMotor;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.DoubleSupplier;
@@ -13,11 +15,13 @@ import java.util.function.DoubleSupplier;
  * A launcher wheel held at an exact speed.
  *
  * <p>It uses the battery voltage and a motor model, so the same RPM gives the same shot on a full
- * battery and on a tired one. The model corrects itself while the wheel spins at a steady speed, so
- * there is nothing to tune. After each shot it pushes at full power until the speed is back.
+ * battery and on a tired one. After each shot it pushes at full power until the speed is back.
+ *
+ * <p>It works right away with a goBILDA or REV motor that has no gearbox. Run "Lodestar 5: Tune
+ * Mechanisms" to measure your own wheel, which makes it faster and steadier.
  *
  * <pre>{@code
- * public final Flywheel launcher = add(new Flywheel("launcher").maxRpm(6000).ticksPerTurn(28)
+ * public final Flywheel launcher = add(new Flywheel("launcher")
  *         .shot(30, 2600)      // from 30 inches away, 2600 RPM
  *         .shot(60, 3400));
  * ...
@@ -35,14 +39,25 @@ public final class Flywheel extends Mechanism {
 
     private Devices devices;
     private MotorIO[] motors = new MotorIO[0];
-    private double target, rpm, voltsPerRpm, readySince = -1, time;
+    private double target, rpm, readySince = -1, time;
     private double power;
+
+    // volts = kS + kV rpm + kA (rpm per second)
+    private double kS, kV, kA;
+    private boolean modelled;
+    private double trim, angle, lastTicks;
+    private final boolean[] powerFlipped;
+
+    private boolean tuningNow;
+    private double testVolts;
+    private int testMotor = -1;
 
     /** @param motorNames names from the robot configuration; the first one's encoder is used */
     public Flywheel(String... motorNames) {
         super(motorNames[0]);
         names = motorNames;
         opposed = new boolean[motorNames.length];
+        powerFlipped = new boolean[motorNames.length];
     }
 
     /** Top speed of the wheel's motor at 12 V. The default is 6000, a goBILDA or REV motor with no gearbox. */
@@ -82,6 +97,26 @@ public final class Flywheel extends Mechanism {
     }
 
     @Override
+    protected void useTuning(Map<String, Double> t) {
+        reversed = t.get("reversed") > 0;
+        for (int i = 0; i < names.length; i++) {
+            Double flip = t.get("flip" + i);
+            opposed[i] = false;
+            powerFlipped[i] = flip != null && flip > 0;
+        }
+        maxRpm = t.get("maxRpm");
+        kS = t.get("kS");
+        kV = t.get("kV");
+        kA = t.get("kA");
+        modelled = true;
+    }
+
+    @Override
+    protected Map<String, Double> tune(TuningConsole console) {
+        return new FlywheelTuner(this, console).run();
+    }
+
+    @Override
     protected void connect(Devices from) {
         devices = from;
         motors = new MotorIO[names.length];
@@ -90,8 +125,14 @@ public final class Flywheel extends Mechanism {
             motors[i].setReversed(reversed != opposed[i]);
             motors[i].setBrake(false);
         }
-        voltsPerRpm = 12 / maxRpm;
+        if (!modelled) {
+            kS = 0.3;
+            kV = 11.7 / maxRpm;
+            kA = 0.4 * kV;
+        }
         target = 0;
+        trim = rpm = 0;
+        angle = lastTicks = motors[0].ticks();
         readySince = -1;
     }
 
@@ -166,31 +207,150 @@ public final class Flywheel extends Mechanism {
     protected void update(double dt) {
         time += dt;
         if (motors.length == 0) return;
-        rpm = motors[0].ticksPerSecond() / ticksPerTurn * 60;
+        double battery = Math.max(8, devices.voltage());
+        measure(Math.min(dt, 0.1), battery);
+        if (tuningNow) {
+            send(testVolts / battery);
+            return;
+        }
         if (target <= 0) {
             readySince = -1;
             send(0);
             return;
         }
-        double volts = Math.max(8, devices.voltage());
         double error = target - rpm;
         if (Math.abs(error) <= tolerance) {
             if (readySince < 0) readySince = time;
         } else {
             readySince = -1;
         }
-        // Learn the true volts per RPM whenever the speed is close and the motor is not flat out.
-        if (Math.abs(error) < 0.06 * target && rpm > 300 && Math.abs(power) < 0.98) {
-            voltsPerRpm += error / target * voltsPerRpm * Math.min(1, 1.6 * dt);
-            voltsPerRpm = Math.max(6 / maxRpm, Math.min(24 / maxRpm, voltsPerRpm));
+        // Learn what the model misses, such as a warm motor, while the speed is close.
+        if (Math.abs(error) < 0.06 * target && Math.abs(power) < 0.98) {
+            trim = Math.max(-2, Math.min(2, trim + kV * error * 1.5 * dt));
         }
-        double command = voltsPerRpm * target + error * 12 / maxRpm * 6;
-        send(Math.max(0, Math.min(1, command / volts)));
+        double volts = kS + kV * target + trim + Math.max(3 * kV, 10 * kA - kV) * error;
+        send(Math.max(0, Math.min(1, volts / battery)));
+    }
+
+    /**
+     * Works out the speed. The hub's own speed only comes in steps of about 40 RPM, so this follows the
+     * encoder's position with a motor model, which is smooth and has no delay.
+     */
+    private void measure(double dt, double battery) {
+        double ticks = motors[0].ticks(), perTurn = ticksPerTurn / 60;
+        if (dt <= 0) return;
+        double drive = tuningNow ? testVolts : power * battery - (Math.abs(rpm) > 1 ? kS * Math.signum(rpm) : 0) - trim;
+        double coasting = power == 0 ? -kV * rpm * 0.3 : drive - kV * rpm; // off means coasting, not braking
+        double fade = tuningNow ? 0 : coasting / kA;
+        rpm += fade * dt;
+        angle += rpm * perTurn * dt;
+        double missed = ticks - angle, rate = tuningNow ? 40 : 25;
+        double k = 1 - Math.exp(-2 * rate * dt);
+        angle += k * missed;
+        rpm += rate * rate / (2 * rate) * k * missed / perTurn;
+        lastTicks = ticks;
     }
 
     private void send(double newPower) {
-        power = newPower;
-        for (MotorIO m : motors) m.setPower(newPower);
+        power = Math.max(-1, Math.min(1, newPower));
+        for (int i = 0; i < motors.length; i++) {
+            boolean on = !tuningNow || testMotor < 0 || testMotor == i;
+            motors[i].setPower(!on ? 0 : powerFlipped[i] ? -power : power);
+        }
+    }
+
+    // ---- For the tuner ---------------------------------------------------------------------------------
+
+    void beginTuning() {
+        tuningNow = true;
+        testVolts = 0;
+        testMotor = -1;
+        target = 0;
+    }
+
+    void endTuning() {
+        tuningNow = false;
+        testMotor = -1;
+        target = 0;
+        send(0);
+    }
+
+    void testVolts(double volts) {
+        testVolts = volts;
+    }
+
+    double testedVolts() {
+        double battery = Math.max(8, devices.voltage());
+        return Math.max(-battery, Math.min(battery, testVolts));
+    }
+
+    void testOnly(int motor) {
+        testMotor = motor;
+    }
+
+    void flipPower(int motor) {
+        powerFlipped[motor] = !powerFlipped[motor];
+    }
+
+    void flipEverything() {
+        reversed = !reversed;
+        for (int i = 0; i < motors.length; i++) motors[i].setReversed(reversed != opposed[i]);
+        angle = lastTicks = motors[0].ticks();
+        rpm = 0;
+    }
+
+    /** Turns of the wheel's shaft so far. */
+    double turns() {
+        return motors[0].ticks() / ticksPerTurn;
+    }
+
+    void useModel(double newS, double newV, double newA) {
+        kS = newS;
+        kV = newV;
+        kA = newA;
+        maxRpm = (12 - kS) / kV;
+        modelled = true;
+        trim = 0;
+    }
+
+    double tolerance() {
+        return tolerance;
+    }
+
+    double maxRpm() {
+        return maxRpm;
+    }
+
+    int motorCount() {
+        return motors.length;
+    }
+
+    Map<String, Double> measured() {
+        Map<String, Double> t = new LinkedHashMap<>();
+        t.put("reversed", reversed ? 1.0 : 0.0);
+        for (int i = 0; i < names.length; i++) t.put("flip" + i, powerFlipped[i] != opposed[i] ? 1.0 : 0.0);
+        t.put("maxRpm", maxRpm);
+        t.put("kS", kS);
+        t.put("kV", kV);
+        t.put("kA", kA);
+        return t;
+    }
+
+    // ---- For the simulator --------------------------------------------------------------------------------
+
+    /** Names of its motors in the robot configuration. */
+    public String[] motorNames() {
+        return names.clone();
+    }
+
+    /** Sets up simulated motors that match the numbers written in the code. */
+    public void match(SimMotor[] sim) {
+        SimMotor first = sim[0];
+        first.mountedBackward = reversed;
+        for (int i = 1; i < sim.length; i++) sim[i].joinShaft(first, reversed != (opposed[i] != powerFlipped[i]));
+        first.freeSpeed = maxRpm * ticksPerTurn / 60;
+        first.timeConstant = 0.45;
+        first.friction = 0.03;
     }
 
     @Override

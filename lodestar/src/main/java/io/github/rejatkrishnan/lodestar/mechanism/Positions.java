@@ -5,7 +5,10 @@ import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -51,6 +54,38 @@ public final class Positions extends Mechanism {
     public Positions moveTime(double seconds) {
         moveTime = seconds;
         return this;
+    }
+
+    @Override
+    protected void useTuning(Map<String, Double> t) {
+        for (Map.Entry<String, Double> e : t.entrySet()) {
+            if (positions.containsKey(e.getKey())) positions.put(e.getKey(), e.getValue());
+        }
+    }
+
+    /** Lets a person nudge each named position until it is right. */
+    @Override
+    protected Map<String, Double> tune(TuningConsole console) {
+        String title = name().toUpperCase(Locale.US);
+        List<String> all = new ArrayList<>(positions.keySet());
+        if (all.isEmpty()) {
+            throw new TuningConsole.Problem("Give \"" + name() + "\" at least one position in Robot.java, "
+                    + "like .at(\"open\", 0.5)");
+        }
+        int chosen = 0;
+        console.waitForYes(title, "", "The servo will move to \"" + all.get(0) + "\". Keep fingers clear.", "", "A: go");
+        while (true) {
+            String each = all.get(chosen);
+            set(each);
+            TuningConsole.Keys k = console.loop(title + ": position \"" + each + "\"", "",
+                    String.format(Locale.US, "    %.3f", positions.get(each)), "",
+                    "D-pad up and down: move a little (0.005)", "D-pad left and right: move more (0.05)",
+                    "B: next position", "A: save them all");
+            double change = (k.up ? 0.005 : 0) - (k.down ? 0.005 : 0) + (k.right ? 0.05 : 0) - (k.left ? 0.05 : 0);
+            if (change != 0) positions.put(each, Math.max(0, Math.min(1, positions.get(each) + change)));
+            if (k.no) chosen = (chosen + 1) % all.size();
+            if (k.yes) return new LinkedHashMap<>(positions);
+        }
     }
 
     @Override

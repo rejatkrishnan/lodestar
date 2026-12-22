@@ -1,0 +1,145 @@
+package io.github.rejatkrishnan.lodestar.mechanism;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Fits a motor model to a recording: volts = kS·direction + kG·gravity + kV·speed + kA·acceleration.
+ *
+ * <p>Acceleration from an encoder is very noisy. So every term is averaged with the same triangular
+ * window, which turns the acceleration into a difference of positions and leaves the equation exact.
+ */
+final class MotorFit {
+    private static final class Sample {
+        double time, position, volts, gravity;
+        boolean start;
+    }
+
+    private final List<Sample> samples = new ArrayList<>();
+    private boolean fresh = true;
+
+    double kS, kG, kV, kA, delay, error;
+
+    void add(double time, double position, double volts, double gravity) {
+        Sample s = new Sample();
+        s.time = time;
+        s.position = position;
+        s.volts = volts;
+        s.gravity = gravity;
+        s.start = fresh;
+        fresh = false;
+        samples.add(s);
+    }
+
+    /** The next sample does not follow on from the last one. */
+    void newRun() {
+        fresh = true;
+    }
+
+    /**
+     * @param slow speeds below this are ignored, because friction is unpredictable there
+     * @return false if there was not enough movement to tell
+     */
+    boolean solve(boolean withGravity, double slow) {
+        double best = Double.MAX_VALUE;
+        double[] answer = null;
+        for (double d = 0; d <= 0.0601; d += 0.005) {
+            double[] x = solve(withGravity, slow, d);
+            if (x != null && x[4] < best) {
+                best = x[4];
+                answer = x;
+                delay = d;
+            }
+        }
+        if (answer == null) return false;
+        kS = Math.max(0, answer[0]);
+        kG = answer[1];
+        kV = answer[2];
+        kA = Math.max(answer[3], Math.max(0, kV) * 0.01);
+        error = answer[4];
+        return kV > 0;
+    }
+
+    private double voltsAt(int i, double time) {
+        while (i > 0 && samples.get(i).time > time && !samples.get(i).start) i--;
+        return samples.get(i).volts;
+    }
+
+    private double[] solve(boolean withGravity, double slow, double lag) {
+        final double half = 0.04;
+        double[][] a = new double[4][5];
+        double sumSquares = 0;
+        int used = 0;
+        for (int i = 0; i < samples.size(); i++) {
+            Sample middle = samples.get(i);
+            // Walk out to both ends of the window without leaving this run.
+            int from = i, to = i;
+            while (from > 0 && !samples.get(from).start && middle.time - samples.get(from).time < half) from--;
+            while (to + 1 < samples.size() && !samples.get(to + 1).start
+                    && samples.get(to).time - middle.time < half) to++;
+            double before = middle.time - samples.get(from).time, after = samples.get(to).time - middle.time;
+            if (before < half * 0.9 || after < half * 0.9) continue;
+            double vBefore = (middle.position - samples.get(from).position) / before;
+            double vAfter = (samples.get(to).position - middle.position) / after;
+            double acceleration = 2 * (vAfter - vBefore) / (before + after);
+            double weight = 0, volts = 0, gravity = 0, speed = 0;
+            boolean moving = true;
+            for (int k = from; k < to; k++) {
+                Sample p = samples.get(k), q = samples.get(k + 1);
+                double dt = q.time - p.time, t = (p.time + q.time) / 2;
+                double w = dt * (t < middle.time ? (t - samples.get(from).time) / before
+                        : (samples.get(to).time - t) / after);
+                double v = (q.position - p.position) / Math.max(1e-6, dt);
+                weight += w;
+                volts += w * voltsAt(k + 1, t - lag);
+                gravity += w * (p.gravity + q.gravity) / 2;
+                speed += w * v;
+            }
+            volts /= weight;
+            gravity /= weight;
+            speed /= weight;
+            if (Math.abs(speed) < slow || Math.signum(vBefore) != Math.signum(vAfter)) moving = false;
+            if (!moving) continue;
+            double[] row = {Math.signum(speed), withGravity ? gravity : 0, speed, acceleration, volts};
+            for (int r = 0; r < 4; r++) for (int c = 0; c < 5; c++) a[r][c] += row[r] * row[c];
+            sumSquares += volts * volts;
+            used++;
+        }
+        if (used < 20) return null;
+        double[] b = new double[4];
+        for (int r = 0; r < 4; r++) b[r] = a[r][4];
+        double[] x = Linear.solve(a, 1e-9 * used);
+        if (x == null) return null;
+        double explained = 0;
+        for (int r = 0; r < 4; r++) explained += x[r] * b[r];
+        return new double[] {x[0], x[1], x[2], x[3], Math.sqrt(Math.max(0, sumSquares - explained) / used)};
+    }
+
+    /** Small linear systems. */
+    static final class Linear {
+        private Linear() {}
+
+        /** Solves a system given as rows with the right side last. Tiny pivots count as "not measured": 0. */
+        static double[] solve(double[][] rows, double tiny) {
+            int n = rows.length;
+            double[][] m = new double[n][];
+            for (int i = 0; i < n; i++) m[i] = rows[i].clone();
+            boolean[] skipped = new boolean[n];
+            for (int c = 0; c < n; c++) {
+                double pivot = m[c][c];
+                if (Math.abs(pivot) <= tiny * Math.max(1e-12, Math.abs(rows[c][c])) || Math.abs(rows[c][c]) < 1e-12) {
+                    skipped[c] = true;
+                    continue;
+                }
+                for (int r = 0; r < n; r++) {
+                    if (r == c || skipped[r]) continue;
+                    double f = m[r][c] / pivot;
+                    for (int k = c; k <= n; k++) m[r][k] -= f * m[c][k];
+                }
+            }
+            double[] x = new double[n];
+            for (int i = 0; i < n; i++) x[i] = skipped[i] ? 0 : m[i][n] / m[i][i];
+            return x;
+        }
+    }
+}

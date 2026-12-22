@@ -193,7 +193,7 @@ public abstract class LodestarRobot {
         calibration = from.loadCalibration();
         if (calibration == null) calibration = written != null ? written : RobotCalibration.untuned();
         scheduler = new Scheduler(clock);
-        for (Mechanism m : mechanisms) m.doConnect(from);
+        for (Mechanism m : mechanisms) m.doConnect(from, calibration.mechanisms.get(m.name()));
         List<TagCamera> cameras = new ArrayList<>();
         for (CameraMaker c : cameraMakers) cameras.add(c.make(from, calibration, map));
         drive = new Drive(from.drivetrain(motorNames, calibration.motorReversed),

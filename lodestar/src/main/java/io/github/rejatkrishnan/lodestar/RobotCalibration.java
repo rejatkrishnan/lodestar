@@ -29,33 +29,45 @@ public final class RobotCalibration {
     /** Camera mounts by camera name, for the cameras that have been calibrated. */
     public final Map<String, CameraMount> cameras;
 
+    /** What "Tune Mechanisms" measured, by mechanism name. */
+    public final Map<String, Map<String, Double>> mechanisms;
+
     /** False until Auto Tune has finished. */
     public final boolean tuned;
 
     public RobotCalibration(
             boolean[] motorReversed, PodCalibration pods, DriveModel model,
-            Map<String, CameraMount> cameras, boolean tuned) {
+            Map<String, CameraMount> cameras, Map<String, Map<String, Double>> mechanisms, boolean tuned) {
         this.motorReversed = motorReversed.clone();
         this.pods = pods;
         this.model = model;
         this.cameras = new LinkedHashMap<>(cameras);
+        this.mechanisms = new LinkedHashMap<>(mechanisms);
         this.tuned = tuned;
     }
 
     /** What a robot uses before it has been tuned: left motors reversed, and typical numbers. */
     public static RobotCalibration untuned() {
         return new RobotCalibration(new boolean[] {true, false, true, false}, PodCalibration.none(),
-                DriveModel.untuned(), new LinkedHashMap<>(), false);
+                DriveModel.untuned(), new LinkedHashMap<>(), new LinkedHashMap<>(), false);
     }
 
     public RobotCalibration withDrive(boolean[] reversed, PodCalibration newPods, DriveModel newModel) {
-        return new RobotCalibration(reversed, newPods, newModel, cameras, true);
+        return new RobotCalibration(reversed, newPods, newModel, cameras, mechanisms, true);
     }
 
     public RobotCalibration withCamera(String name, CameraMount mount) {
         Map<String, CameraMount> all = new LinkedHashMap<>(cameras);
         all.put(name, mount);
-        return new RobotCalibration(motorReversed, pods, model, all, tuned);
+        return new RobotCalibration(motorReversed, pods, model, all, mechanisms, tuned);
+    }
+
+    /** @param numbers what the mechanism's tuning returned, or null to forget it */
+    public RobotCalibration withMechanism(String name, Map<String, Double> numbers) {
+        Map<String, Map<String, Double>> all = new LinkedHashMap<>(mechanisms);
+        if (numbers == null) all.remove(name);
+        else all.put(name, new LinkedHashMap<>(numbers));
+        return new RobotCalibration(motorReversed, pods, model, cameras, all, tuned);
     }
 
     // ---- Saving --------------------------------------------------------------------------------
@@ -97,6 +109,12 @@ public final class RobotCalibration {
             put(p, k + "pitch", m.pitch);
             put(p, k + "roll", m.roll);
         }
+        i = 0;
+        for (Map.Entry<String, Map<String, Double>> e : mechanisms.entrySet()) {
+            String k = "mechanism." + i++ + ".";
+            p.setProperty(k + "name", e.getKey());
+            for (Map.Entry<String, Double> n : e.getValue().entrySet()) put(p, k + "number." + n.getKey(), n.getValue());
+        }
         return p;
     }
 
@@ -122,7 +140,16 @@ public final class RobotCalibration {
                     number(p, k + "forward"), number(p, k + "left"), number(p, k + "up"),
                     number(p, k + "yaw"), number(p, k + "pitch"), number(p, k + "roll")));
         }
-        return new RobotCalibration(reversed, pods, model, cameras, flag(p, "tuned"));
+        Map<String, Map<String, Double>> mechanisms = new LinkedHashMap<>();
+        for (int i = 0; p.getProperty("mechanism." + i + ".name") != null; i++) {
+            String k = "mechanism." + i + ".number.";
+            Map<String, Double> numbers = new LinkedHashMap<>();
+            for (String key : new TreeSet<>(p.stringPropertyNames())) {
+                if (key.startsWith(k)) numbers.put(key.substring(k.length()), number(p, key));
+            }
+            mechanisms.put(p.getProperty("mechanism." + i + ".name"), numbers);
+        }
+        return new RobotCalibration(reversed, pods, model, cameras, mechanisms, flag(p, "tuned"));
     }
 
     /** All of it on one line, to paste into {@code calibration("...")} in Robot.java. */

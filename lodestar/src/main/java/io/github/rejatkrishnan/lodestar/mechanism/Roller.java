@@ -6,6 +6,9 @@ import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * An intake, feeder or conveyor: one or more motors or continuous servos that spin in or out.
@@ -45,6 +48,43 @@ public final class Roller extends Mechanism {
         inPower = in;
         outPower = out;
         return this;
+    }
+
+    @Override
+    protected void useTuning(Map<String, Double> t) {
+        reversed = t.get("reversed") > 0;
+        inPower = t.get("in");
+        outPower = t.get("out");
+    }
+
+    /** Checks the direction with a person watching, and lets them choose the powers. */
+    @Override
+    protected Map<String, Double> tune(TuningConsole console) {
+        String title = name().toUpperCase(Locale.US);
+        console.waitForYes(title, "", "It will spin. Keep hands clear.", "", "A: go");
+        boolean inward = true;
+        try {
+            while (true) {
+                set(inward ? inPower : -outPower);
+                TuningConsole.Keys k = console.loop(title + (inward ? ": spinning IN" : ": spinning OUT"), "",
+                        String.format(Locale.US, "Power: %.2f", inward ? inPower : outPower), "",
+                        "D-pad left or right: it turns the wrong way, swap in and out",
+                        "D-pad up and down: change the power", "B: show the other way", "A: save");
+                if (k.left || k.right) reversed = !reversed;
+                double change = (k.up ? 0.05 : 0) - (k.down ? 0.05 : 0);
+                if (inward) inPower = Math.max(0.05, Math.min(1, inPower + change));
+                else outPower = Math.max(0.05, Math.min(1, outPower + change));
+                if (k.no) inward = !inward;
+                if (k.yes) break;
+            }
+        } finally {
+            set(0);
+        }
+        Map<String, Double> t = new LinkedHashMap<>();
+        t.put("reversed", reversed ? 1.0 : 0.0);
+        t.put("in", inPower);
+        t.put("out", outPower);
+        return t;
     }
 
     @Override

@@ -18,6 +18,7 @@ import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -73,10 +74,15 @@ public final class SimHardware implements RobotHardware {
     /** Gives the simulated motors loads that suit the mechanisms they drive. */
     public void matchMechanisms(LodestarRobot robot) {
         for (Mechanism m : robot.mechanisms()) {
-            SimMotor motor = motors.get(m.name());
-            if (motor == null) continue;
-            if (m instanceof Flywheel) motor.timeConstant = 0.45;
+            if (m instanceof Flywheel) ((Flywheel) m).match(all(((Flywheel) m).motorNames()));
+            if (m instanceof PositionMotor) ((PositionMotor) m).match(all(((PositionMotor) m).motorNames()));
         }
+    }
+
+    private SimMotor[] all(String[] names) {
+        SimMotor[] found = new SimMotor[names.length];
+        for (int i = 0; i < names.length; i++) found[i] = motors.get(names[i]);
+        return found;
     }
 
     public SimMotor simMotor(String name) {

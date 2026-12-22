@@ -7,9 +7,14 @@ import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
+import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.mechanism.TuningConsole;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
 import io.github.rejatkrishnan.lodestar.tuning.CameraCalibrator;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
@@ -38,6 +43,7 @@ public final class TuningOpModes {
         manager.register(meta("Lodestar 2: Test Drive"), TestDrive.class);
         manager.register(meta("Lodestar 3: Test Path"), TestPath.class);
         manager.register(meta("Lodestar 4: Calibrate Camera"), CalibrateCamera.class);
+        manager.register(meta("Lodestar 5: Tune Mechanisms"), TuneMechanisms.class);
     }
 
     private static OpModeMeta meta(String name) {
@@ -223,6 +229,113 @@ public final class TuningOpModes {
                 while (opModeIsActive()) idle();
             } finally {
                 robot.close();
+            }
+        }
+    }
+
+    /** Tunes flywheels, lifts, arms, turrets, servos and rollers, one at a time. */
+    public static final class TuneMechanisms extends LinearOpMode {
+        private final class Screen extends TuningConsole {
+            private final LodestarRobot robot;
+            private boolean yes, no, up, down, left, right;
+            private double lastShown = -1;
+            private String shown = "";
+
+            Screen(LodestarRobot robot) {
+                this.robot = robot;
+            }
+
+            @Override
+            public Keys loop(String... lines) {
+                if (!opModeIsActive()) throw new Stopped();
+                robot.loop();
+                StringBuilder all = new StringBuilder();
+                for (String line : lines) all.append(line).append('\n');
+                String text = all.toString();
+                // Sending text to the Driver Station is slow, so do it a few times a second.
+                if (!text.equals(shown) && seconds() - lastShown > 0.15) {
+                    shown = text;
+                    lastShown = seconds();
+                    for (String line : lines) telemetry.addLine(line);
+                    telemetry.update();
+                }
+                Keys k = new Keys();
+                k.yes = gamepad1.a && !yes;
+                k.no = gamepad1.b && !no;
+                k.up = gamepad1.dpad_up && !up;
+                k.down = gamepad1.dpad_down && !down;
+                k.left = gamepad1.dpad_left && !left;
+                k.right = gamepad1.dpad_right && !right;
+                k.stick = Math.abs(gamepad1.left_stick_y) < 0.08 ? 0 : -gamepad1.left_stick_y;
+                yes = gamepad1.a;
+                no = gamepad1.b;
+                up = gamepad1.dpad_up;
+                down = gamepad1.dpad_down;
+                left = gamepad1.dpad_left;
+                right = gamepad1.dpad_right;
+                return k;
+            }
+
+            @Override
+            public double seconds() {
+                return robot.hardware().clock().seconds();
+            }
+        }
+
+        @Override
+        public void runOpMode() {
+            LodestarRobot robot = newRobot();
+            try {
+                robot.connect(new FtcHardware(hardwareMap));
+                robot.drive.useCameras(false);
+                telemetry.addLine("TUNE MECHANISMS");
+                telemetry.addLine();
+                telemetry.addLine("Put the robot on blocks or hold it, so that a moving arm cannot tip it over.");
+                telemetry.addLine("Press START, then choose what to tune.");
+                telemetry.update();
+                waitForStart();
+                Screen screen = new Screen(robot);
+                int chosen = 0;
+                while (opModeIsActive()) {
+                    List<Mechanism> all = robot.mechanisms();
+                    if (all.isEmpty()) {
+                        screen.loop("Robot.java has no mechanisms yet. Add one, such as", "add(PositionMotor.lift(\"lift\"))");
+                        continue;
+                    }
+                    List<String> lines = new ArrayList<>();
+                    lines.add("What do you want to tune?");
+                    lines.add("");
+                    for (int i = 0; i < all.size(); i++) {
+                        String name = all.get(i).name();
+                        boolean done = robot.calibration().mechanisms.containsKey(name);
+                        lines.add((i == chosen ? "> " : "   ") + name + (done ? "   (tuned)" : ""));
+                    }
+                    lines.add("");
+                    lines.add("D-pad up and down: choose    A: tune it    B: forget its tuning");
+                    TuningConsole.Keys k = screen.loop(lines.toArray(new String[0]));
+                    if (k.down) chosen = (chosen + 1) % all.size();
+                    if (k.up) chosen = (chosen + all.size() - 1) % all.size();
+                    Mechanism m = all.get(chosen);
+                    if (k.no) robot.saveCalibration(robot.calibration().withMechanism(m.name(), null));
+                    if (k.yes) tune(robot, m, screen);
+                }
+            } catch (TuningConsole.Stopped e) {
+                // STOP was pressed. close() below turns everything off.
+            } finally {
+                robot.close();
+            }
+        }
+
+        private static void tune(LodestarRobot robot, Mechanism m, Screen screen) {
+            try {
+                Map<String, Double> numbers = m.doTune(screen);
+                if (numbers == null) {
+                    screen.waitForYes("\"" + m.name() + "\" has nothing to tune.", "", "A: go back");
+                } else {
+                    robot.saveCalibration(robot.calibration().withMechanism(m.name(), numbers));
+                }
+            } catch (TuningConsole.Problem e) {
+                screen.waitForYes("STOPPED", "", e.getMessage(), "", "A: go back");
             }
         }
     }

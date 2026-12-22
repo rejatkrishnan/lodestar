@@ -4,7 +4,9 @@ import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 
 /** A simulated motor with an encoder, for mechanisms. The drive motors are part of {@link MecanumSim}. */
 public final class SimMotor implements MotorIO {
-    /** Encoder speed at full power, ticks per second. Every goBILDA 5203 motor is close to 2800. */
+    private static final double STEP = 0.0005;
+
+    /** Encoder speed at full power, ticks per second. Most FTC motors are close to 2800. */
     public double freeSpeed = 2800;
 
     /** Seconds to get most of the way to a new speed. Heavy flywheels are slow and rollers are quick. */
@@ -13,15 +15,58 @@ public final class SimMotor implements MotorIO {
     /** The mechanism cannot move past these. */
     public double lowestTicks = -Double.MAX_VALUE, highestTicks = Double.MAX_VALUE;
 
-    /** Constant pull, as a fraction of full power, such as gravity on a lift. */
+    /** Pull toward lower ticks, such as gravity on a lift, as a fraction of full power. */
     public double pull;
 
-    private double power, position, speed;
+    /** Friction, as a fraction of full power. */
+    public double friction = 0.01;
+
+    /** Seconds before a new power takes effect. */
+    public double delay = 0.012;
+
+    /** True when the motor faces the way that makes positive power lower the ticks. */
+    public boolean mountedBackward;
+
+    private double ticksPerDegree, degreesAtZero;
+    private SimMotor shaft; // another motor turning the same shaft, or null
+    private int motorsOnShaft = 1;
+    private double asked, power, wait, position, speed, others;
     private boolean reversed;
+
+    /** Turns the same shaft as another motor, whose encoder is the one that counts. */
+    public void joinShaft(SimMotor other, boolean backward) {
+        shaft = other;
+        other.motorsOnShaft++;
+        mountedBackward = backward;
+    }
+
+    /** Makes the pull strongest when the arm is level and zero when it is straight up. */
+    public void turnsLikeAnArm(double newTicksPerDegree, double degreesNow) {
+        ticksPerDegree = newTicksPerDegree;
+        degreesAtZero = degreesNow;
+    }
+
+    /** Puts the mechanism somewhere, as a hand would. */
+    public void moveTo(double ticks) {
+        position = Math.max(lowestTicks, Math.min(highestTicks, ticks));
+        speed = 0;
+    }
+
+    /** Where the mechanism really is. */
+    public double truePosition() {
+        return position;
+    }
 
     @Override
     public void setPower(double newPower) {
-        power = Math.max(-1, Math.min(1, newPower)) * (reversed ? -1 : 1);
+        double p = Math.max(-1, Math.min(1, newPower)) * sign();
+        if (p == asked) return;
+        asked = p;
+        wait = delay;
+    }
+
+    private int sign() {
+        return reversed != mountedBackward ? -1 : 1;
     }
 
     @Override
@@ -34,29 +79,42 @@ public final class SimMotor implements MotorIO {
 
     @Override
     public double ticks() {
-        return Math.rint(position) * (reversed ? -1 : 1);
+        return Math.rint(shaft == null ? position : shaft.position) * sign();
     }
 
     @Override
     public double ticksPerSecond() {
-        return speed * (reversed ? -1 : 1);
+        // The hub reports speed in steps of 20 ticks per second.
+        return Math.rint((shaft == null ? speed : shaft.speed) / 20) * 20 * sign();
     }
 
     void advance(double dt, double volts) {
-        double direction = reversed ? -1 : 1;
-        double want = (power * volts / 12 - pull * direction) * freeSpeed;
-        if (power == 0 && pull != 0) want *= 0.5; // braking slows the fall
-        speed += (want - speed) * (1 - Math.exp(-dt / timeConstant));
-        position += speed * dt;
-        double low = reversed ? -highestTicks : lowestTicks, high = reversed ? -lowestTicks : highestTicks;
-        if (position < low) {
-            position = low;
-            speed = Math.max(0, speed);
+        for (double t = 0; t < dt - 1e-9; t += STEP) {
+            wait -= STEP;
+            if (wait <= 0) power = asked;
+            if (shaft != null) continue;
+            double total = (power + others) / motorsOnShaft;
+            double gravity = ticksPerDegree == 0 ? pull
+                    : pull * Math.cos(Math.toRadians(degreesAtZero + position / ticksPerDegree));
+            double push = total * volts / 12 - gravity;
+            if (Math.abs(speed) < freeSpeed * 0.002 && Math.abs(push) < friction) {
+                speed = 0;
+            } else {
+                push -= friction * Math.signum(speed != 0 ? speed : push);
+                speed += (push * freeSpeed - speed) / timeConstant * STEP;
+            }
+            position += speed * STEP;
+            if (position < lowestTicks) {
+                position = lowestTicks;
+                speed = Math.max(0, speed);
+            }
+            if (position > highestTicks) {
+                position = highestTicks;
+                speed = Math.min(0, speed);
+            }
         }
-        if (position > high) {
-            position = high;
-            speed = Math.min(0, speed);
-        }
+        if (shaft == null) others = 0;
+        else shaft.others += power;
     }
 
     /** Slows the wheel suddenly, as launching a game piece does. */

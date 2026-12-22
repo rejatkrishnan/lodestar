@@ -5,37 +5,46 @@ import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
+import io.github.rejatkrishnan.lodestar.sim.SimMotor;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.DoubleSupplier;
 
 /**
  * A motor that moves something to an exact place and holds it: a lift, an arm or a turret.
  *
  * <pre>{@code
- * public final PositionMotor lift = add(new PositionMotor("lift")
- *         .ticksPerUnit(384.5 / 4.4)   // ticks per inch: ticks per turn / inches per turn
- *         .limits(0, 26)
- *         .speed(40, 200)              // inches per second, inches per second squared
- *         .gravity(0.10));             // power that just holds it up
+ * public final PositionMotor lift = add(PositionMotor.lift("lift"));
  * ...
- * robot.lift.to(18)
+ * robot.lift.to(18)     // inches
  * }</pre>
  *
- * <p>Pick any unit you like: inches for a lift, degrees for an arm or turret. Moves speed up and slow
- * down smoothly instead of slamming.
+ * <p>Then run "Lodestar 5: Tune Mechanisms". It asks you to move the lift by hand, and measures the
+ * rest. Lifts are in inches, with 0 at the bottom. Arms are in degrees, with 0 level and 90 straight up.
+ * Turrets are in degrees, with 0 straight ahead and positive to the left.
+ *
+ * <p>You can also write the numbers yourself with {@link #ticksPerUnit}, {@link #limits}, {@link #speed}
+ * and {@link #gravity}. Moves speed up and slow down smoothly instead of slamming.
  */
 public final class PositionMotor extends Mechanism {
     private final String[] names;
     private final boolean[] opposed;
     private boolean reversed;
-    private double ticksPerUnit = 1, start;
+    private double ticksPerUnit, start;
     private double min = -Double.MAX_VALUE, max = Double.MAX_VALUE;
     private double topSpeed = 20, accel = 80;
+    private boolean limitsWritten, speedWritten;
     private double gravity;
     private boolean gravityTurns;
     private String shape;
     private double tolerance = 0.5;
     private double kP = -1;
+
+    // Measured by the tuner: volts = kS + kG (or kG cos) + kV speed + kA acceleration.
+    private boolean modelled;
+    private double kS, kG, kV, kA, delay, rate;
+    private final boolean[] powerFlipped;
 
     private Devices devices;
     private MotorIO[] motors = new MotorIO[0];
@@ -44,14 +53,36 @@ public final class PositionMotor extends Mechanism {
     private double manual;
     private boolean holding, byHand;
 
+    private boolean tuningNow;
+    private double testVolts = Double.NaN;
+    private int testMotor = -1;
+
     /** @param motorNames names from the robot configuration; the first one's encoder is used */
     public PositionMotor(String... motorNames) {
         super(motorNames[0]);
         names = motorNames;
         opposed = new boolean[motorNames.length];
+        powerFlipped = new boolean[motorNames.length];
     }
 
-    /** Encoder ticks for one inch or one degree of movement. */
+    /** A lift, measured in inches from the bottom. */
+    public static PositionMotor lift(String... motorNames) {
+        return new PositionMotor(motorNames).shownAs("lift");
+    }
+
+    /** An arm, measured in degrees: 0 is level with the floor and 90 is straight up. */
+    public static PositionMotor arm(String... motorNames) {
+        PositionMotor m = new PositionMotor(motorNames).shownAs("arm").tolerance(2);
+        m.gravityTurns = true;
+        return m;
+    }
+
+    /** A turret, measured in degrees: 0 is straight ahead and positive is to the left. */
+    public static PositionMotor turret(String... motorNames) {
+        return new PositionMotor(motorNames).shownAs("turret").tolerance(1.5);
+    }
+
+    /** Encoder ticks for one inch or one degree of movement. The tuner measures this for you. */
     public PositionMotor ticksPerUnit(double value) {
         ticksPerUnit = value;
         return this;
@@ -78,6 +109,7 @@ public final class PositionMotor extends Mechanism {
     public PositionMotor limits(double lowest, double highest) {
         min = lowest;
         max = highest;
+        limitsWritten = true;
         return this;
     }
 
@@ -85,6 +117,7 @@ public final class PositionMotor extends Mechanism {
     public PositionMotor speed(double fastest, double acceleration) {
         topSpeed = fastest;
         accel = acceleration;
+        speedWritten = true;
         return this;
     }
 
@@ -121,6 +154,34 @@ public final class PositionMotor extends Mechanism {
     }
 
     @Override
+    protected void useTuning(Map<String, Double> t) {
+        reversed = t.get("reversed") > 0;
+        for (int i = 0; i < names.length; i++) {
+            Double flip = t.get("flip" + i);
+            opposed[i] = false;
+            powerFlipped[i] = flip != null && flip > 0;
+        }
+        ticksPerUnit = t.get("ticksPerUnit");
+        start = t.get("start");
+        if (limitsWritten) {
+            min = Math.max(min, t.get("low"));
+            max = Math.min(max, t.get("high"));
+        } else {
+            min = t.get("low");
+            max = t.get("high");
+        }
+        topSpeed = speedWritten ? Math.min(topSpeed, t.get("topSpeed")) : t.get("topSpeed");
+        accel = speedWritten ? Math.min(accel, t.get("acceleration")) : t.get("acceleration");
+        useModel(t.get("kS"), t.get("kG"), t.get("kV"), t.get("kA"), t.get("delay"));
+        rate = t.get("rate");
+    }
+
+    @Override
+    protected Map<String, Double> tune(TuningConsole console) {
+        return new PositionMotorTuner(this, console).run();
+    }
+
+    @Override
     protected void connect(Devices from) {
         devices = from;
         motors = new MotorIO[names.length];
@@ -129,11 +190,20 @@ public final class PositionMotor extends Mechanism {
             motors[i].setReversed(reversed != opposed[i]);
             motors[i].setBrake(true);
         }
-        zeroTicks = motors[0].ticks() - start * ticksPerUnit;
+        zeroTicks = motors[0].ticks() - start * unit();
         position = goal = planned = start;
         plannedSpeed = 0;
         holding = byHand = false;
         if (kP < 0) kP = 6 / topSpeed;
+    }
+
+    /** False until it has been tuned or given {@link #ticksPerUnit}. Until then it will not move. */
+    public boolean isSetUp() {
+        return ticksPerUnit != 0;
+    }
+
+    private double unit() {
+        return ticksPerUnit == 0 ? 1 : ticksPerUnit;
     }
 
     /** Moves to a position and finishes when it gets there. It keeps holding afterward. */
@@ -209,7 +279,7 @@ public final class PositionMotor extends Mechanism {
             @Override
             protected void end(boolean interrupted) {
                 if (!interrupted) {
-                    zeroTicks += (position - value) * ticksPerUnit;
+                    zeroTicks += (position - value) * unit();
                     position = value;
                 }
                 aim(position);
@@ -244,27 +314,62 @@ public final class PositionMotor extends Mechanism {
         return max;
     }
 
+    /** Units per second. */
+    public double speed() {
+        return speed;
+    }
+
     public boolean atGoal() {
-        return holding && Math.abs(goal - position) <= tolerance;
+        return !isSetUp() || holding && Math.abs(goal - position) <= tolerance;
+    }
+
+    private double gravityShape() {
+        return gravityShape(position);
     }
 
     @Override
     protected void update(double dt) {
         if (motors.length == 0) return;
-        position = (motors[0].ticks() - zeroTicks) / ticksPerUnit;
-        speed = motors[0].ticksPerSecond() / ticksPerUnit;
-        double lift = gravity * (gravityTurns ? Math.cos(Math.toRadians(position)) : 1);
-        double scale = 12 / Math.max(8, devices.voltage());
-        if (byHand) {
-            boolean blocked = (manual > 0 && position >= max) || (manual < 0 && position <= min);
-            send(blocked ? lift * scale : manual + lift * scale);
+        position = (motors[0].ticks() - zeroTicks) / unit();
+        speed = motors[0].ticksPerSecond() / unit();
+        double battery = Math.max(8, devices.voltage());
+        if (tuningNow && !Double.isNaN(testVolts)) {
+            send(testVolts / battery);
             return;
         }
-        if (!holding) {
+        double hold = modelled ? kG * gravityShape() : 12 * gravity * gravityShape();
+        if (byHand) {
+            boolean blocked = (manual > 0 && position >= max) || (manual < 0 && position <= min);
+            send((blocked ? 0 : manual) + hold / battery);
+            return;
+        }
+        if (!holding || !isSetUp()) {
             send(0);
             return;
         }
         dt = Math.min(dt, 0.05);
+        double before = plannedSpeed;
+        advancePlan(dt);
+        double pushing = dt > 0 ? (plannedSpeed - before) / dt : 0;
+        double volts;
+        if (modelled) {
+            // Look ahead by the measured delay, then correct like a spring and damper tuned to the model.
+            double soon = position + speed * delay;
+            double spring = kA * rate * rate + 0.6 * kV * rate, damper = Math.max(0, 2 * rate * kA - kV);
+            double error = planned - soon;
+            double friction = plannedSpeed != 0 ? Math.signum(plannedSpeed)
+                    : Math.max(-1, Math.min(1, error / (0.2 * tolerance)));
+            volts = spring * error + damper * (plannedSpeed - speed)
+                    + kV * plannedSpeed + kA * pushing + 0.9 * kS * friction + hold;
+        } else {
+            volts = 12 * (kP * (planned - position) + 0.12 * kP * (plannedSpeed - speed)
+                    + 0.5 * plannedSpeed / topSpeed) + hold;
+        }
+        send(volts / battery);
+    }
+
+    /** Moves the planned position toward the goal at a speed it can follow and stop from. */
+    private void advancePlan(double dt) {
         double left = goal - planned;
         double fastest = Math.min(topSpeed, Math.sqrt(2 * accel * Math.abs(left)));
         double want = Math.signum(left) * fastest;
@@ -276,16 +381,171 @@ public final class PositionMotor extends Mechanism {
         } else {
             planned += plannedSpeed * dt;
         }
-        double power = kP * (planned - position)
-                + 0.12 * kP * (plannedSpeed - speed)
-                + 0.5 * plannedSpeed / topSpeed
-                + lift;
-        send(power * scale);
     }
 
     private void send(double power) {
         double p = Math.max(-1, Math.min(1, power));
-        for (MotorIO m : motors) m.setPower(p);
+        for (int i = 0; i < motors.length; i++) {
+            boolean on = !tuningNow || testMotor < 0 || testMotor == i;
+            motors[i].setPower(!on ? 0 : powerFlipped[i] ? -p : p);
+        }
+    }
+
+    // ---- For the tuner ---------------------------------------------------------------------------------
+
+    void beginTuning() {
+        tuningNow = true;
+        testVolts = 0;
+        testMotor = -1;
+        holding = byHand = false;
+        for (int i = 0; i < motors.length; i++) {
+            powerFlipped[i] = false;
+            motors[i].setReversed(false);
+            motors[i].setBrake(false); // so it can be moved by hand
+        }
+        reversed = false;
+        java.util.Arrays.fill(opposed, false);
+    }
+
+    void endTuning() {
+        tuningNow = false;
+        testMotor = -1;
+        holding = false;
+        send(0);
+    }
+
+    double rawTicks() {
+        return motors[0].ticks();
+    }
+
+    /** Positions follow from here on. If the encoder counts down when it should count up, turn it around. */
+    void useGeometry(double newUnit, double newZero, double low, double high, double newStart) {
+        if (newUnit < 0) {
+            reversed = true;
+            for (MotorIO each : motors) each.setReversed(true);
+            newUnit = -newUnit;
+            newZero = -newZero;
+        }
+        for (MotorIO each : motors) each.setBrake(true);
+        ticksPerUnit = newUnit;
+        zeroTicks = newZero;
+        min = low;
+        max = high;
+        start = newStart + 0.0; // so that -0.0 becomes 0.0
+        position = (motors[0].ticks() - zeroTicks) / unit();
+    }
+
+    void flipPower(int motor) {
+        powerFlipped[motor] = !powerFlipped[motor];
+    }
+
+    void testOnly(int motor) {
+        testMotor = motor;
+    }
+
+    void testVolts(double volts) {
+        testVolts = volts;
+        if (!Double.isNaN(volts)) holding = false;
+    }
+
+    double testedVolts() {
+        double battery = Math.max(8, devices.voltage());
+        return Math.max(-battery, Math.min(battery, testVolts));
+    }
+
+    double gravityShape(double at) {
+        return "turret".equals(shape) ? 0 : gravityTurns ? Math.cos(Math.toRadians(at)) : 1;
+    }
+
+    double gravityVolts() {
+        return kG * gravityShape();
+    }
+
+    void useModel(double newS, double newG, double newV, double newA, double newDelay) {
+        kS = newS;
+        kG = newG;
+        kV = newV;
+        kA = newA;
+        delay = newDelay;
+        modelled = true;
+        if (rate <= 0) rate = 6;
+    }
+
+    void useLimits(double fastest, double acceleration) {
+        topSpeed = fastest;
+        accel = acceleration;
+    }
+
+    /** How quickly errors fade, per second. */
+    void useStiffness(double newRate) {
+        rate = newRate;
+    }
+
+    double stiffnessRate() {
+        return rate;
+    }
+
+    double topSpeed() {
+        return topSpeed;
+    }
+
+    double oneTick() {
+        return 1 / unit();
+    }
+
+    double closeEnough() {
+        return Math.max(tolerance, 2 * oneTick());
+    }
+
+    int motorCount() {
+        return motors.length;
+    }
+
+    String motorName(int i) {
+        return names[i];
+    }
+
+    String shape() {
+        return shape != null ? shape : gravityTurns ? "arm" : "lift";
+    }
+
+    Map<String, Double> measured() {
+        Map<String, Double> t = new LinkedHashMap<>();
+        t.put("reversed", reversed ? 1.0 : 0.0);
+        for (int i = 0; i < names.length; i++) t.put("flip" + i, powerFlipped[i] ? 1.0 : 0.0);
+        t.put("ticksPerUnit", ticksPerUnit);
+        t.put("start", start);
+        t.put("low", min);
+        t.put("high", max);
+        t.put("topSpeed", topSpeed);
+        t.put("acceleration", accel);
+        t.put("kS", kS);
+        t.put("kG", kG);
+        t.put("kV", kV);
+        t.put("kA", kA);
+        t.put("delay", delay);
+        t.put("rate", rate);
+        return t;
+    }
+
+    // ---- For the simulator --------------------------------------------------------------------------------
+
+    /** Names of its motors in the robot configuration. */
+    public String[] motorNames() {
+        return names.clone();
+    }
+
+    /** Sets up simulated motors that match the numbers written in the code. */
+    public void match(SimMotor[] sim) {
+        SimMotor first = sim[0];
+        first.mountedBackward = reversed;
+        for (int i = 1; i < sim.length; i++) sim[i].joinShaft(first, reversed != (opposed[i] != powerFlipped[i]));
+        double size = isSetUp() ? unit() : first.freeSpeed / ("lift".equals(shape()) ? 45 : 400);
+        first.lowestTicks = (Math.max(min, "lift".equals(shape()) ? 0 : -200) - start) * size;
+        first.highestTicks = (Math.min(max, "lift".equals(shape()) ? 30 : 200) - start) * size;
+        first.pull = modelled ? kG / 12 : gravity != 0 ? gravity : "turret".equals(shape()) ? 0 : 0.08;
+        first.friction = 0.03;
+        if (gravityTurns) first.turnsLikeAnArm(size, start);
     }
 
     @Override
@@ -297,16 +557,24 @@ public final class PositionMotor extends Mechanism {
     @Override
     protected void panel(Panel panel) {
         double low = Math.max(min, -1e5), high = Math.min(max, 1e5);
+        if (!isSetUp()) return;
         panel.slider("Go to", low, high, () -> goal, this::aim)
                 .number("Top speed", "Units per second", topSpeed * 0.05, topSpeed * 4, () -> topSpeed, v -> topSpeed = v)
                 .number("Acceleration", "Units per second squared", accel * 0.05, accel * 4, () -> accel, v -> accel = v)
-                .number("Gravity power", "Power that just holds it still", 0, 0.6, () -> gravity, v -> gravity = v)
-                .number("Stiffness", "Power per unit of error", 0, Math.max(0.01, kP * 5), () -> kP, v -> kP = v);
+                .number("Arrived within", "How close counts as there", tolerance * 0.1, tolerance * 5,
+                        () -> tolerance, v -> tolerance = v);
+        if (modelled) {
+            panel.number("Gravity volts", "Volts that just hold it up", kG - 2, kG + 2, () -> kG, v -> kG = v)
+                    .number("Stiffness", "Higher corrects harder. Lower it if it shakes", 1, 40, () -> rate, v -> rate = v);
+        } else {
+            panel.number("Gravity power", "Power that just holds it up", 0, 0.6, () -> gravity, v -> gravity = v)
+                    .number("Stiffness", "Power per unit of error", 0, Math.max(0.01, kP * 5), () -> kP, v -> kP = v);
+        }
     }
 
     @Override
     protected void view(View view) {
-        view.kind = shape != null ? shape : gravityTurns ? "arm" : "lift";
+        view.kind = shape();
         view.value = position;
         view.goal = holding ? goal : Double.NaN;
         view.low = Math.max(min, -1e5);
@@ -316,6 +584,7 @@ public final class PositionMotor extends Mechanism {
 
     @Override
     public String status() {
+        if (!isSetUp()) return "NOT SET UP. Run Lodestar 5: Tune Mechanisms";
         return String.format(Locale.US, "%.1f, goal %.1f", position, goal);
     }
 }
