@@ -17,6 +17,9 @@ public final class SpeedPlan {
     private final double step;
     private final double length;
 
+    /** How much of the measured grip to use for speeding up, where slipping a little does no harm. */
+    static final double LAUNCH = 1.25;
+
     private SpeedPlan(double[] limit, double step, double length) {
         this.limit = limit;
         this.step = step;
@@ -68,12 +71,12 @@ public final class SpeedPlan {
 
     private static boolean possible(WheelSolver solver, PathSample p, double v, double volts, double grip) {
         load(solver, p, v);
-        return solver.range(volts, grip);
+        return solver.range(volts, grip, grip);
     }
 
     private static double braking(WheelSolver solver, PathSample p, double v, double volts, double grip) {
         load(solver, p, v);
-        if (!solver.range(volts, grip)) return 5;
+        if (!solver.range(volts, grip, grip)) return 5;
         return Math.max(5, -solver.lo);
     }
 
@@ -86,6 +89,16 @@ public final class SpeedPlan {
                 -uy * across, ux * across, p.headingAccel * v * v,
                 ux, uy, p.headingRate,
                 0, 0, 0);
+    }
+
+    /** A plan for an amount of grip between two others. Speed squared grows evenly with grip. */
+    static SpeedPlan between(SpeedPlan less, SpeedPlan more, double share) {
+        double[] v = new double[less.limit.length];
+        for (int i = 0; i < v.length; i++) {
+            double a = less.limit[i] * less.limit[i], b = more.limit[i] * more.limit[i];
+            v[i] = Math.sqrt(a + (b - a) * share);
+        }
+        return new SpeedPlan(v, less.step, less.length);
     }
 
     /** Speed limit in inches per second at a distance along the path. */
@@ -105,7 +118,7 @@ public final class SpeedPlan {
         for (int i = 0; i + 1 < path.size(); i++) {
             path.sample(i * step, p);
             load(solver, p, v);
-            double accel = solver.range(volts, grip * path.grip()) ? Math.max(0, solver.hi) : 0;
+            double accel = solver.range(volts, LAUNCH * path.grip(), grip * path.grip()) ? Math.max(0, solver.hi) : 0;
             double next = Math.min(Math.sqrt(v * v + 2 * accel * step), Math.max(3, plan.at((i + 1) * step)));
             time += 2 * step / (v + next);
             v = next;

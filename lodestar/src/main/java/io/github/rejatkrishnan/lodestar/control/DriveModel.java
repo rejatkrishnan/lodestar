@@ -21,6 +21,9 @@ public final class DriveModel {
     /** The hardest the tires can push before they slip: in/s^2, in/s^2 and rad/s^2. */
     public final double maxAccelX, maxAccelY, maxAccelW;
 
+    /** The hardest the robot can brake, in in/s^2. Rolling drag helps, so this is more than maxAccel. */
+    public final double maxBrakeX, maxBrakeY;
+
     /** Seconds between a motor command and the robot visibly reacting to it. */
     public final double latency;
 
@@ -29,6 +32,7 @@ public final class DriveModel {
             double kVx, double kVy, double kVw,
             double kAx, double kAy, double kAw,
             double maxAccelX, double maxAccelY, double maxAccelW,
+            double maxBrakeX, double maxBrakeY,
             double latency) {
         this.kSx = kSx;
         this.kSy = kSy;
@@ -42,6 +46,8 @@ public final class DriveModel {
         this.maxAccelX = maxAccelX;
         this.maxAccelY = maxAccelY;
         this.maxAccelW = maxAccelW;
+        this.maxBrakeX = maxBrakeX;
+        this.maxBrakeY = maxBrakeY;
         this.latency = latency;
     }
 
@@ -55,6 +61,7 @@ public final class DriveModel {
                 0.170, 0.195, 1.45,
                 0.034, 0.042, 0.30,
                 140, 115, 17,
+                150, 125,
                 0.035);
     }
 
@@ -75,7 +82,7 @@ public final class DriveModel {
 
     /** True when every number is one a real robot could have. */
     public boolean isPlausible() {
-        double[] positive = {kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW};
+        double[] positive = {kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW, maxBrakeX, maxBrakeY};
         for (double v : positive) {
             if (!(v > 0) || Double.isInfinite(v)) return false;
         }

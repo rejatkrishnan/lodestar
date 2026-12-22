@@ -1,0 +1,2 @@
+rootProject.name = 'lodestar-benchmarks'
+includeBuild '../lodestar'

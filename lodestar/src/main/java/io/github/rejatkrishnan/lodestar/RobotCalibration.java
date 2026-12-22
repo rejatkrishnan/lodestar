@@ -96,6 +96,8 @@ public final class RobotCalibration {
         put(p, "drive.maxAccel.forward", model.maxAccelX);
         put(p, "drive.maxAccel.strafe", model.maxAccelY);
         put(p, "drive.maxAccel.turn", model.maxAccelW);
+        put(p, "drive.maxBrake.forward", model.maxBrakeX);
+        put(p, "drive.maxBrake.strafe", model.maxBrakeY);
         put(p, "drive.latency", model.latency);
         int i = 0;
         for (Map.Entry<String, CameraMount> e : cameras.entrySet()) {
@@ -131,7 +133,8 @@ public final class RobotCalibration {
                 number(p, "drive.kV.forward"), number(p, "drive.kV.strafe"), number(p, "drive.kV.turn"),
                 number(p, "drive.kA.forward"), number(p, "drive.kA.strafe"), number(p, "drive.kA.turn"),
                 number(p, "drive.maxAccel.forward"), number(p, "drive.maxAccel.strafe"),
-                number(p, "drive.maxAccel.turn"), number(p, "drive.latency"));
+                number(p, "drive.maxAccel.turn"), number(p, "drive.maxBrake.forward"),
+                number(p, "drive.maxBrake.strafe"), number(p, "drive.latency"));
         if (!model.isPlausible()) throw new IllegalArgumentException("the drive numbers make no sense");
         Map<String, CameraMount> cameras = new LinkedHashMap<>();
         for (int i = 0; p.getProperty("camera." + i + ".name") != null; i++) {

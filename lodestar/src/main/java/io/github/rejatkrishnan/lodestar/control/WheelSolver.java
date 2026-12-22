@@ -19,10 +19,15 @@ public final class WheelSolver {
     /** Results of {@link #range}. */
     public double lo, hi;
 
+    /** True when tire grip, and not the battery, is what limits {@link #hi}. */
+    public boolean gripLimited;
+
     private final double[] c0 = new double[4];
     private final double[] c1 = new double[4];
     private final double[] t0 = new double[4];
     private final double[] t1 = new double[4];
+    private final double[] b0 = new double[4];
+    private final double[] b1 = new double[4];
 
     public WheelSolver(DriveModel model) {
         this.m = model;
@@ -55,6 +60,8 @@ public final class WheelSolver {
             c1[i] = m.kAx * ux + SY[i] * m.kAy * uy + SW[i] * m.kAw * uw;
             t0[i] = ax / m.maxAccelX + SY[i] * ay / m.maxAccelY + SW[i] * aw / m.maxAccelW;
             t1[i] = ux / m.maxAccelX + SY[i] * uy / m.maxAccelY + SW[i] * uw / m.maxAccelW;
+            b0[i] = ax / m.maxBrakeX + SY[i] * ay / m.maxBrakeY + SW[i] * aw / m.maxAccelW;
+            b1[i] = ux / m.maxBrakeX + SY[i] * uy / m.maxBrakeY + SW[i] * uw / m.maxAccelW;
         }
     }
 
@@ -63,16 +70,23 @@ public final class WheelSolver {
      * and {@link #hi}.
      *
      * @param volts voltage available to the motors
-     * @param grip fraction of the tire grip to use, 0 to 1
+     * @param push fraction of the grip to use for speeding up. A little over 1 is fine, because wheels
+     *     that slip while speeding up do no harm
+     * @param brake fraction of the grip to use for braking
      * @return false when even the required part does not fit
      */
-    public boolean range(double volts, double grip) {
+    public boolean range(double volts, double push, double brake) {
         lo = -1e9;
         hi = 1e9;
-        for (int i = 0; i < 4; i++) {
-            if (!clip(c0[i], c1[i], volts)) return false;
-            if (!clip(t0[i], t1[i], grip)) return false;
-        }
+        for (int i = 0; i < 4; i++) if (!clip(c0[i], c1[i], volts)) return false;
+        double low = lo, high = hi;
+        for (int i = 0; i < 4; i++) if (!clip(t0[i], t1[i], push)) return false;
+        double speedUp = hi;
+        gripLimited = speedUp < high * 0.999;
+        lo = low;
+        hi = high;
+        for (int i = 0; i < 4; i++) if (!clip(b0[i], b1[i], brake)) return false;
+        hi = speedUp;
         return lo <= hi;
     }
 

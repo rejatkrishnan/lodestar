@@ -34,7 +34,13 @@ public final class PathFollower {
 
     private Mode mode = Mode.IDLE;
     private Path path;
-    private SpeedPlan plan;
+
+    /** Shares of the measured grip to plan with. The real plan lies between these two. */
+    private static final double SLIPPERY = 0.4, GRIPPY = 1.1;
+
+    private SpeedPlan slippery, grippy;
+    private double floor = 1;
+    private double pushingSince = Double.NaN, feltAt, feltSpeed;
     private Pose target = Pose.ZERO;
     private double s;
     private double startedAt, arrivedAt, expected, pathSpeedCap = Double.MAX_VALUE;
@@ -54,8 +60,12 @@ public final class PathFollower {
     /** Starts following a path. */
     public void follow(Path newPath, double now, double volts) {
         path = newPath;
-        plan = SpeedPlan.compute(newPath, model, planningVolts(volts), tuning.grip, tuning.positionGain());
-        expected = SpeedPlan.estimateSeconds(newPath, plan, model, planningVolts(volts), tuning.grip);
+        slippery = SpeedPlan.compute(newPath, model, planningVolts(volts), SLIPPERY, tuning.stoppingGain());
+        grippy = SpeedPlan.compute(newPath, model, planningVolts(volts), GRIPPY, tuning.stoppingGain());
+        pushingSince = Double.NaN;
+        double share = (Math.max(SLIPPERY, Math.min(GRIPPY, tuning.grip * floor)) - SLIPPERY) / (GRIPPY - SLIPPERY);
+        expected = SpeedPlan.estimateSeconds(
+                newPath, SpeedPlan.between(slippery, grippy, share), model, planningVolts(volts), tuning.grip);
         s = 0;
         startedAt = now;
         arrivedAt = Double.NaN;
@@ -88,8 +98,8 @@ public final class PathFollower {
     }
 
     /** The battery sags under load, so plan with a little less than it reads. */
-    private static double planningVolts(double volts) {
-        return Math.max(8, Math.min(volts, 13) * 0.93);
+    static double planningVolts(double volts) {
+        return Math.max(8, Math.min(volts, 14) * 0.95);
     }
 
     /**
@@ -122,7 +132,7 @@ public final class PathFollower {
         s = path.closest(observer.px, observer.py, s, at);
         double remaining = path.length() - s;
         boolean stops = path.stopsAtEnd();
-        if (remaining < (stops ? 0.35 : 0.5)) {
+        if (remaining < (stops ? 0.1 : 0.5)) {
             if (stops) {
                 mode = Mode.HOLD;
                 arrivedAt = now;
@@ -158,7 +168,7 @@ public final class PathFollower {
 
         // Along the path: the speed limit a moment from now tells us how hard to push or brake.
         double horizon = 1 / (tuning.velocityGain() * 1.4);
-        targetSpeed = Math.min(plan.at(s + Math.max(0, progress) * horizon), pathSpeedCap);
+        targetSpeed = Math.min(plannedSpeed(s + Math.max(0, progress) * horizon), pathSpeedCap);
         double off = Math.abs(crossTrack);
         if (off > 3) targetSpeed *= Math.max(0.25, 1 - (off - 3) / 9);
         double wantAccel = (targetSpeed - along) / horizon;
@@ -169,22 +179,62 @@ public final class PathFollower {
         double aim = Math.max(along, 4);
         double scale = 1;
         double accel = 0;
-        for (int k = 0; k < 7; k++) {
+        for (int k = 0; k < 12; k++) {
             double a = bend + fixAcross * scale;
             solver.load(observer.pvx, observer.pvy, observer.pw,
                     ux * aim + wx * wantAcross, uy * aim + wy * wantAcross, wantTurn,
                     wx * a, wy * a, turnWithPath + fixTurn * scale,
                     ux, uy, turnPerAlong,
                     observer.disturbanceX(), observer.disturbanceY(), observer.disturbanceTurn());
-            boolean fits = solver.range(volts, 1.0);
+            boolean fits = solver.range(volts, SpeedPlan.LAUNCH, 1.0);
             accel = Math.max(solver.lo, Math.min(solver.hi, wantAccel));
             if (fits) break;
             accel = Math.min(0, wantAccel);
-            scale *= 0.7;
+            scale *= 0.85;
         }
         solver.powers(accel, volts, out);
+        feelTheFloor(now, along, scale == 1 && solver.gripLimited && accel >= solver.hi * 0.98);
 
         watch(now, Math.abs(along) + Math.abs(across), expected * 2 + 2.5);
+    }
+
+    /** The speed limit at a place on the path, for the grip the floor has shown so far. */
+    private double plannedSpeed(double distance) {
+        double use = Math.max(SLIPPERY, Math.min(GRIPPY, tuning.grip * floor));
+        double a = slippery.at(distance), b = grippy.at(distance);
+        // Where grip is the limit, speed squared grows evenly with it.
+        return Math.sqrt(a * a + (b * b - a * a) * (use - SLIPPERY) / (GRIPPY - SLIPPERY));
+    }
+
+    /**
+     * Learns how much grip this floor has. When the robot takes off, its wheels push as hard as the tires
+     * can. How quickly it really speeds up then says how hard it will be able to brake.
+     */
+    private void feelTheFloor(double now, double along, boolean pushing) {
+        if (!pushing) {
+            pushingSince = Double.NaN;
+            return;
+        }
+        if (Double.isNaN(pushingSince)) {
+            pushingSince = now;
+            feltAt = Double.NaN;
+        }
+        double settled = pushingSince + model.latency + 0.015;
+        if (now < settled) return;
+        if (Double.isNaN(feltAt)) {
+            feltAt = now;
+            feltSpeed = along;
+        } else if (now - feltAt >= 0.035) {
+            double grip = (along - feltSpeed) / (now - feltAt) / (solver.hi / SpeedPlan.LAUNCH);
+            floor += 0.85 * (Math.max(0.5, Math.min(1.06, grip)) - floor);
+            feltAt = now;
+            feltSpeed = along;
+        }
+    }
+
+    /** Grip of this floor compared with the one the robot was tuned on. 1 means the same. */
+    public double floorGrip() {
+        return floor;
     }
 
     private void holdTarget(double volts, Pose pose, double now) {
@@ -233,7 +283,7 @@ public final class PathFollower {
                     (ax * c + ay * sn) * scale, (-ax * sn + ay * c) * scale, aw * scale,
                     0, 0, 0,
                     observer.disturbanceX(), observer.disturbanceY(), observer.disturbanceTurn());
-            if (solver.range(volts, 1.0)) break;
+            if (solver.range(volts, 1.0, 1.0)) break;
             scale *= 0.75;
         }
         solver.powers(0, volts, out);

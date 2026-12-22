@@ -1,0 +1,30 @@
+// Races Lodestar against Pedro Pathing in the same simulator. Run it with:
+//   ./gradlew -p benchmarks run
+plugins {
+    id 'application'
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'io.github.rejatkrishnan:lodestar'
+    implementation 'com.pedropathing:core:3.0.2'
+}
+
+// Pedro Pathing's own tuning procedure, with small stand-ins for the FTC classes it uses.
+sourceSets.main.java.srcDir 'pedro-tuner'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+application {
+    mainClass = 'io.github.rejatkrishnan.lodestar.benchmarks.Benchmark'
+}
+
+run {
+    args = ["$projectDir/results"]
+}

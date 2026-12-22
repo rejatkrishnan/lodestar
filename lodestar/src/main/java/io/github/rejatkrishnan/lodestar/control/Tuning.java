@@ -15,7 +15,7 @@ public final class Tuning {
      * How much of the tire grip to use when planning speeds, from 0 to 1. Lower it if the robot slides
      * past the end of paths.
      */
-    public double grip = 0.85;
+    public double grip = 0.8;
 
     /** A path counts as finished when the robot is this close, in inches. */
     public double positionTolerance = 0.5;
@@ -29,8 +29,11 @@ public final class Tuning {
     /** Seconds allowed for settling at the end of a path before moving on anyway. */
     public double settleTimeout = 0.6;
 
+    /** How quickly the last inch of a path is closed, per second. */
+    double stopping = 34;
+
     /** Sideways correction gives up this share of the grip to keep the robot moving forward. */
-    double correctionShare = 0.6;
+    double correctionShare = 0.95;
 
     double velocityGain() {
         return 20 * responsiveness;
@@ -38,6 +41,10 @@ public final class Tuning {
 
     double positionGain() {
         return 7.5 * responsiveness;
+    }
+
+    double stoppingGain() {
+        return stopping * responsiveness;
     }
 
     double headingGain() {

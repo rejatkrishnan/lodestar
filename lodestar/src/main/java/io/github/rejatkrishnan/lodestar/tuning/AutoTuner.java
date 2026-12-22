@@ -36,7 +36,7 @@ import java.util.Locale;
 public final class AutoTuner {
     private static final double BACK_UP = 19; // inches behind the start that a test run begins
     private static final double ROOM = 40; // inches a test run may use, including braking
-    private static final double[] LEVELS = {0.30, 0.55, 0.90};
+    private static final double[] LEVELS = {0.30, 0.55, 1.0};
     private static final String[] WHEELS = {"front left", "front right", "back left", "back right"};
 
     private final LodestarRobot robot;
@@ -500,7 +500,9 @@ public final class AutoTuner {
                 braking = true;
                 brakeAt = now;
             }
-            double sent = braking ? 0 : power;
+            // The fast runs also brake as hard as they can, to find out how hard that is.
+            boolean hard = braking && axis != 2 && Math.abs(power) > 0.8 && speed > 12 && now - brakeAt < 0.6;
+            double sent = !braking ? power : hard ? -power : 0;
             double hold = 0;
             if (axis != 2) {
                 double error = headingGoal - h;
@@ -508,7 +510,7 @@ public final class AutoTuner {
                 if (braking) hold = 0;
             }
             logs[axis].add(now, sent, volts, x);
-            if (braking) wheels.setPowers(0, 0, 0, 0);
+            if (braking && !hard) wheels.setPowers(0, 0, 0, 0);
             else drive(axis == 0 ? sent : 0, axis == 1 ? sent : 0, axis == 2 ? sent : hold);
             if (!braking && elapsed() > 0.8 && Math.abs(x) < (axis == 2 ? 0.2 : 1) && Math.abs(power) > 0.5) {
                 fail("The robot did not move. Check the battery and that nothing is in the way.");
@@ -596,7 +598,11 @@ public final class AutoTuner {
     private void solve() {
         double[] scale = {1, 1, 12}; // so that slow turning counts like slow driving
         double[] grip = new double[3];
-        for (int a = 0; a < 3; a++) grip[a] = topAcceleration(logs[a]);
+        double[] brake = new double[3];
+        for (int a = 0; a < 3; a++) {
+            grip[a] = topAcceleration(logs[a], false);
+            brake[a] = Math.max(grip[a], topAcceleration(logs[a], true));
+        }
         // The delay is the same for all three, so choose the one that explains all of them best.
         double bestDelay = 0.03, bestScore = Double.MAX_VALUE;
         for (double delay = 0; delay <= 0.1001; delay += 0.002) {
@@ -623,7 +629,7 @@ public final class AutoTuner {
                 Math.max(0, fits[0][0]), Math.max(0, fits[1][0]), Math.max(0, fits[2][0]),
                 fits[0][1], fits[1][1], fits[2][1],
                 Math.max(0.004, fits[0][2]), Math.max(0.004, fits[1][2]), Math.max(0.03, fits[2][2]),
-                grip[0], grip[1], grip[2], bestDelay);
+                grip[0], grip[1], grip[2], brake[0], brake[1], bestDelay);
         if (!model.isPlausible()) {
             fail("The measurements do not add up. Check that every wheel turns freely, then tune again.");
             return;
@@ -636,8 +642,8 @@ public final class AutoTuner {
         return (d.x[b] - d.x[a]) / Math.max(1e-6, d.t[b] - d.t[a]);
     }
 
-    /** The hardest acceleration seen, averaged over a short window so that noise does not count. */
-    private static double topAcceleration(Log d) {
+    /** The hardest speeding up or braking seen, averaged over a short window so noise does not count. */
+    private static double topAcceleration(Log d, boolean braking) {
         List<Double> all = new ArrayList<>();
         for (int run = 0; run < d.starts.size(); run++) {
             int from = d.starts.get(run), to = d.end(run);
@@ -645,7 +651,9 @@ public final class AutoTuner {
             for (int i = from + 1; i < to - 1; i++) {
                 while (j < to - 1 && d.t[j] - d.t[i] < 0.07) j++;
                 if (d.t[j] - d.t[i] < 0.06) break;
-                all.add(Math.abs(speedAt(d, j, from, to) - speedAt(d, i, from, to)) / (d.t[j] - d.t[i]));
+                double before = speedAt(d, i, from, to), after = speedAt(d, j, from, to);
+                if (Math.abs(after) < Math.abs(before) != braking) continue;
+                all.add(Math.abs(after - before) / (d.t[j] - d.t[i]));
             }
         }
         if (all.isEmpty()) return 1;
@@ -793,7 +801,8 @@ public final class AutoTuner {
                 Math.abs(strafeForward), strafeForward >= 0 ? "in front of" : "behind"));
         out.add(String.format(Locale.US, "Top speed at 12 V: %.0f in/s forward, %.0f in/s sideways, %.0f deg/s turning",
                 model.topSpeedForward(12), model.topSpeedStrafe(12), Math.toDegrees(model.topSpeedTurn(12))));
-        out.add(String.format(Locale.US, "Grip: %.0f in/s^2 forward, %.0f sideways", model.maxAccelX, model.maxAccelY));
+        out.add(String.format(Locale.US, "Grip: speeds up at %.0f in/s^2 and brakes at %.0f; sideways %.0f and %.0f",
+                model.maxAccelX, model.maxBrakeX, model.maxAccelY, model.maxBrakeY));
         out.add(String.format(Locale.US, "Reaction time: %.0f ms", model.latency * 1000));
         out.add(String.format(Locale.US, "Test path: strayed %.2f in at most, stopped %.2f in from the end",
                 testError, testEnd));

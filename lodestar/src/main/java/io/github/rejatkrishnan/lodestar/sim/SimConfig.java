@@ -22,7 +22,7 @@ public class SimConfig {
     public double grip = 0.85;
 
     /** Drag of the rollers when they roll sideways, as a fraction of the load. */
-    public double rollerDrag = 0.07;
+    public double rollerDrag = 0.12;
 
     /** Small differences between the four motors. */
     public double[] motorStrength = {1.0, 0.97, 1.02, 0.99};

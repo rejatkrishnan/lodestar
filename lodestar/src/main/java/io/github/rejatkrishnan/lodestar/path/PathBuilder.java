@@ -455,8 +455,7 @@ public final class PathBuilder {
                 } else {
                     switch (p.facing) {
                         case TURN:
-                            // Same start and end, with the turning rate easing in and out.
-                            target = from + Angles.wrap(p.turnTo - from) * f * f * f * (f * (6 * f - 15) + 10);
+                            target = from + Angles.wrap(p.turnTo - from) * easeInAndOut(f);
                             break;
                         case FORWARD:
                             target = angle;
@@ -475,6 +474,15 @@ public final class PathBuilder {
                 current = out[i];
             }
         }
+    }
+
+    /** From 0 to 1 at a steady rate, except for a smooth start and finish. */
+    private static double easeInAndOut(double f) {
+        final double ease = 0.2, rate = 1 / (1 - ease);
+        if (f > 0.5) return 1 - easeInAndOut(1 - f);
+        if (f >= ease) return rate * (f - ease / 2);
+        double u = f / ease;
+        return rate * ease * u * u * u * (1 - u / 2);
     }
 
     /**
