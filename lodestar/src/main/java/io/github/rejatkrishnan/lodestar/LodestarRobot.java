@@ -1,0 +1,296 @@
+package io.github.rejatkrishnan.lodestar;
+
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Scheduler;
+import io.github.rejatkrishnan.lodestar.control.Clock;
+import io.github.rejatkrishnan.lodestar.control.Tuning;
+import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.Odometry;
+import io.github.rejatkrishnan.lodestar.localization.TagCamera;
+import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.season.Game;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Describes one robot. Make a class called {@code Robot} that extends this one, and say what the robot
+ * has in its constructor. That is the only setup Lodestar needs.
+ *
+ * <pre>{@code
+ * public class Robot extends LodestarRobot {
+ *     public final Roller intake = add(new Roller("intake"));
+ *     public final Positions claw = add(new Positions("claw").at("open", 0.2).at("closed", 0.55));
+ *
+ *     public Robot() {
+ *         motors("frontLeft", "frontRight", "backLeft", "backRight");
+ *         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+ *         webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(35));
+ *         game(new Biobuzz());
+ *     }
+ * }
+ * }</pre>
+ *
+ * <p>Names in quotes are the ones in the robot configuration on the Driver Station. Motor directions,
+ * odometry wheel positions and motor constants are not here because Auto Tune measures them.
+ */
+public abstract class LodestarRobot {
+    /** Drives the robot. It is ready once INIT has been pressed. */
+    public Drive drive;
+
+    private interface CameraMaker {
+        TagCamera make(RobotHardware hardware, RobotCalibration calibration, TagMap map);
+    }
+
+    /** Makes the odometry from the hardware. Lets a team plug in a sensor Lodestar does not know. */
+    public interface OdometryMaker {
+        Odometry make(RobotHardware hardware, RobotCalibration calibration);
+    }
+
+    private String[] motorNames;
+    private OdometryMaker odometryMaker;
+    private String odometryKind = "none";
+    private final List<CameraMaker> cameraMakers = new ArrayList<>();
+    private final List<Mechanism> mechanisms = new ArrayList<>();
+    private final Tuning tuning = new Tuning();
+    private TagMap map = new TagMap();
+    private Game game;
+    private double length = 18, width = 18;
+    private boolean dashboardOn = true;
+    private RobotCalibration written;
+
+    private RobotHardware hardware;
+    private RobotCalibration calibration;
+    private Scheduler scheduler;
+    private Clock clock;
+    private double lastLoop, loopSeconds = 0.01, slowest;
+    private int loops;
+
+    // ---- Describing the robot ------------------------------------------------------------------------
+
+    /** The four drive motors. */
+    protected final void motors(String frontLeft, String frontRight, String backLeft, String backRight) {
+        motorNames = new String[] {frontLeft, frontRight, backLeft, backRight};
+    }
+
+    /** Odometry from a goBILDA Pinpoint with two odometry wheels plugged into it. */
+    protected final void pinpoint(String name, OdometryPod pod) {
+        odometry("Pinpoint", (h, c) -> h.pinpoint(name, pod, c));
+    }
+
+    /**
+     * Two odometry wheels plugged into motor encoder ports, plus the Control Hub's gyro.
+     *
+     * @param forward the motor port the front-to-back wheel is plugged into
+     * @param strafe the motor port the side-to-side wheel is plugged into
+     */
+    protected final void twoWheels(String forward, String strafe, OdometryPod pod) {
+        odometry("two wheels", (h, c) -> h.twoWheels(forward, strafe, pod, c));
+    }
+
+    /** Three odometry wheels plugged into motor encoder ports: two front-to-back and one side-to-side. */
+    protected final void threeWheels(String left, String right, String strafe, OdometryPod pod) {
+        odometry("three wheels", (h, c) -> h.threeWheels(left, right, strafe, pod, c));
+    }
+
+    /** Any other position sensor. */
+    protected final void odometry(String description, OdometryMaker maker) {
+        odometryKind = description;
+        odometryMaker = maker;
+    }
+
+    /** A USB webcam that looks for AprilTags. Call it again for a second camera. */
+    protected final void webcam(String name, CameraMount mount) {
+        cameraMakers.add((h, c, m) -> h.webcam(name, calibrated(c, name, mount), m));
+    }
+
+    /** A Limelight 3A that looks for AprilTags. Set pipeline 0 to AprilTags with full 3D switched on. */
+    protected final void limelight(String name, CameraMount mount) {
+        cameraMakers.add((h, c, m) -> h.limelight(name, calibrated(c, name, mount), m));
+    }
+
+    /** Any other camera. */
+    protected final void camera(TagCamera camera) {
+        cameraMakers.add((h, c, m) -> camera);
+    }
+
+    private static CameraMount calibrated(RobotCalibration c, String name, CameraMount mount) {
+        CameraMount saved = c.cameras.get(name);
+        return saved == null ? mount : mount.measuredAs(saved);
+    }
+
+    /** This season's game, such as {@code new Biobuzz()}. It says where the AprilTags are. */
+    protected final void game(Game thisSeason) {
+        game = thisSeason;
+        map = thisSeason.tags();
+    }
+
+    /** Your own AprilTags, for practice without a real field. Use it after {@code game(...)}. */
+    protected final void tags(TagMap tagMap) {
+        map = tagMap;
+    }
+
+    /** The robot's length (front to back) and width in inches. The default is 18 by 18. */
+    protected final void size(double lengthInches, double widthInches) {
+        length = lengthInches;
+        width = widthInches;
+    }
+
+    /** Adds a mechanism. Use it where you declare the mechanism as a field. */
+    protected final <M extends Mechanism> M add(M mechanism) {
+        for (Mechanism m : mechanisms) {
+            if (m.name().equals(mechanism.name())) {
+                throw new IllegalArgumentException("Two mechanisms are called \"" + mechanism.name() + "\"");
+            }
+        }
+        mechanisms.add(mechanism);
+        return mechanism;
+    }
+
+    /** Settings such as responsiveness. The defaults suit most robots. */
+    public final Tuning tuning() {
+        return tuning;
+    }
+
+    /**
+     * Calibration to use when none has been saved on the robot, such as after replacing the Control Hub.
+     * Auto Tune and the dashboard show the text to paste here.
+     */
+    protected final void calibration(String text) {
+        written = RobotCalibration.parse(text);
+    }
+
+    /** Switches the laptop dashboard off, for example at a competition. */
+    protected final void noDashboard() {
+        dashboardOn = false;
+    }
+
+    // ---- Running -------------------------------------------------------------------------------------
+
+    /** Finds every device and gets ready. {@code LodestarAuto} and {@code LodestarTeleOp} call this. */
+    public final void connect(RobotHardware from) {
+        if (motorNames == null) {
+            throw new IllegalStateException("Call motors(...) in the constructor of your Robot class.");
+        }
+        if (odometryMaker == null) {
+            throw new IllegalStateException(
+                    "Call pinpoint(...), twoWheels(...) or threeWheels(...) in the constructor of your Robot class.");
+        }
+        hardware = from;
+        clock = from.clock();
+        calibration = from.loadCalibration();
+        if (calibration == null) calibration = written != null ? written : RobotCalibration.untuned();
+        scheduler = new Scheduler(clock);
+        for (Mechanism m : mechanisms) m.doConnect(from);
+        List<TagCamera> cameras = new ArrayList<>();
+        for (CameraMaker c : cameraMakers) cameras.add(c.make(from, calibration, map));
+        drive = new Drive(from.drivetrain(motorNames, calibration.motorReversed),
+                odometryMaker.make(from, calibration), cameras, map, calibration, tuning, clock);
+        lastLoop = clock.seconds();
+        loops = 0;
+        slowest = 0;
+        if (dashboardOn) Dashboard.attach(this);
+    }
+
+    /** Reads the sensors, runs the commands and moves the robot. Called over and over. */
+    public final void loop() {
+        hardware.beginLoop();
+        drive.sense();
+        double now = clock.seconds();
+        double dt = now - lastLoop;
+        lastLoop = now;
+        if (loops++ > 5) {
+            loopSeconds += 0.05 * (dt - loopSeconds);
+            slowest = Math.max(slowest * 0.995, dt);
+        }
+        if (dashboardOn) Dashboard.beforeCommands(this);
+        scheduler.update();
+        for (int i = 0; i < mechanisms.size(); i++) mechanisms.get(i).doUpdate(dt);
+        drive.act();
+        if (dashboardOn) Dashboard.afterLoop(this);
+    }
+
+    /** Stops everything. */
+    public final void close() {
+        if (scheduler != null) scheduler.cancelAll();
+        for (Mechanism m : mechanisms) m.doStop();
+        if (drive != null) drive.close();
+        if (dashboardOn) Dashboard.detach(this);
+    }
+
+    /** Starts a command. */
+    public final void run(Command command) {
+        scheduler.start(command);
+    }
+
+    // ---- Looking at the robot --------------------------------------------------------------------------
+
+    public final Scheduler scheduler() {
+        return scheduler;
+    }
+
+    public final List<Mechanism> mechanisms() {
+        return Collections.unmodifiableList(mechanisms);
+    }
+
+    public final TagMap map() {
+        return map;
+    }
+
+    /** This season's game, or null if the robot was not told. */
+    public final Game game() {
+        return game;
+    }
+
+    public final RobotCalibration calibration() {
+        return calibration;
+    }
+
+    public final RobotHardware hardware() {
+        return hardware;
+    }
+
+    /** Saves new calibration on the robot. It is used the next time INIT is pressed. */
+    public final void saveCalibration(RobotCalibration newCalibration) {
+        calibration = newCalibration;
+        hardware.saveCalibration(newCalibration);
+    }
+
+    public final double length() {
+        return length;
+    }
+
+    public final double width() {
+        return width;
+    }
+
+    /** What kind of odometry the robot has. */
+    public final String odometryKind() {
+        return odometryKind;
+    }
+
+    /** The drive motors' names, in the order front left, front right, back left, back right. */
+    public final String[] motorNames() {
+        return motorNames.clone();
+    }
+
+    /** Loops per second. */
+    public final double loopRate() {
+        return 1 / Math.max(1e-4, loopSeconds);
+    }
+
+    /** The slowest recent loop, in milliseconds. */
+    public final double slowestLoopMillis() {
+        return slowest * 1000;
+    }
+
+    /** Where the robot is on the field. Short for {@code drive.pose()}. */
+    public final Pose pose() {
+        return drive.pose();
+    }
+}

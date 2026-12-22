@@ -1,0 +1,217 @@
+package io.github.rejatkrishnan.lodestar.path;
+
+import io.github.rejatkrishnan.lodestar.geometry.Angles;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
+import java.util.List;
+
+/**
+ * A route for the robot: where to drive, which way to face along the way, and what to do as it goes.
+ *
+ * <pre>{@code
+ * Path toLoadingZone = Path.from(44, -12.75, 180)
+ *         .curveTo(20, -50,  -35, -56)     // bend toward (20, -50), end at (-35, -56)
+ *         .turnTo(90)                       // and arrive facing 90 degrees
+ *         .build();
+ * }</pre>
+ *
+ * <p>A path says nothing about time. Lodestar works out the fastest safe speed at every point from what
+ * the auto-tuner learned about your robot.
+ */
+public final class Path {
+    final double[] x, y, tx, ty, curvature, heading, headingRate, headingAccel, speedLimit;
+    private final double length, step;
+    private final Pose start, end;
+    private final List<PathEvent> events;
+    private final boolean stopAtEnd;
+    private final double grip;
+
+    Path(
+            double length, double[] x, double[] y, double[] tx, double[] ty, double[] curvature,
+            double[] heading, double[] headingRate, double[] headingAccel, double[] speedLimit,
+            List<PathEvent> events, boolean stopAtEnd, double grip) {
+        this.length = length;
+        this.step = length / (x.length - 1);
+        this.x = x;
+        this.y = y;
+        this.tx = tx;
+        this.ty = ty;
+        this.curvature = curvature;
+        this.heading = heading;
+        this.headingRate = headingRate;
+        this.headingAccel = headingAccel;
+        this.speedLimit = speedLimit;
+        this.events = events;
+        this.stopAtEnd = stopAtEnd;
+        this.grip = grip;
+        this.start = new Pose(x[0], y[0], heading[0]);
+        int n = x.length - 1;
+        this.end = new Pose(x[n], y[n], Angles.wrap(heading[n]));
+    }
+
+    /** Starts a path at a pose: x and y in inches, heading in degrees. */
+    public static PathBuilder from(double x, double y, double headingDegrees) {
+        return new PathBuilder(Pose.of(x, y, headingDegrees));
+    }
+
+    /** Starts a path at a pose. */
+    public static PathBuilder from(Pose start) {
+        return new PathBuilder(start);
+    }
+
+    /** Starts a path where another one ends. */
+    public static PathBuilder after(Path previous) {
+        return new PathBuilder(previous.end());
+    }
+
+    public Pose start() {
+        return start;
+    }
+
+    public Pose end() {
+        return end;
+    }
+
+    /** Length in inches. */
+    public double length() {
+        return length;
+    }
+
+    public List<PathEvent> events() {
+        return events;
+    }
+
+    /** False when the path was built with {@link PathBuilder#dontStop()}. */
+    public boolean stopsAtEnd() {
+        return stopAtEnd;
+    }
+
+    /** Fraction of the tire grip this path may use, 0 to 1. */
+    public double grip() {
+        return grip;
+    }
+
+    /** Number of evenly spaced points the path is stored as. */
+    public int size() {
+        return x.length;
+    }
+
+    /** Inches between stored points. */
+    public double step() {
+        return step;
+    }
+
+    /** The speed limit you set at a stored point, in inches per second. */
+    public double speedLimitAt(int index) {
+        return speedLimit[index];
+    }
+
+    /** The pose at a fraction of the way along, from 0 to 1. */
+    public Pose poseAt(double fraction) {
+        PathSample p = new PathSample();
+        sample(fraction * length, p);
+        return new Pose(p.x, p.y, p.heading);
+    }
+
+    /** Fills {@code out} with the point {@code s} inches along the path. */
+    public void sample(double s, PathSample out) {
+        if (s < 0) s = 0;
+        if (s > length) s = length;
+        double u = s / step;
+        int i = Math.min((int) u, x.length - 2);
+        double f = u - i;
+        int j = i + 1;
+        double h = step;
+        // Cubic Hermite for position: exact at the stored points and smooth between them.
+        double f2 = f * f, f3 = f2 * f;
+        double a = 2 * f3 - 3 * f2 + 1, b = f3 - 2 * f2 + f, c = -2 * f3 + 3 * f2, d = f3 - f2;
+        out.s = s;
+        out.x = a * x[i] + b * h * tx[i] + c * x[j] + d * h * tx[j];
+        out.y = a * y[i] + b * h * ty[i] + c * y[j] + d * h * ty[j];
+        double ttx = tx[i] + (tx[j] - tx[i]) * f, tty = ty[i] + (ty[j] - ty[i]) * f;
+        double n = Math.hypot(ttx, tty);
+        out.tx = n < 1e-9 ? tx[i] : ttx / n;
+        out.ty = n < 1e-9 ? ty[i] : tty / n;
+        out.curvature = curvature[i] + (curvature[j] - curvature[i]) * f;
+        out.heading = a * heading[i] + b * h * headingRate[i] + c * heading[j] + d * h * headingRate[j];
+        out.headingRate = headingRate[i] + (headingRate[j] - headingRate[i]) * f;
+        out.headingAccel = headingAccel[i] + (headingAccel[j] - headingAccel[i]) * f;
+    }
+
+    /**
+     * Distance along the path of the point closest to (px, py), searching near {@code guess} so that a
+     * path which crosses itself is followed in order.
+     */
+    public double closest(double px, double py, double guess, PathSample scratch) {
+        double s = guess;
+        double window = 6;
+        double bestS = s, best = Double.MAX_VALUE;
+        double from = Math.max(0, guess - 2), to = Math.min(length, guess + window);
+        int i0 = (int) (from / step), i1 = Math.min(x.length - 1, (int) Math.ceil(to / step));
+        for (int i = i0; i <= i1; i++) {
+            double dx = px - x[i], dy = py - y[i];
+            double dist = dx * dx + dy * dy;
+            if (dist < best) {
+                best = dist;
+                bestS = i * step;
+            }
+        }
+        s = bestS;
+        for (int k = 0; k < 3; k++) {
+            sample(s, scratch);
+            double dx = px - scratch.x, dy = py - scratch.y;
+            double along = dx * scratch.tx + dy * scratch.ty;
+            double across = -dx * scratch.ty + dy * scratch.tx;
+            double denominator = Math.max(0.3, 1 - scratch.curvature * across);
+            double move = along / denominator;
+            move = Math.max(-step * 1.5, Math.min(step * 1.5, move));
+            s = Math.max(0, Math.min(length, s + move));
+        }
+        sample(s, scratch);
+        return s;
+    }
+
+    /** The same path turned half way around the field center. See {@link Pose#rotated()}. */
+    public Path rotated() {
+        int n = x.length;
+        double[] nx = new double[n], ny = new double[n], ntx = new double[n], nty = new double[n];
+        double[] nh = new double[n];
+        for (int i = 0; i < n; i++) {
+            nx[i] = -x[i];
+            ny[i] = -y[i];
+            ntx[i] = -tx[i];
+            nty[i] = -ty[i];
+            nh[i] = heading[i] + Math.PI;
+        }
+        return new Path(length, nx, ny, ntx, nty, curvature, nh, headingRate, headingAccel,
+                speedLimit, events, stopAtEnd, grip);
+    }
+
+    /** The same path reflected across the line between the alliances. See {@link Pose#mirrored()}. */
+    public Path mirrored() {
+        int n = x.length;
+        double[] ny = new double[n], nty = new double[n], nk = new double[n];
+        double[] nh = new double[n], nr = new double[n], na = new double[n];
+        for (int i = 0; i < n; i++) {
+            ny[i] = -y[i];
+            nty[i] = -ty[i];
+            nk[i] = -curvature[i];
+            nh[i] = -heading[i];
+            nr[i] = -headingRate[i];
+            na[i] = -headingAccel[i];
+        }
+        return new Path(length, x, ny, tx, nty, nk, nh, nr, na, speedLimit, events, stopAtEnd, grip);
+    }
+
+    /** The corners of the path as points, handy for drawing it. */
+    public Vec2[] points(int count) {
+        Vec2[] out = new Vec2[count];
+        for (int i = 0; i < count; i++) out[i] = poseAt(i / (double) (count - 1)).position();
+        return out;
+    }
+
+    @Override
+    public String toString() {
+        return "Path " + start + " to " + end + ", " + Math.round(length) + " in";
+    }
+}

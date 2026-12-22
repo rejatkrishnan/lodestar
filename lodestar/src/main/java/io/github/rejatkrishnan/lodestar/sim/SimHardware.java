@@ -1,0 +1,179 @@
+package io.github.rejatkrishnan.lodestar.sim;
+
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.control.Clock;
+import io.github.rejatkrishnan.lodestar.control.Drivetrain;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
+import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
+import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.Odometry;
+import io.github.rejatkrishnan.lodestar.localization.TagCamera;
+import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
+import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
+import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/** A whole simulated robot. Your {@code Robot} class runs on it unchanged. */
+public final class SimHardware implements RobotHardware {
+    public final MecanumSim sim;
+    public final SimPods pods;
+    public SimField field;
+
+    /** Which drive motors are wired backward. The code has to find this out. */
+    public boolean[] motorsBackward = {true, false, true, false};
+
+    /** How far off the cameras' measured mounts are, in inches and degrees. */
+    public double mountError = 0.4, mountAngleError = 0.6;
+
+    private final Map<String, SimMotor> motors = new HashMap<>();
+    private final List<SimCamera> cameras = new ArrayList<>();
+    private RobotCalibration calibration;
+    private final Random random;
+    private final long seed;
+
+    public SimHardware(SimConfig config, long seed) {
+        this.sim = new MecanumSim(config);
+        this.pods = new SimPods(sim, seed);
+        this.random = new Random(seed + 77);
+        this.seed = seed;
+    }
+
+    /** Puts the robot somewhere without the robot knowing. */
+    public void place(Pose pose) {
+        sim.place(pose);
+        pods.replaced();
+    }
+
+    /** Moves the world forward. Call this once per loop with how long the loop took. */
+    public void advance(double seconds) {
+        double left = seconds;
+        while (left > 1e-9) {
+            double dt = Math.min(0.001, left);
+            sim.advance(dt);
+            pods.roll(dt);
+            for (SimMotor m : motors.values()) m.advance(dt, sim.voltage());
+            for (SimCamera c : cameras) c.advance();
+            left -= dt;
+        }
+    }
+
+    /** Gives the simulated motors loads that suit the mechanisms they drive. */
+    public void matchMechanisms(LodestarRobot robot) {
+        for (Mechanism m : robot.mechanisms()) {
+            SimMotor motor = motors.get(m.name());
+            if (motor == null) continue;
+            if (m instanceof Flywheel) motor.timeConstant = 0.45;
+        }
+    }
+
+    public SimMotor simMotor(String name) {
+        return motors.get(name);
+    }
+
+    public List<SimCamera> cameras() {
+        return cameras;
+    }
+
+    @Override
+    public Clock clock() {
+        return sim;
+    }
+
+    @Override
+    public void beginLoop() {}
+
+    @Override
+    public Drivetrain drivetrain(String[] names, boolean[] reversed) {
+        double[] sign = new double[4];
+        for (int i = 0; i < 4; i++) sign[i] = reversed[i] == motorsBackward[i] ? 1 : -1;
+        return new Drivetrain() {
+            @Override
+            public void setPowers(double fl, double fr, double bl, double br) {
+                sim.setPowers(fl * sign[0], fr * sign[1], bl * sign[2], br * sign[3]);
+            }
+
+            @Override
+            public double voltage() {
+                return sim.voltage();
+            }
+        };
+    }
+
+    @Override
+    public Odometry pinpoint(String name, OdometryPod pod, RobotCalibration c) {
+        return WheelOdometry.twoWheels(pods::forward, pods::strafe, pods::gyro, c.pods, sim);
+    }
+
+    @Override
+    public Odometry twoWheels(String forward, String strafe, OdometryPod pod, RobotCalibration c) {
+        return WheelOdometry.twoWheels(pods::forward, pods::strafe, pods::gyro, c.pods, sim);
+    }
+
+    @Override
+    public Odometry threeWheels(String left, String right, String strafe, OdometryPod pod, RobotCalibration c) {
+        return WheelOdometry.threeWheels(
+                pods::forward, pods::forwardRight, pods::strafe, pods::gyro, c.pods, sim);
+    }
+
+    @Override
+    public TagCamera webcam(String name, CameraMount mount, TagMap map) {
+        if (field == null) field = new SimField(map);
+        CameraMount real = new CameraMount(
+                mount.forward + mountError * random.nextGaussian(), mount.left + mountError * random.nextGaussian(),
+                mount.up + mountError * random.nextGaussian(), mount.yaw + mountAngleError * random.nextGaussian(),
+                mount.pitch + mountAngleError * random.nextGaussian(),
+                mount.roll + mountAngleError * random.nextGaussian());
+        SimCamera c = new SimCamera(sim, field, name, mount, real, seed + 5 + cameras.size());
+        cameras.add(c);
+        return c;
+    }
+
+    @Override
+    public TagCamera limelight(String name, CameraMount mount, TagMap map) {
+        SimCamera c = (SimCamera) webcam(name, mount, map);
+        c.focalPixels = 1220;
+        c.delay = 0.035;
+        return c;
+    }
+
+    @Override
+    public RobotCalibration loadCalibration() {
+        return calibration;
+    }
+
+    @Override
+    public void saveCalibration(RobotCalibration newCalibration) {
+        calibration = newCalibration;
+    }
+
+    @Override
+    public MotorIO motor(String name) {
+        return motors.computeIfAbsent(name, n -> new SimMotor());
+    }
+
+    @Override
+    public ServoIO servo(String name) {
+        return position -> {};
+    }
+
+    @Override
+    public CrServoIO crServo(String name) {
+        return power -> {};
+    }
+
+    @Override
+    public double voltage() {
+        return sim.voltage();
+    }
+}

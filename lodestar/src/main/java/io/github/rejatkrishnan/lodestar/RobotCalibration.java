@@ -1,0 +1,195 @@
+package io.github.rejatkrishnan.lodestar;
+
+import io.github.rejatkrishnan.lodestar.control.DriveModel;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Properties;
+import java.util.TreeSet;
+
+/**
+ * Everything the tuning OpModes measured about one robot. It is saved in a small text file on the
+ * Control Hub and loaded each time you press INIT, so there are no numbers to copy.
+ */
+public final class RobotCalibration {
+    /** True for each drive motor that must be reversed: front left, front right, back left, back right. */
+    public final boolean[] motorReversed;
+
+    public final PodCalibration pods;
+    public final DriveModel model;
+
+    /** Camera mounts by camera name, for the cameras that have been calibrated. */
+    public final Map<String, CameraMount> cameras;
+
+    /** False until Auto Tune has finished. */
+    public final boolean tuned;
+
+    public RobotCalibration(
+            boolean[] motorReversed, PodCalibration pods, DriveModel model,
+            Map<String, CameraMount> cameras, boolean tuned) {
+        this.motorReversed = motorReversed.clone();
+        this.pods = pods;
+        this.model = model;
+        this.cameras = new LinkedHashMap<>(cameras);
+        this.tuned = tuned;
+    }
+
+    /** What a robot uses before it has been tuned: left motors reversed, and typical numbers. */
+    public static RobotCalibration untuned() {
+        return new RobotCalibration(new boolean[] {true, false, true, false}, PodCalibration.none(),
+                DriveModel.untuned(), new LinkedHashMap<>(), false);
+    }
+
+    public RobotCalibration withDrive(boolean[] reversed, PodCalibration newPods, DriveModel newModel) {
+        return new RobotCalibration(reversed, newPods, newModel, cameras, true);
+    }
+
+    public RobotCalibration withCamera(String name, CameraMount mount) {
+        Map<String, CameraMount> all = new LinkedHashMap<>(cameras);
+        all.put(name, mount);
+        return new RobotCalibration(motorReversed, pods, model, all, tuned);
+    }
+
+    // ---- Saving --------------------------------------------------------------------------------
+
+    public Properties toProperties() {
+        Properties p = new Properties();
+        p.setProperty("version", "1");
+        p.setProperty("tuned", Boolean.toString(tuned));
+        String[] wheels = {"frontLeft", "frontRight", "backLeft", "backRight"};
+        for (int i = 0; i < 4; i++) p.setProperty("motor." + wheels[i] + ".reversed", Boolean.toString(motorReversed[i]));
+        put(p, "pod.forward.left", pods.forwardLeft);
+        put(p, "pod.forwardRight.left", pods.forwardRightLeft);
+        put(p, "pod.strafe.forward", pods.strafeForward);
+        p.setProperty("pod.forward.reversed", Boolean.toString(pods.forwardReversed));
+        p.setProperty("pod.forwardRight.reversed", Boolean.toString(pods.forwardRightReversed));
+        p.setProperty("pod.strafe.reversed", Boolean.toString(pods.strafeReversed));
+        put(p, "drive.kS.forward", model.kSx);
+        put(p, "drive.kS.strafe", model.kSy);
+        put(p, "drive.kS.turn", model.kSw);
+        put(p, "drive.kV.forward", model.kVx);
+        put(p, "drive.kV.strafe", model.kVy);
+        put(p, "drive.kV.turn", model.kVw);
+        put(p, "drive.kA.forward", model.kAx);
+        put(p, "drive.kA.strafe", model.kAy);
+        put(p, "drive.kA.turn", model.kAw);
+        put(p, "drive.maxAccel.forward", model.maxAccelX);
+        put(p, "drive.maxAccel.strafe", model.maxAccelY);
+        put(p, "drive.maxAccel.turn", model.maxAccelW);
+        put(p, "drive.latency", model.latency);
+        int i = 0;
+        for (Map.Entry<String, CameraMount> e : cameras.entrySet()) {
+            String k = "camera." + i++ + ".";
+            CameraMount m = e.getValue();
+            p.setProperty(k + "name", e.getKey());
+            put(p, k + "forward", m.forward);
+            put(p, k + "left", m.left);
+            put(p, k + "up", m.up);
+            put(p, k + "yaw", m.yaw);
+            put(p, k + "pitch", m.pitch);
+            put(p, k + "roll", m.roll);
+        }
+        return p;
+    }
+
+    public static RobotCalibration fromProperties(Properties p) {
+        String[] wheels = {"frontLeft", "frontRight", "backLeft", "backRight"};
+        boolean[] reversed = new boolean[4];
+        for (int i = 0; i < 4; i++) reversed[i] = flag(p, "motor." + wheels[i] + ".reversed");
+        PodCalibration pods = new PodCalibration(
+                number(p, "pod.forward.left"), number(p, "pod.forwardRight.left"), number(p, "pod.strafe.forward"),
+                flag(p, "pod.forward.reversed"), flag(p, "pod.forwardRight.reversed"),
+                flag(p, "pod.strafe.reversed"));
+        DriveModel model = new DriveModel(
+                number(p, "drive.kS.forward"), number(p, "drive.kS.strafe"), number(p, "drive.kS.turn"),
+                number(p, "drive.kV.forward"), number(p, "drive.kV.strafe"), number(p, "drive.kV.turn"),
+                number(p, "drive.kA.forward"), number(p, "drive.kA.strafe"), number(p, "drive.kA.turn"),
+                number(p, "drive.maxAccel.forward"), number(p, "drive.maxAccel.strafe"),
+                number(p, "drive.maxAccel.turn"), number(p, "drive.latency"));
+        if (!model.isPlausible()) throw new IllegalArgumentException("the drive numbers make no sense");
+        Map<String, CameraMount> cameras = new LinkedHashMap<>();
+        for (int i = 0; p.getProperty("camera." + i + ".name") != null; i++) {
+            String k = "camera." + i + ".";
+            cameras.put(p.getProperty(k + "name"), new CameraMount(
+                    number(p, k + "forward"), number(p, k + "left"), number(p, k + "up"),
+                    number(p, k + "yaw"), number(p, k + "pitch"), number(p, k + "roll")));
+        }
+        return new RobotCalibration(reversed, pods, model, cameras, flag(p, "tuned"));
+    }
+
+    /** All of it on one line, to paste into {@code calibration("...")} in Robot.java. */
+    public String toText() {
+        Properties p = toProperties();
+        StringBuilder out = new StringBuilder();
+        for (String key : new TreeSet<>(p.stringPropertyNames())) {
+            String value = p.getProperty(key);
+            if (!key.endsWith("name") && value.length() > 9 && value.indexOf('.') >= 0 && value.indexOf('E') < 0) {
+                value = String.format(Locale.US, "%.6f", Double.parseDouble(value));
+            }
+            if (out.length() > 0) out.append("; ");
+            out.append(key).append('=').append(value);
+        }
+        return out.toString();
+    }
+
+    /** Reads what {@link #toText} wrote. */
+    public static RobotCalibration parse(String text) {
+        Properties p = new Properties();
+        for (String pair : text.split(";")) {
+            int equals = pair.indexOf('=');
+            if (equals > 0) p.setProperty(pair.substring(0, equals).trim(), pair.substring(equals + 1).trim());
+        }
+        return fromProperties(p);
+    }
+
+    private static void put(Properties p, String key, double value) {
+        p.setProperty(key, Double.toString(value));
+    }
+
+    private static double number(Properties p, String key) {
+        String v = p.getProperty(key);
+        if (v == null) throw new IllegalArgumentException("\"" + key + "\" is missing");
+        return Double.parseDouble(v.trim());
+    }
+
+    private static boolean flag(Properties p, String key) {
+        String v = p.getProperty(key);
+        if (v == null) throw new IllegalArgumentException("\"" + key + "\" is missing");
+        return Boolean.parseBoolean(v.trim());
+    }
+
+    /** Saves to a file, replacing it only once the new one is completely written. */
+    public void save(File file) throws IOException {
+        File folder = file.getParentFile();
+        if (folder != null && !folder.isDirectory() && !folder.mkdirs()) {
+            throw new IOException("Could not create " + folder);
+        }
+        File temporary = new File(file.getPath() + ".new");
+        try (OutputStream out = new FileOutputStream(temporary)) {
+            toProperties().store(out, "Lodestar calibration. Written by the tuning OpModes.");
+        }
+        if (file.exists() && !file.delete()) throw new IOException("Could not replace " + file);
+        if (!temporary.renameTo(file)) throw new IOException("Could not write " + file);
+    }
+
+    /** Loads a file saved by {@link #save}. */
+    public static RobotCalibration load(File file) throws IOException {
+        Properties p = new Properties();
+        try (InputStream in = new FileInputStream(file)) {
+            p.load(in);
+        }
+        try {
+            return fromProperties(p);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(file + " is damaged: " + e.getMessage() + ". Run Auto Tune again.", e);
+        }
+    }
+}

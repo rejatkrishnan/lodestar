@@ -1,0 +1,102 @@
+package io.github.rejatkrishnan.lodestar.mechanism;
+
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.hardware.Devices;
+import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * A servo with named positions: a claw, a gate, a wrist, a hood.
+ *
+ * <pre>{@code
+ * public final Positions claw = add(new Positions("claw").at("open", 0.20).at("closed", 0.55));
+ * ...
+ * robot.claw.to("closed")
+ * }</pre>
+ *
+ * <p>Servos cannot say when they arrive, so each move waits a set time before it counts as finished.
+ * Change that time with {@link #moveTime}.
+ */
+public final class Positions extends Mechanism {
+    private final String[] names;
+    private final Map<String, Double> positions = new LinkedHashMap<>();
+    private ServoIO[] servos = new ServoIO[0];
+    private double moveTime = 0.3;
+    private String startAt;
+    private String current = "not set";
+
+    /** @param servoNames names from the robot configuration; several servos move together */
+    public Positions(String... servoNames) {
+        super(servoNames[0]);
+        names = servoNames;
+    }
+
+    /** Adds a named position, from 0 to 1. */
+    public Positions at(String positionName, double position) {
+        positions.put(positionName, position);
+        return this;
+    }
+
+    /** Moves here when INIT is pressed. Without this the servo stays limp until its first command. */
+    public Positions startAt(String positionName) {
+        lookUp(positionName);
+        startAt = positionName;
+        return this;
+    }
+
+    /** Seconds a move takes. The default is 0.3. */
+    public Positions moveTime(double seconds) {
+        moveTime = seconds;
+        return this;
+    }
+
+    @Override
+    protected void connect(Devices devices) {
+        servos = new ServoIO[names.length];
+        for (int i = 0; i < names.length; i++) servos[i] = devices.servo(names[i]);
+        if (startAt != null) set(startAt);
+    }
+
+    /** Moves to a named position and finishes once the servo has had time to get there. */
+    public Command to(String positionName) {
+        lookUp(positionName); // a typo fails now, not half way through a match
+        return new Command() {
+            @Override
+            protected void start() {
+                set(positionName);
+            }
+
+            @Override
+            protected boolean isDone() {
+                return elapsed() >= moveTime;
+            }
+        }.needs(this).named(name() + " " + positionName);
+    }
+
+    /** Moves right away, without a command. */
+    public void set(String positionName) {
+        double p = lookUp(positionName);
+        current = positionName;
+        for (ServoIO s : servos) s.setPosition(p);
+    }
+
+    private double lookUp(String positionName) {
+        Double p = positions.get(positionName);
+        if (p == null) {
+            throw new IllegalArgumentException("\"" + name() + "\" has no position called \"" + positionName
+                    + "\". It has: " + positions.keySet());
+        }
+        return p;
+    }
+
+    /** The name of the last position it was sent to. */
+    public String position() {
+        return current;
+    }
+
+    @Override
+    public String status() {
+        return current;
+    }
+}

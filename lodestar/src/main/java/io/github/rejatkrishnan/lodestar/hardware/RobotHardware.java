@@ -1,0 +1,37 @@
+package io.github.rejatkrishnan.lodestar.hardware;
+
+import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.control.Clock;
+import io.github.rejatkrishnan.lodestar.control.Drivetrain;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.Odometry;
+import io.github.rejatkrishnan.lodestar.localization.TagCamera;
+import io.github.rejatkrishnan.lodestar.localization.TagMap;
+
+/** Makes the parts of a robot. One version talks to the real hubs and another to the simulator. */
+public interface RobotHardware extends Devices {
+    Clock clock();
+
+    /** Called at the start of every loop, to read each hub once. */
+    void beginLoop();
+
+    Drivetrain drivetrain(String[] motorNames, boolean[] reversed);
+
+    Odometry pinpoint(String name, OdometryPod pod, RobotCalibration calibration);
+
+    Odometry twoWheels(String forward, String strafe, OdometryPod pod, RobotCalibration calibration);
+
+    Odometry threeWheels(String left, String right, String strafe, OdometryPod pod, RobotCalibration calibration);
+
+    TagCamera webcam(String name, CameraMount mount, TagMap map);
+
+    TagCamera limelight(String name, CameraMount mount, TagMap map);
+
+    /** Reads the battery on every loop instead of now and then. The auto-tuner needs this. */
+    default void readVoltageOften(boolean often) {}
+
+    /** Loads the saved calibration, or returns null if there is none. */
+    RobotCalibration loadCalibration();
+
+    void saveCalibration(RobotCalibration calibration);
+}

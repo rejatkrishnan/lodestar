@@ -1,0 +1,104 @@
+package io.github.rejatkrishnan.lodestar.mechanism;
+
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Commands;
+import io.github.rejatkrishnan.lodestar.hardware.Devices;
+
+/**
+ * A part of the robot other than the drivetrain. Lodestar comes with {@link Flywheel} for launchers,
+ * {@link Roller} for intakes and feeders, {@link Positions} for claws and other servos, and {@link
+ * PositionMotor} for lifts, arms and turrets.
+ *
+ * <p>To make your own, extend this class. A mechanism has three places for code:
+ *
+ * <ul>
+ *   <li>{@link #connect} gets the motors and servos. It runs once when INIT is pressed.
+ *   <li>{@link #update} runs every loop, after the commands. Put control code here.
+ *   <li>Methods that return a {@link Command} are what the rest of your code uses.
+ * </ul>
+ *
+ * <pre>{@code
+ * public class Hopper extends Mechanism {
+ *     private ServoIO gate;
+ *
+ *     public Hopper() { super("hopper"); }
+ *
+ *     protected void connect(Devices devices) { gate = devices.servo("gate"); }
+ *
+ *     public Command release() {
+ *         return command("release", () -> gate.setPosition(0.7)).then(waitSeconds(0.25));
+ *     }
+ * }
+ * }</pre>
+ */
+public abstract class Mechanism {
+    private final String name;
+
+    protected Mechanism(String name) {
+        this.name = name;
+    }
+
+    public final String name() {
+        return name;
+    }
+
+    /** Gets the devices this mechanism uses. Called once, during init. */
+    protected abstract void connect(Devices devices);
+
+    /**
+     * Called every loop after the commands have run.
+     *
+     * @param dt seconds since the last loop
+     */
+    protected void update(double dt) {}
+
+    /** Turns everything off. Called when the OpMode ends. */
+    protected void stop() {}
+
+    /** One line for telemetry, or null for nothing. */
+    public String status() {
+        return null;
+    }
+
+    /** A command for this mechanism that runs some code once. */
+    protected final Command command(String label, Runnable action) {
+        return Commands.run(action).needs(this).named(name + " " + label);
+    }
+
+    /** A command for this mechanism that runs code when it starts and other code when it stops. */
+    protected final Command whileRunning(String label, Runnable onStart, Runnable onStop) {
+        return new Command() {
+            @Override
+            protected void start() {
+                onStart.run();
+            }
+
+            @Override
+            protected void end(boolean interrupted) {
+                onStop.run();
+            }
+        }.needs(this).named(name + " " + label);
+    }
+
+    // The robot calls these. They are separate so that connect, update and stop can stay protected.
+
+    /** For internal use. */
+    public final void doConnect(Devices devices) {
+        connect(devices);
+    }
+
+    /** For internal use. */
+    public final void doUpdate(double dt) {
+        update(dt);
+    }
+
+    /** For internal use. */
+    public final void doStop() {
+        stop();
+    }
+
+    @Override
+    public String toString() {
+        return name;
+    }
+}

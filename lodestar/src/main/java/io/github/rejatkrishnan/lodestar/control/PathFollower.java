@@ -1,0 +1,351 @@
+package io.github.rejatkrishnan.lodestar.control;
+
+import io.github.rejatkrishnan.lodestar.geometry.Angles;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.path.PathSample;
+
+/**
+ * Drives the robot along a {@link Path} and holds it at the end.
+ *
+ * <p>Every loop it does the following:
+ *
+ * <ol>
+ *   <li>Predicts where the robot will be when this command reaches the wheels.
+ *   <li>Finds the closest point on the path to that spot.
+ *   <li>Works out the acceleration needed to follow the bend, turn with the path and remove any error.
+ *   <li>Gives everything the wheels have left to speed along the path, up to the {@link SpeedPlan}.
+ *   <li>Converts that into voltages with the tuned motor model and the present battery voltage.
+ * </ol>
+ *
+ * <p>Teams normally use {@link Drive} and never touch this class.
+ */
+public final class PathFollower {
+    /** What the follower is doing. */
+    public enum Mode { IDLE, PATH, HOLD }
+
+    private final DriveModel model;
+    private final Tuning tuning;
+    private final MotionObserver observer;
+    private final WheelSolver solver;
+    private final PathSample at = new PathSample();
+    private final double[] out = new double[4];
+
+    private Mode mode = Mode.IDLE;
+    private Path path;
+    private SpeedPlan plan;
+    private Pose target = Pose.ZERO;
+    private double s;
+    private double startedAt, arrivedAt, expected, pathSpeedCap = Double.MAX_VALUE;
+    private boolean finished = true;
+    private boolean timedOut;
+    private double slowSince = Double.NaN;
+    private double loop = 0.012, lastTime = Double.NaN;
+    private double crossTrack, headingError, targetSpeed;
+
+    public PathFollower(DriveModel model, Tuning tuning) {
+        this.model = model;
+        this.tuning = tuning;
+        this.observer = new MotionObserver(model);
+        this.solver = new WheelSolver(model);
+    }
+
+    /** Starts following a path. */
+    public void follow(Path newPath, double now, double volts) {
+        path = newPath;
+        plan = SpeedPlan.compute(newPath, model, planningVolts(volts), tuning.grip, tuning.positionGain());
+        expected = SpeedPlan.estimateSeconds(newPath, plan, model, planningVolts(volts), tuning.grip);
+        s = 0;
+        startedAt = now;
+        arrivedAt = Double.NaN;
+        slowSince = Double.NaN;
+        finished = false;
+        timedOut = false;
+        mode = Mode.PATH;
+        target = newPath.end();
+    }
+
+    /** Holds a pose until told otherwise. */
+    public void hold(Pose pose, double now) {
+        target = pose;
+        mode = Mode.HOLD;
+        path = null;
+        finished = false;
+        timedOut = false;
+        startedAt = now;
+        arrivedAt = now;
+        expected = 0;
+        slowSince = Double.NaN;
+    }
+
+    /** Stops controlling the wheels. */
+    public void idle() {
+        mode = Mode.IDLE;
+        path = null;
+        finished = true;
+        observer.reset();
+    }
+
+    /** The battery sags under load, so plan with a little less than it reads. */
+    private static double planningVolts(double volts) {
+        return Math.max(8, Math.min(volts, 13) * 0.93);
+    }
+
+    /**
+     * Computes the next wheel powers.
+     *
+     * @param sensed when the pose and velocity were measured
+     * @param now when the powers will be sent
+     * @param measured robot-frame velocity
+     * @return powers in the order front left, front right, back left, back right; reused every call
+     */
+    public double[] update(double sensed, double now, Pose pose, Twist measured, double volts) {
+        if (!Double.isNaN(lastTime) && now > lastTime && now - lastTime < 0.1) {
+            loop += 0.1 * (now - lastTime - loop);
+        }
+        lastTime = now;
+        observer.measure(sensed, measured);
+        if (mode == Mode.IDLE) {
+            out[0] = out[1] = out[2] = out[3] = 0;
+            return out;
+        }
+        double safeVolts = Math.max(7, Math.min(volts, 14.5));
+        observer.predict(pose, sensed, now + model.latency + loop / 2);
+        if (mode == Mode.PATH) followPath(safeVolts, now);
+        if (mode == Mode.HOLD) holdTarget(safeVolts, pose, now);
+        observer.sent(now, out, safeVolts);
+        return out;
+    }
+
+    private void followPath(double volts, double now) {
+        s = path.closest(observer.px, observer.py, s, at);
+        double remaining = path.length() - s;
+        boolean stops = path.stopsAtEnd();
+        if (remaining < (stops ? 0.35 : 0.5)) {
+            if (stops) {
+                mode = Mode.HOLD;
+                arrivedAt = now;
+            } else {
+                finished = true;
+                // Keep rolling along the last direction until the next path takes over.
+                if (now - startedAt > expected * 3 + 2) idle();
+            }
+            if (mode == Mode.HOLD) return;
+        }
+
+        double c = Math.cos(observer.pHeading), sn = Math.sin(observer.pHeading);
+        double fieldVx = observer.pvx * c - observer.pvy * sn;
+        double fieldVy = observer.pvx * sn + observer.pvy * c;
+        double nx = -at.ty, ny = at.tx;
+        crossTrack = (observer.px - at.x) * nx + (observer.py - at.y) * ny;
+        double along = fieldVx * at.tx + fieldVy * at.ty;
+        double across = fieldVx * nx + fieldVy * ny;
+        headingError = Angles.wrap(at.heading - observer.pHeading);
+        double progress = along / Math.max(0.3, 1 - at.curvature * crossTrack);
+
+        // Across the path: bend with it, and close the error without overshooting.
+        double room = tuning.correctionShare * Math.min(model.maxAccelX, model.maxAccelY);
+        double wantAcross = approach(-crossTrack, tuning.positionGain(), room);
+        double fixAcross = clamp((wantAcross - across) * tuning.velocityGain(), room);
+        double bend = at.curvature * progress * along;
+
+        // Turning: rotate with the path, plus correction.
+        double turnRoom = 0.7 * model.maxAccelW;
+        double wantTurn = at.headingRate * progress + approach(headingError, tuning.headingGain(), turnRoom);
+        double fixTurn = clamp((wantTurn - observer.pw) * tuning.headingVelocityGain(), turnRoom);
+        double turnWithPath = at.headingAccel * progress * progress;
+
+        // Along the path: the speed limit a moment from now tells us how hard to push or brake.
+        double horizon = 1 / (tuning.velocityGain() * 1.4);
+        targetSpeed = Math.min(plan.at(s + Math.max(0, progress) * horizon), pathSpeedCap);
+        double off = Math.abs(crossTrack);
+        if (off > 3) targetSpeed *= Math.max(0.25, 1 - (off - 3) / 9);
+        double wantAccel = (targetSpeed - along) / horizon;
+
+        double ux = at.tx * c + at.ty * sn, uy = -at.tx * sn + at.ty * c;
+        double wx = -uy, wy = ux; // across, in the robot frame
+        double turnPerAlong = at.headingRate;
+        double aim = Math.max(along, 4);
+        double scale = 1;
+        double accel = 0;
+        for (int k = 0; k < 7; k++) {
+            double a = bend + fixAcross * scale;
+            solver.load(observer.pvx, observer.pvy, observer.pw,
+                    ux * aim + wx * wantAcross, uy * aim + wy * wantAcross, wantTurn,
+                    wx * a, wy * a, turnWithPath + fixTurn * scale,
+                    ux, uy, turnPerAlong,
+                    observer.disturbanceX(), observer.disturbanceY(), observer.disturbanceTurn());
+            boolean fits = solver.range(volts, 1.0);
+            accel = Math.max(solver.lo, Math.min(solver.hi, wantAccel));
+            if (fits) break;
+            accel = Math.min(0, wantAccel);
+            scale *= 0.7;
+        }
+        solver.powers(accel, volts, out);
+
+        watch(now, Math.abs(along) + Math.abs(across), expected * 2 + 2.5);
+    }
+
+    private void holdTarget(double volts, Pose pose, double now) {
+        double c = Math.cos(observer.pHeading), sn = Math.sin(observer.pHeading);
+        double ex = target.x - observer.px, ey = target.y - observer.py;
+        double distance = Math.hypot(ex, ey);
+        headingError = Angles.wrap(target.heading - observer.pHeading);
+        crossTrack = distance;
+        double fieldVx = observer.pvx * c - observer.pvy * sn;
+        double fieldVy = observer.pvx * sn + observer.pvy * c;
+        double speed = Math.hypot(fieldVx, fieldVy);
+
+        double measuredDistance = pose.distanceTo(target);
+        double measuredTurn = Math.abs(Math.toDegrees(Angles.wrap(target.heading - pose.heading)));
+        if (measuredDistance < tuning.positionTolerance && measuredTurn < tuning.headingTolerance
+                && speed < tuning.speedTolerance && Math.abs(observer.pw) < 0.35) {
+            finished = true;
+        }
+        watch(now, speed + 6 * Math.abs(observer.pw), Double.MAX_VALUE);
+
+        if (distance < 0.12 && Math.abs(headingError) < 0.006 && speed < 1.5 && Math.abs(observer.pw) < 0.08) {
+            out[0] = out[1] = out[2] = out[3] = 0;
+            return;
+        }
+        double room = tuning.grip * Math.min(model.maxAccelX, model.maxAccelY);
+        double want = approach(distance, tuning.positionGain(), room);
+        want = Math.min(want, pathSpeedCap);
+        double dirX = distance < 1e-6 ? 0 : ex / distance, dirY = distance < 1e-6 ? 0 : ey / distance;
+        double wantVx = dirX * want, wantVy = dirY * want;
+        double turnRoom = 0.8 * model.maxAccelW;
+        double wantW = approach(headingError, tuning.headingGain(), turnRoom);
+        double ax = (wantVx - fieldVx) * tuning.velocityGain();
+        double ay = (wantVy - fieldVy) * tuning.velocityGain();
+        double norm = Math.hypot(ax, ay);
+        double most = Math.max(model.maxAccelX, model.maxAccelY);
+        if (norm > most) {
+            ax *= most / norm;
+            ay *= most / norm;
+        }
+        double aw = clamp((wantW - observer.pw) * tuning.headingVelocityGain(), model.maxAccelW);
+
+        double scale = 1;
+        for (int k = 0; k < 8; k++) {
+            solver.load(observer.pvx, observer.pvy, observer.pw,
+                    wantVx * c + wantVy * sn, -wantVx * sn + wantVy * c, wantW,
+                    (ax * c + ay * sn) * scale, (-ax * sn + ay * c) * scale, aw * scale,
+                    0, 0, 0,
+                    observer.disturbanceX(), observer.disturbanceY(), observer.disturbanceTurn());
+            if (solver.range(volts, 1.0)) break;
+            scale *= 0.75;
+        }
+        solver.powers(0, volts, out);
+    }
+
+    /** Ends a path that is blocked or taking far too long, so an autonomous never freezes. */
+    private void watch(double now, double motion, double longest) {
+        if (finished) return;
+        if (mode == Mode.HOLD && !Double.isNaN(arrivedAt)) {
+            if (path != null && now - arrivedAt > tuning.settleTimeout) {
+                finished = true;
+                timedOut = true;
+            }
+            if (path == null && now - startedAt > 0.3) {
+                if (motion > 2) slowSince = Double.NaN;
+                else if (Double.isNaN(slowSince)) slowSince = now;
+                if (!Double.isNaN(slowSince) && now - slowSince > tuning.settleTimeout) {
+                    finished = true;
+                    timedOut = true;
+                }
+            }
+            return;
+        }
+        if (motion > 2.5) slowSince = Double.NaN;
+        else if (Double.isNaN(slowSince)) slowSince = now;
+        boolean stuck = !Double.isNaN(slowSince) && now - slowSince > 1.0;
+        if (stuck || now - startedAt > longest) {
+            finished = true;
+            timedOut = true;
+            target = new Pose(observer.px, observer.py, observer.pHeading);
+            mode = Mode.HOLD;
+            arrivedAt = now;
+        }
+    }
+
+    /**
+     * How fast to close an error: proportional when small, and limited to the speed from which the robot
+     * can still brake when large. This is what keeps big corrections from overshooting.
+     */
+    static double approach(double error, double gain, double accel) {
+        double e = Math.abs(error);
+        double knee = accel / (gain * gain);
+        double v = e <= knee ? gain * e : Math.sqrt(2 * accel * (e - knee / 2));
+        return error < 0 ? -v : v;
+    }
+
+    private static double clamp(double v, double max) {
+        return v > max ? max : v < -max ? -max : v;
+    }
+
+    // ---- State ---------------------------------------------------------------------------------
+
+    /** True once the robot has arrived, or the path was given up on. It keeps holding position. */
+    public boolean isDone() {
+        return finished;
+    }
+
+    /** True when the last path ended because the robot was blocked or could not settle. */
+    public boolean gaveUp() {
+        return timedOut;
+    }
+
+    public Mode mode() {
+        return mode;
+    }
+
+    /** Inches driven along the current path. */
+    public double distanceAlongPath() {
+        return path == null ? 0 : s;
+    }
+
+    /** Inches left on the current path. */
+    public double distanceRemaining() {
+        return mode == Mode.PATH ? path.length() - s : 0;
+    }
+
+    /** Estimated seconds the current path takes. */
+    public double expectedSeconds() {
+        return expected;
+    }
+
+    /** Inches the robot is to the side of the path, or from the held pose. */
+    public double positionError() {
+        return crossTrack;
+    }
+
+    /** Degrees the robot has left to turn. */
+    public double headingErrorDegrees() {
+        return Math.toDegrees(headingError);
+    }
+
+    /** The speed the follower is aiming for, in inches per second. */
+    public double targetSpeed() {
+        return targetSpeed;
+    }
+
+    /** Where the robot is trying to be. */
+    public Pose target() {
+        return mode == Mode.PATH ? new Pose(at.x, at.y, at.heading) : target;
+    }
+
+    /** Smoothed robot-frame velocity. */
+    public Twist velocity() {
+        return observer.velocity();
+    }
+
+    /** Limits speed from now on, in inches per second. Use {@code Double.MAX_VALUE} for no limit. */
+    public void limitSpeed(double inchesPerSecond) {
+        pathSpeedCap = Math.max(1, inchesPerSecond);
+    }
+
+    MotionObserver observer() {
+        return observer;
+    }
+}

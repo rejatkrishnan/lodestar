@@ -1,0 +1,115 @@
+package io.github.rejatkrishnan.lodestar.control;
+
+import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.path.PathSample;
+
+/**
+ * The fastest speed the robot may have at each point of a path and still make every turn and the stop
+ * at the end.
+ *
+ * <p>This is the braking half of a time-optimal profile. It comes from the wheel limits themselves:
+ * voltage, tire grip, how sharply the path bends and how fast the robot has to rotate. The follower
+ * then drives flat out until it meets this curve. Because the curve depends on position and not on
+ * time, a robot that gets bumped or held up simply carries on.
+ */
+public final class SpeedPlan {
+    private final double[] limit;
+    private final double step;
+    private final double length;
+
+    private SpeedPlan(double[] limit, double step, double length) {
+        this.limit = limit;
+        this.step = step;
+        this.length = length;
+    }
+
+    /**
+     * @param grip fraction of the tire grip to plan with; the rest is kept for corrections
+     * @param settle how quickly the last inch is closed, in 1/seconds
+     */
+    public static SpeedPlan compute(Path path, DriveModel model, double volts, double grip, double settle) {
+        int n = path.size();
+        double step = path.step();
+        double[] v = new double[n];
+        WheelSolver solver = new WheelSolver(model);
+        PathSample p = new PathSample();
+        double fastest = Math.max(model.topSpeedForward(volts), model.topSpeedStrafe(volts)) * 1.05;
+        double use = grip * path.grip();
+
+        for (int i = 0; i < n; i++) {
+            path.sample(i * step, p);
+            double low = 0, high = Math.min(fastest, path.speedLimitAt(i));
+            if (!possible(solver, p, high, volts, use)) {
+                for (int k = 0; k < 12; k++) {
+                    double mid = (low + high) / 2;
+                    if (possible(solver, p, mid, volts, use)) low = mid;
+                    else high = mid;
+                }
+                high = low;
+            }
+            v[i] = Math.max(high, 1.0);
+        }
+        if (path.stopsAtEnd()) v[n - 1] = 0;
+
+        for (int i = n - 2; i >= 0; i--) {
+            path.sample(i * step, p);
+            double next = v[i + 1];
+            double guess = next;
+            for (int k = 0; k < 2; k++) {
+                double speed = (next + guess) / 2;
+                double brake = braking(solver, p, speed, volts, use);
+                brake = Math.min(brake, settle * speed + 12);
+                guess = Math.sqrt(next * next + 2 * brake * step);
+            }
+            v[i] = Math.min(v[i], guess);
+        }
+        return new SpeedPlan(v, step, path.length());
+    }
+
+    private static boolean possible(WheelSolver solver, PathSample p, double v, double volts, double grip) {
+        load(solver, p, v);
+        return solver.range(volts, grip);
+    }
+
+    private static double braking(WheelSolver solver, PathSample p, double v, double volts, double grip) {
+        load(solver, p, v);
+        if (!solver.range(volts, grip)) return 5;
+        return Math.max(5, -solver.lo);
+    }
+
+    private static void load(WheelSolver solver, PathSample p, double v) {
+        double c = Math.cos(p.heading), s = Math.sin(p.heading);
+        double ux = p.tx * c + p.ty * s, uy = -p.tx * s + p.ty * c;
+        double across = p.curvature * v * v;
+        solver.load(ux * v, uy * v, p.headingRate * v,
+                ux * v, uy * v, p.headingRate * v,
+                -uy * across, ux * across, p.headingAccel * v * v,
+                ux, uy, p.headingRate,
+                0, 0, 0);
+    }
+
+    /** Speed limit in inches per second at a distance along the path. */
+    public double at(double s) {
+        double u = Math.max(0, Math.min(length, s)) / step;
+        int i = Math.min((int) u, limit.length - 2);
+        // Speed squared is what changes evenly with distance under steady braking.
+        double a = limit[i] * limit[i], b = limit[i + 1] * limit[i + 1];
+        return Math.sqrt(a + (b - a) * (u - i));
+    }
+
+    /** Estimated time to drive the whole path from a standstill, in seconds. */
+    public static double estimateSeconds(Path path, SpeedPlan plan, DriveModel model, double volts, double grip) {
+        WheelSolver solver = new WheelSolver(model);
+        PathSample p = new PathSample();
+        double v = 3, time = 0, step = path.step();
+        for (int i = 0; i + 1 < path.size(); i++) {
+            path.sample(i * step, p);
+            load(solver, p, v);
+            double accel = solver.range(volts, grip * path.grip()) ? Math.max(0, solver.hi) : 0;
+            double next = Math.min(Math.sqrt(v * v + 2 * accel * step), Math.max(3, plan.at((i + 1) * step)));
+            time += 2 * step / (v + next);
+            v = next;
+        }
+        return time;
+    }
+}

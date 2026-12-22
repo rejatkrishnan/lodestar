@@ -1,0 +1,149 @@
+package io.github.rejatkrishnan.lodestar.ftc;
+
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Commands;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.localization.PoseEstimator;
+import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import org.firstinspires.ftc.robotcore.external.Telemetry;
+
+/** What {@link LodestarAuto} and {@link LodestarTeleOp} have in common. */
+abstract class LodestarOpMode extends LinearOpMode {
+    private LodestarRobot robot;
+    private double nextTelemetry;
+
+    /** Says which robot this OpMode drives: {@code private final Robot robot = use(new Robot());} */
+    protected final <R extends LodestarRobot> R use(R newRobot) {
+        robot = newRobot;
+        return newRobot;
+    }
+
+    /**
+     * Adds your own lines to the Driver Station. It is called ten times a second, so there is no need to
+     * call {@code telemetry.update()}.
+     */
+    protected void show(Telemetry telemetry) {}
+
+    /** Your own code that has to run on every loop. It must return right away. */
+    protected void everyLoop() {}
+
+    // ---- Building blocks for commands, so an OpMode needs no extra imports ------------------------------
+
+    /** Runs commands one after another. */
+    protected static Command sequence(Command... commands) {
+        return Commands.sequence(commands);
+    }
+
+    /** Runs commands at the same time and finishes when all of them have. */
+    protected static Command together(Command... commands) {
+        return Commands.together(commands);
+    }
+
+    /** Runs commands at the same time, and stops the rest as soon as one finishes. */
+    protected static Command race(Command... commands) {
+        return Commands.race(commands);
+    }
+
+    /** Runs some code once. The code must return right away. */
+    protected static Command run(Runnable action) {
+        return Commands.run(action);
+    }
+
+    /** Does nothing for a number of seconds, without holding up anything else. */
+    protected static Command waitSeconds(double seconds) {
+        return Commands.waitSeconds(seconds);
+    }
+
+    /** Waits for a condition. Add {@code .timeout(seconds)} so a broken sensor cannot stop the auto. */
+    protected static Command waitUntil(BooleanSupplier condition) {
+        return Commands.waitUntil(condition);
+    }
+
+    /** Runs one of two commands, chosen when its turn comes. */
+    protected static Command either(BooleanSupplier condition, Command ifTrue, Command ifFalse) {
+        return Commands.either(condition, ifTrue, ifFalse);
+    }
+
+    /** The robot this OpMode drives. The simulator uses this. */
+    public final LodestarRobot robot() {
+        if (robot == null) {
+            throw new IllegalStateException("Add this line to " + getClass().getSimpleName()
+                    + ":  private final Robot robot = use(new Robot());");
+        }
+        return robot;
+    }
+
+    /** Sets up commands before the match. */
+    public abstract void prepare();
+
+    /** Called when START is pressed. */
+    public abstract void begin();
+
+    /** Runs one loop of the match. */
+    public final void tick() {
+        everyLoop();
+        robot().loop();
+    }
+
+    @Override
+    public final void runOpMode() {
+        LodestarRobot r = robot();
+        try {
+            telemetry.addLine("Lodestar: getting ready. Keep the robot still.");
+            telemetry.update();
+            r.connect(new FtcHardware(hardwareMap));
+            telemetry.setMsTransmissionInterval(100);
+            prepare();
+            while (opModeInInit()) {
+                r.loop();
+                if (telemetryDue()) {
+                    telemetry.addLine(r.calibration().tuned
+                            ? "Ready. Press START."
+                            : "This robot has not been tuned. Run \"Lodestar 1: Auto Tune\" first.");
+                    describe(r);
+                    telemetry.update();
+                }
+            }
+            if (isStopRequested()) return;
+            begin();
+            while (opModeIsActive()) {
+                tick();
+                if (telemetryDue()) {
+                    show(telemetry);
+                    describe(r);
+                    telemetry.update();
+                }
+            }
+        } finally {
+            r.close();
+        }
+    }
+
+    private boolean telemetryDue() {
+        double now = getRuntime();
+        if (now < nextTelemetry && nextTelemetry - now < 1) return false;
+        nextTelemetry = now + 0.1;
+        return true;
+    }
+
+    private void describe(LodestarRobot r) {
+        Pose p = r.pose();
+        telemetry.addData("Position", "x %.1f  y %.1f  heading %.1f", p.x, p.y, p.headingDegrees());
+        if (!r.drive.cameras().isEmpty()) {
+            PoseEstimator e = r.drive.localization();
+            telemetry.addData("Camera", "%d tags in view, %d used, %d ignored, sure to %.1f in",
+                    r.drive.tagsInView(), e.accepted(), e.rejected(), e.positionUncertainty());
+        }
+        telemetry.addData("Loop", "%.0f per second, battery %.1f V", r.loopRate(), r.drive.voltage());
+        List<Command> running = r.scheduler().running();
+        for (int i = 0; i < running.size(); i++) telemetry.addData("Running", running.get(i).toString());
+        for (Mechanism m : r.mechanisms()) {
+            String status = m.status();
+            if (status != null) telemetry.addData(m.name(), status);
+        }
+    }
+}

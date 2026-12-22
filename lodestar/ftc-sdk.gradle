@@ -1,0 +1,56 @@
+// Gives plain Java modules the FTC SDK's classes to compile against. The SDK is published as Android
+// archives, which plain Java cannot read, so this takes the classes out of them.
+
+import org.gradle.api.artifacts.transform.InputArtifact
+import org.gradle.api.artifacts.transform.TransformAction
+import org.gradle.api.artifacts.transform.TransformOutputs
+import org.gradle.api.artifacts.transform.TransformParameters
+import org.gradle.api.file.FileSystemLocation
+import org.gradle.api.provider.Provider
+import java.util.zip.ZipFile
+
+abstract class ClassesOfAar implements TransformAction<TransformParameters.None> {
+    @InputArtifact
+    abstract Provider<FileSystemLocation> getAar()
+
+    @Override
+    void transform(TransformOutputs outputs) {
+        def input = aar.get().asFile
+        def output = outputs.file(input.name.replaceAll(/\.aar$/, '-classes.jar'))
+        def zip = new ZipFile(input)
+        try {
+            def classes = zip.getEntry('classes.jar')
+            output.bytes = zip.getInputStream(classes).bytes
+        } finally {
+            zip.close()
+        }
+    }
+}
+
+def artifactType = Attribute.of('artifactType', String)
+
+configurations {
+    ftcSdk {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false
+    }
+}
+
+dependencies {
+    registerTransform(ClassesOfAar) {
+        from.attribute(artifactType, 'aar')
+        to.attribute(artifactType, 'ftc-classes')
+    }
+    ['RobotCore', 'Hardware', 'Vision', 'FtcCommon'].each {
+        ftcSdk "org.firstinspires.ftc:${it}:12.0.0@aar"
+    }
+}
+
+ext.ftcSdkClasses = files(
+        configurations.ftcSdk.incoming.artifactView {
+            attributes { attribute(artifactType, 'ftc-classes') }
+        }.files)
+
+// Android's own classes, as empty shells that are only good for compiling.
+ext.androidClasses = 'com.google.android:android:4.1.1.4@jar'

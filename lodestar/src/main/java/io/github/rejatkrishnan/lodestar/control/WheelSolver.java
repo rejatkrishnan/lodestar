@@ -1,0 +1,136 @@
+package io.github.rejatkrishnan.lodestar.control;
+
+/**
+ * Turns "accelerate the robot like this" into four wheel powers, and answers the question the
+ * follower asks on every loop: how hard can the robot speed up or brake along the path right now
+ * without running out of battery voltage or tire grip at any wheel?
+ *
+ * <p>Every limit is linear in the along-path acceleration, so the answer is an exact interval, found
+ * without any iteration or tuning.
+ */
+public final class WheelSolver {
+    /** Wheel order everywhere in Lodestar: front left, front right, back left, back right. */
+    private static final double[] SY = {-1, 1, 1, -1};
+
+    private static final double[] SW = {-1, 1, -1, 1};
+
+    private final DriveModel m;
+
+    /** Results of {@link #range}. */
+    public double lo, hi;
+
+    private final double[] c0 = new double[4];
+    private final double[] c1 = new double[4];
+    private final double[] t0 = new double[4];
+    private final double[] t1 = new double[4];
+
+    public WheelSolver(DriveModel model) {
+        this.m = model;
+    }
+
+    /**
+     * Loads one situation. All vectors are in the robot frame (x forward, y left, w counter-clockwise).
+     *
+     * @param vx current velocity, used for back-EMF
+     * @param fx the velocity we want, used to choose which way friction must be overcome
+     * @param ax the acceleration that must happen no matter what (steering and corrections)
+     * @param ux the extra acceleration per unit of along-path acceleration
+     * @param dx measured disturbance acceleration to cancel
+     */
+    public void load(
+            double vx, double vy, double w,
+            double fx, double fy, double fw,
+            double ax, double ay, double aw,
+            double ux, double uy, double uw,
+            double dx, double dy, double dw) {
+        double ex = Math.abs(fx) * m.kVx, ey = Math.abs(fy) * m.kVy, ew = Math.abs(fw) * m.kVw;
+        double sum = ex + ey + ew;
+        double ks = sum < 1e-6 ? m.kSx : (ex * m.kSx + ey * m.kSy + ew * m.kSw) / sum;
+        for (int i = 0; i < 4; i++) {
+            double back = m.kVx * vx + SY[i] * m.kVy * vy + SW[i] * m.kVw * w;
+            double wanted = m.kVx * fx + SY[i] * m.kVy * fy + SW[i] * m.kVw * fw;
+            double friction = ks * smoothSign(wanted / 0.3);
+            c0[i] = back + friction
+                    + m.kAx * (ax - dx) + SY[i] * m.kAy * (ay - dy) + SW[i] * m.kAw * (aw - dw);
+            c1[i] = m.kAx * ux + SY[i] * m.kAy * uy + SW[i] * m.kAw * uw;
+            t0[i] = ax / m.maxAccelX + SY[i] * ay / m.maxAccelY + SW[i] * aw / m.maxAccelW;
+            t1[i] = ux / m.maxAccelX + SY[i] * uy / m.maxAccelY + SW[i] * uw / m.maxAccelW;
+        }
+    }
+
+    /**
+     * Finds every along-path acceleration that all four wheels can deliver and stores it in {@link #lo}
+     * and {@link #hi}.
+     *
+     * @param volts voltage available to the motors
+     * @param grip fraction of the tire grip to use, 0 to 1
+     * @return false when even the required part does not fit
+     */
+    public boolean range(double volts, double grip) {
+        lo = -1e9;
+        hi = 1e9;
+        for (int i = 0; i < 4; i++) {
+            if (!clip(c0[i], c1[i], volts)) return false;
+            if (!clip(t0[i], t1[i], grip)) return false;
+        }
+        return lo <= hi;
+    }
+
+    private boolean clip(double offset, double slope, double limit) {
+        if (Math.abs(slope) < 1e-9) return Math.abs(offset) <= limit;
+        double a = (-limit - offset) / slope;
+        double b = (limit - offset) / slope;
+        if (a > b) {
+            double t = a;
+            a = b;
+            b = t;
+        }
+        if (a > lo) lo = a;
+        if (b < hi) hi = b;
+        return lo <= hi;
+    }
+
+    /** Wheel powers for a chosen along-path acceleration, scaled together if any would pass 1. */
+    public void powers(double alongAccel, double volts, double[] out) {
+        double max = 1;
+        for (int i = 0; i < 4; i++) {
+            out[i] = (c0[i] + c1[i] * alongAccel) / volts;
+            max = Math.max(max, Math.abs(out[i]));
+        }
+        for (int i = 0; i < 4; i++) out[i] /= max;
+    }
+
+    /** What the model says the robot will do with these wheel powers: robot-frame acceleration. */
+    public static void accelerationFrom(
+            DriveModel m, double[] powers, double volts, double vx, double vy, double w, double[] out) {
+        double ex = Math.abs(vx) * m.kVx, ey = Math.abs(vy) * m.kVy, ew = Math.abs(w) * m.kVw;
+        double sum = ex + ey + ew;
+        double ks = sum < 1e-6 ? m.kSx : (ex * m.kSx + ey * m.kSy + ew * m.kSw) / sum;
+        double fx = 0, fy = 0, fw = 0;
+        for (int i = 0; i < 4; i++) {
+            double back = m.kVx * vx + SY[i] * m.kVy * vy + SW[i] * m.kVw * w;
+            double net = powers[i] * volts - back;
+            double friction = ks * smoothSign(back / 0.6);
+            // Standing still, friction only cancels as much as the motor pushes.
+            if (Math.abs(back) < 0.6) {
+                double hold = Math.max(-ks, Math.min(ks, net));
+                double blend = Math.abs(back) / 0.6;
+                friction = friction * blend + hold * (1 - blend);
+            }
+            net -= friction;
+            fx += net;
+            fy += SY[i] * net;
+            fw += SW[i] * net;
+        }
+        double ax = fx / 4 / m.kAx, ay = fy / 4 / m.kAy, aw = fw / 4 / m.kAw;
+        double use = Math.abs(ax) / m.maxAccelX + Math.abs(ay) / m.maxAccelY + Math.abs(aw) / m.maxAccelW;
+        double k = use > 1 ? 1 / use : 1;
+        out[0] = ax * k;
+        out[1] = ay * k;
+        out[2] = aw * k;
+    }
+
+    static double smoothSign(double x) {
+        return x > 1 ? 1 : x < -1 ? -1 : x;
+    }
+}

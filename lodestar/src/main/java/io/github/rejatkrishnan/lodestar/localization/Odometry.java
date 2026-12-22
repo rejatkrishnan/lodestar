@@ -1,0 +1,45 @@
+package io.github.rejatkrishnan.lodestar.localization;
+
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
+
+/**
+ * Tracks motion from odometry wheels. The pose it reports starts wherever it likes and never jumps;
+ * {@link PoseEstimator} turns it into a field position.
+ *
+ * <p>Ready-made versions exist for a goBILDA Pinpoint, for two wheels plus the hub's gyro and for three
+ * wheels. Implement this interface to use a different sensor.
+ */
+public interface Odometry {
+    /** Reads the sensors once. Called at the start of every loop. */
+    void update();
+
+    /** Position since start-up, in inches and radians. */
+    Pose pose();
+
+    /** Velocity in the robot frame: forward, left, counter-clockwise. */
+    Twist velocity();
+
+    /** The raw wheel readings the auto-tuner needs, or null if this sensor has none. */
+    default RawPods raw() {
+        return null;
+    }
+
+    /** Uses new wheel positions and directions straight away. */
+    default void calibrate(PodCalibration calibration) {}
+
+    /** Odometry wheel readings before any direction or offset is applied. */
+    final class RawPods {
+        /** Forward wheel (or the left one of two), inches rolled as the encoder counts it. */
+        public double forward;
+
+        /** The right one of two forward wheels, or NaN when there is only one. */
+        public double forwardRight = Double.NaN;
+
+        /** Sideways wheel, inches rolled as the encoder counts it. */
+        public double strafe;
+
+        /** Continuous counter-clockwise heading from a gyro, radians. */
+        public double heading;
+    }
+}

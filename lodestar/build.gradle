@@ -1,0 +1,76 @@
+// The Lodestar library: one plain Java archive with no dependencies of its own.
+//
+//   gradlew lodestar:test                 run the tests, most of which drive a simulated robot
+//   gradlew lodestar:publishToRepository  put a release in the maven folder, where other teams get it
+
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+group = 'io.github.rejatkrishnan'
+version = '0.1.0'
+
+apply from: 'ftc-sdk.gradle'
+
+java {
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 8 // what the Control Hub's Android can run
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-Xlint:-options'
+}
+
+dependencies {
+    compileOnly ftcSdkClasses
+    compileOnly androidClasses
+
+    testImplementation 'junit:junit:4.13.2'
+}
+
+tasks.named('jar') {
+    manifest {
+        attributes 'Implementation-Title': 'Lodestar', 'Implementation-Version': project.version
+    }
+}
+
+tasks.named('test') {
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+        exceptionFormat = 'full'
+        showStandardStreams = true
+    }
+}
+
+publishing {
+    publications {
+        release(MavenPublication) {
+            from components.java
+            pom {
+                name = 'Lodestar'
+                description = 'Path following, localization and commands for FIRST Tech Challenge robots'
+                url = 'https://github.com/rejatkrishnan/lodestar'
+                licenses {
+                    license {
+                        name = 'MIT'
+                        url = 'https://opensource.org/license/mit'
+                    }
+                }
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = 'folder'
+            url = layout.projectDirectory.dir('../maven')
+        }
+    }
+}
+
+tasks.register('publishToRepository') {
+    group = 'publishing'
+    description = 'Writes this version into the maven folder.'
+    dependsOn 'publishReleasePublicationToFolderRepository'
+}

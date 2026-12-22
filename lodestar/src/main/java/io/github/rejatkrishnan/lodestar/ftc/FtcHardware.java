@@ -1,0 +1,226 @@
+package io.github.rejatkrishnan.lodestar.ftc;
+
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
+import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.robotcore.hardware.CRServo;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.HardwareDevice;
+import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
+import com.qualcomm.robotcore.util.RobotLog;
+import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.control.Clock;
+import io.github.rejatkrishnan.lodestar.control.Drivetrain;
+import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
+import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
+import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.Odometry;
+import io.github.rejatkrishnan.lodestar.localization.TagCamera;
+import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
+import java.io.File;
+import java.io.IOException;
+import java.util.List;
+import java.util.function.DoubleSupplier;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
+
+/**
+ * Connects Lodestar to the REV hubs.
+ *
+ * <p>Each hub is read once per loop with a bulk read, which covers every encoder. Motors and servos are
+ * only written when their value really changes. Those two things are what keep the loop fast.
+ */
+public final class FtcHardware implements RobotHardware {
+    /** Where the tuning OpModes save what they measure. */
+    public static final File CALIBRATION_FILE =
+            new File(AppUtil.FIRST_FOLDER, "lodestar/calibration.properties");
+
+    private final HardwareMap map;
+    private final List<LynxModule> hubs;
+    private final VoltageSensor battery;
+    private double volts = 12, readAt = -1;
+    private double voltageInterval = 0.06;
+
+    public FtcHardware(HardwareMap map) {
+        this.map = map;
+        hubs = map.getAll(LynxModule.class);
+        for (LynxModule hub : hubs) hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
+        battery = map.voltageSensor.iterator().hasNext() ? map.voltageSensor.iterator().next() : null;
+        voltage();
+    }
+
+    @Override
+    public Clock clock() {
+        return Clock.SYSTEM;
+    }
+
+    @Override
+    public void beginLoop() {
+        for (int i = 0; i < hubs.size(); i++) hubs.get(i).clearBulkCache();
+    }
+
+    @Override
+    public double voltage() {
+        double now = Clock.SYSTEM.seconds();
+        if (battery != null && now - readAt >= voltageInterval) {
+            double v = battery.getVoltage();
+            if (v > 5 && v < 20) volts = v;
+            readAt = now;
+        }
+        return volts;
+    }
+
+    @Override
+    public void readVoltageOften(boolean often) {
+        voltageInterval = often ? 0 : 0.06;
+    }
+
+    /** Finds a device, or explains what is wrong in words a team can act on. */
+    private <T extends HardwareDevice> T find(Class<T> type, String kind, String name) {
+        T device = map.tryGet(type, name);
+        if (device == null) {
+            throw new IllegalArgumentException("There is no " + kind + " called \"" + name
+                    + "\" in the robot configuration. It has: " + map.getAllNames(type)
+                    + ". Fix the name in Robot.java, or in Configure Robot on the Driver Station.");
+        }
+        return device;
+    }
+
+    // ---- Motors and servos -----------------------------------------------------------------------------
+
+    @Override
+    public MotorIO motor(String name) {
+        return new FtcMotor(find(DcMotorEx.class, "motor", name));
+    }
+
+    @Override
+    public ServoIO servo(String name) {
+        Servo servo = find(Servo.class, "servo", name);
+        return new ServoIO() {
+            private double sent = Double.NaN;
+
+            @Override
+            public void setPosition(double position) {
+                if (position == sent) return;
+                servo.setPosition(position);
+                sent = position;
+            }
+        };
+    }
+
+    @Override
+    public CrServoIO crServo(String name) {
+        CRServo servo = find(CRServo.class, "continuous servo", name);
+        return new CrServoIO() {
+            private double sent = Double.NaN;
+
+            @Override
+            public void setPower(double power) {
+                if (power == sent) return;
+                servo.setPower(power);
+                sent = power;
+            }
+        };
+    }
+
+    @Override
+    public Drivetrain drivetrain(String[] names, boolean[] reversed) {
+        MotorIO[] motors = new MotorIO[4];
+        for (int i = 0; i < 4; i++) {
+            motors[i] = motor(names[i]);
+            motors[i].setReversed(reversed[i]);
+            motors[i].setBrake(true);
+        }
+        return new Drivetrain() {
+            @Override
+            public void setPowers(double frontLeft, double frontRight, double backLeft, double backRight) {
+                motors[0].setPower(frontLeft);
+                motors[1].setPower(frontRight);
+                motors[2].setPower(backLeft);
+                motors[3].setPower(backRight);
+            }
+
+            @Override
+            public double voltage() {
+                return FtcHardware.this.voltage();
+            }
+        };
+    }
+
+    // ---- Odometry ----------------------------------------------------------------------------------------
+
+    @Override
+    public Odometry pinpoint(String name, OdometryPod pod, RobotCalibration calibration) {
+        return new PinpointOdometry(find(GoBildaPinpointDriver.class, "goBILDA Pinpoint", name), pod,
+                calibration.pods);
+    }
+
+    @Override
+    public Odometry twoWheels(String forward, String strafe, OdometryPod pod, RobotCalibration calibration) {
+        return WheelOdometry.twoWheels(
+                encoder(forward, pod), encoder(strafe, pod), gyro(), calibration.pods, Clock.SYSTEM);
+    }
+
+    @Override
+    public Odometry threeWheels(
+            String left, String right, String strafe, OdometryPod pod, RobotCalibration calibration) {
+        return WheelOdometry.threeWheels(encoder(left, pod), encoder(right, pod), encoder(strafe, pod),
+                gyro(), calibration.pods, Clock.SYSTEM);
+    }
+
+    /** Inches rolled. Read through the port, so a drive motor on the same port cannot flip its sign. */
+    private DoubleSupplier encoder(String name, OdometryPod pod) {
+        DcMotorEx motor = find(DcMotorEx.class, "motor port", name);
+        int port = motor.getPortNumber();
+        return () -> motor.getController().getMotorCurrentPosition(port) / pod.ticksPerInch;
+    }
+
+    private DoubleSupplier gyro() {
+        List<IMU> all = map.getAll(IMU.class);
+        if (all.isEmpty()) {
+            throw new IllegalStateException("The robot configuration has no IMU. It is on the Control Hub's I2C bus 0.");
+        }
+        return new HubGyro(all.get(0));
+    }
+
+    // ---- Cameras -----------------------------------------------------------------------------------------
+
+    @Override
+    public TagCamera webcam(String name, CameraMount mount, TagMap tags) {
+        return new WebcamTags(find(WebcamName.class, "webcam", name), name, mount);
+    }
+
+    @Override
+    public TagCamera limelight(String name, CameraMount mount, TagMap tags) {
+        return new LimelightTags(find(Limelight3A.class, "Limelight", name), name, mount);
+    }
+
+    // ---- Calibration ---------------------------------------------------------------------------------------
+
+    @Override
+    public RobotCalibration loadCalibration() {
+        if (!CALIBRATION_FILE.exists()) return null;
+        try {
+            return RobotCalibration.load(CALIBRATION_FILE);
+        } catch (IOException e) {
+            RobotLog.addGlobalWarningMessage("Lodestar: " + e.getMessage());
+            return null;
+        }
+    }
+
+    @Override
+    public void saveCalibration(RobotCalibration calibration) {
+        try {
+            calibration.save(CALIBRATION_FILE);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not save the calibration: " + e.getMessage(), e);
+        }
+    }
+}

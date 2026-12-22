@@ -1,0 +1,45 @@
+package org.firstinspires.ftc.teamcode;
+
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
+import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import io.github.rejatkrishnan.lodestar.mechanism.Positions;
+import io.github.rejatkrishnan.lodestar.mechanism.Roller;
+import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+
+/**
+ * Your robot. This is the only file you have to edit before tuning.
+ *
+ * <p>Every name in quotes must match a name in the robot configuration on the Driver Station.
+ */
+public class Robot extends LodestarRobot {
+
+    // STEP 4 (later): mechanisms. Take away the // in front of the ones you have.
+    //
+    // public final Roller intake = add(new Roller("intake"));
+    // public final Flywheel launcher = add(new Flywheel("launcher").maxRpm(6000)
+    //         .shot(28, 2600)      // 28 inches from the HIVE, spin at 2600 RPM
+    //         .shot(60, 3300));
+    // public final Positions claw = add(new Positions("claw").at("open", 0.20).at("closed", 0.55));
+    // public final PositionMotor lift = add(new PositionMotor("lift")
+    //         .ticksPerUnit(100).limits(0, 26).speed(40, 200).gravity(0.08));
+
+    public Robot() {
+        // STEP 1: the four drive motors. Their directions do not matter. Auto Tune finds them.
+        motors("frontLeft", "frontRight", "backLeft", "backRight");
+
+        // STEP 2: odometry wheels. Keep ONE of these three lines.
+        pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+        // twoWheels("forward", "strafe", OdometryPod.GOBILDA_4_BAR);
+        // threeWheels("left", "right", "strafe", OdometryPod.GOBILDA_4_BAR);
+
+        // STEP 3 (optional): cameras. Inches in front of the robot's center, left of it, and above the floor.
+        // webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));
+        // limelight("limelight", CameraMount.at(7, 0, 9).pitchUp(40));
+
+        game(new Biobuzz());
+        size(18, 18); // length and width in inches, for the dashboard
+    }
+}

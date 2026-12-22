@@ -1,0 +1,154 @@
+package io.github.rejatkrishnan.lodestar.sim;
+
+import io.github.rejatkrishnan.lodestar.control.Clock;
+import io.github.rejatkrishnan.lodestar.control.Drivetrain;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
+
+/**
+ * A physics simulation of a mecanum robot, detailed enough to be a fair test of a path follower.
+ *
+ * <p>It models each motor's current and back-EMF, battery sag, gearbox friction, spinning wheels that
+ * can slip, roller drag, weight shifting under braking, an off-center mass and the delay before a
+ * command reaches the motors. The controller is never told any of these numbers.
+ */
+public final class MecanumSim implements Drivetrain, Clock {
+    private static final double INCH = 0.0254;
+    private static final double STEP = 0.0005;
+    private static final double[] SIDE = {1, -1, 1, -1}; // left is positive
+    private static final double[] FRONT = {1, 1, -1, -1};
+    private static final double[] ROLLER = {-1, 1, 1, -1}; // sideways part of the roller's push
+
+    public final SimConfig config;
+    private final double resistance, torquePerAmp, voltsPerSpeed;
+
+    private double time;
+    private double x, y, heading, vx, vy, omega; // field frame, SI
+    private double ax, ay; // robot frame, for weight transfer
+    private final double[] wheel = new double[4];
+    private final double[] power = new double[4];
+    private double sag;
+
+    private final double[][] queue = new double[64][5];
+    private int queueHead, queueTail;
+
+    public MecanumSim(SimConfig config) {
+        this.config = config;
+        resistance = 12 / config.stallCurrent;
+        torquePerAmp = config.stallTorque / config.stallCurrent;
+        voltsPerSpeed = (12 - config.freeCurrent * resistance) / config.freeSpeed;
+    }
+
+    public void place(Pose pose) {
+        x = pose.x * INCH;
+        y = pose.y * INCH;
+        heading = pose.heading;
+        vx = vy = omega = 0;
+        for (int i = 0; i < 4; i++) wheel[i] = power[i] = 0;
+        queueHead = queueTail = 0;
+    }
+
+    /** Instantly changes the velocity, like being hit by another robot. Field frame, inches/second. */
+    public void bump(double dvx, double dvy, double dOmega) {
+        vx += dvx * INCH;
+        vy += dvy * INCH;
+        omega += dOmega;
+    }
+
+    @Override
+    public void setPowers(double fl, double fr, double bl, double br) {
+        double[] slot = queue[queueTail++ % queue.length];
+        slot[0] = clip(fl);
+        slot[1] = clip(fr);
+        slot[2] = clip(bl);
+        slot[3] = clip(br);
+        slot[4] = time + config.commandDelay;
+    }
+
+    private static double clip(double p) {
+        return p > 1 ? 1 : p < -1 ? -1 : p;
+    }
+
+    @Override
+    public double voltage() {
+        return config.batteryVolts - sag;
+    }
+
+    @Override
+    public double seconds() {
+        return time;
+    }
+
+    /** Moves the world forward. */
+    public void advance(double seconds) {
+        int steps = (int) Math.max(1, Math.round(seconds / STEP));
+        for (int i = 0; i < steps; i++) tick();
+    }
+
+    private void tick() {
+        while (queueHead < queueTail && queue[queueHead % queue.length][4] <= time) {
+            System.arraycopy(queue[queueHead % queue.length], 0, power, 0, 4);
+            queueHead++;
+        }
+        SimConfig c = config;
+        double cos = Math.cos(heading), sin = Math.sin(heading);
+        double bx = vx * cos + vy * sin, by = -vx * sin + vy * cos;
+        double fx = 0, fy = 0, torque = 0, current = 0;
+        double volts = c.batteryVolts - sag;
+        double weight = c.mass * 9.81;
+
+        for (int i = 0; i < 4; i++) {
+            double px = FRONT[i] * c.halfWheelbase, py = SIDE[i] * c.halfTrack;
+            double load = weight / 4
+                    * (1 + FRONT[i] * c.comForward / c.halfWheelbase + SIDE[i] * c.comLeft / c.halfTrack)
+                    - c.mass * c.comHeight * (FRONT[i] * ax / (4 * c.halfWheelbase) + SIDE[i] * ay / (4 * c.halfTrack));
+            load = Math.max(0, load);
+
+            double back = voltsPerSpeed * wheel[i];
+            double amps = power[i] == 0 && c.floatAtZero ? 0 : (power[i] * volts - back) / resistance;
+            current += power[i] * amps;
+            double drive = amps * torquePerAmp * c.motorStrength[i];
+
+            // Contact point velocity over the ground, and how fast the roller's grip line slips.
+            double cx = bx - omega * py, cy = by + omega * px;
+            double ex = Math.sqrt(0.5), ey = ROLLER[i] * Math.sqrt(0.5);
+            double slip = (wheel[i] * c.wheelRadius - cx) * ex - cy * ey;
+            double soft = 0.03 + 0.03 * Math.abs(wheel[i] * c.wheelRadius);
+            double push = c.grip * load * Math.tanh(slip / soft);
+            double rolling = cx * -ey + cy * ex;
+            double drag = -c.rollerDrag * load * Math.tanh(rolling / 0.04);
+
+            double wx = push * ex + drag * -ey, wy = push * ey + drag * ex;
+            fx += wx;
+            fy += wy;
+            torque += (px - c.comForward) * wy - (py - c.comLeft) * wx;
+
+            double net = drive - push * ex * c.wheelRadius;
+            double friction = c.gearFriction;
+            double next = wheel[i] + net / c.wheelInertia * STEP;
+            double stop = friction / c.wheelInertia * STEP;
+            wheel[i] = Math.abs(next) <= stop ? 0 : next - Math.signum(next) * stop;
+        }
+        sag += (Math.max(0, current) * c.batteryResistance - sag) * STEP / 0.004;
+
+        ax += (fx / c.mass - ax) * STEP / 0.03;
+        ay += (fy / c.mass - ay) * STEP / 0.03;
+        vx += (fx * cos - fy * sin + c.pushX) / c.mass * STEP;
+        vy += (fx * sin + fy * cos + c.pushY) / c.mass * STEP;
+        omega += torque / c.inertia * STEP;
+        x += vx * STEP;
+        y += vy * STEP;
+        heading += omega * STEP;
+        time += STEP;
+    }
+
+    /** Where the robot truly is, which the controller never sees. */
+    public Pose truePose() {
+        return new Pose(x / INCH, y / INCH, heading);
+    }
+
+    /** True robot-frame velocity. */
+    public Twist trueVelocity() {
+        return new Twist(vx / INCH, vy / INCH, omega).rotate(-heading);
+    }
+}

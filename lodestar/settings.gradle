@@ -1,0 +1,9 @@
+// Lets this folder be built by itself, without the Android tools:  gradle -p lodestar test
+// It is ignored when the whole robot project is open.
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'lodestar'

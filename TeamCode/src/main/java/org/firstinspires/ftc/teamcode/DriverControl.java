@@ -1,0 +1,68 @@
+package org.firstinspires.ftc.teamcode;
+
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import io.github.rejatkrishnan.lodestar.Alliance;
+import io.github.rejatkrishnan.lodestar.Drive;
+import io.github.rejatkrishnan.lodestar.ftc.LodestarTeleOp;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+
+/**
+ * Driver control. The robot keeps the position it had at the end of autonomous, so the buttons that drive
+ * to a place or aim at the HIVE work right away.
+ */
+public abstract class DriverControl extends LodestarTeleOp {
+
+    @TeleOp(name = "Drive RED")
+    public static class Red extends DriverControl {
+        public Red() {
+            super(Alliance.RED);
+        }
+    }
+
+    @TeleOp(name = "Drive BLUE")
+    public static class Blue extends DriverControl {
+        public Blue() {
+            super(Alliance.BLUE);
+        }
+    }
+
+    private final Alliance alliance;
+    private final Robot robot = use(new Robot());
+
+    protected DriverControl(Alliance alliance) {
+        this.alliance = alliance;
+    }
+
+    @Override
+    protected void bindings() {
+        Drive drive = robot.drive;
+
+        // Left stick moves, right stick turns. Up on the stick is always away from your alliance wall.
+        driveWith(gamepad1)
+                .driverFacing(alliance.driverFacing())
+                .speed(() -> gamepad1.left_bumper ? 0.4 : 1.0); // hold the left bumper to go slowly
+
+        // Hold Y: keep driving, but always point at the nearer opening of your HIVE.
+        when(() -> gamepad1.y).whileHeld(
+                drive.sticks(() -> -gamepad1.left_stick_y, () -> -gamepad1.left_stick_x, () -> 0)
+                        .driverFacing(alliance.driverFacing())
+                        .aimAt(() -> Biobuzz.hive(alliance, drive.pose().x > 0), 0));
+
+        // Press X: drive to the launching spot. Touch a stick to take over again.
+        when(() -> gamepad1.x).onPress(drive.goTo(alliance.pose(44, -12.75, 180)));
+
+        // Press BACK with the robot facing away from your wall, if the directions are ever wrong.
+        when(() -> gamepad1.back).onPress(() -> {
+            Pose p = drive.pose();
+            drive.setPose(Pose.of(p.x, p.y, alliance.driverFacing()));
+        });
+
+        // TODO: your mechanisms. For example:
+        // when(() -> gamepad1.right_bumper).whileHeld(robot.intake.in());
+        // when(() -> gamepad1.a).onPress(robot.claw.to("closed"));
+        // when(() -> gamepad1.b).onPress(robot.claw.to("open"));
+        // when(() -> gamepad1.right_trigger > 0.5).whileHeld(
+        //         robot.launcher.trackDistance(() -> drive.distanceTo(Biobuzz.hive(alliance, drive.pose().x > 0))));
+    }
+}

@@ -1,0 +1,16 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+include ':FtcRobotController'
+include ':TeamCode'
+
+// The library. TeamCode uses this copy, so changes to it take effect the next time you press Run.
+include ':lodestar'
+
+// Runs TeamCode's autonomous on your computer, with no robot:  gradlew simulator:run
+include ':simulator'

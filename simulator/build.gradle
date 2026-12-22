@@ -1,0 +1,38 @@
+// Runs the robot code from TeamCode on this computer, against a simulated robot and field.
+//
+//   gradlew simulator:run        then open http://localhost:8888 in a browser
+
+plugins {
+    id 'application'
+}
+
+apply from: '../lodestar/ftc-sdk.gradle'
+
+sourceSets {
+    main {
+        java {
+            srcDir '../TeamCode/src/main/java'
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 8
+    options.encoding = 'UTF-8'
+    options.compilerArgs << '-Xlint:-options'
+}
+
+dependencies {
+    implementation project(':lodestar')
+    implementation ftcSdkClasses
+    implementation androidClasses
+}
+
+application {
+    mainClass = 'io.github.rejatkrishnan.lodestar.simulator.Simulator'
+}
+
+tasks.named('run') {
+    standardInput = System.in
+    args sourceSets.main.output.classesDirs.files
+}
