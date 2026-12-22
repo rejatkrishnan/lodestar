@@ -49,6 +49,8 @@ public final class Drive {
     private final double[] sent = {9, 9, 9, 9};
 
     private double sensedAt, volts = 12;
+    private final List<Path> planned = new ArrayList<>();
+    private final List<TagSighting> recentSightings = new ArrayList<>();
     private int inView;
     private double inViewAt = -1;
     private boolean useCameras = true;
@@ -122,6 +124,7 @@ public final class Drive {
      * when the path ends.
      */
     public Command follow(Path path) {
+        if (planned.size() < 60) planned.add(path);
         return new FollowCommand(() -> path, path.events()).named("follow " + path);
     }
 
@@ -400,8 +403,11 @@ public final class Drive {
         if (!sightings.isEmpty()) {
             inView = sightings.size();
             inViewAt = sensedAt;
+            recentSightings.clear();
+            recentSightings.addAll(sightings);
         } else if (sensedAt - inViewAt > 0.3) {
             inView = 0;
+            recentSightings.clear();
         }
         volts = wheels.voltage();
         remembered = estimator.pose();
@@ -450,6 +456,21 @@ public final class Drive {
         release();
         wheels.setPowers(0, 0, 0, 0);
         for (TagCamera c : cameras) c.close();
+    }
+
+    /** Paths that commands have been made for, which the dashboard draws before the match starts. */
+    public List<Path> plannedPaths() {
+        return planned;
+    }
+
+    /** Tags in the cameras' newest pictures. */
+    public List<TagSighting> recentSightings() {
+        return recentSightings;
+    }
+
+    /** The powers sent last: front left, front right, back left, back right. */
+    public double[] lastPowers() {
+        return sent;
     }
 
     // ---- For telemetry and tuning ----------------------------------------------------------------

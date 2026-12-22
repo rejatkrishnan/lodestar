@@ -1,6 +1,8 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.dashboard.Panel;
+import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import java.util.Locale;
@@ -31,6 +33,7 @@ public final class PositionMotor extends Mechanism {
     private double topSpeed = 20, accel = 80;
     private double gravity;
     private boolean gravityTurns;
+    private String shape;
     private double tolerance = 0.5;
     private double kP = -1;
 
@@ -96,6 +99,12 @@ public final class PositionMotor extends Mechanism {
     public PositionMotor armGravity(double powerWhenLevel) {
         gravity = powerWhenLevel;
         gravityTurns = true;
+        return this;
+    }
+
+    /** Draws it on the dashboard as a "lift", an "arm" or a "turret". */
+    public PositionMotor shownAs(String newShape) {
+        shape = newShape;
         return this;
     }
 
@@ -283,6 +292,26 @@ public final class PositionMotor extends Mechanism {
     protected void stop() {
         holding = byHand = false;
         send(0);
+    }
+
+    @Override
+    protected void panel(Panel panel) {
+        double low = Math.max(min, -1e5), high = Math.min(max, 1e5);
+        panel.slider("Go to", low, high, () -> goal, this::aim)
+                .number("Top speed", "Units per second", topSpeed * 0.05, topSpeed * 4, () -> topSpeed, v -> topSpeed = v)
+                .number("Acceleration", "Units per second squared", accel * 0.05, accel * 4, () -> accel, v -> accel = v)
+                .number("Gravity power", "Power that just holds it still", 0, 0.6, () -> gravity, v -> gravity = v)
+                .number("Stiffness", "Power per unit of error", 0, Math.max(0.01, kP * 5), () -> kP, v -> kP = v);
+    }
+
+    @Override
+    protected void view(View view) {
+        view.kind = shape != null ? shape : gravityTurns ? "arm" : "lift";
+        view.value = position;
+        view.goal = holding ? goal : Double.NaN;
+        view.low = Math.max(min, -1e5);
+        view.high = Math.min(max, 1e5);
+        view.ready = atGoal();
     }
 
     @Override

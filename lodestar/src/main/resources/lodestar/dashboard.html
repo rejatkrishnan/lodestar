@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lodestar dashboard</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f3f2ee; --card: #ffffff; --line: #dcdad2; --ink: #1b1a17; --soft: #6a675e; --faint: #98948a;
+  --tile: #e9e7e0; --tile-line: #d8d5cb;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894;
+  --good: #0aac23; --warn: #b97a00; --bad: #dc3c3d;
+  --red: #d8494a; --blue: #2f74cf; --yellow: #d79a00; --gray: #97938a; --white: #ffffff;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Roboto Mono", monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #121210; --card: #1b1b19; --line: #32312d; --ink: #f0eee7; --soft: #a5a196; --faint: #75726a;
+  --tile: #22221f; --tile-line: #2f2e2a;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888;
+  --warn: #fbb315; --red: #e5605f; --blue: #4c93ea; --yellow: #d9a31c; --gray: #7d796f; --white: #e8e6df;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+header h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: .01em; }
+header .grow { flex: 1; }
+.link { display: inline-flex; align-items: center; gap: 7px; color: var(--soft); }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
+.dot.on { background: var(--good); }
+.dot.off { background: var(--bad); }
+main { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(340px, 460px); gap: 14px; padding: 14px 16px 28px; max-width: 1500px; margin: 0 auto; align-items: start; }
+@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+section + section { margin-top: 14px; }
+h2 { font-size: 13px; font-weight: 650; margin: 0 0 8px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row.between { justify-content: space-between; }
+.note { color: var(--soft); font-size: 12.5px; }
+button { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+button:hover { border-color: var(--soft); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+button.main { background: var(--ink); color: var(--card); border-color: var(--ink); }
+button:disabled { opacity: .45; cursor: default; }
+select { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; max-width: 240px; }
+#fieldbox { position: relative; }
+canvas { display: block; width: 100%; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.stats div { background: var(--card); padding: 8px 10px; min-width: 0; }
+.stats span { display: block; font-size: 12px; color: var(--soft); white-space: nowrap; }
+.stats b { font: 600 17px/1.25 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats b small { font: 400 11.5px system-ui, sans-serif; color: var(--soft); }
+.parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; }
+.part { border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px 10px; }
+.part .row b { font-weight: 600; }
+.part .num { font: 12.5px var(--mono); color: var(--soft); font-variant-numeric: tabular-nums; }
+.part .acts { margin-top: 6px; gap: 5px; }
+.part .acts button { padding: 2px 8px; font-size: 12.5px; }
+.group { margin-top: 10px; }
+.group > b { font-size: 12.5px; color: var(--soft); font-weight: 600; }
+.val { display: grid; grid-template-columns: minmax(0, 1fr) 118px 78px; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--tile); }
+.val label { min-width: 0; }
+.val label small { display: block; color: var(--faint); font-size: 11.5px; line-height: 1.25; }
+.val input[type=range] { width: 100%; accent-color: var(--s1); margin: 0; }
+.val input[type=number] { width: 100%; padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--card); font: 12.5px var(--mono); }
+.val.changed label > span::after { content: " (code: " attr(data-code) ")"; color: var(--warn); font-size: 12px; }
+.chart { position: relative; margin-top: 8px; }
+.key { display: inline-flex; align-items: center; gap: 5px; margin-left: 12px; color: var(--soft); font-size: 12.5px; }
+.key i { width: 14px; height: 0; border-top: 2px solid; display: inline-block; }
+#say { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80vw; }
+#say.show { opacity: 1; }
+#running { font: 12.5px/1.5 var(--mono); color: var(--soft); min-height: 1.5em; overflow-wrap: anywhere; }
+.tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 3px 7px; font: 12px var(--mono); display: none; white-space: nowrap; }
+kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lodestar</h1>
+  <span class="link"><i class="dot" id="dot"></i><span id="link">Connecting</span></span>
+  <span class="note" id="what"></span>
+  <span class="grow"></span>
+  <span class="row" id="simbar" hidden>
+    <select id="mode" aria-label="OpMode"></select>
+    <button id="init">Init</button>
+    <button id="start" class="main">Start</button>
+    <button id="stop">Stop</button>
+    <span id="tricks" class="row"></span>
+  </span>
+  <button id="theme" title="Light or dark">Theme</button>
+</header>
+<main>
+  <div>
+    <section>
+      <div class="row between"><h2 id="fieldname">Field</h2>
+        <span class="row"><button id="flip">Blue at the bottom</button><button id="clear">Clear trail</button></span></div>
+      <div id="fieldbox"><canvas id="field"></canvas></div>
+      <div class="note" id="fieldkey" style="margin-top:6px"></div>
+    </section>
+    <section>
+      <div class="row between"><h2>Speed, inches per second</h2>
+        <span><span class="key"><i style="border-color:var(--s1)"></i>robot</span><span class="key"><i style="border-color:var(--s2)"></i>plan</span></span></div>
+      <div class="chart"><canvas id="speed" height="110"></canvas><div class="tip"></div></div>
+      <div class="row between" style="margin-top:12px"><h2>Distance from the path, inches</h2>
+        <span class="note">biggest shown: <b id="worst">0</b></span></div>
+      <div class="chart"><canvas id="error" height="110"></canvas><div class="tip"></div></div>
+      <div class="row" style="margin-top:8px"><button id="pause">Pause charts</button><button id="csv">Save recording (CSV)</button>
+        <span class="note" id="recorded"></span></div>
+    </section>
+  </div>
+  <div>
+    <div class="stats" id="stats"></div>
+    <section style="margin-top:14px"><h2>Running now</h2><div id="running">Nothing</div></section>
+    <section id="partsbox" hidden><h2>Subsystems</h2><div class="parts" id="parts"></div></section>
+    <section id="valuesbox" hidden>
+      <div class="row between"><h2>Live values</h2>
+        <span class="row"><button id="save" class="main">Save on robot</button><button id="reset">Back to code</button></span></div>
+      <div class="note">Changes apply right away. They are forgotten when the OpMode ends, unless you save them.</div>
+      <div id="values"></div>
+    </section>
+    <section id="calbox" hidden><h2>Calibration</h2>
+      <div class="note">Paste this into the constructor in Robot.java to keep a copy in your code.</div>
+      <div class="row" style="margin-top:6px"><button id="copycal">Copy the line</button></div>
+    </section>
+    <section id="keysbox" hidden><h2>Drive the simulated robot</h2>
+      <div class="note"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move, <kbd>Q</kbd> <kbd>E</kbd> turn, in a driver control OpMode.
+      The number keys <kbd>1</kbd> to <kbd>4</kbd> are gamepad A, B, X and Y. A gamepad plugged into this computer works too.</div></section>
+  </div>
+</main>
+<div id="say" role="status"></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+let info = null, state = null, path = [], plans = [], trail = [], record = [], paused = false, ended = true;
+let flipped = false, spin = {}, shown = null, lastFrame = 0, lastState = 0;
+const HALF = 72, SPAN = 8; // seconds on the charts
+
+// ---- Theme -----------------------------------------------------------------
+const prefers = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+let theme = prefers;
+try { theme = localStorage.getItem('lodestar-theme') || prefers; } catch (e) {}
+function paint() { document.documentElement.dataset.theme = theme; }
+paint();
+$('theme').onclick = () => { theme = theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('lodestar-theme', theme); } catch (e) {} paint(); };
+
+// ---- Talking to the robot -----------------------------------------------------
+let sayTimer;
+function say(text) { $('say').textContent = text; $('say').classList.add('show'); clearTimeout(sayTimer); sayTimer = setTimeout(() => $('say').classList.remove('show'), 2600); }
+async function send(action, name = '', value = '', quiet = false) {
+  try {
+    const r = await fetch('/do', { method: 'POST', headers: { 'X-Lodestar': '1', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ action, name, value }) });
+    if (!r.ok) { say(await r.text()); return false; }
+    return true;
+  } catch (e) { if (!quiet) say('The robot did not answer.'); return false; }
+}
+function connect() {
+  const source = new EventSource('/events');
+  source.onopen = () => link(true);
+  source.onerror = () => { link(false); if (source.readyState === 2) setTimeout(connect, 1000); };
+  source.addEventListener('info', e => { info = JSON.parse(e.data); describe(); });
+  source.addEventListener('path', e => { path = JSON.parse(e.data); });
+  source.addEventListener('plans', e => { plans = JSON.parse(e.data); trail = []; });
+  source.addEventListener('ended', () => { ended = true; $('what').textContent = 'No OpMode is running'; $('running').textContent = 'Nothing'; });
+  source.addEventListener('state', e => {
+    const s = JSON.parse(e.data);
+    if (state && s.t < state.t) { trail = []; record = []; }
+    state = s; ended = false; lastState = performance.now();
+    const p = s.truth || s.pose, last = trail[trail.length - 1];
+    if (!last || Math.hypot(last[0] - p[0], last[1] - p[1]) > 0.4) trail.push([p[0], p[1]]);
+    if (trail.length > 1500) trail.shift();
+    record.push(s); if (record.length > 24000) record.shift();
+    live();
+  });
+}
+function link(on) { $('dot').className = 'dot ' + (on ? 'on' : 'off'); $('link').textContent = on ? 'Connected' : 'Not connected'; }
+
+// ---- Building the page ---------------------------------------------------------
+function describe() {
+  $('fieldname').textContent = info.game || 'Field';
+  $('simbar').hidden = $('keysbox').hidden = !info.simulator;
+  if (info.simulator) {
+    const pick = $('mode').value || info.opModes[0];
+    $('mode').replaceChildren(...info.opModes.map(n => new Option(n, n, false, n === pick)));
+    $('tricks').replaceChildren(...info.tricks.map(n => button(n, () => send('trick', n))));
+  }
+  const cal = info.robot && info.robot.calibration;
+  $('calbox').hidden = !cal;
+  $('fieldkey').textContent = (info.simulator ? 'Solid robot: where it really is. Outline: where it thinks it is. ' : '') + 'Dashed: planned paths. Dots: AprilTags, filled when seen.';
+  const values = info.values || [];
+  $('valuesbox').hidden = !values.length;
+  // Keep the sliders alive while someone is dragging one.
+  const signature = values.map(v => v.group + v.name + v.low + v.high).join('|');
+  if (signature !== shown) { shown = signature; build(values); }
+  values.forEach((v, i) => refresh(i, v));
+  buildParts();
+}
+function button(text, click) { const b = document.createElement('button'); b.textContent = text; b.onclick = click; return b; }
+const round = v => { const a = Math.abs(v); return String(+v.toFixed(a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 4)); };
+function build(values) {
+  const box = $('values'); box.replaceChildren();
+  let group = null, holder = null;
+  values.forEach((v, i) => {
+    if (v.group !== group) {
+      group = v.group; holder = document.createElement('div'); holder.className = 'group';
+      const b = document.createElement('b'); b.textContent = group; holder.append(b); box.append(holder);
+    }
+    const row = document.createElement('div'); row.className = 'val'; row.id = 'v' + i;
+    const label = document.createElement('label'); label.htmlFor = 'n' + i;
+    const name = document.createElement('span'); name.textContent = v.name; label.append(name);
+    if (v.note) { const n = document.createElement('small'); n.textContent = v.note; label.append(n); }
+    const range = document.createElement('input'); range.type = 'range'; range.min = v.low; range.max = v.high; range.step = (v.high - v.low) / 400 || 0.01; range.id = 'r' + i; range.setAttribute('aria-label', v.name);
+    const box2 = document.createElement('input'); box2.type = 'number'; box2.step = 'any'; box2.id = 'n' + i;
+    const key = v.group + '.' + v.name, action = v.moves ? 'move' : 'set';
+    let waiting = null, busy = false;
+    const push = async value => { waiting = value; if (busy) return; busy = true; while (waiting !== null) { const w = waiting; waiting = null; await send(action, key, w); } busy = false; };
+    range.oninput = () => { box2.value = round(+range.value); push(range.value); };
+    box2.onchange = () => { range.value = box2.value; push(box2.value); };
+    row.append(label, range, box2); holder.append(row);
+  });
+}
+function refresh(i, v) {
+  const range = $('r' + i), box = $('n' + i); if (!range) return;
+  if (document.activeElement !== range) range.value = v.now;
+  if (document.activeElement !== box) box.value = round(v.now);
+  const row = $('v' + i); const changed = !v.moves && Math.abs(v.now - v.code) > 1e-6 * Math.max(1, Math.abs(v.code));
+  row.classList.toggle('changed', changed); row.querySelector('span').dataset.code = round(v.code);
+}
+function buildParts() {
+  const parts = (state && !ended && state.parts) || [];
+  $('partsbox').hidden = !parts.length;
+  const names = parts.map(p => p.name).join('|');
+  if ($('parts').dataset.names === names) return;
+  $('parts').dataset.names = names; $('parts').replaceChildren();
+  parts.forEach((p, i) => {
+    const card = document.createElement('div'); card.className = 'part';
+    const top = document.createElement('div'); top.className = 'row between';
+    const b = document.createElement('b'); b.textContent = p.name;
+    const n = document.createElement('span'); n.className = 'num'; n.id = 'pn' + i; top.append(b, n);
+    const c = document.createElement('canvas'); c.id = 'pc' + i; c.height = 96;
+    const acts = document.createElement('div'); acts.className = 'row acts';
+    ((info && info.actions) || []).filter(a => a.group === p.name).forEach(a => acts.append(button(a.name, () => send('run', a.group + '.' + a.name))));
+    card.append(top, c, acts); $('parts').append(card);
+  });
+}
+
+// ---- Numbers --------------------------------------------------------------------
+const deg = r => { let d = r * 180 / Math.PI % 360; if (d > 180) d -= 360; if (d < -180) d += 360; return d; };
+function live() {
+  buildParts();
+  $('what').textContent = (state.opMode || 'OpMode') + (state.started ? ', running' : ', ready to start');
+  const cells = [
+    ['x', state.pose[0].toFixed(1), 'in'], ['y', state.pose[1].toFixed(1), 'in'], ['Heading', deg(state.pose[2]).toFixed(1), '°'],
+    ['Speed', state.speed.toFixed(0), 'in/s'], ['Loops', state.rate.toFixed(0), '/s'], ['Slowest loop', state.slowest.toFixed(0), 'ms'],
+    ['Battery', state.volts.toFixed(1), 'V'],
+    'seen' in state ? ['Tags in view', state.seen.length, '±' + state.sure.toFixed(1) + ' in'] : ['Off path', Math.abs(state.off).toFixed(2), 'in'] ];
+  const box = $('stats');
+  if (box.children.length !== cells.length) box.innerHTML = cells.map(() => '<div><span></span><b></b></div>').join('');
+  cells.forEach((c, i) => { const d = box.children[i]; d.firstChild.textContent = c[0]; d.lastChild.textContent = c[1] + ' '; const s = document.createElement('small'); s.textContent = c[2]; d.lastChild.append(s); });
+  $('running').textContent = state.running.length ? state.running.join('\n') : 'Nothing'; $('running').style.whiteSpace = 'pre-line';
+  $('recorded').textContent = Math.round(record[record.length - 1].t - record[0].t) + ' s recorded';
+}
+
+// ---- Drawing -----------------------------------------------------------------------
+function sharp(canvas, height) {
+  const w = canvas.clientWidth, h = height || +canvas.getAttribute('data-h') || canvas.height, k = devicePixelRatio || 1;
+  if (!canvas.dataset.h) canvas.dataset.h = h;
+  if (canvas.width !== Math.round(w * k) || canvas.height !== Math.round(h * k)) { canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); canvas.style.height = h + 'px'; }
+  const g = canvas.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h];
+}
+function drawField() {
+  const c = $('field'), size = Math.min(c.clientWidth, Math.max(340, innerHeight - 190));
+  const [g, w, h] = sharp(c, size);
+  const scale = (size - 8) / (HALF * 2), sign = flipped ? -1 : 1;
+  const X = x => w / 2 + sign * x * scale, Y = y => h / 2 - sign * y * scale;
+  const color = n => css('--' + n) || css('--gray');
+  g.fillStyle = css('--tile'); g.fillRect(X(-HALF * sign), Y(HALF * sign), HALF * 2 * scale, HALF * 2 * scale);
+  g.strokeStyle = css('--tile-line'); g.lineWidth = 1; g.beginPath();
+  for (let i = -72; i <= 72; i += 24) { g.moveTo(X(i), Y(-72)); g.lineTo(X(i), Y(72)); g.moveTo(X(-72), Y(i)); g.lineTo(X(72), Y(i)); } g.stroke();
+  // Alliance walls
+  g.lineWidth = 4; g.strokeStyle = css('--red'); g.beginPath(); g.moveTo(X(-71), Y(-71.3)); g.lineTo(X(71), Y(-71.3)); g.stroke();
+  g.strokeStyle = css('--blue'); g.beginPath(); g.moveTo(X(-71), Y(71.3)); g.lineTo(X(71), Y(71.3)); g.stroke();
+  g.font = '600 10px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const s of (info && info.field) || []) {
+    const a = s.at; g.strokeStyle = g.fillStyle = color(s.color); g.lineWidth = 2;
+    if (s.kind === 'box') { const x = Math.min(X(a[0]), X(a[2])), y = Math.min(Y(a[1]), Y(a[3])), ww = Math.abs(a[2] - a[0]) * scale, hh = Math.abs(a[3] - a[1]) * scale; g.globalAlpha = .12; g.fillRect(x, y, ww, hh); g.globalAlpha = .8; g.lineWidth = 1.5; g.strokeRect(x, y, ww, hh); g.globalAlpha = 1; }
+    if (s.kind === 'line') { g.beginPath(); g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(a[2]), Y(a[3])); g.stroke(); }
+    if (s.kind === 'circle') { g.globalAlpha = .75; g.beginPath(); g.arc(X(a[0]), Y(a[1]), a[2] * scale, 0, 7); g.fill(); g.globalAlpha = 1; }
+    if (s.kind === 'text') { g.globalAlpha = .9; g.fillText(s.text, X(a[0]), Y(a[1])); g.globalAlpha = 1; }
+  }
+  const seen = new Set(((!ended && state && state.seen) || []).map(k => k.split('#')[0]));
+  for (const t of (info && info.tags) || []) for (const p of t.places) {
+    g.beginPath(); g.arc(X(p[0]), Y(p[1]), 3, 0, 7); g.strokeStyle = g.fillStyle = css('--ink'); g.lineWidth = 1; g.globalAlpha = seen.has(t.id) ? 1 : .35; if (seen.has(t.id)) g.fill(); else g.stroke(); g.globalAlpha = 1;
+  }
+  const poly = list => { g.beginPath(); for (let i = 0; i < list.length; i += 3) i ? g.lineTo(X(list[i]), Y(list[i + 1])) : g.moveTo(X(list[0]), Y(list[1])); g.stroke(); };
+  g.lineJoin = g.lineCap = 'round';
+  g.strokeStyle = css('--soft'); g.lineWidth = 1.5; g.setLineDash([5, 5]); g.globalAlpha = .7; plans.forEach(poly); g.setLineDash([]); g.globalAlpha = 1;
+  if (!ended && path.length) { g.strokeStyle = css('--s2'); g.lineWidth = 3; poly(path); }
+  if (trail.length > 1) { g.strokeStyle = css('--s1'); g.lineWidth = 2; g.beginPath(); trail.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke(); }
+  if (!state) return;
+  const L = (info.robot ? info.robot.length : 18) * scale, W = (info.robot ? info.robot.width : 18) * scale;
+  const body = (p, fill, alpha) => {
+    g.save(); g.translate(X(p[0]), Y(p[1])); g.rotate(-p[2] + (flipped ? Math.PI : 0)); g.globalAlpha = alpha;
+    g.lineWidth = 2; g.strokeStyle = css('--s1'); g.beginPath(); g.rect(-L / 2, -W / 2, L, W);
+    if (fill) { g.fillStyle = css('--card'); g.fill(); g.globalAlpha = alpha * .25; g.fillStyle = css('--s1'); g.fill(); g.globalAlpha = alpha; }
+    g.stroke(); g.beginPath(); g.moveTo(L / 2 - 2, 0); g.lineTo(L / 5, -W / 6); g.lineTo(L / 5, W / 6); g.closePath(); g.fillStyle = css('--s1'); g.fill(); g.restore();
+  };
+  if (state.truth) { body(state.truth, true, 1); body(state.pose, false, .6); } else body(state.pose, true, ended ? .5 : 1);
+  if (!ended && state.target && state.mode !== 'IDLE') { const t = state.target, r = 6; g.strokeStyle = css('--s2'); g.lineWidth = 2; g.beginPath(); g.moveTo(X(t[0]) - r, Y(t[1])); g.lineTo(X(t[0]) + r, Y(t[1])); g.moveTo(X(t[0]), Y(t[1]) - r); g.lineTo(X(t[0]), Y(t[1]) + r); g.stroke(); }
+}
+let frozen = null;
+function chart(id, lines, floor, both) {
+  const canvas = $(id), [g, w, h] = sharp(canvas);
+  const data = frozen || record; if (!data.length) return 0;
+  const end = data[data.length - 1].t, begin = end - SPAN, view = []; for (let i = data.length - 1; i >= 0 && data[i].t >= begin; i--) view.push(data[i]); view.reverse();
+  let top = floor; for (const s of view) for (const l of lines) top = Math.max(top, Math.abs(l.get(s)));
+  const step = [.25, .5, 1, 2, 5, 10, 20, 50, 100, 200].find(k => top / k <= 3) || 500; top = Math.ceil(top / step) * step;
+  const left = 34, bottom = h - 6, X = t => left + (t - begin) / SPAN * (w - left - 6), Y = v => both ? (bottom + 8) / 2 - v / top * (bottom - 8) / 2 : bottom - v / top * (bottom - 8);
+  g.font = '11px ' + css('--mono'); g.textAlign = 'right'; g.textBaseline = 'middle'; g.lineWidth = 1;
+  for (let v = both ? -top : 0; v <= top + 1e-9; v += step) { g.strokeStyle = css(Math.abs(v) < 1e-9 ? '--faint' : '--tile-line'); g.beginPath(); g.moveTo(left, Y(v)); g.lineTo(w - 6, Y(v)); g.stroke(); g.fillStyle = css('--soft'); g.fillText(+v.toFixed(2), left - 5, Y(v)); }
+  for (const l of lines) { g.strokeStyle = css(l.color); g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); view.forEach((s, i) => i ? g.lineTo(X(s.t), Y(l.get(s))) : g.moveTo(X(s.t), Y(l.get(s)))); g.stroke(); }
+  const tip = canvas.nextElementSibling, at = canvas.dataset.hover;
+  if (at !== undefined && at !== '' && view.length) {
+    const t = begin + (at - left) / (w - left - 6) * SPAN; const s = view.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a);
+    g.strokeStyle = css('--soft'); g.lineWidth = 1; g.beginPath(); g.moveTo(X(s.t), 4); g.lineTo(X(s.t), bottom); g.stroke();
+    tip.style.display = 'block'; tip.textContent = lines.map(l => l.name + ' ' + l.get(s).toFixed(2)).join('   ') + '   ' + (s.t - end).toFixed(1) + ' s'; tip.style.left = Math.min(w - tip.offsetWidth - 4, Math.max(0, X(s.t) + 8)) + 'px'; tip.style.top = '4px';
+  } else tip.style.display = 'none';
+  return view.reduce((a, s) => Math.max(a, Math.abs(lines[0].get(s))), 0);
+}
+for (const id of ['speed', 'error']) { $(id).addEventListener('pointermove', e => { $(id).dataset.hover = e.offsetX; }); $(id).addEventListener('pointerleave', () => { $(id).dataset.hover = ''; }); }
+
+function drawPart(i, p, dt) {
+  const c = $('pc' + i); if (!c) return; const [g, w, h] = sharp(c), cx = w / 2, cy = h / 2;
+  const ink = css('--ink'), soft = css('--soft'), accent = css('--s1'), goal = css('--s2'); let text = p.text;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const at = v => Math.max(0, Math.min(1, (v - p.low) / ((p.high - p.low) || 1)));
+  if (p.kind === 'wheel') {
+    // Shown at a hundredth of the real speed, or the eye sees it turn backward.
+    spin[p.name] = (spin[p.name] || 0) + p.value * Math.PI / 30 * dt / 30; const r = h / 2 - 8, a = spin[p.name], x = 50;
+    g.strokeStyle = ink; g.lineWidth = 3; g.beginPath(); g.arc(x, cy, r, 0, 7); g.stroke(); g.lineWidth = 2; g.beginPath(); for (let k = 0; k < 5; k++) { const b = a + k * Math.PI * .4; g.moveTo(x, cy); g.lineTo(x + Math.cos(b) * r, cy + Math.sin(b) * r); } g.stroke();
+    const x0 = 108, x1 = w - 8, X = v => x0 + (x1 - x0) * Math.max(0, Math.min(1, v / p.high)); g.strokeStyle = css('--tile-line'); g.lineWidth = 8; g.beginPath(); g.moveTo(x0, cy); g.lineTo(x1, cy); g.stroke(); g.strokeStyle = accent; if (p.value > p.high * .01) { g.beginPath(); g.moveTo(x0, cy); g.lineTo(X(p.value), cy); g.stroke(); }
+    if (p.goal > 0) { g.strokeStyle = goal; g.lineWidth = 3; g.beginPath(); g.moveTo(X(p.goal), cy - 12); g.lineTo(X(p.goal), cy + 12); g.stroke(); }
+    text = Math.round(p.value) + (p.goal > 0 ? ' / ' + Math.round(p.goal) : '') + ' rpm' + (p.ready ? ', ready' : '');
+  } else if (p.kind === 'roller') {
+    spin[p.name] = (spin[p.name] || 0) + p.power * 9 * dt; const a = spin[p.name], r = 20;
+    for (const s of [-1, 1]) { const y = cy + s * 23, b = a * s; g.strokeStyle = ink; g.lineWidth = 3; g.beginPath(); g.arc(cx, y, r, 0, 7); g.stroke(); g.lineWidth = 2; g.beginPath(); for (let k = 0; k < 4; k++) { const q = b + k * Math.PI / 2; g.moveTo(cx + Math.cos(q) * 7, y + Math.sin(q) * 7); g.lineTo(cx + Math.cos(q) * r, y + Math.sin(q) * r); } g.stroke(); }
+    if (p.power) { const d = Math.sign(p.power), x = cx - d * 62; g.strokeStyle = g.fillStyle = accent; g.lineWidth = 3; g.beginPath(); g.moveTo(x, cy); g.lineTo(x + d * 26, cy); g.stroke(); g.beginPath(); g.moveTo(x + d * 34, cy); g.lineTo(x + d * 23, cy - 7); g.lineTo(x + d * 23, cy + 7); g.fill(); }
+    text = p.text + (p.power ? ' ' + Math.round(Math.abs(p.power) * 100) + '%' : '');
+  } else if (p.kind === 'lift') {
+    const top = 8, bottom = h - 8, Y = v => bottom - 10 - at(v) * (bottom - top - 20); g.strokeStyle = soft; g.lineWidth = 3; g.beginPath(); g.moveTo(cx - 14, bottom); g.lineTo(cx - 14, top); g.moveTo(cx + 14, bottom); g.lineTo(cx + 14, top); g.moveTo(cx - 30, bottom); g.lineTo(cx + 30, bottom); g.stroke();
+    if (p.goal !== null) { g.strokeStyle = goal; g.lineWidth = 3; g.beginPath(); g.moveTo(cx - 40, Y(p.goal)); g.lineTo(cx - 24, Y(p.goal)); g.stroke(); } g.fillStyle = accent; g.fillRect(cx - 18, Y(p.value) - 6, 52, 12);
+    text = p.value.toFixed(1) + (p.goal !== null ? ' / ' + p.goal.toFixed(1) : '');
+  } else if (p.kind === 'arm' || p.kind === 'turret') {
+    const r = p.kind === 'arm' ? h * .62 : h * .42, x = p.kind === 'arm' ? cx - 24 : cx, y = p.kind === 'arm' ? h * .7 : cy; const hand = (v, color, width) => { const a = v * Math.PI / 180; g.strokeStyle = color; g.lineWidth = width; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * r, y - Math.sin(a) * r); g.stroke(); };
+    g.strokeStyle = css('--tile-line'); g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); if (p.goal !== null) hand(p.goal, goal, 2); hand(p.value, accent, 7); g.fillStyle = ink; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill();
+    text = p.value.toFixed(1) + '°' + (p.goal !== null ? ' / ' + p.goal.toFixed(1) + '°' : '');
+  } else if (p.kind === 'servo') {
+    const now = p.value === null ? .5 : at(p.value), last = spin[p.name] === undefined ? now : spin[p.name]; spin[p.name] = last + (now - last) * Math.min(1, dt * 9); const open = 5 + (1 - spin[p.name]) * 24;
+    g.strokeStyle = accent; g.lineWidth = 6; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 8, h - 14); g.lineTo(cx + s * (open + 8), h * .5); g.lineTo(cx + s * open, 14); g.stroke(); } g.fillStyle = ink; g.fillRect(cx - 14, h - 16, 28, 9);
+  } else { g.fillStyle = soft; g.textAlign = 'center'; g.font = '13px system-ui'; g.fillText(p.text, cx, cy); text = ''; }
+  $('pn' + i).textContent = text;
+}
+function frame(now) {
+  const dt = Math.min(.1, (now - lastFrame) / 1000); lastFrame = now;
+  if (!document.hidden) {
+    drawField(); chart('speed', [{ name: 'robot', color: '--s1', get: s => s.speed }, { name: 'plan', color: '--s2', get: s => s.wanted }], 20);
+    $('worst').textContent = chart('error', [{ name: 'off', color: '--s1', get: s => s.off }], .5, true).toFixed(2);
+    if (state) (state.parts || []).forEach((p, i) => drawPart(i, ended ? { ...p, power: 0, value: p.kind === 'wheel' ? 0 : p.value } : p, dt));
+    if (!ended && performance.now() - lastState > 2500) $('what').textContent = 'No news from the robot';
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---- Buttons ------------------------------------------------------------------------
+$('init').onclick = () => { trail = []; record = []; frozen = null; send('init', $('mode').value); };
+$('start').onclick = () => send('start'); $('stop').onclick = () => send('stop');
+$('clear').onclick = () => { trail = []; };
+$('flip').onclick = () => { flipped = !flipped; $('flip').textContent = flipped ? 'Red at the bottom' : 'Blue at the bottom'; };
+$('pause').onclick = () => { frozen = frozen ? null : record.slice(); $('pause').textContent = frozen ? 'Resume charts' : 'Pause charts'; };
+$('save').onclick = async () => { if (await send('save')) say('Saved. These values load every time you press INIT.'); };
+$('reset').onclick = async () => { if (await send('reset')) say('Back to the numbers in the code. Press Save to forget the saved ones too.'); };
+$('copycal').onclick = async () => { const line = 'calibration("' + info.robot.calibration + '");'; try { await navigator.clipboard.writeText(line); say('Copied.'); } catch (e) { prompt('Copy this line:', line); } };
+$('csv').onclick = () => {
+  const rows = [['seconds', 'x', 'y', 'heading_deg', 'speed', 'planned_speed', 'off_path', 'off_heading_deg', 'battery', 'loops_per_s']];
+  for (const s of record) rows.push([s.t, s.pose[0], s.pose[1], deg(s.pose[2]).toFixed(2), s.speed, s.wanted, s.off, s.offTurn, s.volts, s.rate.toFixed(0)]);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' })); a.download = 'lodestar-recording.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+
+// ---- Driving the simulated robot -------------------------------------------------------
+const held = new Set(), KEYS = 'wasdqe1234'; let sentKeys = '';
+const typing = e => /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range';
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (info && info.simulator && !typing(e) && !e.metaKey && !e.ctrlKey && KEYS.includes(k) && k.length === 1) { held.add(k); e.preventDefault(); } });
+addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => held.clear());
+setInterval(() => {
+  if (!info || !info.simulator) return;
+  const has = k => held.has(k) ? 1 : 0; let x = has('d') - has('a'), y = has('s') - has('w'), turn = has('e') - has('q'), buttons = ['1', '2', '3', '4'].map(has), lb = 0, rb = 0;
+  for (const p of navigator.getGamepads ? navigator.getGamepads() : []) if (p && p.connected && p.mapping === 'standard') {
+    const f = v => Math.abs(v) < .06 ? 0 : v; if (Math.abs(p.axes[0]) + Math.abs(p.axes[1]) + Math.abs(p.axes[2]) > .1) { x = f(p.axes[0]); y = f(p.axes[1]); turn = f(p.axes[2]); }
+    for (let i = 0; i < 4; i++) if (p.buttons[i].pressed) buttons[i] = 1; lb = +p.buttons[4].pressed; rb = +p.buttons[5].pressed;
+  }
+  const now = [x.toFixed(2), y.toFixed(2), turn.toFixed(2), ...buttons, lb, rb].join(' ');
+  if (now !== sentKeys) { sentKeys = now; send('keys', now, '', true); }
+}, 50);
+connect(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

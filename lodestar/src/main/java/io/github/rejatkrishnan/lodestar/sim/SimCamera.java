@@ -38,6 +38,9 @@ public final class SimCamera implements TagCamera {
     public double cornerPixels = 0.35;
     public double maxRange = 110;
 
+    /** Reports clusters of tags, as the FTC SDK does, and not the tags one by one. */
+    public boolean seesClusters;
+
     /** Chance that a sighting is badly wrong. */
     public double falseRate = 0.01;
 
@@ -62,6 +65,7 @@ public final class SimCamera implements TagCamera {
         double c = Math.cos(p.heading), s = Math.sin(p.heading);
         double[] seen = new double[3];
         for (TagMap.Landmark l : field.landmarks()) {
+            if (l.key.contains("#") != seesClusters) continue;
             double[] at = field.place(l);
             double gx = at[0] - p.x, gy = at[1] - p.y;
             trueMount.toCamera(gx * c + gy * s, -gx * s + gy * c, at[2], seen);

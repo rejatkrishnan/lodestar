@@ -1,6 +1,8 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.dashboard.Panel;
+import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
@@ -85,6 +87,21 @@ public final class Roller extends Mechanism {
     @Override
     protected void stop() {
         set(0);
+    }
+
+    @Override
+    protected void panel(Panel panel) {
+        panel.number("In power", 0, 1, () -> inPower, v -> inPower = v)
+                .number("Out power", 0, 1, () -> outPower, v -> outPower = v)
+                .button("In", this::in).button("Out", this::out)
+                .button("Stop", () -> command("stop", () -> set(0)));
+    }
+
+    @Override
+    protected void view(View view) {
+        view.kind = "roller";
+        view.power = view.value = power;
+        view.text = status();
     }
 
     @Override

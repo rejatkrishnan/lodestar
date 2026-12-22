@@ -25,8 +25,13 @@ import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.List;
+import java.util.Properties;
 import java.util.function.DoubleSupplier;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
@@ -41,6 +46,9 @@ public final class FtcHardware implements RobotHardware {
     /** Where the tuning OpModes save what they measure. */
     public static final File CALIBRATION_FILE =
             new File(AppUtil.FIRST_FOLDER, "lodestar/calibration.properties");
+
+    /** Where numbers changed on the dashboard are kept. */
+    private static final File VALUES_FILE = new File(AppUtil.FIRST_FOLDER, "lodestar/values.properties");
 
     private final HardwareMap map;
     private final List<LynxModule> hubs;
@@ -212,6 +220,29 @@ public final class FtcHardware implements RobotHardware {
         } catch (IOException e) {
             RobotLog.addGlobalWarningMessage("Lodestar: " + e.getMessage());
             return null;
+        }
+    }
+
+    @Override
+    public Properties loadValues() {
+        if (!VALUES_FILE.exists()) return null;
+        Properties p = new Properties();
+        try (InputStream in = new FileInputStream(VALUES_FILE)) {
+            p.load(in);
+        } catch (IOException | IllegalArgumentException e) {
+            RobotLog.addGlobalWarningMessage("Lodestar: could not read the saved dashboard values, so the code's are used.");
+            return null;
+        }
+        return p;
+    }
+
+    @Override
+    public void saveValues(Properties values) {
+        VALUES_FILE.getParentFile().mkdirs();
+        try (OutputStream out = new FileOutputStream(VALUES_FILE)) {
+            values.store(out, "Numbers changed on the Lodestar dashboard. Delete this file to use the code's.");
+        } catch (IOException e) {
+            RobotLog.addGlobalWarningMessage("Lodestar: could not save the dashboard values: " + e.getMessage());
         }
     }
 

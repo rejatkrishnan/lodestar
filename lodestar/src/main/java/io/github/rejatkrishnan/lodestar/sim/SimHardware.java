@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Random;
 
 /** A whole simulated robot. Your {@code Robot} class runs on it unchanged. */
@@ -39,6 +40,7 @@ public final class SimHardware implements RobotHardware {
     private final Map<String, SimMotor> motors = new HashMap<>();
     private final List<SimCamera> cameras = new ArrayList<>();
     private RobotCalibration calibration;
+    private Properties values;
     private final Random random;
     private final long seed;
 
@@ -128,6 +130,11 @@ public final class SimHardware implements RobotHardware {
 
     @Override
     public TagCamera webcam(String name, CameraMount mount, TagMap map) {
+        // The SDK reports tags that belong to a cluster only as the cluster.
+        return camera(name, mount, map, !map.clusters().isEmpty());
+    }
+
+    private SimCamera camera(String name, CameraMount mount, TagMap map, boolean clusters) {
         if (field == null) field = new SimField(map);
         CameraMount real = new CameraMount(
                 mount.forward + mountError * random.nextGaussian(), mount.left + mountError * random.nextGaussian(),
@@ -135,13 +142,14 @@ public final class SimHardware implements RobotHardware {
                 mount.pitch + mountAngleError * random.nextGaussian(),
                 mount.roll + mountAngleError * random.nextGaussian());
         SimCamera c = new SimCamera(sim, field, name, mount, real, seed + 5 + cameras.size());
+        c.seesClusters = clusters;
         cameras.add(c);
         return c;
     }
 
     @Override
     public TagCamera limelight(String name, CameraMount mount, TagMap map) {
-        SimCamera c = (SimCamera) webcam(name, mount, map);
+        SimCamera c = camera(name, mount, map, false);
         c.focalPixels = 1220;
         c.delay = 0.035;
         return c;
@@ -155,6 +163,26 @@ public final class SimHardware implements RobotHardware {
     @Override
     public void saveCalibration(RobotCalibration newCalibration) {
         calibration = newCalibration;
+    }
+
+    @Override
+    public Properties loadValues() {
+        return values;
+    }
+
+    @Override
+    public void saveValues(Properties newValues) {
+        values = newValues;
+    }
+
+    @Override
+    public boolean isSimulated() {
+        return true;
+    }
+
+    @Override
+    public Pose truePose() {
+        return sim.truePose();
     }
 
     @Override

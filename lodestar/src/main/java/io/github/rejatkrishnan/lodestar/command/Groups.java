@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.command;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
 /** Commands made of other commands. Create them with {@link Commands} and the methods on Command. */
@@ -224,10 +225,10 @@ final class Groups {
     static final class Until extends Command {
         private final Command inner;
         private final BooleanSupplier condition;
-        private final double seconds;
+        private final DoubleSupplier seconds;
         private boolean done, innerDone;
 
-        Until(Command inner, BooleanSupplier condition, double seconds) {
+        Until(Command inner, BooleanSupplier condition, DoubleSupplier seconds) {
             this.inner = inner;
             this.condition = condition;
             this.seconds = seconds;
@@ -248,7 +249,7 @@ final class Groups {
                 innerDone = done = true;
                 return;
             }
-            done = condition != null ? condition.getAsBoolean() : elapsed() >= seconds;
+            done = condition != null ? condition.getAsBoolean() : elapsed() >= seconds.getAsDouble();
         }
 
         @Override

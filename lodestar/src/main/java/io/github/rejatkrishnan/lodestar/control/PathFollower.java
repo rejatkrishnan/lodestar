@@ -300,6 +300,11 @@ public final class PathFollower {
         return mode;
     }
 
+    /** The path being followed or just finished, or null. */
+    public Path path() {
+        return path;
+    }
+
     /** Inches driven along the current path. */
     public double distanceAlongPath() {
         return path == null ? 0 : s;

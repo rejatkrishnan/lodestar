@@ -1,6 +1,8 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.dashboard.Panel;
+import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
 import java.util.LinkedHashMap;
@@ -93,6 +95,33 @@ public final class Positions extends Mechanism {
     /** The name of the last position it was sent to. */
     public String position() {
         return current;
+    }
+
+    @Override
+    protected void panel(Panel panel) {
+        for (Map.Entry<String, Double> e : positions.entrySet()) {
+            String each = e.getKey();
+            panel.number(each, 0, 1, () -> positions.get(each), v -> {
+                positions.put(each, v);
+                if (each.equals(current)) set(each); // so the servo follows the slider
+            });
+            panel.button(each, () -> to(each));
+        }
+        panel.number("Move time", "Seconds a move takes", 0, 2, () -> moveTime, v -> moveTime = v);
+    }
+
+    @Override
+    protected void view(View view) {
+        view.kind = "servo";
+        view.text = current;
+        Double p = positions.get(current);
+        view.value = p == null ? Double.NaN : p;
+        view.low = 1;
+        view.high = 0;
+        for (double each : positions.values()) {
+            view.low = Math.min(view.low, each);
+            view.high = Math.max(view.high, each);
+        }
     }
 
     @Override

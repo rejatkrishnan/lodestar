@@ -63,6 +63,8 @@ public abstract class LodestarRobot {
     private double length = 18, width = 18;
     private boolean dashboardOn = true;
     private RobotCalibration written;
+    private final List<Object> liveOwners = new ArrayList<>();
+    private boolean started;
 
     private RobotHardware hardware;
     private RobotCalibration calibration;
@@ -170,6 +172,11 @@ public abstract class LodestarRobot {
         dashboardOn = false;
     }
 
+    /** Runs without the dashboard, whatever the robot's own class says. For tests and the simulator. */
+    public final void hideDashboard() {
+        dashboardOn = false;
+    }
+
     // ---- Running -------------------------------------------------------------------------------------
 
     /** Finds every device and gets ready. {@code LodestarAuto} and {@code LodestarTeleOp} call this. */
@@ -194,6 +201,8 @@ public abstract class LodestarRobot {
         lastLoop = clock.seconds();
         loops = 0;
         slowest = 0;
+        started = false;
+        if (liveOwners.isEmpty()) liveOwners.add(this);
         if (dashboardOn) Dashboard.attach(this);
     }
 
@@ -221,6 +230,26 @@ public abstract class LodestarRobot {
         for (Mechanism m : mechanisms) m.doStop();
         if (drive != null) drive.close();
         if (dashboardOn) Dashboard.detach(this);
+    }
+
+    /** Says that START has been pressed, so the dashboard may move things. */
+    public final void started() {
+        started = true;
+    }
+
+    public final boolean isStarted() {
+        return started;
+    }
+
+    /** Also shows the {@code @Live} fields of another object, such as an OpMode, on the dashboard. */
+    public final void showLive(Object owner) {
+        if (liveOwners.isEmpty()) liveOwners.add(this);
+        if (!liveOwners.contains(owner)) liveOwners.add(owner);
+    }
+
+    /** Objects whose {@code @Live} fields are on the dashboard. */
+    public final List<Object> liveOwners() {
+        return liveOwners;
     }
 
     /** Starts a command. */

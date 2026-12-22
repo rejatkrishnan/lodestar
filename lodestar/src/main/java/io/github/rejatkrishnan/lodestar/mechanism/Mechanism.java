@@ -2,6 +2,8 @@ package io.github.rejatkrishnan.lodestar.mechanism;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
+import io.github.rejatkrishnan.lodestar.dashboard.Panel;
+import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 
 /**
@@ -80,6 +82,19 @@ public abstract class Mechanism {
         }.needs(this).named(name + " " + label);
     }
 
+    /**
+     * What the dashboard offers for this mechanism: numbers to tune, sliders and buttons.
+     *
+     * <pre>{@code panel.number("Speed", 0, 1, () -> speed, v -> speed = v);}</pre>
+     */
+    protected void panel(Panel panel) {}
+
+    /** How the dashboard draws this mechanism. By default it shows {@link #status}. */
+    protected void view(View view) {
+        String s = status();
+        view.text = s == null ? "" : s;
+    }
+
     // The robot calls these. They are separate so that connect, update and stop can stay protected.
 
     /** For internal use. */
@@ -90,6 +105,16 @@ public abstract class Mechanism {
     /** For internal use. */
     public final void doUpdate(double dt) {
         update(dt);
+    }
+
+    /** For internal use. */
+    public final void doPanel(Panel panel) {
+        panel(panel);
+    }
+
+    /** For internal use. */
+    public final void doView(View view) {
+        view(view);
     }
 
     /** For internal use. */

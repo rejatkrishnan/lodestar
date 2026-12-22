@@ -4,6 +4,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
+import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.PoseEstimator;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
@@ -12,7 +13,9 @@ import java.util.function.BooleanSupplier;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
 /** What {@link LodestarAuto} and {@link LodestarTeleOp} have in common. */
-abstract class LodestarOpMode extends LinearOpMode {
+public abstract class LodestarOpMode extends LinearOpMode {
+    LodestarOpMode() {}
+
     private LodestarRobot robot;
     private double nextTelemetry;
 
@@ -95,6 +98,8 @@ abstract class LodestarOpMode extends LinearOpMode {
         try {
             telemetry.addLine("Lodestar: getting ready. Keep the robot still.");
             telemetry.update();
+            r.showLive(this);
+            Dashboard.showOpMode(getClass().getSimpleName());
             r.connect(new FtcHardware(hardwareMap));
             telemetry.setMsTransmissionInterval(100);
             prepare();
@@ -109,6 +114,7 @@ abstract class LodestarOpMode extends LinearOpMode {
                 }
             }
             if (isStopRequested()) return;
+            r.started();
             begin();
             while (opModeIsActive()) {
                 tick();
@@ -138,6 +144,8 @@ abstract class LodestarOpMode extends LinearOpMode {
             telemetry.addData("Camera", "%d tags in view, %d used, %d ignored, sure to %.1f in",
                     r.drive.tagsInView(), e.accepted(), e.rejected(), e.positionUncertainty());
         }
+        int changed = Dashboard.changedValues();
+        if (changed > 0) telemetry.addData("Dashboard", "%d numbers differ from the code", changed);
         telemetry.addData("Loop", "%.0f per second, battery %.1f V", r.loopRate(), r.drive.voltage());
         List<Command> running = r.scheduler().running();
         for (int i = 0; i < running.size(); i++) telemetry.addData("Running", running.get(i).toString());

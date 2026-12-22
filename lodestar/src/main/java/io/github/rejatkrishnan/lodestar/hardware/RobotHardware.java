@@ -3,10 +3,12 @@ package io.github.rejatkrishnan.lodestar.hardware;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import java.util.Properties;
 
 /** Makes the parts of a robot. One version talks to the real hubs and another to the simulator. */
 public interface RobotHardware extends Devices {
@@ -34,4 +36,21 @@ public interface RobotHardware extends Devices {
     RobotCalibration loadCalibration();
 
     void saveCalibration(RobotCalibration calibration);
+
+    /** Numbers that were changed on the dashboard and saved, or null. */
+    default Properties loadValues() {
+        return null;
+    }
+
+    /** Keeps numbers changed on the dashboard for the next time. */
+    default void saveValues(Properties values) {}
+
+    default boolean isSimulated() {
+        return false;
+    }
+
+    /** Where a simulated robot really is, or null on a real one. */
+    default Pose truePose() {
+        return null;
+    }
 }

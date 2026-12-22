@@ -1,6 +1,8 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.dashboard.Panel;
+import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import java.util.Map;
@@ -195,6 +197,28 @@ public final class Flywheel extends Mechanism {
     protected void stop() {
         target = 0;
         send(0);
+    }
+
+    @Override
+    protected void panel(Panel panel) {
+        panel.slider("Speed", 0, maxRpm, () -> target, this::set);
+        for (Double inches : shots.keySet()) {
+            panel.number("RPM from " + Math.round(inches * 10) / 10.0 + " in", 0, maxRpm,
+                    () -> shots.get(inches), v -> shots.put(inches, v));
+        }
+        panel.number("Ready within", "RPM from the target that counts as ready", 5, 500,
+                () -> tolerance, v -> tolerance = v);
+        panel.button("Off", this::off);
+    }
+
+    @Override
+    protected void view(View view) {
+        view.kind = "wheel";
+        view.value = rpm;
+        view.goal = target;
+        view.high = maxRpm;
+        view.power = power;
+        view.ready = ready();
     }
 
     @Override

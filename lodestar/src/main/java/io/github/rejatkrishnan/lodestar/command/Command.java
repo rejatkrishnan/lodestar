@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 
 /**
  * Something the robot does: drive a path, close the claw, spin up the launcher.
@@ -107,11 +108,16 @@ public abstract class Command {
 
     /** Stops the command early when the condition becomes true. */
     public final Command until(BooleanSupplier condition) {
-        return new Groups.Until(this, condition, 0);
+        return new Groups.Until(this, condition, null);
     }
 
     /** Stops the command if it is still going after this many seconds. */
     public final Command timeout(double seconds) {
+        return new Groups.Until(this, null, () -> seconds);
+    }
+
+    /** The same, for a time that can change, such as a {@code @Live} number. */
+    public final Command timeout(DoubleSupplier seconds) {
         return new Groups.Until(this, null, seconds);
     }
 

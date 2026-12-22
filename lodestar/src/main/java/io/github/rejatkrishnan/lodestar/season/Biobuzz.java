@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.season;
 import io.github.rejatkrishnan.lodestar.Alliance;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import io.github.rejatkrishnan.lodestar.sim.SimField;
 
 /**
  * BIOBUZZ, the 2026-2027 game.
@@ -79,6 +80,23 @@ public final class Biobuzz implements Game {
     /** Height of a raised HIVE opening above the floor. */
     public static double hiveHeight() {
         return OPENING_Z;
+    }
+
+    /**
+     * Sets which way the HIVEs lean in the simulator. A match starts with neither tipped: red's audience
+     * opening is up, and blue's far one.
+     */
+    public static void lean(SimField field, boolean redTipped, boolean blueTipped) {
+        int up = 0, down = 1;
+        cell(field, 30, "RED SCORING", redTipped ? up : down);
+        cell(field, 34, "RED AUDIENCE", redTipped ? down : up);
+        cell(field, 38, "BLUE AUDIENCE", blueTipped ? up : down);
+        cell(field, 42, "BLUE SCORING", blueTipped ? down : up);
+    }
+
+    private static void cell(SimField field, int firstId, String name, int place) {
+        for (int i = 0; i < 4; i++) field.setPlace(Integer.toString(firstId + i), place);
+        field.setPlace(name, place);
     }
 
     @Override
