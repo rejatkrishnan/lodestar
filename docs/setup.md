@@ -19,7 +19,7 @@ Your project must use FTC SDK 12.0 or newer.
    repositories {
        mavenCentral()
        google()
-       maven { url 'https://raw.githubusercontent.com/rejatkrishnan/lodestar/main/maven' }   // add this
+       maven { url = 'https://raw.githubusercontent.com/rejatkrishnan/lodestar/main/maven' } // add this
    }
 
    dependencies {

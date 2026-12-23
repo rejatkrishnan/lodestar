@@ -6,7 +6,7 @@
 |---|---|
 | "Could not find com.android.tools.build:gradle" | Connect to the internet and press Sync again. |
 | "Unsupported class file" or a Java version message | In **Settings > Build Tools > Gradle**, choose the JDK that came with Android Studio. |
-| "Could not find io.github.rejatkrishnan:lodestar" | Check the `maven { url ... }` line in `build.dependencies.gradle`. |
+| "Could not find io.github.rejatkrishnan:lodestar" | Check the `maven { url = ... }` line in `build.dependencies.gradle`. |
 | The Lodestar programs are not on the Driver Station | `Tuning.java` is missing from TeamCode. |
 
 ## When you press INIT
