@@ -200,7 +200,7 @@ final class PositionMotorTuner {
             m.testVolts(way * Math.min(11, startVolts + voltsPerSecond * (c.seconds() - began)));
             status(doing); // this reads the encoder and then sends those volts
             if (m.speed() > 0 ? fraction() > 0.97 : m.speed() < 0 && fraction() < 0.03) fit.newRun(); // it may hit its end
-            else fit.add(m.readAt(), m.position(), m.testedVolts(), m.gravityShape(m.position()));
+            else m.record(fit);
             if (way * (m.position() - from) < 0) from = m.position();
             if (lifted == 0 && way * (m.position() - from) > 0.01 * range) lifted = m.testedVolts();
         }

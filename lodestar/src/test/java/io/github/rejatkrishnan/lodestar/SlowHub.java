@@ -3,32 +3,40 @@ package io.github.rejatkrishnan.lodestar;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 /**
  * Simulated hardware on which things take time, as they do on a real hub: restarting the Pinpoint takes a
  * third of a second, a long calculation takes as long as the test says, and the hub can stop for a moment.
  */
-final class SlowHub {
-    final RobotHardware hardware;
+public final class SlowHub {
+    public final RobotHardware hardware;
     private final SimHardware world;
     private final Random random = new Random(11);
     private double thinking, pauseChance, longestPause;
     private boolean asked;
+    private final List<SlowMotor> motors = new ArrayList<>();
+    private boolean slowEncoders, encodersRead, onTime;
+    private double readAt;
 
-    SlowHub(SimHardware world) {
+    public SlowHub(SimHardware world) {
         this.world = world;
         hardware = (RobotHardware) Proxy.newProxyInstance(
                 SlowHub.class.getClassLoader(), new Class<?>[] {RobotHardware.class}, (proxy, method, args) -> {
                     if (method.getName().equals("clock")) return (Clock) this::seconds;
+                    if (method.getName().equals("beginLoop")) encodersRead = false;
                     try {
                         Object result = method.invoke(world, args);
+                        if (method.getName().equals("motor")) return new SlowMotor((MotorIO) result);
                         return method.getName().equals("pinpoint") ? slowToRestart((Odometry) result) : result;
                     } catch (InvocationTargetException e) {
                         throw e.getCause();
@@ -46,6 +54,86 @@ final class SlowHub {
     void stopSometimes(double chance, double longest) {
         pauseChance = chance;
         longestPause = longest;
+    }
+
+    /**
+     * Makes the hub take its time to read the encoders: mostly 2 or 3 milliseconds, and now and then a lot more. The loops
+     * get about as uneven as in the logs of a real robot.
+     */
+    public void readEncodersSlowly() {
+        slowEncoders = true;
+    }
+
+    /** All encoders are read at once, somewhere in that time, when the first one is asked for. */
+    private void readEncoders() {
+        if (encodersRead) return;
+        encodersRead = true;
+        double began = world.clock().seconds();
+        double before = 0.001 + 0.0005 * random.nextDouble(), after = 0.001 + 0.0005 * random.nextDouble();
+        if (random.nextInt(20) == 0) { // Android was busy, before it asked the hub or before it took the answer
+            double late = 0.002 - 0.0023 * Math.log(1 - random.nextDouble());
+            if (random.nextBoolean()) before += late;
+            else after += late;
+        }
+        if (slowEncoders) world.advance(before);
+        for (SlowMotor each : motors) each.look();
+        if (slowEncoders) world.advance(after);
+        readAt = (began + world.clock().seconds()) / 2;
+        onTime = !slowEncoders || before + after < 0.0038;
+    }
+
+    private final class SlowMotor implements MotorIO {
+        private final MotorIO real;
+        private double ticks, speed;
+
+        SlowMotor(MotorIO real) {
+            this.real = real;
+            look();
+            motors.add(this);
+        }
+
+        void look() {
+            ticks = real.ticks();
+            speed = real.ticksPerSecond();
+        }
+
+        @Override
+        public void setPower(double power) {
+            real.setPower(power);
+        }
+
+        @Override
+        public void setReversed(boolean reversed) {
+            real.setReversed(reversed);
+            encodersRead = false;
+        }
+
+        @Override
+        public void setBrake(boolean brake) {
+            real.setBrake(brake);
+        }
+
+        @Override
+        public double ticks() {
+            readEncoders();
+            return ticks;
+        }
+
+        @Override
+        public double readAt() {
+            return readAt;
+        }
+
+        @Override
+        public boolean readOnTime() {
+            return onTime;
+        }
+
+        @Override
+        public double ticksPerSecond() {
+            readEncoders();
+            return speed;
+        }
     }
 
     private double seconds() {

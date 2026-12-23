@@ -18,8 +18,8 @@ import java.util.function.DoubleSupplier;
  * <p>It uses the battery voltage and a motor model, so the same RPM gives the same shot on a full
  * battery and on a tired one. After each shot it pushes at full power until the speed is back.
  *
- * <p>It works right away with a goBILDA or REV motor that has no gearbox. Run "Lodestar 5: Tune
- * Mechanisms" to measure your own wheel, which makes it faster and steadier.
+ * <p>It works right away with a goBILDA or REV motor that has no gearbox, and finds out how heavy the
+ * wheel is when it first speeds up. Run "Lodestar 5: Tune Mechanisms" to measure its friction and top speed too.
  *
  * <pre>{@code
  * public final Flywheel launcher = add(new Flywheel("launcher")
@@ -40,13 +40,17 @@ public final class Flywheel extends Mechanism {
 
     private Devices devices;
     private MotorIO[] motors = new MotorIO[0];
-    private double target, rpm, readySince = -1, time;
+    private double target, rpm, readySince = -1;
     private double power;
 
     // volts = kS + kV rpm + kA (rpm per second)
     private double kS, kV, kA;
     private boolean modelled;
-    private double trim, angle, lastTicks, sinceRead;
+    private double trim, angle, lastTicks;
+    private double time, readAt; // the model has come this far, and the encoder was read then
+    private int oddSide; // the last reading was well above (1) or below (-1) what the model expected
+    private double usual; // the speed over the last moment
+    private double startedAt = -1, ticksThen, voltSeconds; // when it began to speed up from rest, for its weight
     private final MotorDriver driver = new MotorDriver(true);
     private boolean slowing;
     private final boolean[] powerFlipped;
@@ -133,9 +137,12 @@ public final class Flywheel extends Mechanism {
             kV = 11.7 / maxRpm;
             kA = 0.4 * kV;
         }
-        target = 0;
+        target = power = 0;
         trim = rpm = 0;
         angle = lastTicks = motors[0].ticks();
+        time = readAt = motors[0].readAt();
+        startedAt = -1;
+        usual = oddSide = 0;
         readySince = -1;
     }
 
@@ -208,10 +215,9 @@ public final class Flywheel extends Mechanism {
 
     @Override
     protected void update(double dt) {
-        time += dt;
         if (motors.length == 0) return;
         double battery = Math.max(8, devices.voltage());
-        measure(dt, battery);
+        measure(devices.clock().seconds(), battery);
         if (tuningNow) {
             send(testVolts / battery);
             return;
@@ -227,13 +233,21 @@ public final class Flywheel extends Mechanism {
         } else {
             readySince = -1;
         }
-        // Learn what the model misses, such as a warm motor, while the speed is close.
-        if (Math.abs(error) < 0.06 * target && power < 0.98 && !coasts(battery)) {
-            trim = Math.max(-2, Math.min(2, trim + kV * error * 1.5 * dt));
+        double firmness = Math.max(3 * kV, 10 * kA - kV);
+        // Learn what the model misses, such as a warm motor. While the speed still changes there is nothing to learn from.
+        usual += (rpm - usual) * (1 - Math.exp(-dt / 0.15));
+        boolean calm = Math.abs(rpm - usual) < 0.006 * target && Math.abs(error) < 0.1 * target;
+        if (calm && power < 0.98 && !coasts(battery)) {
+            trim = Math.max(-2, Math.min(2, trim + (firmness + kV) * error * Math.min(dt, 0.05)));
         }
-        double volts = Math.max(1e-3, kS + kV * target + trim + Math.max(3 * kV, 10 * kA - kV) * error);
+        double volts = Math.max(1e-3, kS + kV * target + trim + firmness * error);
         // Brake only on the way down to a lower speed. Close to the target, friction is enough.
         slowing = -error > (slowing ? tolerance / 3 : tolerance);
+        if (!modelled && power == 0 && Math.abs(rpm) < 60) {
+            startedAt = time;
+            ticksThen = lastTicks;
+            voltSeconds = 0;
+        }
         send(slowing ? driver.power(volts, kV * rpm, battery) : volts / battery);
     }
 
@@ -247,9 +261,11 @@ public final class Flywheel extends Mechanism {
      * Works out the speed. The hub's own speed only comes in steps of about 40 RPM, so this follows the
      * encoder's position with a motor model, which is smooth and has no delay.
      */
-    private void measure(double dt, double battery) {
-        double perTurn = ticksPerTurn / 60;
+    private void measure(double now, double battery) {
+        double perTurn = ticksPerTurn / 60, dt = now - time;
         if (dt <= 0) return;
+        time = now;
+        voltSeconds += power * battery * dt;
         double average = rpm;
         if (!tuningNow) { // follow the model through this loop, however long it was
             double against = (Math.abs(rpm) > 1 ? kS * Math.signum(rpm) : 0) + trim, after;
@@ -265,14 +281,45 @@ public final class Flywheel extends Mechanism {
         }
         angle += average * perTurn * dt;
         // Reading an encoder can take half of a loop, and the model is good enough for a few loops.
-        sinceRead += dt;
-        if (!tuningNow && sinceRead < (target > 0 || Math.abs(rpm) > 60 ? 0.02 : 0.1)) return;
-        double ticks = motors[0].ticks(), missed = ticks - angle, rate = tuningNow ? 40 : 25;
-        double k = 1 - Math.exp(-2 * rate * sinceRead);
+        if (!tuningNow && time - readAt < (target > 0 || Math.abs(rpm) > 60 ? 0.02 : 0.1)) return;
+        double ticks = motors[0].ticks(), read = motors[0].readAt();
+        if (!motors[0].readOnTime()) return; // a millisecond is more than a tick, so rather ask again in the next loop
+        double missed = ticks - angle - rpm * perTurn * (read - time);
+        double rate = tuningNow ? 40 : 25;
+        if (!tuningNow) {
+            // One odd reading is mostly a hub that took long to answer. Two in a row are real: after a launch, follow quickly.
+            double most = 1 + 0.001 * Math.abs(rpm) * perTurn;
+            int side = missed > most ? 1 : missed < -most ? -1 : 0;
+            if (side == 0 || side != oddSide) missed = Math.max(-most, Math.min(most, missed));
+            else if (side < 0) rate = 80;
+            oddSide = side;
+        }
+        double k = 1 - Math.exp(-2 * rate * (read - readAt));
         angle += k * missed;
-        rpm += rate * rate / (2 * rate) * k * missed / perTurn;
+        rpm += rate / 2 * k * missed / perTurn;
         lastTicks = ticks;
-        sinceRead = 0;
+        readAt = read;
+        if (startedAt >= 0) weigh(battery);
+    }
+
+    /**
+     * How a wheel speeds up from rest shows how heavy it is. So it works well even when nobody has tuned it. What the volts
+     * did not spend on friction and speed went into speeding it up. Added up over time, that is kA times rpm.
+     */
+    private void weigh(double battery) {
+        if (Math.abs(lastTicks - ticksThen) < 2) { // it does not turn yet, or something blocks it
+            startedAt = readAt;
+            voltSeconds = power * battery * (time - readAt);
+            return;
+        }
+        double speed = motors[0].ticksPerSecond() / ticksPerTurn * 60;
+        if (speed > 800 && !coasts(battery)) {
+            double late = time - readAt + 0.025, seconds = time - startedAt - late; // that speed is an average over 50 ms
+            double turned = (lastTicks - ticksThen) / ticksPerTurn - speed / 60 * 0.025;
+            double weight = (voltSeconds - power * battery * late - kS * seconds - kV * 60 * turned) / speed;
+            kA = Math.max(0.1 * kV, Math.min(3 * kV, weight));
+        }
+        if (speed > 0.9 * target || coasts(battery)) startedAt = -1; // it has arrived
     }
 
     private void send(double newPower) {
@@ -334,9 +381,10 @@ public final class Flywheel extends Mechanism {
         return lastTicks / ticksPerTurn;
     }
 
-    /** When {@link #turns} was read. */
-    double readAt() {
-        return time;
+    /** Writes down what the last loop read and then sent, so that speeds come out in RPM. */
+    void record(MotorFit fit) {
+        if (motors[0].readOnTime()) fit.read(readAt, turns() * 60, 0);
+        fit.sent(time, testedVolts());
     }
 
     void useModel(double newS, double newV, double newA) {

@@ -27,6 +27,9 @@ robot.launcher.ready()             // is it at speed?
 robot.launcher.off()
 ```
 
+It notices a launch about a twentieth of a second after the ball has left. So when you launch one ball at a time, wait 0.15
+seconds after each before you ask `ready()` again.
+
 **PositionMotor**: a lift, arm or turret. It moves smoothly, stops exactly and holds.
 
 ```java

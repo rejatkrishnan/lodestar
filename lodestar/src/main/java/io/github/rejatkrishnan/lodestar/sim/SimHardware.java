@@ -247,7 +247,7 @@ public final class SimHardware implements RobotHardware {
 
     @Override
     public MotorIO motor(String name) {
-        return motors.computeIfAbsent(name, n -> new SimMotor());
+        return motors.computeIfAbsent(name, n -> new SimMotor(sim.seconds()));
     }
 
     @Override

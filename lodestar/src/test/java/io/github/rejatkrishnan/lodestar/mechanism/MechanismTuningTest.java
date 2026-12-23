@@ -6,6 +6,7 @@ import static org.junit.Assert.fail;
 
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.SlowHub;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
@@ -33,6 +34,7 @@ public class MechanismTuningTest {
 
     private final Random uneven = new Random(7);
     private int quickestLoop = 7; // milliseconds
+    private boolean pauses = true;
     private SimHardware hardware;
     private Robot robot;
 
@@ -61,10 +63,17 @@ public class MechanismTuningTest {
         hardware.simMotor("wheel2").joinShaft(wheel, false);
     }
 
+    /** To a hub that takes its time to read the encoders. */
+    private void connectSlowly() {
+        SlowHub hub = new SlowHub(hardware);
+        hub.readEncodersSlowly();
+        robot.connect(hub.hardware);
+    }
+
     /** One loop of a real hub: each takes a different time, and now and then Android pauses the program. */
     private void loopOnce() {
         robot.loop();
-        double pause = uneven.nextInt(100) == 0 ? 0.05 : 0;
+        double pause = uneven.nextInt(100) == 0 && pauses ? 0.05 : 0;
         hardware.advance(0.001 * (quickestLoop + uneven.nextInt(11)) + pause);
     }
 
@@ -195,6 +204,22 @@ public class MechanismTuningTest {
 
     @Test
     public void aTurretStopsWithoutSwingingPast() {
+        double past = degreesPast();
+        assertTrue("it went past by " + past, past < 1.5);
+    }
+
+    /** The answer of a hub can be several milliseconds old, in which a quick turret turns a degree or more. */
+    @Test
+    public void aTurretStopsOnAHubThatAnswersLate() {
+        pauses = false; // so that only this counts
+        robot = new Robot();
+        connectSlowly();
+        double past = degreesPast();
+        assertTrue("it went past by " + past, past < 1.5);
+    }
+
+    /** Tunes a quick turret, and turns it back and forth. */
+    private double degreesPast() {
         quickestLoop = 3;
         SimMotor turret = hardware.simMotor("turret");
         turret.timeConstant = 0.05;
@@ -212,7 +237,7 @@ public class MechanismTuningTest {
                 past = Math.max(past, way * (turret.truePosition() / 8 - goal));
             }
         }
-        assertTrue("it went past by " + past, past < 1.5);
+        return past;
     }
 
     /** Someone moved the lift before INIT, so its 0 is somewhere in the middle. */
@@ -342,14 +367,15 @@ public class MechanismTuningTest {
         }
     }
 
-    /** Light and heavy, quick and sluggish, smooth and stiff, wired every way around. */
+    /** Light and heavy, quick and sluggish, smooth and stiff, wired every way around. Half of the hubs answer late. */
     @Test
     public void tunesManyDifferentMechanisms() {
         Random random = new Random(1);
         for (int i = 0; i < 40; i++) { // with four mechanisms each
             hardware = new SimHardware(new SimConfig(), i);
             robot = new Robot();
-            robot.connect(hardware);
+            if (i % 2 == 0) robot.connect(hardware);
+            else connectSlowly();
             SimMotor lift = any("lift", random, 0.03, 0.15, 0.12);
             lift.pull = between(random, 0.03, 0.32);
             lift.lowestTicks = 0;
@@ -384,7 +410,7 @@ public class MechanismTuningTest {
             assertEquals(which, 15, lift.truePosition() / top * 20, 0.5);
             assertEquals(which, 60, arm.truePosition() / perDegree, 2);
             assertEquals(which, 45, turret.truePosition() / 8, 1.5);
-            assertEquals(which, 3000, Math.abs(wheel.ticksPerSecond()) / 28 * 60, 60);
+            assertEquals(which, 3000, Math.abs(wheel.trueSpeed()) / 28 * 60, 30);
         }
     }
 

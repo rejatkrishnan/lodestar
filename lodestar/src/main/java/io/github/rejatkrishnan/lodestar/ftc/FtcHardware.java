@@ -5,6 +5,7 @@ import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.hardware.CRServo;
+import com.qualcomm.robotcore.hardware.DcMotorController;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -35,10 +36,13 @@ import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.function.DoubleSupplier;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
@@ -63,6 +67,7 @@ public final class FtcHardware implements RobotHardware {
 
     private final HardwareMap map;
     private final List<LynxModule> hubs;
+    private final Map<DcMotorController, HubRead> reads = new HashMap<>();
     private final VoltageSensor battery;
     private IMU imu;
     private double volts = 12, readAt = -1;
@@ -84,6 +89,7 @@ public final class FtcHardware implements RobotHardware {
     @Override
     public void beginLoop() {
         for (int i = 0; i < hubs.size(); i++) hubs.get(i).clearBulkCache();
+        for (HubRead each : reads.values()) each.beginLoop();
     }
 
     @Override
@@ -117,7 +123,12 @@ public final class FtcHardware implements RobotHardware {
 
     @Override
     public MotorIO motor(String name) {
-        return new FtcMotor(find(DcMotorEx.class, "motor", name));
+        DcMotorEx motor = find(DcMotorEx.class, "motor", name);
+        return new FtcMotor(motor, readOf(motor));
+    }
+
+    private HubRead readOf(DcMotorEx motor) {
+        return reads.computeIfAbsent(motor.getController(), c -> new HubRead(clock()));
     }
 
     @Override
@@ -199,7 +210,9 @@ public final class FtcHardware implements RobotHardware {
     private DoubleSupplier encoder(String name, OdometryPod pod) {
         DcMotorEx motor = find(DcMotorEx.class, "motor port", name);
         int port = motor.getPortNumber();
-        return () -> motor.getController().getMotorCurrentPosition(port) / pod.ticksPerInch;
+        IntSupplier position = () -> motor.getController().getMotorCurrentPosition(port);
+        HubRead hub = readOf(motor);
+        return () -> hub.read(position) / pod.ticksPerInch;
     }
 
     private DoubleSupplier gyro() {

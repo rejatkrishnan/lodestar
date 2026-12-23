@@ -41,12 +41,17 @@ public final class SimMotor implements MotorIO {
     private double ticksPerDegree, degreesAtZero;
     private SimMotor first = this; // on this shaft; its encoder is the one that counts
     private final List<SimMotor> helpers = new ArrayList<>(); // the other motors on this shaft
-    private double asked, power, time, position, speed;
+    private double asked, power, time, readAt, position, speed;
     private final double[] sentPower = new double[64], sentAt = new double[64]; // on their way to the motor
     private int oldest, newest;
     private final double[] past = new double[100]; // positions over the last 50 ms
     private int pastSteps;
     private boolean reversed, brakes = true;
+
+    /** @param now the simulator's time */
+    SimMotor(double now) {
+        time = readAt = now;
+    }
 
     /** Turns the same shaft as another motor, whose encoder is the one that counts. */
     public void joinShaft(SimMotor other, boolean backward) {
@@ -103,7 +108,13 @@ public final class SimMotor implements MotorIO {
 
     @Override
     public double ticks() {
+        readAt = time;
         return Math.rint(first.position) * sign();
+    }
+
+    @Override
+    public double readAt() {
+        return readAt;
     }
 
     /** The hub counts the ticks of the last 50 ms. So its speed comes in steps of 20, and a little late. */

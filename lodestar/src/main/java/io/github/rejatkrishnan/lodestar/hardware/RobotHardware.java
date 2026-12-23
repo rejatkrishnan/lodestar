@@ -1,7 +1,6 @@
 package io.github.rejatkrishnan.lodestar.hardware;
 
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
-import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
@@ -13,8 +12,6 @@ import java.util.function.Supplier;
 
 /** Makes the parts of a robot. One version talks to the real hubs and another to the simulator. */
 public interface RobotHardware extends Devices {
-    Clock clock();
-
     /** Called at the start of every loop, to read each hub once. */
     void beginLoop();
 

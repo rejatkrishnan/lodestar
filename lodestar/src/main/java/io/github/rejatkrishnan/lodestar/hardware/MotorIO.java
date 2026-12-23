@@ -13,6 +13,17 @@ public interface MotorIO {
     /** Encoder position in ticks. */
     double ticks();
 
+    /**
+     * When {@link #ticks} was read, on the robot's clock. A hub answers a few milliseconds after the loop began, sometimes
+     * more, and a fast wheel turns several ticks in that time.
+     */
+    double readAt();
+
+    /** False when the hub took much longer than usual to answer, so that {@link #readAt} may be some milliseconds off. */
+    default boolean readOnTime() {
+        return true;
+    }
+
     /** Encoder speed in ticks per second. */
     double ticksPerSecond();
 }

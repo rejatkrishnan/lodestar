@@ -4,18 +4,23 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
+import java.util.function.IntSupplier;
 
 /** A motor on a REV hub. Writing to one takes over a millisecond, so changes too small to matter wait. */
 final class FtcMotor implements MotorIO {
     private static final double SMALLEST_CHANGE = 0.005;
 
     private final DcMotorEx motor;
+    private final HubRead hub;
+    private final IntSupplier encoder;
     private double sent = Double.NaN;
-    private double ticks;
+    private double ticks, readAt;
     private int zeros;
 
-    FtcMotor(DcMotorEx motor) {
+    FtcMotor(DcMotorEx motor, HubRead hub) {
         this.motor = motor;
+        this.hub = hub;
+        encoder = motor::getCurrentPosition;
         motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
     }
 
@@ -44,11 +49,22 @@ final class FtcMotor implements MotorIO {
     /** When a hub cannot be read, the SDK hands over a zero. A sudden zero is only believed when it stays. */
     @Override
     public double ticks() {
-        double now = motor.getCurrentPosition();
+        double now = hub.read(encoder);
         if (now == 0 && Math.abs(ticks) > 20 && zeros++ < 10) return ticks;
         zeros = 0;
         ticks = now;
+        readAt = hub.at();
         return now;
+    }
+
+    @Override
+    public double readAt() {
+        return readAt;
+    }
+
+    @Override
+    public boolean readOnTime() {
+        return hub.onTime();
     }
 
     @Override

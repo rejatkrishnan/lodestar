@@ -107,6 +107,9 @@ new Flywheel("launcher").shot(28, 2600).shot(60, 3300)   // 28 inches away: 2600
 
 It fills in the distances between. `launcher.trackDistance(...)` then sets the speed as the robot drives.
 
+**No time to tune it?** A wheel right on a goBILDA or REV motor without a gearbox works anyway. It finds out how heavy it is the
+first time it speeds up. Tuning adds its friction and its true top speed.
+
 ### Lift
 
 1. Move it by hand to its lowest place and press **A**, then to its highest and press **A**.
@@ -132,8 +135,8 @@ then as far right and left as it may go, then where it starts.
 **A lift, arm or turret is good when** the last screen says it stopped within about half an inch or 2 degrees.
 
 If it swings past its goal in the test, it makes itself gentler and tries again. The automatic tests tune 160 different
-simulated lifts, arms, turrets and flywheels, from light to heavy and from smooth to stiff. Their motors coast at low power,
-like those on a real hub.
+simulated lifts, arms, turrets and flywheels, from light to heavy and from smooth to stiff. Their motors coast at low power
+and half of their hubs answer late now and then, like real ones.
 
 ### Claw and other servos
 

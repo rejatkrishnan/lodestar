@@ -14,13 +14,20 @@ import java.util.List;
  */
 final class MotorFit {
     private static final class Sample {
-        double time, position, volts, gravity;
+        double time, position, gravity;
+        boolean start;
+        int sentBefore; // how many volts were sent until then
+    }
+
+    private static final class Sent {
+        double time, volts;
         boolean start;
     }
 
     private final List<Sample> samples = new ArrayList<>();
+    private final List<Sent> sent = new ArrayList<>();
     private final double half;
-    private boolean fresh = true;
+    private boolean freshRead = true, freshSent = true;
 
     double kS, kG, kV, kA, delay, error;
 
@@ -29,24 +36,31 @@ final class MotorFit {
         half = window / 2;
     }
 
-    /**
-     * @param time when the encoder was read
-     * @param volts what was sent to the motor right after that
-     */
-    void add(double time, double position, double volts, double gravity) {
+    /** The encoder was here at this time. */
+    void read(double time, double position, double gravity) {
         Sample s = new Sample();
         s.time = time;
         s.position = position;
-        s.volts = volts;
         s.gravity = gravity;
-        s.start = fresh;
-        fresh = false;
+        s.start = freshRead;
+        s.sentBefore = sent.size();
+        freshRead = false;
         samples.add(s);
     }
 
-    /** The next sample does not follow on from the last one. */
+    /** The motor was sent these volts at this time. They count until the next ones. */
+    void sent(double time, double volts) {
+        Sent s = new Sent();
+        s.time = time;
+        s.volts = volts;
+        s.start = freshSent;
+        freshSent = false;
+        sent.add(s);
+    }
+
+    /** What comes next does not follow on from what was written down so far. */
     void newRun() {
-        fresh = true;
+        freshRead = freshSent = true;
     }
 
     /**
@@ -78,14 +92,13 @@ final class MotorFit {
     /** Average volts that reached the motor between sample i and the next one, when they arrive late. */
     private double voltsAfter(int i, double lag) {
         double from = samples.get(i).time - lag, to = samples.get(i + 1).time - lag, end = to, sum = 0;
-        for (int k = i + 1; end > from; k--) {
-            Sample s = samples.get(k);
-            boolean first = k == 0 || s.start && k <= i;
-            double begin = first ? from : Math.max(from, Math.min(end, s.time));
+        for (int k = samples.get(i + 1).sentBefore - 1; end > from; k--) {
+            Sent s = sent.get(k);
+            double begin = s.start ? from : Math.max(from, Math.min(end, s.time)); // before the first ones it had the same
             sum += s.volts * (end - begin);
             end = begin;
         }
-        return to > from ? sum / (to - from) : samples.get(i).volts;
+        return to > from ? sum / (to - from) : 0;
     }
 
     private double[] solve(boolean withGravity, double slow, double lag) {

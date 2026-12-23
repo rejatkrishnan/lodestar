@@ -199,6 +199,7 @@ public final class PositionMotor extends Mechanism {
             motors[i].setBrake(true);
         }
         zeroTicks = motors[0].ticks() - start * unit();
+        time = from.clock().seconds();
         position = goal = planned = start;
         plannedSpeed = speedAhead = extra = 0;
         motion.reset(time, position);
@@ -341,14 +342,16 @@ public final class PositionMotor extends Mechanism {
 
     @Override
     protected void update(double dt) {
-        time += dt;
-        loopTime += 0.05 * (Math.min(dt, 0.06) - loopTime);
         if (motors.length == 0) return;
         position = (motors[0].ticks() - zeroTicks) / unit();
         speed = motors[0].ticksPerSecond() / unit();
+        double now = devices.clock().seconds();
+        dt = now - time;
+        time = now;
+        loopTime += 0.05 * (Math.min(dt, 0.06) - loopTime);
         if (modelled) {
+            if (motors[0].readOnTime()) motion.read(motors[0].readAt(), position);
             // Look ahead to the middle of the time that this loop's power will be in charge.
-            motion.read(time, position);
             motion.lookAhead(time + delay + loopTime / 2);
         }
         double battery = Math.max(8, devices.voltage());
@@ -471,9 +474,10 @@ public final class PositionMotor extends Mechanism {
         return motors[0].ticks();
     }
 
-    /** When {@link #position} was read. */
-    double readAt() {
-        return time;
+    /** Writes down what the last loop read and then sent. */
+    void record(MotorFit fit) {
+        if (motors[0].readOnTime()) fit.read(motors[0].readAt(), position, gravityShape());
+        fit.sent(time, testedVolts());
     }
 
     /** Positions follow from here on. If the encoder counts down when it should count up, turn it around. */

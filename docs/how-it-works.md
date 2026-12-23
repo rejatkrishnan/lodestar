@@ -110,6 +110,17 @@ coasting and braking. Otherwise the lift would drop, and the turret would swing 
 moment in which a motor coasted, because the volts say nothing about the mechanism then. Close to its speed, a flywheel may
 coast. When it needs a much lower speed, it brakes.
 
+**When was that?** A hub needs 2 or 3 milliseconds to answer, and now and then 10 more. In a single millisecond, a launcher
+at 3000 RPM turns more than one tick of its encoder. So a reading counts for the moment in which the hub looked, and volts count
+from the moment they were sent. A flywheel, lift, arm or turret leaves out a reading that took much longer than usual, because
+nobody knows when in that time the hub looked. The model fills in for it.
+
+**Launches.** One slow reading can be an accident, but two in a row mean that a ball took speed from the flywheel. Then it
+follows the encoder three times as quickly, and pushes until the speed is back.
+
+**Weight.** What the volts did not spend on friction and speed went into speeding the wheel up. A flywheel that nobody has tuned
+adds that up while it starts, and so it knows how heavy it is before it gets to its speed.
+
 ## Where to look in the code
 
 | File | What is in it |
@@ -125,4 +136,6 @@ coast. When it needs a much lower speed, it brakes.
 | `tuning/AutoTuner.java` | The tuning procedure |
 | `ftc/HubLevel.java` | How far the robot leans |
 | `mechanism/PositionMotorTuner.java`, `MotorFit.java` | Mechanism tuning |
+| `mechanism/Flywheel.java`, `MotorObserver.java` | How fast a mechanism moves right now |
+| `ftc/HubRead.java` | When the encoders were read |
 | `sim/MecanumSim.java` | The simulated robot |
