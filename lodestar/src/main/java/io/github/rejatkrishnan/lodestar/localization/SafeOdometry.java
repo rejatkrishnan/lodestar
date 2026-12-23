@@ -102,6 +102,11 @@ public final class SafeOdometry implements Odometry {
     }
 
     @Override
+    public Pose movedMeanwhile() {
+        return sensor.movedMeanwhile();
+    }
+
+    @Override
     public Twist velocity() {
         return sensor.velocity();
     }

@@ -67,6 +67,11 @@ public final class HeadingCorrection implements Odometry {
     }
 
     @Override
+    public Pose movedMeanwhile() {
+        return sensor.movedMeanwhile();
+    }
+
+    @Override
     public Twist velocity() {
         Twist v = sensor.velocity();
         return scale == 1 ? v : new Twist(v.vx, v.vy, v.omega * scale);

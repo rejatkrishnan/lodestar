@@ -62,6 +62,8 @@ Then open <http://localhost:8888>. It is the same dashboard with a few more butt
 2. For driver control, use the keyboard: **W A S D** to move, **Q E** to turn, and **1 2 3 4** for A, B, X and Y. A gamepad works
    too.
 3. **Push the robot** and **Tip red HIVE** show how it copes.
+4. Is there a camera in your `Robot.java`? Then start driver control first and turn the robot toward a HIVE. It
+   [finds out where it is](cameras.md#in-driver-control).
 
 The solid robot is where it really is, and the outline is where it thinks it is.
 

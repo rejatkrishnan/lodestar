@@ -216,6 +216,10 @@ public class FollowingTest {
     public void cameraFindsTheRobotAfterAHit() {
         Pose at = Pose.of(-44, -12.75, 0);
         begin(new SimConfig(), at, true);
+        for (int i = 0; i < 100; i++) {
+            robot.loop();
+            hardware.advance(0.012);
+        }
         hardware.place(new Pose(at.x + 3, at.y - 2, at.heading)); // the odometry wheels saw nothing
         for (int i = 0; i < 300; i++) {
             robot.loop();

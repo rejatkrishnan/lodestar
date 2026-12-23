@@ -33,6 +33,10 @@ header .grow { flex: 1; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
 .dot.on { background: var(--good); }
 .dot.off { background: var(--bad); }
+#problems { max-width: 1500px; margin: 0 auto; padding: 14px 16px 0; display: grid; gap: 8px; }
+#problems[hidden] { display: none; }
+#problems div { background: var(--card); border: 1px solid var(--warn); border-left-width: 4px; border-radius: 8px; padding: 8px 12px; }
+#problems b { color: var(--warn); margin-right: 6px; }
 main { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(340px, 460px); gap: 14px; padding: 14px 16px 28px; max-width: 1500px; margin: 0 auto; align-items: start; }
 @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
 section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
@@ -94,6 +98,7 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
   </span>
   <button id="theme" title="Light or dark">Theme</button>
 </header>
+<div id="problems" role="alert" hidden></div>
 <main>
   <div>
     <section>
@@ -166,13 +171,13 @@ function connect() {
   source.addEventListener('info', e => { info = JSON.parse(e.data); describe(); });
   source.addEventListener('path', e => { path = JSON.parse(e.data); });
   source.addEventListener('plans', e => { plans = JSON.parse(e.data); trail = []; });
-  source.addEventListener('ended', () => { ended = true; $('what').textContent = 'No OpMode is running'; $('running').textContent = 'Nothing'; });
+  source.addEventListener('ended', () => { ended = true; $('what').textContent = 'No OpMode is running'; $('running').textContent = 'Nothing'; warn([]); });
   source.addEventListener('state', e => {
     const s = JSON.parse(e.data);
     if (state && s.t < state.t) { trail = []; record = []; }
     state = s; ended = false; lastState = performance.now();
-    const p = s.truth || s.pose, last = trail[trail.length - 1];
-    if (!last || Math.hypot(last[0] - p[0], last[1] - p[1]) > 0.4) trail.push([p[0], p[1]]);
+    const p = s.truth || (s.lost ? null : s.pose), last = trail[trail.length - 1];
+    if (p && (!last || Math.hypot(last[0] - p[0], last[1] - p[1]) > 0.4)) trail.push([p[0], p[1]]);
     if (trail.length > 1500) trail.shift();
     record.push(s); if (record.length > 24000) record.shift();
     live();
@@ -250,15 +255,23 @@ function buildParts() {
 }
 
 // ---- Numbers --------------------------------------------------------------------
+function warn(problems) {
+  const box = $('problems'), text = problems.join('|');
+  if ((box.dataset.text || '') === text) return;
+  box.dataset.text = text; box.hidden = !text;
+  box.replaceChildren(...problems.map(p => { const d = document.createElement('div'), b = document.createElement('b'); b.textContent = 'Check this:'; d.append(b, p); return d; }));
+}
 const deg = r => { let d = r * 180 / Math.PI % 360; if (d > 180) d -= 360; if (d < -180) d += 360; return d; };
 function live() {
   buildParts();
+  warn(state.problems || []);
   $('what').textContent = (state.opMode || 'OpMode') + (state.started ? ', running' : ', ready to start');
   const cells = [
-    ['x', state.pose[0].toFixed(1), 'in'], ['y', state.pose[1].toFixed(1), 'in'], ['Heading', deg(state.pose[2]).toFixed(1), '°'],
+    ...(state.lost ? [['x', '?', ''], ['y', '?', ''], ['Heading', '?', '']]
+      : [['x', state.pose[0].toFixed(1), 'in'], ['y', state.pose[1].toFixed(1), 'in'], ['Heading', deg(state.pose[2]).toFixed(1), '°']]),
     ['Speed', state.speed.toFixed(0), 'in/s'], ['Loops', state.rate.toFixed(0), '/s'], ['Slowest loop', state.slowest.toFixed(0), 'ms'],
     ['Battery', state.volts.toFixed(1), 'V'],
-    'seen' in state ? ['Tags in view', state.seen.length, '±' + state.sure.toFixed(1) + ' in'] : ['Off path', Math.abs(state.off).toFixed(2), 'in'] ];
+    'seen' in state ? ['Tags in view', state.seen.length, state.lost ? '' : '±' + state.sure.toFixed(1) + ' in'] : ['Off path', Math.abs(state.off).toFixed(2), 'in'] ];
   const box = $('stats');
   if (box.children.length !== cells.length) box.innerHTML = cells.map(() => '<div><span></span><b></b></div>').join('');
   cells.forEach((c, i) => { const d = box.children[i]; d.firstChild.textContent = c[0]; d.lastChild.textContent = c[1] + ' '; const s = document.createElement('small'); s.textContent = c[2]; d.lastChild.append(s); });
@@ -310,7 +323,11 @@ function drawField() {
     if (fill) { g.fillStyle = css('--card'); g.fill(); g.globalAlpha = alpha * .25; g.fillStyle = css('--s1'); g.fill(); g.globalAlpha = alpha; }
     g.stroke(); g.beginPath(); g.moveTo(L / 2 - 2, 0); g.lineTo(L / 5, -W / 6); g.lineTo(L / 5, W / 6); g.closePath(); g.fillStyle = css('--s1'); g.fill(); g.restore();
   };
-  if (state.truth) { body(state.truth, true, 1); body(state.pose, false, .6); } else body(state.pose, true, ended ? .5 : 1);
+  if (state.truth) body(state.truth, true, 1);
+  if (state.lost) {
+    const text = 'The robot knows where it is once its camera sees tags'; g.font = '600 13px system-ui, sans-serif';
+    const half = g.measureText(text).width / 2 + 8; g.fillStyle = css('--card'); g.fillRect(w / 2 - half, Y(0) - 13, 2 * half, 26); g.fillStyle = css('--ink'); g.fillText(text, w / 2, Y(0));
+  } else body(state.pose, !state.truth, state.truth ? .6 : ended ? .5 : 1);
   if (!ended && state.target && state.mode !== 'IDLE') { const t = state.target, r = 6; g.strokeStyle = css('--s2'); g.lineWidth = 2; g.beginPath(); g.moveTo(X(t[0]) - r, Y(t[1])); g.lineTo(X(t[0]) + r, Y(t[1])); g.moveTo(X(t[0]), Y(t[1]) - r); g.lineTo(X(t[0]), Y(t[1]) + r); g.stroke(); }
 }
 let frozen = null;

@@ -30,6 +30,9 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
  * <p>{@link #plan} runs once during INIT, so paths are worked out before the match begins.
  */
 public abstract class LodestarAuto extends LodestarOpMode {
+    /** Inches a camera may move the robot at once. Hits that the odometry misses are hardly ever worse. */
+    private static final double FARTHEST_MOVE = 12;
+
     private Command plan;
 
     /**
@@ -44,6 +47,7 @@ public abstract class LodestarAuto extends LodestarOpMode {
     @Override
     public final void prepare() {
         robot().drive.setPose(startPose());
+        robot().drive.localization().farthestMove(FARTHEST_MOVE);
         plan = plan();
     }
 

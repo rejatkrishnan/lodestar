@@ -12,8 +12,10 @@ import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -108,49 +110,92 @@ public final class CameraCalibrator {
                     + " map in the middle of the view, 3 to 4 feet away, and try again.";
             return null;
         }
-        int tags = landmarks.size();
-        int n = 5 + 3 * tags;
-        double[] x = new double[n];
+        double[] x = null;
+        for (double lens : camera.knowsLens() ? KNOWN_LENS : ANY_LENS) {
+            double[] found = fit(lens);
+            if (x == null || found[found.length - 1] < x[x.length - 1]) x = found;
+        }
+        CameraMount mount = mount(x);
+        double[] misses = new double[views.size()], spot = new double[3];
+        for (int i = 0; i < misses.length; i++) {
+            place(mount, views.get(i), spot);
+            misses[i] = squareOff(x, views.get(i), spot);
+        }
+        Arrays.sort(misses);
+        error = Math.sqrt(misses[misses.length / 2]); // the median, because now and then a picture is quite wrong
+        if (camera.knowsLens() && Math.abs(x[5]) > 0.08) {
+            problem = String.format(Locale.US, "The tag looks %.0f%% too %s. Is it printed at full size? The black square"
+                    + " has to be %.2f inches wide.", 100 * Math.abs(x[5]), x[5] > 0 ? "near" : "far away",
+                    views.get(0).tag.landmark.size);
+            return null;
+        }
+        if (Math.abs(x[0] - guess.forward) > 4 || Math.abs(x[1] - guess.left) > 4
+                || Math.abs(x[2] - guess.yaw) > 20 || Math.abs(x[3] - guess.pitch) > 20 || error > 1.2) {
+            problem = String.format(Locale.US, "The result is far from what Robot.java says (%.1f forward, "
+                    + "%.1f left, yaw %.0f, pitch %.0f, error %.1f in). Check those numbers, the tag size and that"
+                    + " the tag did not move, then try again.", x[0], x[1], x[2], x[3], error);
+            return null;
+        }
+        return mount;
+    }
+
+    /** What it looks for: forward, left, yaw, pitch, roll and stretch of the camera, and then x, y and height of each tag. */
+    private static final int OWN = 6;
+
+    /** How much it changes each of those to see what that does. */
+    private static final double[] SMALL = {0.01, 0.01, 0.01, 0.01, 0.01, 0.0002};
+
+    /** The stretch to start from. For a lens that nobody knows, one of these is near enough to lead to the right one. */
+    private static final double[] KNOWN_LENS = {0}, ANY_LENS = {-0.5, -0.25, 0, 0.3, 0.7};
+
+    /** Finds the numbers that fit the pictures best. How badly they fit is the last one. */
+    private double[] fit(double lens) {
+        int tags = landmarks.size(), n = OWN + 3 * tags;
+        double[] x = new double[n + 1];
         x[0] = guess.forward;
         x[1] = guess.left;
         x[2] = guess.yaw;
         x[3] = guess.pitch;
         x[4] = guess.roll;
-        double[] spot = new double[3];
+        x[5] = lens;
+        CameraMount[] mounts = new CameraMount[OWN + 1];
+        double[] base = new double[3], moved = new double[3];
         int[] seen = new int[tags];
+        CameraMount first = mount(x);
         for (View v : views) {
-            place(x, v, spot);
-            for (int k = 0; k < 3; k++) x[5 + 3 * v.landmark + k] += spot[k];
+            place(first, v, base);
+            for (int k = 0; k < 3; k++) x[OWN + 3 * v.landmark + k] += base[k];
             seen[v.landmark]++;
         }
-        for (int t = 0; t < tags; t++) for (int k = 0; k < 3; k++) x[5 + 3 * t + k] /= seen[t];
+        for (int t = 0; t < tags; t++) for (int k = 0; k < 3; k++) x[OWN + 3 * t + k] /= seen[t];
 
-        // The ruler is right to about an inch and the angles to a few degrees. That settles whatever the
-        // pictures leave open.
-        double[] first = x.clone();
-        double[] trust = {1 / 1.2, 1 / 1.2, 1 / 8.0, 1 / 8.0, 1 / 4.0};
-        double[] small = {0.01, 0.01, 0.01, 0.01, 0.01};
+        // The ruler is right to about an inch and the angles to a few degrees. That settles whatever the pictures leave open.
+        double[] expected = {guess.forward, guess.left, guess.yaw, guess.pitch, guess.roll, 0};
+        double[] trust = {1 / 1.2, 1 / 1.2, 1 / 8.0, 1 / 8.0, 1 / 4.0, camera.knowsLens() ? 1 / 0.02 : 1 / 0.5};
         double damping = 1e-3;
-        double cost = cost(x, first, trust);
+        x[n] = cost(x, expected, trust);
         for (int round = 0; round < 40; round++) {
             double[][] a = new double[n][n + 1];
-            double[] base = new double[3], moved = new double[3];
-            double[][] slope = new double[3][5];
+            double[][] slope = new double[3][OWN];
+            mounts[OWN] = mount(x);
+            for (int p = 0; p < OWN; p++) {
+                double keep = x[p];
+                x[p] += SMALL[p];
+                mounts[p] = mount(x);
+                x[p] = keep;
+            }
             for (View v : views) {
-                place(x, v, base);
-                for (int p = 0; p < 5; p++) {
-                    double keep = x[p];
-                    x[p] += small[p];
-                    place(x, v, moved);
-                    x[p] = keep;
-                    for (int k = 0; k < 3; k++) slope[k][p] = (moved[k] - base[k]) / small[p];
+                place(mounts[OWN], v, base);
+                for (int p = 0; p < OWN; p++) {
+                    place(mounts[p], v, moved);
+                    for (int k = 0; k < 3; k++) slope[k][p] = (moved[k] - base[k]) / SMALL[p];
                 }
-                double w = weight(x, v, base);
+                double sigma = sigma(v), w = 1 / (sigma * sigma + squareOff(x, v, base) / 9);
                 for (int k = 0; k < 3; k++) {
-                    int at = 5 + 3 * v.landmark + k;
+                    int at = OWN + 3 * v.landmark + k;
                     double r = base[k] - x[at];
-                    for (int p = 0; p < 5; p++) {
-                        for (int q = 0; q < 5; q++) a[p][q] += w * slope[k][p] * slope[k][q];
+                    for (int p = 0; p < OWN; p++) {
+                        for (int q = 0; q < OWN; q++) a[p][q] += w * slope[k][p] * slope[k][q];
                         a[p][at] -= w * slope[k][p];
                         a[at][p] -= w * slope[k][p];
                         a[p][n] -= w * slope[k][p] * r;
@@ -159,20 +204,19 @@ public final class CameraCalibrator {
                     a[at][n] += w * r;
                 }
             }
-            for (int p = 0; p < 5; p++) {
+            for (int p = 0; p < OWN; p++) {
                 a[p][p] += trust[p] * trust[p];
-                a[p][n] -= trust[p] * trust[p] * (x[p] - first[p]);
+                a[p][n] -= trust[p] * trust[p] * (x[p] - expected[p]);
             }
             for (int i = 0; i < n; i++) a[i][i] *= 1 + damping;
             double[] step = solveLinear(a);
             if (step == null) break;
             double[] next = x.clone();
             for (int i = 0; i < n; i++) next[i] += step[i];
-            double nextCost = cost(next, first, trust);
-            if (nextCost < cost) {
-                boolean done = cost - nextCost < 1e-9 * cost;
+            next[n] = cost(next, expected, trust);
+            if (next[n] < x[n]) {
+                boolean done = x[n] - next[n] < 1e-9 * x[n];
                 x = next;
-                cost = nextCost;
                 damping = Math.max(1e-9, damping / 5);
                 if (done) break;
             } else {
@@ -180,56 +224,45 @@ public final class CameraCalibrator {
                 if (damping > 1e6) break;
             }
         }
-        double sum = 0;
-        for (View v : views) {
-            place(x, v, spot);
-            for (int k = 0; k < 3; k++) {
-                double r = spot[k] - x[5 + 3 * v.landmark + k];
-                sum += r * r;
-            }
-        }
-        error = Math.sqrt(sum / views.size());
-        if (Math.abs(x[0] - guess.forward) > 4 || Math.abs(x[1] - guess.left) > 4
-                || Math.abs(x[2] - guess.yaw) > 20 || Math.abs(x[3] - guess.pitch) > 20 || error > 3) {
-            problem = String.format(java.util.Locale.US, "The result is far from what Robot.java says (%.1f forward, "
-                    + "%.1f left, yaw %.0f, pitch %.0f, error %.1f in). Check those numbers, the tag size and that"
-                    + " the tag did not move, then try again.", x[0], x[1], x[2], x[3], error);
-            return null;
-        }
-        return new CameraMount(x[0], x[1], guess.up, x[2], x[3], x[4]);
+        return x;
+    }
+
+    private CameraMount mount(double[] x) {
+        return new CameraMount(x[0], x[1], guess.up, x[2], x[3], x[4]).stretched(x[5]);
     }
 
     /** Where a picture says the tag is in the room, for a camera position. */
-    private void place(double[] x, View v, double[] out) {
-        new CameraMount(x[0], x[1], guess.up, x[2], x[3], x[4]).toRobot(v.tag.ahead, v.tag.left, v.tag.up, out);
+    private static void place(CameraMount mount, View v, double[] out) {
+        mount.toRobot(v.tag.ahead, v.tag.left, v.tag.up, out);
         double c = Math.cos(v.robot.heading), s = Math.sin(v.robot.heading);
         double gx = v.robot.x + out[0] * c - out[1] * s, gy = v.robot.y + out[0] * s + out[1] * c;
         out[0] = gx;
         out[1] = gy;
     }
 
-    /** Far tags count for less, and so do pictures that disagree with all the others. */
-    private double weight(double[] x, View v, double[] at) {
-        double range = v.tag.ahead;
-        double sigma = 0.15 + range * range * 0.0008 / Math.max(1, v.tag.landmark.size) * 3;
-        double miss = 0;
-        for (int k = 0; k < 3; k++) miss += Math.pow(at[k] - x[5 + 3 * v.landmark + k], 2);
-        double ratio = miss / (9 * sigma * sigma);
-        return 1 / (sigma * sigma) / (1 + ratio);
+    /** How far from its tag a picture puts it, squared. */
+    private static double squareOff(double[] x, View v, double[] at) {
+        double sum = 0;
+        for (int k = 0; k < 3; k++) sum += Math.pow(at[k] - x[OWN + 3 * v.landmark + k], 2);
+        return sum;
     }
 
-    private double cost(double[] x, double[] first, double[] trust) {
+    /** How far off a picture may be. Far tags count for less. */
+    private static double sigma(View v) {
+        return 0.15 + v.tag.ahead * v.tag.ahead * 0.0008 / Math.max(1, v.tag.landmark.size) * 3;
+    }
+
+    /** Pictures that disagree with all the others hardly count. */
+    private double cost(double[] x, double[] expected, double[] trust) {
+        CameraMount mount = mount(x);
         double sum = 0;
         double[] at = new double[3];
         for (View v : views) {
-            place(x, v, at);
-            double miss = 0;
-            for (int k = 0; k < 3; k++) miss += Math.pow(at[k] - x[5 + 3 * v.landmark + k], 2);
-            double range = v.tag.ahead;
-            double sigma = 0.15 + range * range * 0.0008 / Math.max(1, v.tag.landmark.size) * 3;
-            sum += 9 * Math.log1p(miss / (9 * sigma * sigma));
+            place(mount, v, at);
+            double sigma = sigma(v);
+            sum += 9 * Math.log1p(squareOff(x, v, at) / (9 * sigma * sigma));
         }
-        for (int p = 0; p < 5; p++) sum += Math.pow(trust[p] * (x[p] - first[p]), 2);
+        for (int p = 0; p < OWN; p++) sum += Math.pow(trust[p] * (x[p] - expected[p]), 2);
         return sum;
     }
 

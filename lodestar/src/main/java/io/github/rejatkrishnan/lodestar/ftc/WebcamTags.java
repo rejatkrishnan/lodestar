@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.ftc;
 
+import android.graphics.Canvas;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
@@ -12,17 +13,21 @@ import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.GainCon
 import org.firstinspires.ftc.robotcore.external.matrices.MatrixF;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.robotcore.internal.camera.calibration.CameraCalibration;
 import org.firstinspires.ftc.vision.VisionPortal;
+import org.firstinspires.ftc.vision.VisionProcessor;
 import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagPoseRaw;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
+import org.opencv.core.Mat;
 
 /** AprilTags from a USB webcam. The pictures are processed on other threads and never hold up the loop. */
 final class WebcamTags implements TagCamera {
     private final String name;
     private final AprilTagProcessor processor;
+    private final Lens lens = new Lens();
     private final VisionPortal portal;
     private CameraMount mount;
     private boolean exposureSet;
@@ -34,6 +39,7 @@ final class WebcamTags implements TagCamera {
                 .setOutputUnits(DistanceUnit.INCH, AngleUnit.RADIANS)
                 .setDrawTagID(false)
                 .setDrawTagOutline(true)
+                .setSuppressCalibrationWarnings(true) // Lodestar says what to do about it
                 .build();
         processor.setDecimation(2);
         portal = new VisionPortal.Builder()
@@ -41,7 +47,27 @@ final class WebcamTags implements TagCamera {
                 .setStreamFormat(VisionPortal.StreamFormat.MJPEG)
                 .enableLiveView(false)
                 .addProcessor(processor)
+                .addProcessor(lens)
                 .build();
+    }
+
+    /** Hears from the SDK whether it knows this webcam's lens. It does nothing with the pictures. */
+    static final class Lens implements VisionProcessor {
+        volatile boolean known = true;
+
+        @Override
+        public void init(int width, int height, CameraCalibration calibration) {
+            known = calibration != null && !calibration.isDegenerate();
+        }
+
+        @Override
+        public Object processFrame(Mat frame, long captureTimeNanos) {
+            return null;
+        }
+
+        @Override
+        public void onDrawFrame(
+                Canvas canvas, int width, int height, float scale, float density, Object fromProcessFrame) {}
     }
 
     /** A short exposure keeps tags sharp while the robot moves. */
@@ -98,6 +124,11 @@ final class WebcamTags implements TagCamera {
     @Override
     public String name() {
         return name;
+    }
+
+    @Override
+    public boolean knowsLens() {
+        return lens.known;
     }
 
     @Override

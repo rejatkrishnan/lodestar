@@ -150,6 +150,11 @@ public class PowerCutTest {
         RobotCalibration tuned = TestRobot.tunedOnce();
         PodCalibration pods = new PodCalibration(3.2, 0, -4.1, true, false, true);
         hardware.saveCalibration(tuned.withDrive(tuned.motorReversed, pods, tuned.model));
+        connect();
+        robot.drive.setPose(Pose.ZERO);
+    }
+
+    private void connect() {
         robot = new LodestarRobot() {
             {
                 motors("fl", "fr", "bl", "br");
@@ -158,7 +163,6 @@ public class PowerCutTest {
             }
         };
         robot.connect(hardware);
-        robot.drive.setPose(Pose.ZERO);
     }
 
     private void loop() {
@@ -208,6 +212,40 @@ public class PowerCutTest {
                 isRight(5, 1);
             }
         }
+    }
+
+    /** Autonomous is cut off in the middle of a drive, and the robot rolls on before driver control starts. */
+    private void startDriverControl(Runnable meanwhile) {
+        begin();
+        robot.run(robot.drive.goTo(40, 30, 120));
+        for (int i = 0; i < 60; i++) loop();
+        robot.close();
+        for (int i = 0; i < 200; i++) {
+            hardware.advance(0.01);
+            pinpoint.count();
+        }
+        meanwhile.run();
+        connect();
+        robot.drive.resume(180);
+    }
+
+    @Test
+    public void driverControlStartsWhereTheRobotReallyIs() {
+        startDriverControl(() -> {});
+        assertTrue("it hardly rolled on", odometry.movedMeanwhile().distanceTo(Pose.ZERO) > 3);
+        isRight(0.6, 0.8);
+        for (int i = 0; i < 20; i++) loop();
+        isRight(0.6, 0.8);
+    }
+
+    /** Then nobody knows how far the robot has moved since, and the last position is the best there is. */
+    @Test
+    public void aPinpointThatCountsFromZeroSaysNothingAboutTheTimeBefore() {
+        startDriverControl(() -> pinpoint.cutPower(0));
+        assertNull("it lost its power", odometry.movedMeanwhile());
+        startDriverControl(() -> pinpoint.write(4, new byte[] {2, 0, 0, 0}));
+        assertNull("another program set it to zero", odometry.movedMeanwhile());
+        isRight(15, 20);
     }
 
     /** The driver feels in the gamepad that something is wrong, and can go on driving. */

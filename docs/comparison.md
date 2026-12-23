@@ -56,14 +56,14 @@ about half a second.
 
 ## Why Lodestar follows more closely
 
-| | Lodestar 0.2.0 | Pedro Pathing 3.0.2 |
+| | Lodestar 0.3.0 | Pedro Pathing 3.0.2 |
 |---|---|---|
 | In a bend | Calculates the sideways push the bend needs and gives it to the wheels first | Corrects once the robot is already off the line |
 | Speed in a bend | Slows down exactly as much as the tires need | Full power, unless you set a limit |
 | Braking | Planned from the measured grip of each wheel, and adjusted to the floor | Planned from the braking distance measured during tuning |
 | Battery | Every command is corrected for the battery voltage | Its mecanum drive sends the same power whatever the battery |
 | A robot that rocks | Finds out how quickly it rocks, and leaves that out of the measured speed | Its follower uses the speed from the odometry as it comes |
-| Camera | Webcam and Limelight built in, with late pictures replayed, bad ones thrown out, and tags that move | A filter that blends in positions you supply. Reading the camera and sorting out bad sightings is up to you. |
+| Camera | Webcam and Limelight built in. It learns how the camera really sits, how late its pictures are and where each tag really hangs, and throws out bad sightings. | A filter that blends in positions you supply. Reading the camera and sorting out bad sightings is up to you. |
 | Tuning | One program, 52 seconds of driving | One guided tuner, 96 seconds of driving in the same simulator |
 | Flywheels, lifts, arms, claws | Built in, with guided tuning | Not part of the path follower |
 
@@ -165,8 +165,8 @@ cd lodestar
 
 On Windows, write `.\gradlew` instead. It takes about half a minute and needs Java 17 or newer. It writes the charts and tables on this page to `benchmarks/results`.
 
-The numbers here were measured just before version 0.2.0. Version 0.2.0 drives the same: no average changed by more than 0.02 inches
-or 0.02 seconds.
+The numbers here were measured just before version 0.2.0. Versions 0.2.0 and 0.3.0 drive the same: no average changed by more than
+0.02 inches or 0.02 seconds.
 
 The code is in [`benchmarks/`](../benchmarks). If you know a fairer way to set up Pedro, please
 [open an issue](https://github.com/rejatkrishnan/lodestar/issues).

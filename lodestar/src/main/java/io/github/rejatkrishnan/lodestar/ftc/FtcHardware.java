@@ -16,6 +16,7 @@ import com.qualcomm.robotcore.util.RobotLog;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
@@ -64,6 +65,9 @@ public final class FtcHardware implements RobotHardware {
     /** What happened in the last few runs. */
     private static final File LOG_FOLDER = new File(AppUtil.FIRST_FOLDER, "lodestar/logs");
     private static final int LOGS_KEPT = 12;
+
+    /** The odometry wheels of the last OpMode. Their hub counts on while no OpMode runs. */
+    private static WheelOdometry lastWheels;
 
     private final HardwareMap map;
     private final List<LynxModule> hubs;
@@ -195,15 +199,28 @@ public final class FtcHardware implements RobotHardware {
 
     @Override
     public Odometry twoWheels(String forward, String strafe, OdometryPod pod, RobotCalibration calibration) {
-        return WheelOdometry.twoWheels(
-                encoder(forward, pod), encoder(strafe, pod), gyroNeeded(), calibration.pods, Clock.SYSTEM);
+        Pose moved = movedMeanwhile(); // before the gyro starts over
+        lastWheels = WheelOdometry.twoWheels(
+                encoder(forward, pod), encoder(strafe, pod), gyroNeeded(), calibration.pods, Clock.SYSTEM).after(moved);
+        return lastWheels;
     }
 
     @Override
     public Odometry threeWheels(
             String left, String right, String strafe, OdometryPod pod, RobotCalibration calibration) {
-        return WheelOdometry.threeWheels(encoder(left, pod), encoder(right, pod), encoder(strafe, pod),
-                gyroNeeded(), calibration.pods, Clock.SYSTEM);
+        Pose moved = movedMeanwhile();
+        lastWheels = WheelOdometry.threeWheels(encoder(left, pod), encoder(right, pod), encoder(strafe, pod),
+                gyroNeeded(), calibration.pods, Clock.SYSTEM).after(moved);
+        return lastWheels;
+    }
+
+    /** How far the robot has moved since the last OpMode, or null. */
+    private static Pose movedMeanwhile() {
+        try {
+            return lastWheels == null ? null : lastWheels.movedSince();
+        } catch (RuntimeException e) {
+            return null; // they are from a robot configuration that is not in use any more
+        }
     }
 
     /** Inches rolled. Read through the port, so a drive motor on the same port cannot flip its sign. */

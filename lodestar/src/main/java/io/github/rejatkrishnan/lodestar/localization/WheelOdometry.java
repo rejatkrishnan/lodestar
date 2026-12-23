@@ -28,6 +28,10 @@ public final class WheelOdometry implements Odometry {
     private double x, y, heading;
     private Pose pose = new Pose(0, 0, 0);
 
+    // What the robot did in one step, seen from where it was: how far it rolled, how it turned, and where that led
+    private double dx, dy, turn, ahead, left;
+    private Pose movedMeanwhile;
+
     // Three wheels with a gyro
     private final HeadingFilter filter;
     private double wrong; // what the wheels have counted too much. The heading no longer has it in it
@@ -121,18 +125,33 @@ public final class WheelOdometry implements Odometry {
             return;
         }
 
-        double df = f - lastForward, ds = s - lastStrafe, dr = r - lastRight;
-        double turn, dx;
-        if (forwardRight == null) {
-            turn = h - lastHeading;
-            dx = df + c.forwardLeft * turn;
-        } else {
-            double width = c.forwardLeft - c.forwardRightLeft;
-            turn = Math.abs(width) < 0.5 ? 0 : (dr - df) / width;
-            dx = df + c.forwardLeft * turn;
+        double df = f - lastForward, dr = r - lastRight;
+        step(df, dr, s - lastStrafe, h - lastHeading);
+        double cos = Math.cos(heading), sin = Math.sin(heading);
+        x += ahead * cos - left * sin;
+        y += ahead * sin + left * cos;
+        heading += turn;
+        velocity = new Twist(dx / dt, dy / dt, turn / dt);
+        remember(f, r, s, h, now);
+        if (filter == null) {
+            pose = new Pose(x, y, heading);
+            return;
         }
-        double dy = ds - c.strafeForward * turn;
+        if (Math.abs(c.forwardLeft - c.forwardRightLeft) >= 0.5) correct(now, dt, df, dr);
+        // A correction can be a jump. The robot then catches up with it no faster than a robot can move.
+        double most = 0.5 + FASTEST * dt, mostTurn = 0.05 + FASTEST_TURN * dt;
+        double farX = x - pose.x, farY = y - pose.y, far = Math.hypot(farX, farY), part = far > most ? most / far : 1;
+        double more = Math.max(-mostTurn, Math.min(mostTurn, heading - pose.heading));
+        pose = new Pose(pose.x + part * farX, pose.y + part * farY, pose.heading + more);
+    }
 
+    /** Works out what the robot did while its wheels rolled this far and its gyro turned by this much. */
+    private void step(double df, double dr, double ds, double dh) {
+        PodCalibration c = calibration;
+        double width = c.forwardLeft - c.forwardRightLeft;
+        turn = forwardRight == null ? dh : Math.abs(width) < 0.5 ? 0 : (dr - df) / width;
+        dx = df + c.forwardLeft * turn;
+        dy = ds - c.strafeForward * turn;
         double sinc, cosc;
         if (Math.abs(turn) < 1e-5) {
             sinc = 1 - turn * turn / 6;
@@ -141,29 +160,46 @@ public final class WheelOdometry implements Odometry {
             sinc = Math.sin(turn) / turn;
             cosc = (1 - Math.cos(turn)) / turn;
         }
-        double lx = sinc * dx - cosc * dy, ly = cosc * dx + sinc * dy;
-        double cos = Math.cos(heading), sin = Math.sin(heading);
-        x += lx * cos - ly * sin;
-        y += lx * sin + ly * cos;
-        heading += turn;
-        velocity = new Twist(dx / dt, dy / dt, turn / dt);
-        remember(f, r, s, h, now);
-        if (filter == null) {
-            pose = new Pose(x, y, heading);
-            return;
-        }
-        if (Math.abs(c.forwardLeft - c.forwardRightLeft) >= 0.5) correct(now, dt, df, dr, turn);
-        // A correction can be a jump. The robot then catches up with it no faster than a robot can move.
-        double most = 0.5 + FASTEST * dt, mostTurn = 0.05 + FASTEST_TURN * dt;
-        double farX = x - pose.x, farY = y - pose.y, far = Math.hypot(farX, farY), part = far > most ? most / far : 1;
-        double more = Math.max(-mostTurn, Math.min(mostTurn, heading - pose.heading));
-        pose = new Pose(pose.x + part * farX, pose.y + part * farY, pose.heading + more);
+        ahead = sinc * dx - cosc * dy;
+        left = cosc * dx + sinc * dy;
+    }
+
+    /**
+     * How far the robot has moved since the last {@link #update}, seen from where it was then. That can be long ago, because
+     * a hub counts on while no OpMode runs. Null if nobody can know it.
+     */
+    public Pose movedSince() {
+        if (failed || Double.isNaN(lastTime) || filter != null && filter.failedSide() != 0) return null;
+        PodCalibration c = calibration;
+        double f = forward.getAsDouble() * (c.forwardReversed ? -1 : 1);
+        double s = strafe.getAsDouble() * (c.strafeReversed ? -1 : 1);
+        double r = forwardRight == null ? 0 : forwardRight.getAsDouble() * (c.forwardRightReversed ? -1 : 1);
+        double h = forwardRight == null ? gyro.getAsDouble() : 0;
+        if (startsOver(f, lastForward) || startsOver(r, lastRight) || startsOver(s, lastStrafe)) return null;
+        step(f - lastForward, r - lastRight, s - lastStrafe, h - lastHeading);
+        return Double.isNaN(ahead + left + turn) ? null : new Pose(ahead, left, turn);
+    }
+
+    /** True if somebody has set this count to zero since, or the hub was without power. */
+    private static boolean startsOver(double now, double before) {
+        return Math.abs(now) < 0.02 && Math.abs(before) > 0.2;
+    }
+
+    /** @param moved what {@link #movedSince} said of the same wheels in the last OpMode, or null */
+    public WheelOdometry after(Pose moved) {
+        movedMeanwhile = moved;
+        return this;
+    }
+
+    @Override
+    public Pose movedMeanwhile() {
+        return movedMeanwhile;
     }
 
     /** Lets the gyro take out what the wheels have counted too much. */
-    private void correct(double now, double dt, double left, double right, double turn) {
+    private void correct(double now, double dt, double rolledLeft, double rolledRight) {
         PodCalibration c = calibration;
-        filter.roll(now, dt, left, right, turn, c.forwardLeft - c.forwardRightLeft);
+        filter.roll(now, dt, rolledLeft, rolledRight, turn, c.forwardLeft - c.forwardRightLeft);
         if (filter.isDue(now)) askGyro(now);
         double madeUp = filter.madeUpRate();
         if (madeUp == 0) return;
@@ -177,12 +213,12 @@ public final class WheelOdometry implements Odometry {
         double madeUp = wrong - before;
         heading -= madeUp;
         // The heading went wrong little by little on the way here, so the way is turned by half of it.
-        double cos = Math.cos(madeUp / 2), sin = Math.sin(madeUp / 2), dx = x - askedX, dy = y - askedY;
+        double cos = Math.cos(madeUp / 2), sin = Math.sin(madeUp / 2), wayX = x - askedX, wayY = y - askedY;
         // A turn that is not real also moves the position, because the wheels are not in the middle of the robot.
-        double ahead = -rollingWheel() * madeUp, left = calibration.strafeForward * madeUp;
+        double tooFar = -rollingWheel() * madeUp, tooLeft = calibration.strafeForward * madeUp;
         double c = Math.cos(heading), s = Math.sin(heading);
-        x = askedX + dx * cos + dy * sin + ahead * c - left * s;
-        y = askedY - dx * sin + dy * cos + ahead * s + left * c;
+        x = askedX + wayX * cos + wayY * sin + tooFar * c - tooLeft * s;
+        y = askedY - wayX * sin + wayY * cos + tooFar * s + tooLeft * c;
 
         int side = filter.wrongSide();
         if (filter.mistakes() != mistakes) {

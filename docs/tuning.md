@@ -10,7 +10,7 @@ robot measures the rest and saves it.
 | Lift, arm or turret | **Lodestar 5: Tune Mechanisms** | 1 minute | Move it to its ends by hand |
 | Claw or other servo | **Lodestar 5: Tune Mechanisms** | 1 minute | Nudge it with the D-pad |
 | Intake or roller | **Lodestar 5: Tune Mechanisms** | 10 seconds | Say if it spins the right way |
-| Camera | **Lodestar 4: Calibrate Camera** | 20 seconds | Put a tag in view |
+| Camera | Usually none. **Lodestar 4: Calibrate Camera** if the Driver Station asks for it | 20 seconds | Put a tag in view |
 
 Results are saved on the robot and stay there when you download new code. **Tune again** after you change wheels, gears,
 motors, odometry wheels or the weight by more than about 5 pounds.
@@ -161,7 +161,8 @@ PositionMotor.lift("lift").limits(0, 20).speed(25, 100)   // never above 20 in, 
 
 ## Camera
 
-See [Calibrate a camera](cameras.md#calibrate).
+Measure with a ruler where it sits, and write that in `Robot.java`. The robot learns the rest while it drives. Only a webcam
+whose lens the FTC SDK does not know has to be [calibrated](cameras.md#calibrate) once. The Driver Station says so.
 
 ## Keep a copy of your tuning
 

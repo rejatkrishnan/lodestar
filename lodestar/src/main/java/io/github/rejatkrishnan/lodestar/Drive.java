@@ -11,6 +11,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
+import io.github.rejatkrishnan.lodestar.localization.CameraReport;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.PoseEstimator;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
@@ -34,7 +35,8 @@ import java.util.function.Supplier;
  * }</pre>
  */
 public final class Drive {
-    private static Pose remembered;
+    /** The filter of the last OpMode, which knows where the robot is and how its cameras sit, and when it last had news. */
+    private static PoseEstimator remembered;
     private static double rememberedAt;
 
     private final Drivetrain wheels;
@@ -45,7 +47,7 @@ public final class Drive {
     private final DriveModel model;
     private final Tuning tuning;
     private final PathFollower follower;
-    private final PoseEstimator estimator = new PoseEstimator();
+    private PoseEstimator estimator = new PoseEstimator();
     private final List<TagSighting> sightings = new ArrayList<>();
     private final double[] sent = {9, 9, 9, 9};
     private final MotorDriver[] drivers = {new MotorDriver(), new MotorDriver(), new MotorDriver(), new MotorDriver()};
@@ -62,7 +64,13 @@ public final class Drive {
     /** False while the robot's tuning does not fit the robot. It then only follows the sticks. */
     boolean trusted = true;
 
+    private boolean looping; // false until the first loop, while the OpMode still says what it wants
+    private boolean told; // somebody has said where the robot is or which way it faces
+    private boolean assumed; // nobody has, so it is taken to face the same way as the driver
+    private double refusedAt = Double.NEGATIVE_INFINITY;
+
     private boolean byHand;
+    private boolean staying; // it holds the place where it was when it was told to
     private double handForward, handLeft, handTurn;
 
     /** True while the driver's sticks count from the robot's own front because nothing knows its heading any more. */
@@ -86,6 +94,7 @@ public final class Drive {
         odometry.update();
         sensedAt = clock.seconds();
         estimator.reset(Pose.ZERO, odometry.pose(), sensedAt);
+        estimator.guess();
     }
 
     // ---- Where the robot is --------------------------------------------------------------------
@@ -103,8 +112,22 @@ public final class Drive {
     /** Says where the robot is. Use it once at the start of a match. */
     public void setPose(Pose pose) {
         estimator.reset(pose, odometry.pose(), clock.seconds());
+        placed();
+    }
+
+    /** Says which way the robot faces, in degrees. Where it is stays as it was, only less sure, so a camera may correct it. */
+    public void setHeading(double degrees) {
+        Pose p = pose();
+        boolean guessed = estimator.isGuess();
+        estimator.reset(Pose.of(p.x, p.y, degrees), odometry.pose(), clock.seconds(), 12, Math.toRadians(6));
+        if (guessed) estimator.guess();
+        placed();
+    }
+
+    private void placed() {
+        told = true;
         odometry.placed();
-        spare.set(pose.heading);
+        spare.set(estimator.pose().heading);
         lockedHeading = Double.NaN;
     }
 
@@ -118,6 +141,27 @@ public final class Drive {
         useCameras = use;
     }
 
+    /**
+     * True while nobody knows where the robot is: no {@link #setPose}, no OpMode just before this one, and no tags seen yet.
+     * {@link #pose} then counts from (0, 0). Driving by hand works, but commands that drive to a place do nothing. Always false
+     * for a robot without a camera, which could not find out.
+     */
+    public boolean isLost() {
+        return estimator.isGuess() && useCameras && !cameras.isEmpty();
+    }
+
+    /** False if the robot would drive to the wrong place: its tuning does not fit, or nobody knows where it is. */
+    private boolean canFindPlaces() {
+        if (trusted && !isLost()) return true;
+        refusedAt = clock.seconds();
+        return false;
+    }
+
+    /** True for a moment after a command that drives to a place has done nothing, see {@link #isLost}. */
+    public boolean hasRefused() {
+        return clock.seconds() - refusedAt < 0.3;
+    }
+
     /** The pose filter, for telemetry. */
     public PoseEstimator localization() {
         return estimator;
@@ -129,7 +173,18 @@ public final class Drive {
      */
     public static Pose rememberedPose(double seconds) {
         double age = Clock.SYSTEM.seconds() - rememberedAt;
-        return remembered != null && age >= 0 && age < seconds ? remembered : null;
+        return remembered != null && age >= 0 && age < seconds ? remembered.pose() : null;
+    }
+
+    /**
+     * Carries on from where the robot was at the end of the last OpMode, unless that was more than {@code seconds} ago. It also
+     * keeps what it has learned about its cameras.
+     */
+    public void resume(double seconds) {
+        if (rememberedPose(seconds) == null) return;
+        estimator = remembered;
+        estimator.goOn(odometry.movedMeanwhile(), odometry.pose(), clock.seconds());
+        placed();
     }
 
     // ---- Driving -------------------------------------------------------------------------------
@@ -164,7 +219,7 @@ public final class Drive {
         return new DriveCommand() {
             @Override
             protected void start() {
-                if (!trusted) return;
+                if (!canFindPlaces()) return;
                 byHand = false;
                 follower.hold(target.get(), clock.seconds());
             }
@@ -191,7 +246,13 @@ public final class Drive {
             protected void start() {
                 if (!trusted) return;
                 byHand = false;
+                staying = true;
                 follower.hold(pose(), clock.seconds());
+            }
+
+            @Override
+            protected void end(boolean interrupted) {
+                staying = false;
             }
         }.needs(this).named("hold position");
     }
@@ -264,7 +325,7 @@ public final class Drive {
             next = 0;
             reached = 0;
             going.clear();
-            if (trusted) follower.follow(source.get(), clock.seconds(), volts);
+            if (canFindPlaces()) follower.follow(source.get(), clock.seconds(), volts);
             else next = events.size();
         }
 
@@ -321,9 +382,16 @@ public final class Drive {
         /**
          * Which way the driver looks across the field, in degrees: 90 from the red side, which is the
          * default, and -90 from the blue side. "Forward" on the stick is then always away from the driver.
+         *
+         * <p>If nobody has said where the robot is, it is taken to face the same way as the driver when INIT is pressed.
          */
         public StickDrive driverFacing(double degrees) {
             driverHeading = Math.toRadians(degrees);
+            if (!told && !looping) {
+                setHeading(degrees);
+                told = false; // it is only a guess, and the next call may know better
+                assumed = true;
+            }
             return this;
         }
 
@@ -403,7 +471,7 @@ public final class Drive {
             if (f != 0 || l != 0 || t != 0) stickMovedAt = now;
             if (!trusted || blind) {
                 lockedHeading = Double.NaN;
-            } else if (aim != null) {
+            } else if (aim != null && !isLost()) {
                 lockedHeading = p.angleTo(aim.get()) - aimOffset;
                 handTurn = 0;
             } else if (now - stickMovedAt > 0.5) {
@@ -435,6 +503,7 @@ public final class Drive {
 
     /** Reads the sensors and updates the pose. The robot calls this at the start of each loop. */
     void sense() {
+        looping = true;
         odometry.update();
         double now = clock.seconds();
         if (!odometry.readFailed()) {
@@ -445,11 +514,19 @@ public final class Drive {
             else spare.follow(now, estimator.pose().heading);
         }
         sightings.clear();
-        for (int i = 0; i < cameras.size(); i++) cameras.get(i).collect(map, sightings);
-        if (useCameras) {
-            for (int i = 0; i < sightings.size(); i++) {
-                if (estimator.see(sightings.get(i))) odometry.placed();
+        double facing = estimator.pose().heading;
+        for (int i = 0; i < cameras.size(); i++) {
+            int before = sightings.size();
+            cameras.get(i).collect(map, sightings);
+            if (!useCameras || needsCalibration(cameras.get(i))) continue;
+            for (int k = before; k < sightings.size(); k++) {
+                if (estimator.see(sightings.get(k))) odometry.placed();
             }
+        }
+        if (Math.abs(Angles.wrap(estimator.pose().heading - facing)) > 0.1) {
+            // The tags have shown that the robot is somewhere else and faces another way. Do not drive or turn back because of it.
+            lockedHeading = Double.NaN;
+            if (staying) follower.hold(estimator.pose(), now);
         }
         if (!sightings.isEmpty()) {
             inView = sightings.size();
@@ -461,7 +538,8 @@ public final class Drive {
             recentSightings.clear();
         }
         volts = wheels.voltage();
-        remembered = estimator.pose();
+        // An OpMode in which nobody says anything about it has nothing to pass on.
+        remembered = told || assumed || !estimator.isGuess() ? estimator : null;
         rememberedAt = Clock.SYSTEM.seconds();
     }
 
@@ -475,11 +553,12 @@ public final class Drive {
         boolean guessed = !byHand || missed < PathFollower.BLIND_AFTER;
         Pose p = guessed ? follower.guess(seen, before, now) : seen;
         double facing = spare.heading();
-        boolean known = !Double.isNaN(facing);
+        boolean known = !Double.isNaN(facing), lost = estimator.isGuess();
         // The less that is certain, the more a camera may correct.
         estimator.reset(new Pose(p.x, p.y, known ? facing : p.heading), odometry.pose(), now,
                 guessed ? 1 + 0.3 * p.distanceTo(seen) : Math.min(72, 1 + 40 * missed),
                 known ? 0.03 : Math.min(1, 0.03 + missed));
+        if (lost) estimator.guess();
     }
 
     /** True when the odometry has not said anything for a while. The robot then only follows the driver's sticks. */
@@ -596,6 +675,31 @@ public final class Drive {
     /** How many tags the cameras saw in their last pictures. */
     public int tagsInView() {
         return inView;
+    }
+
+    /** Through a lens that nobody knows, everything looks too near or too far. The calibration finds out by how much. */
+    private static boolean needsCalibration(TagCamera camera) {
+        return !camera.knowsLens() && camera.mount().stretch == 0;
+    }
+
+    /** Which camera cannot be used before it has been calibrated, in words, or null. */
+    String cameraToCalibrate() {
+        for (int i = 0; i < cameras.size(); i++) {
+            if (!needsCalibration(cameras.get(i))) continue;
+            return "The FTC SDK does not know the lens of \"" + cameras.get(i).name() + "\", so the robot cannot use this"
+                    + " camera yet. Run \"Lodestar 4: Calibrate Camera\" once.";
+        }
+        return null;
+    }
+
+    /** What the tags say is set up wrong about a camera, in words, or null when all is well. */
+    public String cameraProblem() {
+        for (int i = 0; i < cameras.size(); i++) {
+            CameraReport report = estimator.report(cameras.get(i).mount());
+            String problem = report == null ? null : report.problem();
+            if (problem != null) return cameras.size() > 1 ? cameras.get(i).name() + ": " + problem : problem;
+        }
+        return null;
     }
 
     public double voltage() {

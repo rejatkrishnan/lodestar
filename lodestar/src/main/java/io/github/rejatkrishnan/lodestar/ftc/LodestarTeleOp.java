@@ -4,7 +4,6 @@ import com.qualcomm.robotcore.hardware.Gamepad;
 import io.github.rejatkrishnan.lodestar.Drive;
 import io.github.rejatkrishnan.lodestar.command.Button;
 import io.github.rejatkrishnan.lodestar.command.Command;
-import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -32,11 +31,13 @@ public abstract class LodestarTeleOp extends LodestarOpMode {
     /**
      * Drives with a gamepad: left stick moves, right stick turns. It goes back to the driver whenever no
      * other drive command is running. Moving a stick also cancels a drive command the driver started.
+     *
+     * <p>Up on the stick is away from the red driver, unless you change it with {@code driverFacing}.
      */
     protected final Drive.StickDrive driveWith(Gamepad gamepad) {
         Drive drive = robot().drive;
         Drive.StickDrive sticks = drive.sticks(
-                () -> -gamepad.left_stick_y, () -> -gamepad.left_stick_x, () -> -gamepad.right_stick_x);
+                () -> -gamepad.left_stick_y, () -> -gamepad.left_stick_x, () -> -gamepad.right_stick_x).driverFacing(90);
         robot().scheduler().whenIdle(drive, sticks);
         when(() -> Math.abs(gamepad.left_stick_x) > 0.25 || Math.abs(gamepad.left_stick_y) > 0.25
                 || Math.abs(gamepad.right_stick_x) > 0.25)
@@ -46,6 +47,7 @@ public abstract class LodestarTeleOp extends LodestarOpMode {
                 });
         // The driver feels it when the odometry fails. The Driver Station says what to do.
         when(drive::isBlind).onPress(() -> gamepad.rumbleBlips(3));
+        when(drive::hasRefused).onPress(() -> gamepad.rumbleBlips(1));
         return sticks;
     }
 
@@ -56,9 +58,7 @@ public abstract class LodestarTeleOp extends LodestarOpMode {
 
     @Override
     public final void prepare() {
-        // Carry on from where autonomous ended.
-        Pose last = Drive.rememberedPose(180);
-        if (last != null) robot().drive.setPose(last);
+        robot().drive.resume(180); // from where autonomous ended
         robot().scheduler().pauseButtons(true);
         bindings();
     }

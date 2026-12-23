@@ -1,0 +1,181 @@
+package io.github.rejatkrishnan.lodestar;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import com.qualcomm.robotcore.hardware.Gamepad;
+import io.github.rejatkrishnan.lodestar.ftc.LodestarTeleOp;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.sim.SimConfig;
+import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import org.junit.Test;
+
+/** Driver control as teams write it, above all when no autonomous ran before it. */
+public class DriverControlTest {
+    private static final Pose SPOT = Pose.of(44, -30, 150);
+    private static final Vec2 HIVE = new Vec2(0, -12.75);
+
+    private SimHardware hardware;
+    private LodestarRobot robot;
+    private LodestarTeleOp driving;
+    private Gamepad gamepad;
+
+    private static final class Driving extends LodestarTeleOp {
+        private final LodestarRobot robot;
+        private final double facing;
+
+        Driving(LodestarRobot robot, double facing) {
+            this.robot = use(robot);
+            this.facing = facing;
+            gamepad1 = new Gamepad();
+        }
+
+        @Override
+        protected void bindings() {
+            driveWith(gamepad1).driverFacing(facing);
+            when(() -> gamepad1.x).onPress(robot.drive.goTo(SPOT));
+            when(() -> gamepad1.y).whileHeld(robot.drive.sticks(() -> 0, () -> 0, () -> 0).driverFacing(facing).aimAt(HIVE));
+            when(() -> gamepad1.back).onPress(() -> robot.drive.setHeading(facing));
+        }
+    }
+
+    /** Puts the robot down and starts driver control. */
+    private void start(boolean camera, Pose standsAt, double driverFacing) {
+        hardware = new SimHardware(new SimConfig(), 7);
+        hardware.saveCalibration(TestRobot.tunedOnce());
+        hardware.place(standsAt);
+        next(camera, driverFacing);
+    }
+
+    private void next(boolean camera, double driverFacing) {
+        robot = new TestRobot(false, camera ? CameraMount.at(7, 0, 9).pitchUp(40) : null);
+        driving = new Driving(robot, driverFacing);
+        gamepad = driving.gamepad1;
+        robot.connect(hardware);
+        if (camera) Biobuzz.lean(hardware.field, false, false);
+        driving.prepare();
+        for (int i = 0; i < 200; i++) {
+            driving.tickBeforeStart();
+            hardware.advance(0.010);
+        }
+        driving.startPressed();
+        drive(0.1);
+    }
+
+    private void drive(double seconds) {
+        for (double end = hardware.sim.seconds() + seconds; hardware.sim.seconds() < end; ) {
+            driving.tick();
+            hardware.advance(0.010);
+        }
+    }
+
+    /** Which way the robot really goes when the stick is pushed up, in degrees on the field. */
+    private double up() {
+        Pose from = hardware.sim.truePose();
+        gamepad.left_stick_y = -0.7f;
+        drive(0.8);
+        gamepad.left_stick_y = 0;
+        drive(0.8);
+        Pose to = hardware.sim.truePose();
+        assertTrue("it hardly moved", to.distanceTo(from) > 8);
+        return Math.toDegrees(from.angleTo(new Vec2(to.x, to.y)));
+    }
+
+    private static void assertAngle(String what, double expected, double actual) {
+        assertEquals(what, 0, Pose.of(0, 0, actual).headingErrorDegrees(Pose.of(0, 0, expected)), 8);
+    }
+
+    /** Nobody has said where the robot is, and it cannot find out. Then the way it was put down counts as away from the driver. */
+    @Test
+    public void upIsWhereTheRobotFacesWhenNobodyKnowsBetter() {
+        for (double facing : new double[] {90, -90}) {
+            TestRobot.restartApp();
+            start(false, Pose.of(20, 10, 35), facing);
+            assertEquals(facing, robot.pose().headingDegrees(), 1);
+            assertAngle("up", 35, up());
+            // Now somebody turns it by hand, faces it away from the driver again and presses BACK.
+            gamepad.right_stick_x = 0.6f;
+            drive(0.5);
+            gamepad.right_stick_x = 0;
+            drive(1);
+            gamepad.back = true;
+            drive(0.1);
+            gamepad.back = false;
+            assertAngle("up after BACK", hardware.sim.truePose().headingDegrees(), up());
+        }
+    }
+
+    @Test
+    public void upIsAwayFromTheDriverAfterAnAutonomous() {
+        TestRobot.restartApp();
+        start(false, Pose.of(20, 10, 35), 90);
+        robot.drive.setPose(Pose.of(20, 10, 35));
+        drive(0.2);
+        robot.close();
+        next(false, 90);
+        assertAngle("the heading", 35, robot.pose().headingDegrees());
+        assertAngle("up", 90, up());
+    }
+
+    /** Driver control that is stopped and started again goes on as before. A program that tunes a motor has nothing to pass on. */
+    @Test
+    public void upStaysTheSameWhenDriverControlStartsAgain() {
+        TestRobot.restartApp();
+        start(false, Pose.of(20, 10, 90), -90);
+        gamepad.right_stick_x = 0.7f;
+        drive(0.8);
+        gamepad.right_stick_x = 0;
+        drive(1);
+        assertTrue("it hardly turned", Math.abs(hardware.sim.truePose().headingErrorDegrees(Pose.of(0, 0, 90))) > 40);
+        robot.close();
+        next(false, -90);
+        assertAngle("up", 90, up());
+
+        robot.close();
+        robot = new TestRobot(false, null);
+        robot.connect(hardware);
+        for (int i = 0; i < 20; i++) {
+            robot.loop();
+            hardware.advance(0.010);
+        }
+        robot.close();
+        next(false, -90);
+        assertAngle("up", hardware.sim.truePose().headingDegrees(), up());
+    }
+
+    /** A robot that does not know where it is must not drive off to a spot on the field. */
+    @Test
+    public void onlyDrivesToPlacesOnceItKnowsWhereItIs() {
+        TestRobot.restartApp();
+        Pose stands = Pose.of(50, -44, 60); // it looks past the HIVE
+        start(true, stands, 90);
+        assertTrue(robot.drive.isLost());
+        gamepad.x = true;
+        drive(0.2);
+        assertTrue("the driver does not feel it", gamepad.isRumbling());
+        gamepad.x = false;
+        gamepad.y = true;
+        drive(1.5);
+        gamepad.y = false;
+        Pose now = hardware.sim.truePose();
+        assertTrue("it drove off to " + now, now.distanceTo(stands) < 0.3 && Math.abs(now.headingErrorDegrees(stands)) < 1);
+        assertTrue(robot.drive.isLost());
+        assertAngle("up", 60, up());
+
+        gamepad.right_stick_x = -0.5f; // the driver turns it toward the HIVE
+        for (int i = 0; i < 300 && robot.drive.isLost(); i++) drive(0.01);
+        gamepad.right_stick_x = 0;
+        drive(1);
+        assertFalse(robot.drive.isLost());
+        gamepad.x = true;
+        drive(0.2);
+        gamepad.x = false;
+        drive(3);
+        now = hardware.sim.truePose();
+        assertTrue("it went to " + now, now.distanceTo(SPOT) < 2 && Math.abs(now.headingErrorDegrees(SPOT)) < 3);
+    }
+}

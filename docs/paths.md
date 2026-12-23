@@ -96,4 +96,9 @@ the field for blue. That fits BIOBUZZ, whose field looks the same from both side
   go of both sticks the motors switch off, so that nobody has to fight the robot to move it by hand.
 - `robotCentric()` makes "up" mean the robot's own front.
 - `aimAt(point)` keeps the front aimed at a point while the driver moves around.
-- Driver control starts where autonomous ended.
+- Driver control starts where the robot stands after autonomous, even if autonomous was cut off in the middle of a drive.
+- Without an autonomous before it, put the robot down facing away from you. The way it faces at INIT then counts as away from
+  the driver, and its position counts from there. With a [camera](cameras.md#in-driver-control) it finds out where it really is.
+- `robot.drive.setHeading(90)` says which way the robot faces. In
+  [`DriverControl.java`](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DriverControl.java), the **BACK** button does
+  that.

@@ -53,15 +53,36 @@ robot does. Lodestar does two things about that.
 With two wheels and a hub gyro that creeps by 0.3 degrees per second, the simulated robot ends 0.3 degrees off, just as with a
 perfect gyro. Without all this it would be 5 degrees.
 
-**Cameras.** An extended Kalman filter holds the pose and how unsure it is about x, y and heading.
+**From one program to the next.** Between autonomous and driver control no program runs, but a Pinpoint goes on counting, and so
+do the encoders of a hub. When driver control starts, Lodestar first asks them how far the robot has moved since autonomous last
+looked. That matters when autonomous is cut off in the middle of a drive, because the robot rolls on. In 60 simulated tries it
+then knew its place to 0.3 inches, and to 0.8 inches at worst. Going by the last known place, it would be up to 10 inches and 17
+degrees off.
 
-- A tag gives a range and a bearing. Those are what a camera measures well, much better than the full pose of one tag.
-- A picture is 30 to 80 ms old when it arrives. The filter keeps its last 256 steps, goes back to the moment of the picture,
-  corrects there, and replays everything since.
-- Each tag may have several resting places. Its height picks the place, and a sighting that fits none is thrown away
-  (a Mahalanobis gate).
-- After a hit, good sightings keep pulling the same way. The filter then trusts odometry less until they stop, so it catches
-  up in well under a second.
+**Cameras.** An extended Kalman filter holds x, y and heading, and how unsure it is about them. The same filter also learns what
+is slightly wrong with its own information: how each camera is really turned, tilted and placed, how late its pictures are,
+whether its lens makes everything look too near or too far, and where each HIVE really rests.
+
+Errors like these are the same in every picture. A filter that takes them for noise grows surer with each picture, and follows a
+badly measured camera to the wrong place. This one looks for the explanation that fits everything the robot has seen, from
+wherever it has been. That is why a ruler is enough.
+
+- **A tag gives a direction and a distance.** Those are what a camera measures well, much better than how a single small tag is
+  turned.
+- **A picture shows the past.** It is 30 to 80 ms old when it arrives. So the tag is compared with where the robot was when the
+  picture was taken, which the filter looks up in the last 256 steps of the odometry.
+- **Bad sightings are thrown out.** Each tag may have several resting places, and its height picks one. A sighting that fits none
+  of them, or is further off than the filter's own uncertainty allows, does not count (a Mahalanobis gate).
+- **The heights give away a wrong tilt.** Every sighting votes for each tilt that would put its tag at one of its heights. The
+  real tilt gets the votes of all tags, and a wrong one only those of some.
+- **After a hit** good sightings keep pulling the same way. The filter then trusts the wheels less until they stop, and has caught
+  up within about half a second. It goes on trusting the gyro, which a hit does not disturb.
+- **An autonomous knows where it starts.** If the tags say something quite different there, the filter doubts the camera first and
+  works out how it would have to be turned.
+- **In driver control nobody may have said where the robot is.** Then two tags tell. The odometry knows how they lie relative to
+  each other, and so does the map. There is only one way to turn and move one picture so that it fits on the other, and that
+  gives the position and the heading. If a tag is suddenly somewhere else, somebody has lifted the robot, and the search starts
+  again.
 
 ## Where will I be?
 

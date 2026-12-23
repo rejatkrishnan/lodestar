@@ -8,8 +8,8 @@ import java.util.Locale;
  * <pre>{@code CameraMount.at(7, 0, 10).pitchUp(25)}</pre>
  *
  * <p>That is a camera 7 inches in front of the robot's center, not off to either side, with its lens 10
- * inches above the floor, facing forward and tilted up 25 degrees. A ruler is good enough to start
- * with: "Lodestar 4: Calibrate Camera" measures the rest.
+ * inches above the floor, facing forward and tilted up 25 degrees. A ruler is good enough. While it drives, the robot
+ * finds out how the camera really sits, and says so if these numbers are far off.
  */
 public final class CameraMount {
     /** Inches in front of the robot's center, left of it, and above the floor. */
@@ -21,17 +21,24 @@ public final class CameraMount {
     /** Webcam exposure in milliseconds and gain from 0 to 1. An exposure of 0 leaves it automatic. */
     public final double exposureMillis, gain;
 
+    /**
+     * How much further ahead things are than the camera says, as a share, because its lens is not quite what the FTC SDK takes it
+     * for. "Lodestar 4: Calibrate Camera" finds this. Until then it is 0.
+     */
+    public final double stretch;
+
     private final double[] r = new double[9];
 
     public CameraMount(double forward, double left, double up, double yaw, double pitch, double roll) {
-        this(forward, left, up, yaw, pitch, roll, 0, 0);
+        this(forward, left, up, yaw, pitch, roll, 0, 0, 0);
     }
 
     private CameraMount(
             double forward, double left, double up, double yaw, double pitch, double roll,
-            double exposureMillis, double gain) {
+            double exposureMillis, double gain, double stretch) {
         this.exposureMillis = exposureMillis;
         this.gain = gain;
+        this.stretch = stretch;
         this.forward = forward;
         this.left = left;
         this.up = up;
@@ -59,17 +66,17 @@ public final class CameraMount {
 
     /** Tilts the camera up by this many degrees. */
     public CameraMount pitchUp(double degrees) {
-        return new CameraMount(forward, left, up, yaw, degrees, roll, exposureMillis, gain);
+        return new CameraMount(forward, left, up, yaw, degrees, roll, exposureMillis, gain, stretch);
     }
 
     /** Turns the camera left by this many degrees. Use 180 for a camera that faces backward. */
     public CameraMount yawLeft(double degrees) {
-        return new CameraMount(forward, left, up, degrees, pitch, roll, exposureMillis, gain);
+        return new CameraMount(forward, left, up, degrees, pitch, roll, exposureMillis, gain, stretch);
     }
 
     /** Leans the camera clockwise by this many degrees. Use 180 for a camera mounted upside down. */
     public CameraMount rollClockwise(double degrees) {
-        return new CameraMount(forward, left, up, yaw, pitch, degrees, exposureMillis, gain);
+        return new CameraMount(forward, left, up, yaw, pitch, degrees, exposureMillis, gain, stretch);
     }
 
     /**
@@ -80,18 +87,30 @@ public final class CameraMount {
      * @param cameraGain brightness from 0 to 1
      */
     public CameraMount exposure(double milliseconds, double cameraGain) {
-        return new CameraMount(forward, left, up, yaw, pitch, roll, milliseconds, cameraGain);
+        return new CameraMount(forward, left, up, yaw, pitch, roll, milliseconds, cameraGain, stretch);
     }
 
     /** The same camera settings at a measured position. */
     public CameraMount measuredAs(CameraMount measured) {
         return new CameraMount(measured.forward, measured.left, measured.up, measured.yaw, measured.pitch,
-                measured.roll, exposureMillis, gain);
+                measured.roll, exposureMillis, gain, measured.stretch);
+    }
+
+    /** The same camera, with its lens put right. See {@link #stretch}. */
+    public CameraMount stretched(double share) {
+        return new CameraMount(forward, left, up, yaw, pitch, roll, exposureMillis, gain, share);
+    }
+
+    /** True if the other camera sits and points the same way. */
+    public boolean isLike(CameraMount other) {
+        return Math.abs(forward - other.forward) + Math.abs(left - other.left) + Math.abs(up - other.up)
+                + Math.abs(yaw - other.yaw) + Math.abs(pitch - other.pitch) + Math.abs(roll - other.roll) < 1e-4;
     }
 
     /** The same camera, this many inches further forward and left. */
     public CameraMount movedBy(double inchesForward, double inchesLeft) {
-        return new CameraMount(forward + inchesForward, left + inchesLeft, up, yaw, pitch, roll, exposureMillis, gain);
+        return new CameraMount(
+                forward + inchesForward, left + inchesLeft, up, yaw, pitch, roll, exposureMillis, gain, stretch);
     }
 
     /**
@@ -103,6 +122,7 @@ public final class CameraMount {
      * @param out filled with forward, left and up from the robot's center on the floor
      */
     public void toRobot(double ahead, double camLeft, double camUp, double[] out) {
+        ahead *= 1 + stretch;
         out[0] = forward + r[0] * ahead + r[1] * camLeft + r[2] * camUp;
         out[1] = left + r[3] * ahead + r[4] * camLeft + r[5] * camUp;
         out[2] = up + r[6] * ahead + r[7] * camLeft + r[8] * camUp;
@@ -111,7 +131,7 @@ public final class CameraMount {
     /** The reverse of {@link #toRobot}. */
     public void toCamera(double x, double y, double z, double[] out) {
         double dx = x - forward, dy = y - left, dz = z - up;
-        out[0] = r[0] * dx + r[3] * dy + r[6] * dz;
+        out[0] = (r[0] * dx + r[3] * dy + r[6] * dz) / (1 + stretch);
         out[1] = r[1] * dx + r[4] * dy + r[7] * dz;
         out[2] = r[2] * dx + r[5] * dy + r[8] * dz;
     }

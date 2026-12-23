@@ -7,6 +7,7 @@ import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
+import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 
 /** A plain robot for the tests, and a few helpers. */
@@ -14,10 +15,14 @@ public class TestRobot extends LodestarRobot {
     private static RobotCalibration tuned;
 
     public TestRobot(boolean threeWheels, boolean camera) {
+        this(threeWheels, camera ? CameraMount.at(7, 0, 9).pitchUp(35) : null);
+    }
+
+    public TestRobot(boolean threeWheels, CameraMount camera) {
         motors("fl", "fr", "bl", "br");
         if (threeWheels) threeWheels("left", "right", "strafe", OdometryPod.GOBILDA_4_BAR);
         else pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
-        if (camera) webcam("camera", CameraMount.at(7, 0, 9).pitchUp(35));
+        if (camera != null) webcam("camera", camera);
         game(new Biobuzz());
         hideDashboard();
     }
@@ -27,6 +32,17 @@ public class TestRobot extends LodestarRobot {
         return (RobotHardware) Proxy.newProxyInstance(TestRobot.class.getClassLoader(),
                 new Class<?>[] {RobotHardware.class},
                 (proxy, method, args) -> method.getName().equals("isSimulated") ? false : method.invoke(hardware, args));
+    }
+
+    /** Afterwards nobody remembers where the robot was, as if the Control Hub had been switched off and on. */
+    static void restartApp() {
+        try {
+            Field remembered = Drive.class.getDeclaredField("remembered");
+            remembered.setAccessible(true);
+            remembered.set(null, null);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /** Runs the auto-tuner on simulated hardware. */

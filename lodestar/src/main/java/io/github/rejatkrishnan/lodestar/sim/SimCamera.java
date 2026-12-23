@@ -7,12 +7,15 @@ import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 /**
  * A simulated AprilTag camera with a limited view, a frame rate, late results and noisy measurements,
- * and now and then a completely wrong answer.
+ * and now and then a completely wrong answer. Like a real one it also gets some things wrong in every picture: its lens is
+ * not quite like its data sheet says, and its pictures are older than they claim.
  */
 public final class SimCamera implements TagCamera {
     private static final class Frame {
@@ -31,6 +34,7 @@ public final class SimCamera implements TagCamera {
     private CameraMount mount;
     private final Random random;
     private final ArrayDeque<Frame> frames = new ArrayDeque<>();
+    private final Map<String, double[]> slow = new HashMap<>(); // for each group of tags: its three errors, and since when
     private double nextFrame;
 
     public double focalPixels = 580, halfWidth = 0.50, halfHeight = 0.38; // tangent of half the view
@@ -43,6 +47,21 @@ public final class SimCamera implements TagCamera {
 
     /** Chance that a sighting is badly wrong. */
     public double falseRate = 0.01;
+
+    /**
+     * How much nearer everything looks than it is, because the lens is not the one it is taken for, how much its picture is still
+     * bent, and how late it stamps a picture.
+     */
+    public double nearer, bend, late;
+
+    /** By how much the tags are too small, as a share, such as one that was not printed at full size. That makes them look far away. */
+    public double tooSmall;
+
+    /** False for a webcam that the FTC SDK has no lens data for. */
+    public boolean knowsLens = true;
+
+    /** The size of errors that stay for the better part of a second, from light, blur and the way tags look from there. */
+    public double slowly = 1;
 
     /** @param trueMount where the camera really is, which the robot's code may have slightly wrong */
     public SimCamera(
@@ -82,17 +101,28 @@ public final class SimCamera implements TagCamera {
                 continue;
             }
             double pixel = cornerPixels / focalPixels;
-            double stretch = 1 + random.nextGaussian() * range * pixel / l.size;
-            double la = left / ahead + random.nextGaussian() * pixel * 0.5;
-            double ua = up / ahead + random.nextGaussian() * pixel * 0.5;
-            ahead *= stretch;
+            double[] stays = slowErrors(l.key, now);
+            double stretch = 1 + random.nextGaussian() * range * pixel / l.size + stays[0] * 0.00024 * range;
+            double la = left / ahead, ua = up / ahead, bent = 1 + bend * (la * la + ua * ua);
+            la = la * bent + random.nextGaussian() * pixel * 0.5 + stays[1] * 0.0015;
+            ua = ua * bent + random.nextGaussian() * pixel * 0.5 + stays[2] * 0.0015;
+            ahead *= stretch / (1 - tooSmall);
             if (random.nextDouble() < falseRate) {
                 ahead *= 0.5 + random.nextDouble();
                 la += random.nextGaussian() * 0.15;
             }
-            f.tags.add(new TagSighting(now, l, ahead, la * ahead, ua * ahead, mount, focalPixels));
+            f.tags.add(new TagSighting(now + late, l, ahead / (1 + nearer), la * ahead, ua * ahead, mount, focalPixels));
         }
         if (!f.tags.isEmpty()) frames.add(f);
+    }
+
+    private double[] slowErrors(String key, double now) {
+        double[] e = slow.computeIfAbsent(key.split("#")[0], k -> new double[] {0, 0, 0, -10});
+        if (now == e[3]) return e;
+        double keep = Math.exp((e[3] - now) / 0.4);
+        for (int i = 0; i < 3; i++) e[i] = keep * e[i] + Math.sqrt(1 - keep * keep) * slowly * random.nextGaussian();
+        e[3] = now;
+        return e;
     }
 
     @Override
@@ -107,6 +137,11 @@ public final class SimCamera implements TagCamera {
     @Override
     public String name() {
         return name;
+    }
+
+    @Override
+    public boolean knowsLens() {
+        return knowsLens;
     }
 
     @Override

@@ -12,11 +12,15 @@ import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 /**
  * Does the camera really put the robot right? A robot with worn odometry drives back and forth between the
  * loading zone and the launching spot. After 15 seconds it is lifted {@link #MISSED} inches to the side, which its
  * wheels do not notice, and after 20 seconds the red HIVE tips over and takes its AprilTags with it.
+ *
+ * <p>Nobody has calibrated the camera. Its place comes from a ruler, its angles are off by two degrees, its lens bends and its
+ * pictures are stamped late. The HIVEs do not hang exactly where the drawing says.
  */
 final class CameraTrial {
     static final double MISSED = 3.7, HIT_AT = 15, TIPS_AT = 20, SECONDS = 32;
@@ -50,8 +54,8 @@ final class CameraTrial {
         h.pods.slip = 0.02;
         h.pods.gyroDrift = 0.0004;
         h.pods.scaleError = 0.004;
-        h.mountError = 0.1; // as good as the camera calibration program gets it
-        h.mountAngleError = 0.15;
+        h.mountError = 0.5; // inches, which is what a ruler can do
+        h.mountAngleError = 2; // degrees
         h.saveCalibration(calibration);
         Path there = Path.from(-44, -12.75, 0).curveTo(-44, -36, -35, -57).turnTo(-90).build();
         Path back = Path.from(there.end()).curveTo(-44, -36, -44, -12.75).turnTo(0).build();
@@ -59,7 +63,13 @@ final class CameraTrial {
         Robot robot = new Robot(camera);
         robot.connect(h);
         for (SimCamera c : h.cameras()) c.falseRate = 0.01;
-        if (h.field != null) Biobuzz.lean(h.field, false, false);
+        if (h.field != null) {
+            Biobuzz.lean(h.field, false, false);
+            Random random = new Random(day);
+            for (String cell : new String[] {"RED SCORING", "RED AUDIENCE", "BLUE SCORING", "BLUE AUDIENCE"}) {
+                h.field.shift(cell, 0.5 * random.nextGaussian(), 0.5 * random.nextGaussian(), 0.5 * random.nextGaussian());
+            }
+        }
         robot.drive.setPose(there.start());
         double[] error = new double[(int) (SECONDS * 10)];
         boolean hit = false, tipped = false, out = false;

@@ -4,12 +4,14 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import io.github.rejatkrishnan.lodestar.Alliance;
 import io.github.rejatkrishnan.lodestar.Drive;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarTeleOp;
-import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 
 /**
- * Driver control. The robot keeps the position it had at the end of autonomous, so the buttons that drive
- * to a place or aim at the HIVE work right away.
+ * Driver control. The robot goes on from where autonomous ended, so the buttons that drive to a place or aim
+ * at the HIVE work right away.
+ *
+ * <p>No autonomous before it? Then put the robot down facing away from your wall. With a camera it finds out by
+ * itself where it is, as soon as it sees the HIVE.
  */
 public abstract class DriverControl extends LodestarTeleOp {
 
@@ -53,10 +55,7 @@ public abstract class DriverControl extends LodestarTeleOp {
         when(() -> gamepad1.x).onPress(drive.goTo(alliance.pose(44, -12.75, 180)));
 
         // Press BACK with the robot facing away from your wall, if the directions are ever wrong.
-        when(() -> gamepad1.back).onPress(() -> {
-            Pose p = drive.pose();
-            drive.setPose(Pose.of(p.x, p.y, alliance.driverFacing()));
-        });
+        when(() -> gamepad1.back).onPress(() -> drive.setHeading(alliance.driverFacing()));
 
         // TODO: your mechanisms. For example:
         // when(() -> gamepad1.right_bumper).whileHeld(robot.intake.in());

@@ -41,6 +41,14 @@ public interface Odometry {
     /** Position since start-up, in inches and radians. */
     Pose pose();
 
+    /**
+     * How far the robot has moved between the last OpMode and this one, seen from where it was then. A Pinpoint counts on in
+     * between, and so does a hub. Null if this sensor cannot tell.
+     */
+    default Pose movedMeanwhile() {
+        return null;
+    }
+
     /** Velocity in the robot frame: forward, left, counter-clockwise. */
     Twist velocity();
 

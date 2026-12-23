@@ -15,6 +15,7 @@ import io.github.rejatkrishnan.lodestar.tuning.CameraCalibrator;
 import io.github.rejatkrishnan.lodestar.tuning.TurnCheck;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -122,6 +123,7 @@ public final class TuningOpModes {
 
         @Override
         protected void bindings() {
+            robot.drive.useCameras(false); // this is about the odometry alone
             robot.drive.setPose(Pose.of(0, 0, 90));
             driveWith(gamepad1);
             when(() -> gamepad1.a).onPress(robot.drive.goTo(0, 0, 90));
@@ -241,6 +243,11 @@ public final class TuningOpModes {
                     robot.saveCamera(camera.name(), found);
                     telemetry.addLine("DONE. The result is saved on the robot.");
                     telemetry.addLine(found.toString());
+                    if (Math.abs(found.stretch) > 0.03) {
+                        telemetry.addLine(String.format(Locale.US, "Through its lens everything looks %.0f%% too %s."
+                                + " Lodestar now takes that into account.", 100 * Math.abs(found.stretch),
+                                found.stretch > 0 ? "near" : "far"));
+                    }
                     telemetry.addData("Typical error", "%.2f in", calibrator.error());
                 }
                 telemetry.update();

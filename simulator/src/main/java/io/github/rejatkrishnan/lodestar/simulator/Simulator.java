@@ -230,7 +230,10 @@ public final class Simulator implements Dashboard.Runner {
             redTipped = false;
             if (hardware.field != null && robot.game() instanceof Biobuzz) Biobuzz.lean(hardware.field, false, false);
             opMode.prepare();
-            hardware.place(robot.pose());
+            Pose p = robot.pose();
+            double side = p.heading < 0 ? -1 : 1;
+            // A robot that has to find out where it is may stand anywhere, for example in front of its driver.
+            hardware.place(robot.drive.isLost() ? new Pose(48 * side, -36 * side, p.heading) : p);
             started = false;
         } catch (ReflectiveOperationException | RuntimeException e) {
             e.printStackTrace();

@@ -300,6 +300,11 @@ public final class SteadyGyro implements Odometry {
     }
 
     @Override
+    public Pose movedMeanwhile() {
+        return sensor.movedMeanwhile();
+    }
+
+    @Override
     public Twist velocity() {
         Twist v = sensor.velocity();
         if (error == 0 || !creeps()) return v;

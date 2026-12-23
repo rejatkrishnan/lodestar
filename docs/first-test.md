@@ -107,15 +107,18 @@ This number is the robot's own opinion, so the tape matters most. Write both dow
 
 - [ ] Take away the `//` in front of the mechanisms you have in `Robot.java`, and press Run.
 - [ ] Run **Lodestar 5: Tune Mechanisms** and pick one. [What it asks](tuning.md#mechanisms).
-- [ ] With a camera, run **Lodestar 4: Calibrate Camera**. [How](cameras.md#calibrate).
+- [ ] With a camera, measure where it sits and write that in `Robot.java`. [How](cameras.md#set-it-up). If the Driver Station
+      asks for it, run **Lodestar 4: Calibrate Camera**.
 
 ## 9. Drive an autonomous
 
 - [ ] Put the robot at the start of **RED audience side**: back against the audience wall, 12.75 inches from the
       middle of the wall toward the red side, facing the HIVE.
 - [ ] Without a field, run it in the [simulator](dashboard.md#the-simulator) first. The route covers about 9 feet by 4 feet, plus the robot.
-- [ ] After INIT, load the robot and place it exactly. Let go, wait for **READY**, and press START.
-      [Why](how-it-works.md#where-am-i)
+- [ ] After INIT, load the robot and place it exactly. Let go and wait for **READY**. [Why](how-it-works.md#where-am-i)
+- [ ] With a camera, the Driver Station now shows tags in view. If something is wrong with the camera, it
+      [says what](cameras.md#if-it-says-that-something-is-wrong).
+- [ ] Press START.
 - [ ] Fill in the lines marked TODO with your own mechanisms.
 
 Something not right? [Troubleshooting](troubleshooting.md) lists every message.

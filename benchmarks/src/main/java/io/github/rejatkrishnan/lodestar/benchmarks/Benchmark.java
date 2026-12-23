@@ -215,10 +215,10 @@ public final class Benchmark {
         c.map("biobuzz-routes.svg", "The four BIOBUZZ routes, seen from above",
                 "Dashed: the path. Lines: where the middle of each robot really went. Simulation, one normal match day.", plan, map);
 
-        Charts.Line without = new Charts.Line("Lodestar, odometry only", Charts.OTHER, CameraTrial.average(usual.lodestar.calibration, false, 20));
-        Charts.Line with = new Charts.Line("Lodestar with a webcam", Charts.LODESTAR, CameraTrial.average(usual.lodestar.calibration, true, 20));
+        Charts.Line without = new Charts.Line("Lodestar, odometry only", Charts.OTHER, CameraTrial.average(usual.lodestar.calibration, false, 100));
+        Charts.Line with = new Charts.Line("Lodestar with a webcam", Charts.LODESTAR, CameraTrial.average(usual.lodestar.calibration, true, 100));
         c.lines("camera.svg", "What the camera is for: finding itself again after a hit",
-                "Position error. At 15 s the robot is moved 3.7 in unnoticed. At 20 s the HIVE tips. Simulation, average of 20.",
+                "Position error. At 15 s the robot is moved 3.7 in unnoticed. At 20 s the HIVE tips. Simulation, average of 100.",
                 "seconds", "inches between where it is and where it thinks it is", CameraTrial.SECONDS, 5, with, without);
         System.out.println();
         for (double t : new double[] {5, 14.9, 15.5, 17, 19, 21, 25, 31}) {

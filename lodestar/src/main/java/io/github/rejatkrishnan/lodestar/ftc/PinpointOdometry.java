@@ -17,11 +17,16 @@ final class PinpointOdometry implements Odometry {
     /** Its wheels stand still while they roll less than this, in inches, and for this many seconds. */
     private static final double STILL = 0.01, STILL_FOR = 0.15;
 
+    // What a Pinpoint has said last, and how it was set up. It goes on counting while no OpMode runs.
+    private static Pose lastRead;
+    private static PodCalibration lastSetUp;
+
     private final GoBildaPinpointDriver pinpoint;
     private final OdometryPod pod;
     private final Clock clock;
     private final RawPods raw = new RawPods();
     private PodCalibration calibration;
+    private final Pose movedMeanwhile;
 
     private Pose pose = Pose.ZERO;
     private Twist velocity = Twist.ZERO;
@@ -42,7 +47,23 @@ final class PinpointOdometry implements Odometry {
         this.pinpoint = pinpoint;
         this.pod = pod;
         this.clock = clock;
+        movedMeanwhile = lastRead == null ? null : movedSince(lastRead, lastSetUp);
         calibrate(calibration);
+    }
+
+    /** Null if it lost its power in the meantime, or if another program has set it to zero. */
+    private Pose movedSince(Pose before, PodCalibration setUp) {
+        pinpoint.update();
+        if (!answered() || hasForgotten(setUp)) return null;
+        Pose now = new Pose(pinpoint.getPosX(DistanceUnit.INCH), pinpoint.getPosY(DistanceUnit.INCH),
+                pinpoint.getHeading(UnnormalizedAngleUnit.RADIANS));
+        boolean isZero = now.distanceTo(Pose.ZERO) < 0.05 && Math.abs(now.heading) < 0.002;
+        return isZero || Double.isNaN(now.x + now.y + now.heading) ? null : now.relativeTo(before);
+    }
+
+    @Override
+    public Pose movedMeanwhile() {
+        return movedMeanwhile;
     }
 
     private void setUp() {
@@ -133,14 +154,14 @@ final class PinpointOdometry implements Odometry {
         calibratingSince = Double.NaN;
         lastTime = Double.NaN;
         interrupted = startsOver = false;
-        remembers = !hasForgotten();
+        remembers = !hasForgotten(calibration);
         update();
     }
 
     /** True if it is not set up as it was. When it loses its power, it forgets everything. */
-    private boolean hasForgotten() {
-        return Math.abs(pinpoint.getXOffset(DistanceUnit.INCH) - calibration.forwardLeft) > 0.01
-                || Math.abs(pinpoint.getYOffset(DistanceUnit.INCH) - calibration.strafeForward) > 0.01;
+    private boolean hasForgotten(PodCalibration setUp) {
+        return Math.abs(pinpoint.getXOffset(DistanceUnit.INCH) - setUp.forwardLeft) > 0.01
+                || Math.abs(pinpoint.getYOffset(DistanceUnit.INCH) - setUp.strafeForward) > 0.01;
     }
 
     /**
@@ -148,7 +169,7 @@ final class PinpointOdometry implements Odometry {
      * way round, and its gyro calibrated while the robot moved. Then it has to be set up again.
      */
     private void lookForPowerCut() {
-        if (!hasForgotten()) {
+        if (!hasForgotten(calibration)) {
             interrupted = false;
         } else if (++forgot >= 2) { // this could have been a failed read as well
             interrupted = false;
@@ -215,7 +236,8 @@ final class PinpointOdometry implements Odometry {
         velocity = robotMiss < 0.5 * fixedMiss
                 ? new Twist(vx, vy, w)
                 : new Twist(vx * c + vy * s, -vx * s + vy * c, w);
-        pose = new Pose(x, y, h);
+        pose = lastRead = new Pose(x, y, h);
+        lastSetUp = calibration;
         lastTime = now;
     }
 

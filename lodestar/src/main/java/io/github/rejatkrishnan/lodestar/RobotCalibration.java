@@ -32,6 +32,9 @@ public final class RobotCalibration {
      */
     public final Map<String, CameraMount> cameras;
 
+    /** What Robot.java said about each of them at that time. */
+    final Map<String, CameraMount> camerasInCode;
+
     /** What "Tune Mechanisms" measured, by mechanism name. */
     public final Map<String, Map<String, Double>> mechanisms;
 
@@ -56,17 +59,19 @@ public final class RobotCalibration {
     public RobotCalibration(
             boolean[] motorReversed, PodCalibration pods, DriveModel model,
             Map<String, CameraMount> cameras, Map<String, Map<String, Double>> mechanisms, boolean tuned) {
-        this(motorReversed, pods, model, cameras, mechanisms, tuned, 1, Double.POSITIVE_INFINITY, null, false);
+        this(motorReversed, pods, model, cameras, new LinkedHashMap<>(), mechanisms, tuned, 1, Double.POSITIVE_INFINITY,
+                null, false);
     }
 
     private RobotCalibration(
             boolean[] motorReversed, PodCalibration pods, DriveModel model, Map<String, CameraMount> cameras,
-            Map<String, Map<String, Double>> mechanisms, boolean tuned, double headingScale, double hardestPush,
-            String odometry, boolean outdated) {
+            Map<String, CameraMount> camerasInCode, Map<String, Map<String, Double>> mechanisms, boolean tuned,
+            double headingScale, double hardestPush, String odometry, boolean outdated) {
         this.motorReversed = motorReversed.clone();
         this.pods = pods;
         this.model = model;
         this.cameras = new LinkedHashMap<>(cameras);
+        this.camerasInCode = new LinkedHashMap<>(camerasInCode);
         this.mechanisms = new LinkedHashMap<>(mechanisms);
         this.tuned = tuned;
         this.headingScale = headingScale;
@@ -96,32 +101,37 @@ public final class RobotCalibration {
         for (Map.Entry<String, CameraMount> e : cameras.entrySet()) {
             all.put(e.getKey(), e.getValue().movedBy(forward, left));
         }
-        return new RobotCalibration(motorReversed, moved, model.withPivot(forward, left), all, mechanisms, tuned,
-                headingScale, hardestPush, odometry, outdated);
+        return new RobotCalibration(motorReversed, moved, model.withPivot(forward, left), all, camerasInCode, mechanisms,
+                tuned, headingScale, hardestPush, odometry, outdated);
     }
 
     public RobotCalibration withDrive(boolean[] reversed, PodCalibration newPods, DriveModel newModel) {
-        return new RobotCalibration(reversed, newPods, newModel, cameras, mechanisms, true, headingScale,
+        return new RobotCalibration(reversed, newPods, newModel, cameras, camerasInCode, mechanisms, true, headingScale,
                 Double.POSITIVE_INFINITY, odometry, false);
     }
 
     /** @param push how hard the robot can be pushed before it lifts its wheels, in in/s^2 */
     public RobotCalibration withHardestPush(double push) {
-        return new RobotCalibration(
-                motorReversed, pods, model, cameras, mechanisms, tuned, headingScale, push, odometry, outdated);
+        return new RobotCalibration(motorReversed, pods, model, cameras, camerasInCode, mechanisms, tuned, headingScale,
+                push, odometry, outdated);
     }
 
     /** @param kind what the robot measures its position with, such as "Pinpoint" */
     public RobotCalibration withOdometry(String kind) {
-        return new RobotCalibration(motorReversed, pods, model, cameras, mechanisms, tuned, headingScale, hardestPush,
-                kind.replace(';', ',').replace('=', ' ').trim(), outdated);
+        return new RobotCalibration(motorReversed, pods, model, cameras, camerasInCode, mechanisms, tuned, headingScale,
+                hardestPush, kind.replace(';', ',').replace('=', ' ').trim(), outdated);
     }
 
-    public RobotCalibration withCamera(String name, CameraMount mount) {
-        Map<String, CameraMount> all = new LinkedHashMap<>(cameras);
+    /**
+     * @param mount where the camera was found to be
+     * @param inCode what Robot.java says about it. When that changes, somebody has moved the camera.
+     */
+    public RobotCalibration withCamera(String name, CameraMount mount, CameraMount inCode) {
+        Map<String, CameraMount> all = new LinkedHashMap<>(cameras), said = new LinkedHashMap<>(camerasInCode);
         all.put(name, mount);
-        return new RobotCalibration(
-                motorReversed, pods, model, all, mechanisms, tuned, headingScale, hardestPush, odometry, outdated);
+        said.put(name, inCode);
+        return new RobotCalibration(motorReversed, pods, model, all, said, mechanisms, tuned, headingScale, hardestPush,
+                odometry, outdated);
     }
 
     /** @param numbers what the mechanism's tuning returned, or null to forget it */
@@ -129,14 +139,14 @@ public final class RobotCalibration {
         Map<String, Map<String, Double>> all = new LinkedHashMap<>(mechanisms);
         if (numbers == null) all.remove(name);
         else all.put(name, new LinkedHashMap<>(numbers));
-        return new RobotCalibration(
-                motorReversed, pods, model, cameras, all, tuned, headingScale, hardestPush, odometry, outdated);
+        return new RobotCalibration(motorReversed, pods, model, cameras, camerasInCode, all, tuned, headingScale,
+                hardestPush, odometry, outdated);
     }
 
     /** @param scale how far the robot really turns for each degree its sensors count */
     public RobotCalibration withHeadingScale(double scale) {
-        return new RobotCalibration(
-                motorReversed, pods, model, cameras, mechanisms, tuned, scale, hardestPush, odometry, outdated);
+        return new RobotCalibration(motorReversed, pods, model, cameras, camerasInCode, mechanisms, tuned, scale,
+                hardestPush, odometry, outdated);
     }
 
     // ---- Saving --------------------------------------------------------------------------------
@@ -174,14 +184,9 @@ public final class RobotCalibration {
         int i = 0;
         for (Map.Entry<String, CameraMount> e : cameras.entrySet()) {
             String k = "camera." + i++ + ".";
-            CameraMount m = e.getValue();
             p.setProperty(k + "name", e.getKey());
-            put(p, k + "forward", m.forward);
-            put(p, k + "left", m.left);
-            put(p, k + "up", m.up);
-            put(p, k + "yaw", m.yaw);
-            put(p, k + "pitch", m.pitch);
-            put(p, k + "roll", m.roll);
+            put(p, k, e.getValue());
+            if (camerasInCode.containsKey(e.getKey())) put(p, k + "code.", camerasInCode.get(e.getKey()));
         }
         i = 0;
         for (Map.Entry<String, Map<String, Double>> e : mechanisms.entrySet()) {
@@ -208,12 +213,11 @@ public final class RobotCalibration {
                 number(p, "drive.maxAccel.turn"), number(p, "drive.maxBrake.forward"),
                 number(p, "drive.maxBrake.strafe"), number(p, "drive.latency"));
         if (!model.isPlausible()) throw new IllegalArgumentException("the drive numbers make no sense");
-        Map<String, CameraMount> cameras = new LinkedHashMap<>();
+        Map<String, CameraMount> cameras = new LinkedHashMap<>(), camerasInCode = new LinkedHashMap<>();
         for (int i = 0; p.getProperty("camera." + i + ".name") != null; i++) {
-            String k = "camera." + i + ".";
-            cameras.put(p.getProperty(k + "name"), new CameraMount(
-                    number(p, k + "forward"), number(p, k + "left"), number(p, k + "up"),
-                    number(p, k + "yaw"), number(p, k + "pitch"), number(p, k + "roll")));
+            String k = "camera." + i + ".", name = p.getProperty(k + "name");
+            cameras.put(name, mount(p, k));
+            if (p.getProperty(k + "code.up") != null) camerasInCode.put(name, mount(p, k + "code."));
         }
         Map<String, Map<String, Double>> mechanisms = new LinkedHashMap<>();
         for (int i = 0; p.getProperty("mechanism." + i + ".name") != null; i++) {
@@ -229,7 +233,7 @@ public final class RobotCalibration {
         double push = p.getProperty("drive.maxPush") == null ? Double.POSITIVE_INFINITY : number(p, "drive.maxPush");
         if (!(push > 0)) throw new IllegalArgumentException("the limit on acceleration makes no sense");
         boolean tuned = flag(p, "tuned");
-        return new RobotCalibration(reversed, pods, model, cameras, mechanisms, tuned, scale, push,
+        return new RobotCalibration(reversed, pods, model, cameras, camerasInCode, mechanisms, tuned, scale, push,
                 p.getProperty("odometry"), tuned && !"2".equals(p.getProperty("version")));
     }
 
@@ -260,6 +264,22 @@ public final class RobotCalibration {
 
     private static void put(Properties p, String key, double value) {
         p.setProperty(key, Double.toString(value));
+    }
+
+    private static void put(Properties p, String key, CameraMount m) {
+        put(p, key + "forward", m.forward);
+        put(p, key + "left", m.left);
+        put(p, key + "up", m.up);
+        put(p, key + "yaw", m.yaw);
+        put(p, key + "pitch", m.pitch);
+        put(p, key + "roll", m.roll);
+        put(p, key + "stretch", m.stretch);
+    }
+
+    private static CameraMount mount(Properties p, String key) {
+        CameraMount m = new CameraMount(number(p, key + "forward"), number(p, key + "left"), number(p, key + "up"),
+                number(p, key + "yaw"), number(p, key + "pitch"), number(p, key + "roll"));
+        return p.getProperty(key + "stretch") == null ? m : m.stretched(number(p, key + "stretch"));
     }
 
     private static double number(Properties p, String key) {

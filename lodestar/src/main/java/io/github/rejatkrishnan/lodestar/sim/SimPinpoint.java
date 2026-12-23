@@ -44,8 +44,16 @@ final class SimPinpoint implements Odometry {
     private Twist velocity = Twist.ZERO;
     private final RawPods raw = new RawPods();
 
-    /** @param lost true while nothing can be read from it */
-    SimPinpoint(SimPods pods, PodCalibration calibration, long seed, SimConfig config, BooleanSupplier lost) {
+    private final Pose movedMeanwhile;
+    private boolean startedOver; // since the last reading
+
+    /**
+     * @param before the same Pinpoint in the last OpMode, or null
+     * @param lost true while nothing can be read from it
+     */
+    SimPinpoint(SimPods pods, PodCalibration calibration, long seed, SimConfig config, SimPinpoint before, BooleanSupplier lost) {
+        movedMeanwhile = before == null || before.startedOver ? null
+                : new Pose(before.x, before.y, before.h).relativeTo(before.pose);
         this.pods = pods;
         this.config = config;
         this.lost = lost;
@@ -89,6 +97,7 @@ final class SimPinpoint implements Odometry {
     void restart() {
         x = y = h = 0;
         last = null;
+        startedOver = true;
     }
 
     @Override
@@ -116,6 +125,7 @@ final class SimPinpoint implements Odometry {
     public void update() {
         failed = lost.getAsBoolean();
         if (failed || calibrating > 0) return;
+        startedOver = false;
         double early = random.nextGaussian() * jitter * config.sensorNoise;
         pose = new Pose(x + vx * early, y + vy * early, h + w * early);
         double noise = speedNoise * config.sensorNoise * Math.min(1, (Math.abs(vx) + Math.abs(vy) + 6 * Math.abs(w)) / 5);
@@ -130,6 +140,11 @@ final class SimPinpoint implements Odometry {
     @Override
     public Pose pose() {
         return pose;
+    }
+
+    @Override
+    public Pose movedMeanwhile() {
+        return movedMeanwhile;
     }
 
     @Override

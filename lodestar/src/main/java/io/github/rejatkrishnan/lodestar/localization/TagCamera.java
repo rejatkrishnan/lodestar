@@ -13,6 +13,11 @@ public interface TagCamera {
 
     void setMount(CameraMount mount);
 
+    /** False if nobody knows its lens. Then it sees tags too near or too far, until it has been calibrated. */
+    default boolean knowsLens() {
+        return true;
+    }
+
     /** Turns the camera off. */
     default void close() {}
 }

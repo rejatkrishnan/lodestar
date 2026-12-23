@@ -93,3 +93,6 @@ They get Lodestar from this repository's `maven` folder. To put a new version th
 
 Never change a version that is already on GitHub. Android Studio downloads each version only once, so teams that have it would
 not get the change.
+
+Control Hubs run Android 7.1, which lacks some newer parts of Java, such as `String.join`, `java.time` and `java.nio.file`. Code
+that uses them compiles, but then stops the robot.

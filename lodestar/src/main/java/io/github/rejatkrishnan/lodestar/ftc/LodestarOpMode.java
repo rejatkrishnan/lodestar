@@ -175,11 +175,16 @@ public abstract class LodestarOpMode extends LinearOpMode {
 
     private void describe(LodestarRobot r) {
         Pose p = r.pose();
-        telemetry.addData("Position", "x %.1f  y %.1f  heading %.1f", p.x, p.y, p.headingDegrees());
+        PoseEstimator e = r.drive.localization();
+        if (r.drive.isLost()) telemetry.addData("Position", "not known until the camera sees tags");
+        else telemetry.addData(e.isGuess() ? "Position, counted from INIT" : "Position", "x %.1f  y %.1f  heading %.1f", p.x, p.y,
+                    p.headingDegrees());
         if (!r.drive.cameras().isEmpty()) {
-            PoseEstimator e = r.drive.localization();
-            telemetry.addData("Camera", "%d tags in view, %d used, %d ignored, sure to %.1f in",
-                    r.drive.tagsInView(), e.accepted(), e.rejected(), e.positionUncertainty());
+            String tags = r.drive.tagsInView() + (r.drive.tagsInView() == 1 ? " tag" : " tags") + " in view";
+            if (r.drive.isLost()) telemetry.addData("Camera", tags);
+            else telemetry.addData("Camera", "%s, %d used, %d ignored, sure to %.1f in", tags, e.accepted(), e.rejected(),
+                        e.positionUncertainty());
+            if (r.cameraProblem() != null) telemetry.addLine(r.cameraProblem());
         }
         int changed = Dashboard.changedValues();
         if (changed > 0) telemetry.addData("Dashboard", "%d numbers differ from the code", changed);

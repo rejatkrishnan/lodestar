@@ -377,7 +377,11 @@ public final class Dashboard {
         j.key("powers").openList();
         for (double each : d.lastPowers()) j.number(each);
         j.closeList();
+        j.key("problems").openList();
+        for (String each : r.problems()) j.text(each);
+        j.closeList();
         if (!d.cameras().isEmpty()) {
+            j.key("lost").flag(d.isLost());
             j.key("sure").number(d.localization().positionUncertainty());
             j.key("used").number(d.localization().accepted()).key("ignored").number(d.localization().rejected());
             j.key("seen").openList();

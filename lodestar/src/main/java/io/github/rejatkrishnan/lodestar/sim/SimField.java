@@ -10,7 +10,8 @@ import java.util.Map;
 public final class SimField {
     private final List<TagMap.Landmark> landmarks = new ArrayList<>();
     private final Map<TagMap.Landmark, Integer> state = new HashMap<>();
-    private final double[] error = new double[3];
+    private final Map<TagMap.Landmark, double[]> error = new HashMap<>();
+    private static final double[] NONE = new double[3];
 
     public SimField(TagMap map) {
         landmarks.addAll(map.tags());
@@ -25,8 +26,8 @@ public final class SimField {
 
     /** Where a landmark is now. */
     public double[] place(TagMap.Landmark l) {
-        double[] p = l.places().get(state.getOrDefault(l, 0) % l.places().size());
-        return new double[] {p[0] + error[0], p[1] + error[1], p[2] + error[2]};
+        double[] p = l.places().get(state.getOrDefault(l, 0) % l.places().size()), off = error.getOrDefault(l, NONE);
+        return new double[] {p[0] + off[0], p[1] + off[1], p[2] + off[2]};
     }
 
     /** Moves every landmark whose key starts with {@code prefix} to one of its resting places. */
@@ -34,11 +35,12 @@ public final class SimField {
         for (TagMap.Landmark l : landmarks) if (l.key.startsWith(prefix)) state.put(l, index);
     }
 
-    /** Moves the whole set of tags, as an imperfectly built field would. */
-    public void shift(double x, double y, double z) {
-        error[0] = x;
-        error[1] = y;
-        error[2] = z;
+    /**
+     * Moves every landmark whose key starts with {@code prefix} away from where the map says, as on a field that is not built
+     * exactly.
+     */
+    public void shift(String prefix, double x, double y, double z) {
+        for (TagMap.Landmark l : landmarks) if (l.key.startsWith(prefix)) error.put(l, new double[] {x, y, z});
     }
 
     /** Tags can only be read from the side they face: away from the middle of the field, or toward it. */

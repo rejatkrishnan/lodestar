@@ -39,9 +39,13 @@ public final class SimHardware implements RobotHardware {
     /** How far off the cameras' measured mounts are, in inches and degrees. */
     public double mountError = 0.4, mountAngleError = 0.6;
 
+    /** Where the cameras really are, if that is something quite different. */
+    public CameraMount cameraAt;
+
     private final Map<String, SimMotor> motors = new HashMap<>();
     private final List<SimCamera> cameras = new ArrayList<>();
-    private SimPinpoint pinpoint;
+    private SimPinpoint pinpoint; // of the latest OpMode
+    private WheelOdometry wheels;
     private double battery = Double.NaN, batteryReadAt, batteryInterval = 0.06;
     private double lostUntil = -1;
     private RobotCalibration calibration;
@@ -155,19 +159,25 @@ public final class SimHardware implements RobotHardware {
 
     @Override
     public Odometry pinpoint(String name, OdometryPod pod, RobotCalibration c) {
-        pinpoint = new SimPinpoint(pods, c.pods, seed + 5, sim.config, this::lost);
+        pinpoint = new SimPinpoint(pods, c.pods, seed + 5, sim.config, pinpoint, this::lost);
         return pinpoint;
     }
 
     @Override
     public Odometry twoWheels(String forward, String strafe, OdometryPod pod, RobotCalibration c) {
-        return WheelOdometry.twoWheels(encoder(pods::forward), encoder(pods::strafe), pods::gyro, c.pods, sim);
+        return goOn(WheelOdometry.twoWheels(encoder(pods::forward), encoder(pods::strafe), pods::gyro, c.pods, sim));
     }
 
     @Override
     public Odometry threeWheels(String left, String right, String strafe, OdometryPod pod, RobotCalibration c) {
-        return WheelOdometry.threeWheels(encoder(pods::forward), encoder(pods::forwardRight),
-                encoder(pods::strafe), pods::gyro, c.pods, sim);
+        return goOn(WheelOdometry.threeWheels(encoder(pods::forward), encoder(pods::forwardRight),
+                encoder(pods::strafe), pods::gyro, c.pods, sim));
+    }
+
+    private Odometry goOn(WheelOdometry next) {
+        next.after(wheels == null ? null : wheels.movedSince());
+        wheels = next;
+        return next;
     }
 
     @Override
@@ -183,13 +193,17 @@ public final class SimHardware implements RobotHardware {
 
     private SimCamera camera(String name, CameraMount mount, TagMap map, boolean clusters) {
         if (field == null) field = new SimField(map);
-        CameraMount real = new CameraMount(
+        CameraMount real = cameraAt != null ? cameraAt : new CameraMount(
                 mount.forward + mountError * random.nextGaussian(), mount.left + mountError * random.nextGaussian(),
                 mount.up + mountError * random.nextGaussian(), mount.yaw + mountAngleError * random.nextGaussian(),
                 mount.pitch + mountAngleError * random.nextGaussian(),
                 mount.roll + mountAngleError * random.nextGaussian());
         SimCamera c = new SimCamera(sim, field, name, mount, real, seed + 5 + cameras.size());
         c.seesClusters = clusters;
+        Random lens = new Random(31 * seed + 1000 + cameras.size());
+        c.nearer = 0.012 * lens.nextGaussian();
+        c.bend = 0.04 * lens.nextGaussian();
+        c.late = 0.02 + 0.008 * lens.nextGaussian();
         cameras.add(c);
         return c;
     }
@@ -199,6 +213,7 @@ public final class SimHardware implements RobotHardware {
         SimCamera c = camera(name, mount, map, false);
         c.focalPixels = 1220;
         c.delay = 0.035;
+        c.late *= 0.3; // it knows how long it took
         return c;
     }
 

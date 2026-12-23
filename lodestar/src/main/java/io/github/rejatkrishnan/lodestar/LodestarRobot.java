@@ -20,8 +20,10 @@ import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Describes one robot. Make a class called {@code Robot} that extends this one, and say what the robot
@@ -61,6 +63,7 @@ public abstract class LodestarRobot {
     private OdometryMaker odometryMaker;
     private String odometryKind = "none";
     private final List<CameraMaker> cameraMakers = new ArrayList<>();
+    private final Map<String, CameraMount> camerasInCode = new HashMap<>();
     private final List<Mechanism> mechanisms = new ArrayList<>();
     private final Tuning tuning = new Tuning();
     private TagMap map = new TagMap();
@@ -76,7 +79,8 @@ public abstract class LodestarRobot {
     private String notReady;
     private RunLog log;
     private final List<Object> liveOwners = new ArrayList<>();
-    private boolean started, blindSaid, problemSaid, headingSaid;
+    private final List<String> warnings = new ArrayList<>();
+    private boolean started, beingPlaced, blindSaid, problemSaid, headingSaid;
 
     private RobotHardware hardware;
     private RobotCalibration calibration;
@@ -142,11 +146,13 @@ public abstract class LodestarRobot {
 
     /** A USB webcam that looks for AprilTags. Call it again for a second camera. */
     protected final void webcam(String name, CameraMount mount) {
+        camerasInCode.put(name, mount);
         cameraMakers.add((h, c, m) -> h.webcam(name, calibrated(c, name, mount), m));
     }
 
     /** A Limelight 3A that looks for AprilTags. Set pipeline 0 to AprilTags with full 3D switched on. */
     protected final void limelight(String name, CameraMount mount) {
+        camerasInCode.put(name, mount);
         cameraMakers.add((h, c, m) -> h.limelight(name, calibrated(c, name, mount), m));
     }
 
@@ -156,8 +162,9 @@ public abstract class LodestarRobot {
     }
 
     private static CameraMount calibrated(RobotCalibration c, String name, CameraMount mount) {
-        CameraMount saved = c.cameras.get(name);
-        return saved == null ? mount : mount.measuredAs(saved);
+        CameraMount saved = c.cameras.get(name), then = c.camerasInCode.get(name);
+        // If Robot.java has changed since the camera was calibrated, somebody has moved the camera.
+        return saved == null || (then != null && !then.isLike(mount)) ? mount : mount.measuredAs(saved);
     }
 
     /** This season's game, such as {@code new Biobuzz()}. It says where the AprilTags are. */
@@ -223,6 +230,7 @@ public abstract class LodestarRobot {
                     "Call pinpoint(...), twoWheels(...) or threeWheels(...) in the constructor of your Robot class.");
         }
         hardware = from;
+        warnings.clear();
         clock = from.clock();
         calibration = from.loadCalibration();
         if (calibration == null) calibration = written != null ? written : RobotCalibration.untuned();
@@ -240,12 +248,12 @@ public abstract class LodestarRobot {
         notReady = whyNotReady();
         drive.trusted = notReady == null;
         if (notReady == null && calibration.outdated && !from.isSimulated()) {
-            from.warn("Auto Tune measures more exactly than it did when it tuned this robot. Run it again.");
+            warn("Auto Tune measures more exactly than it did when it tuned this robot. Run it again.");
         }
         lastLoop = clock.seconds();
         loops = 0;
         slowest = 0;
-        started = blindSaid = problemSaid = headingSaid = false;
+        started = beingPlaced = blindSaid = problemSaid = headingSaid = false;
         log = from.isSimulated() ? null : new RunLog(mechanisms);
         if (liveOwners.isEmpty()) liveOwners.add(this);
         if (dashboardOn) Dashboard.attach(this);
@@ -282,7 +290,7 @@ public abstract class LodestarRobot {
         double left = wheelsAt[0] - calibration.pods.forwardLeft;
         if (wheelsAt.length > 2) left = (left + wheelsAt[2] - calibration.pods.forwardRightLeft) / 2;
         if (Math.abs(forward) > 4 || Math.abs(left) > 2.5) {
-            from.warn(String.format(Locale.US, "odometryWheelsAt(...) in Robot.java is not used, because Auto Tune"
+            warn(String.format(Locale.US, "odometryWheelsAt(...) in Robot.java is not used, because Auto Tune"
                     + " found the wheels %.1f and %.1f inches away from there. Right of and behind the middle are"
                     + " negative numbers.", Math.abs(left), Math.abs(forward)));
             return calibration;
@@ -323,17 +331,37 @@ public abstract class LodestarRobot {
         String problem = gyro.problem();
         if (problem != null && !problemSaid) {
             problemSaid = true;
-            hardware.warn(problem);
+            warn(problem);
         }
         if (drive.isBlind() && !blindSaid) {
             blindSaid = true;
-            if (problem == null) hardware.warn("The odometry stopped sending readings. Check its cables.");
+            if (problem == null) warn("The odometry stopped sending readings. Check its cables.");
         }
         if (drive.headingLost && !headingSaid) {
             headingSaid = true;
-            hardware.warn("Lodestar no longer knows which way the robot faces. \"Forward\" on the stick is now the"
+            warn("Lodestar no longer knows which way the robot faces. \"Forward\" on the stick is now the"
                     + " robot's own front.");
         }
+    }
+
+    private void warn(String message) {
+        warnings.add(message);
+        hardware.warn(message);
+    }
+
+    /** Everything that is wrong right now, in words. */
+    public final List<String> problems() {
+        List<String> all = new ArrayList<>(warnings);
+        if (notReady != null) all.add(notReady);
+        String camera = cameraProblem();
+        if (camera != null) all.add(camera);
+        return all;
+    }
+
+    /** What is wrong with a camera, or null. While people still carry the robot around, what it sees proves nothing. */
+    public final String cameraProblem() {
+        String first = drive.cameraToCalibrate();
+        return first != null || beingPlaced ? first : drive.cameraProblem();
     }
 
     private void partEnds() {
@@ -348,7 +376,9 @@ public abstract class LodestarRobot {
      */
     public final boolean loopBeforeStart(boolean mayMove) {
         loop();
-        return readyCheck.update(lastLoop, mayMove);
+        boolean ready = readyCheck.update(lastLoop, mayMove);
+        beingPlaced = mayMove && !ready;
+        return ready;
     }
 
     /** Stops everything. */
@@ -369,6 +399,7 @@ public abstract class LodestarRobot {
      */
     public final void started(boolean exact) {
         started = true;
+        beingPlaced = false;
         readyCheck.started(exact);
     }
 
@@ -442,8 +473,9 @@ public abstract class LodestarRobot {
 
     /** Saves where a camera was found to be, seen from the robot's position. */
     public final void saveCamera(String name, CameraMount found) {
-        saveCalibration(calibration.withCamera(
-                name, found.movedBy(-placed.model.pivotForward, -placed.model.pivotLeft)));
+        CameraMount inCode = camerasInCode.get(name);
+        saveCalibration(calibration.withCamera(name,
+                found.movedBy(-placed.model.pivotForward, -placed.model.pivotLeft), inCode == null ? found : inCode));
     }
 
     /** Where the robot turns around, in words, or null if that is its position. */

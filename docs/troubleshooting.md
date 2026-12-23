@@ -55,6 +55,7 @@
 | was good last week | Tune again. A new battery, wheel or 5 more pounds changes the numbers. |
 | starts an autonomous by driving the wrong way | The robot is not where `startPose()` says. |
 | drives sideways when the driver pushes the stick forward | Press BACK with the robot facing away from your wall. |
+| does not drive to a spot, and the gamepad buzzes once | It does not know yet where it is. Let its camera see a HIVE, or run an autonomous first. |
 
 ## Mechanisms
 
@@ -70,9 +71,11 @@
 
 | You see | Do this |
 |---|---|
-| Tags in view is always 0 | Check focus and light, tilt the camera up, and print the tag at the right size. |
-| Tags in view, but none used | The mount numbers are far off, or the start pose is wrong. Calibrate the camera. |
-| The robot jumps when it sees a tag | Calibrate the camera, and check the height you wrote. |
+| Position: not known until the camera sees tags | Normal in driver control when no autonomous ran before it. Turn the robot toward a HIVE. [Why](cameras.md#in-driver-control) |
+| Tags in view is always 0 | Check focus and light, and tilt the camera up. |
+| Tags in view, but none used | The start position or the camera's numbers in `Robot.java` are far off. |
+| The camera is set up as ..., but the tags say ... | Type what the tags say into `Robot.java`. |
+| Any other message about a camera | [What it means](cameras.md#if-it-says-that-something-is-wrong) |
 
 ## The dashboard does not open
 
