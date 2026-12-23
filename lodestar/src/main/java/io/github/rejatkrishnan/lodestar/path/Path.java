@@ -3,7 +3,10 @@ package io.github.rejatkrishnan.lodestar.path;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 /**
  * A route for the robot: where to drive, which way to face along the way, and what to do as it goes.
@@ -25,11 +28,12 @@ public final class Path {
     private final List<PathEvent> events;
     private final boolean stopAtEnd;
     private final double grip;
+    private final List<Path> legs;
 
     Path(
             double length, double[] x, double[] y, double[] tx, double[] ty, double[] curvature,
             double[] heading, double[] headingRate, double[] headingAccel, double[] speedLimit,
-            List<PathEvent> events, boolean stopAtEnd, double grip) {
+            List<PathEvent> events, boolean stopAtEnd, double grip, List<Path> legs) {
         this.length = length;
         this.step = length / (x.length - 1);
         this.x = x;
@@ -44,9 +48,36 @@ public final class Path {
         this.events = events;
         this.stopAtEnd = stopAtEnd;
         this.grip = grip;
+        this.legs = legs == null ? Collections.singletonList(this) : Collections.unmodifiableList(legs);
         this.start = new Pose(x[0], y[0], heading[0]);
         int n = x.length - 1;
         this.end = new Pose(x[n], y[n], Angles.wrap(heading[n]));
+    }
+
+    /** Puts several paths together, each of which begins where the one before it stops. */
+    static Path of(List<Path> legs, List<PathEvent> events) {
+        double length = 0;
+        for (Path leg : legs) length += leg.length;
+        int n = Math.max(8, (int) Math.ceil(length / 0.5)) + 1;
+        double step = length / (n - 1), before = 0;
+        double[][] all = new double[9][n];
+        PathSample p = new PathSample();
+        Path leg = legs.get(0);
+        for (int i = 0, k = 0; i < n; i++) {
+            while (k + 1 < legs.size() && i * step >= before + leg.length) {
+                before += leg.length;
+                leg = legs.get(++k);
+            }
+            double s = i * step - before;
+            leg.sample(s, p);
+            double limit = leg.speedLimit[Math.max(0, Math.min(leg.size() - 1, (int) Math.round(s / leg.step)))];
+            if (k > 0 && s < step || k + 1 < legs.size() && leg.length - s < step) limit = Math.min(limit, 1.5);
+            double[] one = {p.x, p.y, p.tx, p.ty, p.curvature, p.heading, p.headingRate, p.headingAccel, limit};
+            for (int c = 0; c < all.length; c++) all[c][i] = one[c];
+        }
+        Path last = legs.get(legs.size() - 1);
+        return new Path(length, all[0], all[1], all[2], all[3], all[4], all[5], all[6], all[7], all[8], events,
+                last.stopAtEnd, last.grip, legs);
     }
 
     /** Starts a path at a pose: x and y in inches, heading in degrees. */
@@ -84,6 +115,14 @@ public final class Path {
     /** False when the path was built with {@link PathBuilder#dontStop()}. */
     public boolean stopsAtEnd() {
         return stopAtEnd;
+    }
+
+    /**
+     * The parts between the places where the robot has to stop on the way, such as a corner where it drives back the way it came. The
+     * robot may have to turn on the spot between two of them. A path without such a place is one single leg.
+     */
+    public List<Path> legs() {
+        return legs;
     }
 
     /** Fraction of the tire grip this path may use, 0 to 1. */
@@ -184,7 +223,7 @@ public final class Path {
             nh[i] = heading[i] + Math.PI;
         }
         return new Path(length, nx, ny, ntx, nty, curvature, nh, headingRate, headingAccel,
-                speedLimit, events, stopAtEnd, grip);
+                speedLimit, events, stopAtEnd, grip, turned(Path::rotated));
     }
 
     /** The same path reflected across the line between the alliances. See {@link Pose#mirrored()}. */
@@ -200,7 +239,14 @@ public final class Path {
             nr[i] = -headingRate[i];
             na[i] = -headingAccel[i];
         }
-        return new Path(length, x, ny, tx, nty, nk, nh, nr, na, speedLimit, events, stopAtEnd, grip);
+        return new Path(length, x, ny, tx, nty, nk, nh, nr, na, speedLimit, events, stopAtEnd, grip, turned(Path::mirrored));
+    }
+
+    private List<Path> turned(UnaryOperator<Path> way) {
+        if (legs.size() == 1) return null;
+        List<Path> all = new ArrayList<>();
+        for (Path leg : legs) all.add(way.apply(leg));
+        return all;
     }
 
     /** The corners of the path as points, handy for drawing it. */

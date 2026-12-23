@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lodestar paths</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f3f2ee; --card: #ffffff; --line: #dcdad2; --ink: #1b1a17; --soft: #6a675e; --faint: #98948a;
+  --tile: #e9e7e0; --tile-line: #d8d5cb; --pick: #fdeee4; --mark: #fbc9a9;
+  --s1: #257de0; --s2: #f47230; --good: #0aac23; --warn: #b97a00; --bad: #dc3c3d;
+  --red: #d8494a; --blue: #2f74cf; --yellow: #d79a00; --gray: #97938a; --white: #ffffff;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Roboto Mono", monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #121210; --card: #1b1b19; --line: #32312d; --ink: #f0eee7; --soft: #a5a196; --faint: #75726a;
+  --tile: #22221f; --tile-line: #2f2e2a; --pick: #33251c; --mark: #7a3f1d;
+  --s1: #338ced; --s2: #e76624; --warn: #fbb315; --bad: #e5605f;
+  --red: #e5605f; --blue: #4c93ea; --yellow: #d9a31c; --gray: #7d796f; --white: #e8e6df;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+header h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: .01em; }
+header h1 small { font-size: 12px; font-weight: 400; color: var(--soft); letter-spacing: 0; }
+header nav { display: flex; gap: 4px; }
+header nav a { color: var(--soft); text-decoration: none; padding: 4px 9px; border-radius: 6px; }
+header nav a:hover { color: var(--ink); }
+header nav a[aria-current] { color: var(--ink); background: var(--tile); }
+.grow { flex: 1; }
+main { display: grid; grid-template-columns: minmax(360px, 1.2fr) minmax(290px, 340px) minmax(300px, 1fr); gap: 14px; padding: 14px 16px 28px; max-width: 1800px; margin: 0 auto; align-items: start; }
+@media (max-width: 1180px) { main { grid-template-columns: minmax(0, 1fr) minmax(290px, 340px); } #codecolumn { grid-column: 1 / -1; } }
+@media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); padding: 10px; } }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+section + section { margin-top: 14px; }
+h2 { font-size: 13px; font-weight: 650; margin: 0 0 8px; overflow-wrap: anywhere; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row.between { justify-content: space-between; }
+.note { color: var(--soft); font-size: 12.5px; }
+button, .button { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+button:hover:enabled { border-color: var(--soft); }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+button.main { background: var(--ink); color: var(--card); border-color: var(--ink); }
+button.on { background: var(--s2); border-color: var(--s2); color: #fff; }
+button:disabled { opacity: .45; cursor: default; }
+button.small { padding: 2px 8px; font-size: 12.5px; }
+select { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; max-width: 260px; }
+canvas { display: block; width: 100%; }
+#fieldbox { position: relative; }
+#tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 3px 7px; font: 12px var(--mono); white-space: nowrap; display: none; }
+#here { position: absolute; right: 10px; bottom: 8px; pointer-events: none; font: 11.5px var(--mono); color: var(--soft); }
+#time { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; margin-top: 10px; }
+#speed { cursor: ew-resize; touch-action: none; }
+#now { font: 12.5px var(--mono); color: var(--soft); font-variant-numeric: tabular-nums; min-height: 1.5em; margin-top: 4px; white-space: pre-wrap; }
+#paths { display: grid; gap: 2px; margin: 0 -6px; }
+#paths > button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; text-align: left; border: 0; padding: 5px 8px; border-radius: 6px; background: none; }
+#paths > button:hover { background: var(--tile); }
+#paths > button[aria-pressed="true"] { background: var(--pick); }
+#paths b { font-weight: 600; overflow-wrap: anywhere; }
+#paths .num { font: 12.5px var(--mono); color: var(--soft); font-variant-numeric: tabular-nums; white-space: pre; }
+#paths small { grid-column: 1 / -1; font-size: 12px; color: var(--soft); overflow-wrap: anywhere; }
+#paths small.warn, .warn { color: var(--warn); }
+#paths small.bad, .bad { color: var(--bad); }
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; font-weight: 400; font-size: 12px; color: var(--soft); padding: 0 4px 2px; }
+td { padding: 2px 3px; vertical-align: middle; }
+td:first-child { white-space: nowrap; font-size: 13px; cursor: pointer; }
+tr.picked td { background: var(--pick); }
+tr.picked td:first-child { border-radius: 6px 0 0 6px; } tr.picked td:last-child { border-radius: 0 6px 6px 0; }
+td input { width: 100%; min-width: 52px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--card); font: 12.5px var(--mono); -moz-appearance: textfield; appearance: textfield; }
+td input::-webkit-inner-spin-button { display: none; }
+td input:disabled { color: var(--soft); border-style: dashed; }
+#point { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+#point:empty { display: none; }
+#point input { width: 74px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--card); font: 12.5px var(--mono); }
+#warnings { display: grid; gap: 4px; margin-top: 10px; }
+#warnings:empty { display: none; }
+#warnings button { text-align: left; border: 0; background: none; padding: 0; }
+#warnings button:hover { text-decoration: underline; }
+#use { margin-top: 10px; }
+code { font: 12.5px var(--mono); overflow-wrap: anywhere; }
+#editor { position: relative; height: max(320px, calc(100vh - 176px)); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--card); }
+#editor pre, #editor textarea { position: absolute; inset: 0; margin: 0; border: 0; padding: 8px 8px 8px 50px; font: 12.5px/1.5 var(--mono); tab-size: 4; white-space: pre; }
+#editor pre { overflow: hidden; pointer-events: none; color: transparent; }
+#editor pre mark { background: var(--pick); color: transparent; box-shadow: 0 0 0 1px var(--pick); }
+#editor pre mark mark { background: var(--mark); box-shadow: 0 0 0 1px var(--mark); border-radius: 2px; }
+#editor textarea { resize: none; background: transparent; overflow: auto; outline-offset: -2px; }
+#lines { width: 42px; right: auto !important; padding: 8px 6px 8px 0 !important; text-align: right; color: var(--faint) !important; background: var(--card); border-right: 1px solid var(--line) !important; }
+@media (max-width: 1180px) { #editor { height: 460px; } }
+#asks { max-width: 1800px; margin: 0 auto; padding: 14px 16px 0; }
+#asks div { background: var(--card); border: 1px solid var(--warn); border-left-width: 4px; border-radius: 8px; padding: 8px 12px; }
+#say { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80vw; }
+#say.show { opacity: 1; }
+kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lodestar <small>{version}</small></h1>
+  <nav><a href="/">Dashboard</a><a href="/paths" aria-current="page">Paths</a></nav>
+  <span class="row" id="filebar" hidden>
+    <select id="file" aria-label="File"></select>
+    <button id="save" class="main" disabled>Save</button>
+    <span class="note" id="saved"></span>
+  </span>
+  <span class="grow"></span>
+  <button id="undo" disabled>Undo</button>
+  <button id="redo" disabled>Redo</button>
+  <button id="theme" title="Light or dark">Theme</button>
+</header>
+<div id="asks" role="alert" hidden></div>
+<main>
+  <div>
+    <section>
+      <div class="row between"><h2 id="fieldname">Field</h2>
+        <span class="row"><button id="flip" class="small">Blue at the bottom</button></span></div>
+      <div id="fieldbox"><canvas id="field"></canvas><div id="tip"></div><div id="here"></div></div>
+      <div id="time"><button id="play" class="main">Play</button><canvas id="speed" height="64" aria-label="Speed along the path. Drag to move the robot."></canvas></div>
+      <div id="now"></div>
+      <div class="note" id="hint">Drag a dot to move it, the knob in front of the robot to turn it, and the small ring in the middle of a line to bend it. Hold <kbd>Shift</kbd> for fine steps.
+        Hold <kbd>Alt</kbd> to move only one of two points in the same place.</div>
+    </section>
+  </div>
+  <div>
+    <section>
+      <div class="row between"><h2>Paths in this code</h2><button id="fresh" class="small">New path</button></div>
+      <div id="paths"></div>
+    </section>
+    <section id="onebox" hidden>
+      <h2 id="name"></h2>
+      <table><thead><tr><th></th><th>x</th><th>y</th><th>faces</th></tr></thead><tbody id="points"></tbody></table>
+      <div class="row" style="margin-top:8px"><button id="addline" class="small">Add a line</button><button id="addcurve" class="small">Add a curve</button></div>
+      <div id="point"></div>
+      <div id="warnings"></div>
+      <div id="use" class="note"></div>
+    </section>
+  </div>
+  <div id="codecolumn">
+    <section>
+      <div class="row between"><h2>Code</h2><span class="row"><button id="copy" class="small">Copy all</button></span></div>
+      <div class="note" id="codehint" style="margin-bottom:8px"></div>
+      <div id="editor"><pre id="marks" aria-hidden="true"></pre><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Java code"></textarea><pre id="lines" aria-hidden="true"></pre></div>
+    </section>
+  </div>
+</main>
+<div id="say" role="status"></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const make = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e; };
+const HALF = 72, RAD = Math.PI / 180;
+
+// The code, and the last answer about it. An answer belongs to the text it was made for: its places only fit that one.
+let text = '', seen = { text: null, paths: [] };
+let file = '', disk = null; // the open file, and what is in it on the disk
+let picked = { path: 0, piece: null, part: null, bend: 0, label: '' }; // part: 'start', 'end', 'bend', 'aim' or 'action'
+let drag = null, adding = null, hover = null, flipped = false, clock = 0, playing = false, lastFrame = 0, dirty = true;
+
+// ---- Theme -----------------------------------------------------------------
+const prefers = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+let theme = prefers;
+try { theme = localStorage.getItem('lodestar-theme') || prefers; } catch (e) {}
+function paint() { document.documentElement.dataset.theme = theme; dirty = true; }
+paint();
+$('theme').onclick = () => { theme = theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('lodestar-theme', theme); } catch (e) {} paint(); };
+
+// ---- Asking the program behind this page --------------------------------------
+let sayTimer;
+function say(what) { $('say').textContent = what; $('say').classList.add('show'); clearTimeout(sayTimer); sayTimer = setTimeout(() => $('say').classList.remove('show'), 3600); }
+async function ask(what, form, quiet) {
+  try {
+    const r = await fetch('/paths/' + what, { method: 'POST', headers: { 'X-Lodestar': '1', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(form) });
+    const answer = await r.text();
+    if (r.ok) return answer;
+    if (!quiet) say(answer);
+  } catch (e) { if (!quiet) say('No answer. Is the ' + (file ? 'simulator' : 'robot or simulator') + ' still running?'); }
+  return null;
+}
+let asking = false;
+/** Asks about the newest text. While an answer is on its way, only the newest text counts. */
+async function look() {
+  if (asking) return;
+  asking = true;
+  while (seen.text !== text) {
+    const mine = text, answer = await ask('look', { file, code: mine });
+    if (answer === null) { if (text === mine) break; continue; }
+    const next = JSON.parse(answer);
+    next.text = mine;
+    if (!drag || drag.base.text !== mine) arrived(next);
+  }
+  asking = false;
+}
+function arrived(next) {
+  seen = next;
+  const its = i => seen.paths[i] && seen.paths[i].label, same = seen.paths.findIndex(p => p.label === picked.label);
+  if (!drag && same >= 0 && its(picked.path) !== picked.label) picked.path = same; // it moved, because another one came before it
+  if (picked.path >= seen.paths.length) picked = { path: Math.max(0, seen.paths.length - 1), piece: null, part: null, bend: 0 };
+  picked.label = its(picked.path);
+  const p = path();
+  if (p && picked.piece !== null && picked.piece >= p.pieces.length) picked.piece = picked.part = null;
+  if (p && clock > p.seconds) clock = p.seconds;
+  show();
+  while (waiting.length && seen.text === text && !drag) waiting.shift()();
+}
+const waiting = []; // what needs an answer about the newest text
+const path = () => { const p = seen.paths[picked.path]; return p && !p.problem ? p : null; };
+
+// ---- Changing the code -----------------------------------------------------------
+let past = [], future = [], lastTag = '', lastTime = 0;
+/** Puts these pieces of text into a text: {from, to, text}. All places are places in the text before. */
+function put(base, edits) {
+  const done = new Set();
+  for (const e of edits.slice().sort((a, b) => b.from - a.from || b.to - a.to)) {
+    if (e.from !== e.to && done.has(e.from)) continue; // the same number, used twice
+    done.add(e.from);
+    base = base.slice(0, e.from) + e.text + base.slice(e.to);
+  }
+  return base;
+}
+/** Changes the text. Changes with the same tag that follow each other quickly count as one for Undo. */
+function become(next, tag = '') {
+  if (next === text) return;
+  const now = performance.now();
+  if (!tag || tag !== lastTag || now - lastTime > 1500) { past.push(text); if (past.length > 300) past.shift(); future = []; }
+  lastTag = tag; lastTime = now;
+  write(next);
+}
+function write(next) {
+  text = next;
+  if ($('code').value !== next) { const at = $('code').scrollTop, side = $('code').scrollLeft; $('code').value = next; $('code').scrollTop = at; $('code').scrollLeft = side; }
+  if (!file) try { localStorage.setItem('lodestar-paths', next); } catch (e) {}
+  status(); look();
+}
+/** For one step that needs places in the text: only when the last answer is about this very text. */
+function edit(edits, tag) {
+  if (seen.text !== text) return false;
+  become(put(text, edits), tag);
+  return true;
+}
+function step(from, to) {
+  if (!from.length) return;
+  to.push(text); lastTag = '';
+  write(from.pop());
+}
+let steps = null;
+/**
+ * Changes something step by step, while somebody types a number or holds an arrow key. Every step counts from how the code was before
+ * the first one. Otherwise a point that passes another one on its way would take it along.
+ */
+function stepwise(id, change) {
+  if (!steps || steps.id !== id || steps.text !== text) {
+    if (seen.text !== text) { waiting.push(() => stepwise(id, change)); return; }
+    steps = { id, base: seen, text, x: 0, y: 0 };
+  }
+  const edits = change(steps.base, steps); if (!edits.length) return;
+  become(put(steps.base.text, edits), id); steps.text = text;
+}
+$('undo').onclick = () => step(past, future);
+$('redo').onclick = () => step(future, past);
+
+// Numbers come as [value, from, to, only whole ones, class whose file it is in].
+const open = n => !!n && n[1] >= 0;
+const why = n => !n ? '' : n[4] ? 'This number is in ' + n[4] + '.java' : 'This number is calculated in the code';
+function digits(v, whole) { const s = whole ? String(Math.round(v)) : String(+v.toFixed(2)); return s === '-0' ? '0' : s; }
+const set = (n, v) => ({ from: n[1], to: n[2], text: digits(v, n[3]) });
+const near = (a, b, e = 0.02) => Math.abs(a - b) < e;
+
+/** Every place in every path where the robot stops or starts, with its numbers. */
+function places(base) {
+  const all = [];
+  base.paths.forEach((p, i) => {
+    if (p.problem) return;
+    all.push({ path: i, piece: null, part: 'start', x: p.start.x, y: p.start.y, heading: p.start.heading, name: p.start.name });
+    p.pieces.forEach((k, j) => {
+      all.push({ path: i, piece: j, part: 'end', x: k.end.x, y: k.end.y, heading: k.face ? k.degrees : k.end.heading, name: k.end.name });
+      k.bends.forEach((b, n) => all.push({ path: i, piece: j, part: 'bend', bend: n, x: b.x, y: b.y }));
+      if (k.aim) all.push({ path: i, piece: j, part: 'aim', x: k.aim.x, y: k.aim.y });
+    });
+  });
+  return all;
+}
+const same = (base, h) => places(base).find(q => q.path === h.path && q.piece === h.piece && q.part === h.part && q.bend === h.bend);
+const isPicked = h => h.path === picked.path && h.piece === picked.piece && h.part === picked.part && (h.part !== 'bend' && h.part !== 'action' || h.bend === picked.bend);
+/** The changes that move a point, and with it the others in the same place. */
+function moves(base, h, x, y, alone) {
+  const edits = [];
+  const one = q => { if (open(q.x)) edits.push(set(q.x, x)); if (open(q.y)) edits.push(set(q.y, y)); };
+  one(h);
+  if (!alone && (h.part === 'start' || h.part === 'end')) for (const q of places(base)) {
+    if ((q.part === 'start' || q.part === 'end') && near(q.x[0], h.x[0]) && near(q.y[0], h.y[0]) && open(q.x) === open(h.x) && open(q.y) === open(h.y)) one(q);
+  }
+  return edits;
+}
+/** The angle that means the same and is written most like the old one: 265 instead of -95 where 270 was. */
+function like(angle, old) { while (angle - old > 180) angle -= 360; while (angle - old < -180) angle += 360; return angle; }
+const facingAt = (p, k) => { const at = whereAt(p, k === null ? 0 : p.pieces[k].distance, k !== null); return at[3] / RAD; };
+/** The changes that turn the robot at a point. */
+function turns(base, h, angle, alone) {
+  const p = base.paths[h.path], edits = [];
+  if (open(h.heading)) {
+    const old = h.heading[0];
+    edits.push(set(h.heading, like(angle, old)));
+    if (!alone) for (const q of places(base)) {
+      if ((q.part === 'start' || q.part === 'end') && near(q.x[0], h.x[0]) && near(q.y[0], h.y[0]) && open(q.heading) && near(((q.heading[0] - old) % 360 + 540) % 360 - 180, 0, .5)) edits.push(set(q.heading, like(angle, q.heading[0])));
+    }
+    return edits;
+  }
+  if (h.part === 'end' && !h.heading) return faces(base, p, h.piece, 'turnTo', [digits(Math.round(like(angle, 0) * 100) / 100)]);
+  return edits;
+}
+const after = c => c.in[1] + 1;
+/** The white space that a new call on a line of its own needs in front of it, or nothing when all is on one line. */
+function indent(base, p) {
+  const dot = p.pieces.length ? p.pieces[p.pieces.length - 1].call.dot : p.addAt, before = /\n[ \t]*$/.exec(base.text.slice(0, dot));
+  return before ? before[0] : '';
+}
+/** The changes that make the robot face another way on a piece. */
+function faces(base, p, k, kind, numbers) {
+  const piece = p.pieces[k], call = '.' + kind + '(' + (numbers || []).join(', ') + ')';
+  if (piece.face) return [{ from: piece.face.dot, to: after(piece.face), text: call }];
+  const three = piece.kind === 'lineTo' && piece.call.arguments.length === 3;
+  if (three && kind === 'turnTo' && open(piece.end.heading)) return [set(piece.end.heading, +numbers[0])];
+  const a = piece.call.arguments, edits = [];
+  if (three) edits.push({ from: a[1][1], to: a[2][1], text: '' });
+  edits.push({ from: after(piece.call), to: after(piece.call), text: call });
+  return edits;
+}
+/** The changes that turn a line into a curve that bends toward a point. */
+function bent(base, p, k, x, y) {
+  const piece = p.pieces[k], a = piece.call.arguments, name = piece.call.name, edits = [{ from: name[0], to: name[1], text: 'curveTo' }];
+  if (a.length === 1) { // a pose
+    edits.push({ from: a[0][1], to: a[0][1], text: ', Vec2.of(' + digits(x) + ', ' + digits(y) + ')' }, ...imports(base.text, 'geometry.Vec2'));
+  } else {
+    edits.push({ from: a[0][0], to: a[0][0], text: digits(x) + ', ' + digits(y) + ', ' });
+    if (a.length === 3) {
+      edits.push({ from: a[1][1], to: a[2][1], text: '' });
+      if (!piece.face) edits.push({ from: after(piece.call), to: after(piece.call), text: '.turnTo(' + base.text.slice(a[2][0], a[2][1]) + ')' });
+    }
+  }
+  return edits;
+}
+function straight(base, p, k) {
+  const piece = p.pieces[k], a = piece.call.arguments, name = piece.call.name, edits = [{ from: name[0], to: name[1], text: 'lineTo' }];
+  if (a.length === 4 && piece.bends.length === 1) edits.push({ from: a[0][0], to: a[2][0], text: '' });
+  else if (piece.end.heading) edits.push({ from: a[0][1], to: a[a.length - 1][1], text: '' });
+  else edits.push({ from: a[0][0], to: a[a.length - 1][1], text: digits(piece.end.x[0]) + ', ' + digits(piece.end.y[0]) });
+  return edits;
+}
+function imports(code, what) {
+  const full = 'io.github.rejatkrishnan.lodestar.' + what, all = full.replace(/\.\w+$/, '.*');
+  if (code.includes('import ' + full + ';') || code.includes('import ' + all + ';')) return [];
+  let at = 0, m; const lines = /^[ \t]*(import|package)\s[^;\n]*;[^\n]*\n/gm;
+  while ((m = lines.exec(code))) at = m.index + m[0].length;
+  return [{ from: at, to: at, text: (at && !/import/.test(code.slice(0, at)) ? '\n' : '') + 'import ' + full + ';\n' }];
+}
+function remove(base, p, k) {
+  const piece = p.pieces[k], t = base.text; let from = piece.call.dot, to = piece.to;
+  while (from > 0 && ' \t'.includes(t[from - 1])) from--;
+  if (from > 0 && t[from - 1] === '\n') { from--; const rest = /^[ \t]*\/\/[^\n]*/.exec(t.slice(to)); if (rest) to += rest[0].length; } else from = piece.call.dot;
+  return [{ from, to, text: '' }];
+}
+/** A point that a new curve bends toward: a bit to the side of the straight line. */
+const aside = (x0, y0, x1, y1) => [(x0 + x1) / 2 - (y1 - y0) * .3, (y0 + y1) / 2 + (x1 - x0) * .3].map(v => Math.max(-66, Math.min(66, Math.round(v * 2) / 2)));
+function added(base, p, kind, x, y) {
+  const e = p.end, call = kind === 'line' ? '.lineTo(' + digits(x) + ', ' + digits(y) + ')' : '.curveTo(' + aside(e.x[0], e.y[0], x, y).map(v => digits(v)).join(', ') + ', ' + digits(x) + ', ' + digits(y) + ')';
+  return [{ from: p.addAt, to: p.addAt, text: indent(base, p) + call }];
+}
+function pick(path, piece = null, part = null, bend = 0, scroll = true) {
+  if (path !== picked.path) { clock = 0; playing = false; adding = null; }
+  picked = { path, piece, part, bend, label: seen.paths[path] && seen.paths[path].label }; show();
+  if (scroll) reveal();
+}
+
+// ---- Drawing the field -----------------------------------------------------------
+function sharp(canvas, h) {
+  const w = canvas.clientWidth, k = devicePixelRatio || 1;
+  if (canvas.width !== Math.round(w * k) || canvas.height !== Math.round(h * k)) { canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); canvas.style.height = h + 'px'; }
+  const g = canvas.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h];
+}
+let view = { w: 1, h: 1, scale: 1, sign: 1 };
+const X = x => view.w / 2 + view.sign * x * view.scale, Y = y => view.h / 2 - view.sign * y * view.scale;
+const backX = px => (px - view.w / 2) / view.sign / view.scale, backY = py => (view.h / 2 - py) / view.sign / view.scale;
+const STEP = 5; // numbers for each point on the way: inches along, x, y, heading, seconds
+/** Where the robot is so many inches along, or after so many seconds. */
+function whereAt(p, value, late, column = 0) {
+  const w = p.way; let i = 0;
+  while (i + STEP < w.length - STEP && (late ? w[i + STEP + column] <= value : w[i + STEP + column] < value)) i += STEP;
+  const j = Math.min(i + STEP, w.length - STEP), span = w[j + column] - w[i + column], f = span > 1e-9 ? Math.max(0, Math.min(1, (value - w[i + column]) / span)) : late ? 1 : 0;
+  return [0, 1, 2, 3, 4].map(c => w[i + c] + (w[j + c] - w[i + c]) * f);
+}
+const size = () => seen.robot || { length: 18, width: 18 };
+function drawField() {
+  const c = $('field'), wide = innerWidth > 760, side = Math.min(c.clientWidth, Math.max(320, innerHeight - (wide ? 262 : 200)));
+  const [g, w, h] = sharp(c, side);
+  view = { w, h, scale: (side - 8) / (HALF * 2), sign: flipped ? -1 : 1 };
+  const { scale, sign } = view, color = n => css('--' + n) || css('--gray');
+  g.fillStyle = css('--tile'); g.fillRect(X(-HALF * sign), Y(HALF * sign), HALF * 2 * scale, HALF * 2 * scale);
+  g.strokeStyle = css('--tile-line'); g.lineWidth = 1; g.beginPath();
+  for (let i = -72; i <= 72; i += 24) { g.moveTo(X(i), Y(-72)); g.lineTo(X(i), Y(72)); g.moveTo(X(-72), Y(i)); g.lineTo(X(72), Y(i)); } g.stroke();
+  g.lineWidth = 4; g.strokeStyle = css('--red'); g.beginPath(); g.moveTo(X(-71), Y(-71.3)); g.lineTo(X(71), Y(-71.3)); g.stroke();
+  g.strokeStyle = css('--blue'); g.beginPath(); g.moveTo(X(-71), Y(71.3)); g.lineTo(X(71), Y(71.3)); g.stroke();
+  g.font = '600 10px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const s of seen.field || []) {
+    const a = s.at; g.strokeStyle = g.fillStyle = color(s.color); g.lineWidth = 2;
+    if (s.kind === 'box') { const x = Math.min(X(a[0]), X(a[2])), y = Math.min(Y(a[1]), Y(a[3])), ww = Math.abs(a[2] - a[0]) * scale, hh = Math.abs(a[3] - a[1]) * scale; g.globalAlpha = .12; g.fillRect(x, y, ww, hh); g.globalAlpha = .8; g.lineWidth = 1.5; g.strokeRect(x, y, ww, hh); g.globalAlpha = 1; }
+    if (s.kind === 'line') { g.beginPath(); g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(a[2]), Y(a[3])); g.stroke(); }
+    if (s.kind === 'circle') { g.globalAlpha = .75; g.beginPath(); g.arc(X(a[0]), Y(a[1]), a[2] * scale, 0, 7); g.fill(); g.globalAlpha = 1; }
+    if (s.kind === 'text') { g.globalAlpha = .9; g.fillText(s.text, X(a[0]), Y(a[1])); g.globalAlpha = 1; }
+  }
+  g.lineJoin = g.lineCap = 'round';
+  const way = p => { g.beginPath(); for (let i = 0; i < p.way.length; i += STEP) i ? g.lineTo(X(p.way[i + 1]), Y(p.way[i + 2])) : g.moveTo(X(p.way[1]), Y(p.way[2])); g.stroke(); };
+  g.strokeStyle = css('--soft'); g.lineWidth = 1.5; g.setLineDash([5, 5]); g.globalAlpha = .7;
+  seen.paths.forEach((p, i) => { if (!p.problem && i !== picked.path) way(p); });
+  g.setLineDash([]); g.globalAlpha = 1;
+  const p = path();
+  if (p) drawPath(g, p, way);
+  if (adding && hover && p) {
+    const e = p.end, [x, y] = tidy(hover, e.x[0], e.y[0]);
+    g.strokeStyle = css('--s2'); g.lineWidth = 2; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(X(e.x[0]), Y(e.y[0]));
+    if (adding === 'curve') { const m = aside(e.x[0], e.y[0], x, y); g.quadraticCurveTo(X(m[0]), Y(m[1]), X(x), Y(y)); } else g.lineTo(X(x), Y(y));
+    g.stroke(); g.setLineDash([]); dot(g, X(x), Y(y), 6, true);
+  }
+}
+function body(g, x, y, heading, color, width, fill) {
+  const L = size().length * view.scale, W = size().width * view.scale;
+  g.save(); g.translate(X(x), Y(y)); g.rotate(-heading + (flipped ? Math.PI : 0));
+  g.beginPath(); g.rect(-L / 2, -W / 2, L, W);
+  if (fill) { const a = g.globalAlpha; g.fillStyle = css('--card'); g.globalAlpha = a * .8; g.fill(); g.fillStyle = color; g.globalAlpha = a * .25; g.fill(); g.globalAlpha = a; }
+  g.lineWidth = width; g.strokeStyle = color; g.stroke();
+  if (fill) { g.beginPath(); g.moveTo(L / 2 - 2, 0); g.lineTo(L / 5, -W / 6); g.lineTo(L / 5, W / 6); g.closePath(); g.fillStyle = color; g.fill(); }
+  g.restore();
+}
+function dot(g, x, y, r, full, square) {
+  g.beginPath(); if (square) { g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); } else g.arc(x, y, r, 0, 7);
+  g.fillStyle = css(full ? '--s2' : '--card'); g.fill(); g.lineWidth = 2; g.strokeStyle = css(full ? '--card' : '--s2'); g.stroke();
+}
+let swept = null, sweptFor = null;
+/** All the floor the robot covers on this path. */
+function sweep(g, p) {
+  const k = devicePixelRatio || 1, key = p.way.length + '|' + p.way.slice(0, 5) + '|' + p.way.slice(-5) + '|' + p.length + '|' + view.w + '|' + view.scale + flipped + theme;
+  if (sweptFor !== p || swept.key !== key) {
+    swept = make('canvas', { width: Math.round(view.w * k), height: Math.round(view.h * k) }); swept.key = key; sweptFor = p;
+    const s = swept.getContext('2d'); s.setTransform(k, 0, 0, k, 0, 0); s.fillStyle = css('--s1');
+    const L = size().length * view.scale, W = size().width * view.scale;
+    for (let i = 0; i < p.way.length; i += STEP) { s.save(); s.translate(X(p.way[i + 1]), Y(p.way[i + 2])); s.rotate(-p.way[i + 3]); s.fillRect(-L / 2, -W / 2, L, W); s.restore(); }
+  }
+  g.globalAlpha = .1; g.drawImage(swept, 0, 0, view.w, view.h); g.globalAlpha = 1;
+}
+/** What can be grabbed on the picked path. */
+function handles() {
+  const p = path(); if (!p) return [];
+  const all = places(seen).filter(h => h.path === picked.path), knobs = [], rings = [];
+  const reach = size().length / 2 * view.scale + 15;
+  for (const h of all) {
+    if (h.part !== 'start' && h.part !== 'end') continue;
+    const heading = facingAt(p, h.piece);
+    h.facing = heading; h.px = X(h.x[0]); h.py = Y(h.y[0]);
+    const can = open(h.heading) || h.part === 'end' && !h.heading;
+    if (can) knobs.push({ ...h, knob: true, px: h.px + Math.cos(heading * RAD) * reach * view.sign, py: h.py - Math.sin(heading * RAD) * reach * view.sign });
+  }
+  let from = p.start;
+  p.pieces.forEach((k, j) => {
+    if (k.kind === 'lineTo') rings.push({ path: picked.path, piece: j, part: 'middle', px: X((from.x[0] + k.end.x[0]) / 2), py: Y((from.y[0] + k.end.y[0]) / 2) });
+    k.actions.forEach((a, n) => { const at = whereAt(p, a.at, false); rings.push({ path: picked.path, piece: j, part: 'action', bend: n, px: X(at[1]), py: Y(at[2]), text: a.text }); });
+    from = k.end;
+  });
+  for (const h of all) if (h.px === undefined) { h.px = X(h.x[0]); h.py = Y(h.y[0]); }
+  return [...all, ...knobs, ...rings];
+}
+function drawPath(g, p, way) {
+  sweep(g, p);
+  const all = handles();
+  for (const h of all) if (h.part === 'end' && !h.knob || h.part === 'start' && !h.knob) { g.globalAlpha = .55; body(g, h.x[0], h.y[0], h.facing * RAD, css('--s1'), 1.5, false); g.globalAlpha = 1; }
+  g.strokeStyle = css('--s2'); g.lineWidth = 3; way(p);
+  // The lines from a curve's ends to the points it bends toward.
+  g.lineWidth = 1; g.globalAlpha = .8; g.setLineDash([3, 4]);
+  let from = p.start;
+  for (const k of p.pieces) {
+    if (k.kind === 'curveTo') { g.beginPath(); g.moveTo(X(from.x[0]), Y(from.y[0])); for (const b of k.bends) g.lineTo(X(b.x[0]), Y(b.y[0])); g.lineTo(X(k.end.x[0]), Y(k.end.y[0])); g.stroke(); }
+    from = k.end;
+  }
+  g.setLineDash([]); g.globalAlpha = 1;
+  for (const t of p.touches) { g.globalAlpha = .9; if (!t.bad) g.setLineDash([4, 4]); body(g, t.at[0], t.at[1], t.at[2], css(t.bad ? '--bad' : '--warn'), t.bad ? 2 : 1.5, t.bad); g.setLineDash([]); g.globalAlpha = 1; }
+  const at = whereAt(p, clock, true, 4); body(g, at[1], at[2], at[3], css('--s1'), 2, true);
+  for (const h of all) if (h.knob) { const b = all.find(q => !q.knob && q.piece === h.piece && q.part === h.part); g.strokeStyle = css('--s2'); g.lineWidth = 1.5; g.beginPath(); g.moveTo(b.px, b.py); g.lineTo(h.px, h.py); g.stroke(); dot(g, h.px, h.py, 5, drag && drag.h.knob && isPicked(h)); }
+  for (const h of all) {
+    if (h.knob) continue;
+    if (h.part === 'middle') { g.globalAlpha = .85; dot(g, h.px, h.py, 4, false); g.globalAlpha = 1; }
+    else if (h.part === 'action') { g.fillStyle = css('--ink'); g.beginPath(); g.arc(h.px, h.py, 4, 0, 7); g.fill(); g.strokeStyle = css('--card'); g.lineWidth = 1.5; g.stroke(); }
+    else if (h.part === 'bend' || h.part === 'aim') dot(g, h.px, h.py, 7, isPicked(h), true);
+    else { if (isPicked(h)) { g.beginPath(); g.arc(h.px, h.py, 11, 0, 7); g.lineWidth = 2; g.strokeStyle = css('--s2'); g.stroke(); } dot(g, h.px, h.py, 7, true); }
+  }
+  if (drag && drag.lines) { g.strokeStyle = css('--s1'); g.lineWidth = 1; g.beginPath(); for (const l of drag.lines) { if (l[0] === 'x') { g.moveTo(X(l[1]), Y(-HALF)); g.lineTo(X(l[1]), Y(HALF)); } else { g.moveTo(X(-HALF), Y(l[1])); g.lineTo(X(HALF), Y(l[1])); } } g.stroke(); }
+}
+
+// ---- Speed over time, which is also where to move the robot along the path ---------
+function speeds(p) {
+  if (p.speeds) return p.speeds;
+  const points = p.speeds = [[0, 0]], way = p.way;
+  for (let i = 0; i + STEP < way.length; i += STEP) {
+    const t0 = way[i + 4], t1 = way[i + 9]; if (t1 - t0 < 1e-6) continue;
+    const v = (way[i + 5] - way[i]) / (t1 - t0);
+    if (v < 1e-3) points.push([t0, 0], [t1, 0]); else points.push([(t0 + t1) / 2, v]);
+  }
+  points.push([p.seconds, 0]); return points;
+}
+function drawSpeed() {
+  const [g, w, h] = sharp($('speed'), 64), p = path(); if (!p) return;
+  const points = speeds(p);
+  const top = Math.max(20, Math.ceil(Math.max(...points.map(q => q[1])) / 20) * 20), left = 30, right = w - 8, bottom = h - 14;
+  const T = t => left + t / p.seconds * (right - left), V = v => bottom - v / top * (bottom - 6);
+  g.font = '11px ' + css('--mono'); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = css('--soft'); g.lineWidth = 1;
+  for (const v of [0, top]) { g.strokeStyle = css('--tile-line'); g.beginPath(); g.moveTo(left, V(v)); g.lineTo(right, V(v)); g.stroke(); g.fillText(v, left - 5, V(v)); }
+  g.textBaseline = 'top'; g.textAlign = 'left'; g.fillText('in/s', left + 2, bottom + 3); g.textAlign = 'right'; g.fillText(p.seconds.toFixed(2) + ' s', right, bottom + 3);
+  g.beginPath(); points.forEach((q, i) => i ? g.lineTo(T(q[0]), V(q[1])) : g.moveTo(T(0), V(0))); g.lineTo(T(p.seconds), V(0)); g.globalAlpha = .14; g.fillStyle = css('--s1'); g.fill(); g.globalAlpha = 1;
+  g.beginPath(); points.forEach((q, i) => i ? g.lineTo(T(q[0]), V(q[1])) : g.moveTo(T(0), V(0))); g.strokeStyle = css('--s1'); g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
+  for (const k of p.pieces) for (const a of k.actions) { const t = whereAt(p, a.at, false)[4]; g.fillStyle = css('--ink'); g.beginPath(); g.arc(T(t), bottom, 3.5, 0, 7); g.fill(); }
+  g.strokeStyle = css('--ink'); g.lineWidth = 2; g.beginPath(); g.moveTo(T(clock), 2); g.lineTo(T(clock), bottom + 4); g.stroke();
+  const at = whereAt(p, clock, true, 4), turn = ((at[3] / RAD) % 360 + 540) % 360 - 180;
+  let i = 1; while (i < points.length - 1 && points[i][0] < clock) i++;
+  const [t0, v0] = points[i - 1], [t1, v1] = points[i], v = v0 + (v1 - v0) * (t1 > t0 ? Math.max(0, Math.min(1, (clock - t0) / (t1 - t0))) : 1);
+  $('now').textContent = clock.toFixed(2) + ' s   x ' + at[1].toFixed(1) + '   y ' + at[2].toFixed(1) + '   heading ' + turn.toFixed(0) + '°   ' + v.toFixed(0) + ' in/s';
+}
+function scrub(e) {
+  const p = path(); if (!p) return;
+  const w = $('speed').clientWidth; clock = Math.max(0, Math.min(p.seconds, (e.offsetX - 30) / (w - 38) * p.seconds)); playing = false; dirty = true;
+}
+$('speed').addEventListener('pointerdown', e => { $('speed').setPointerCapture(e.pointerId); scrub(e); });
+$('speed').addEventListener('pointermove', e => { if ($('speed').hasPointerCapture(e.pointerId)) scrub(e); });
+$('play').onclick = () => { const p = path(); if (!p) return; playing = !playing; if (playing && clock >= p.seconds - .01) clock = 0; dirty = true; };
+
+// ---- Dragging -------------------------------------------------------------------------
+function grab(e) {
+  const touch = e.pointerType === 'touch', reach = touch ? 22 : 11; let best = null, close = reach;
+  const order = h => h.knob ? 1 : h.part === 'middle' ? 3 : h.part === 'action' ? 2 : 0;
+  for (const h of handles()) { const d = Math.hypot(h.px - e.offsetX, h.py - e.offsetY) + order(h) * 1.5; if (d < close) { close = d; best = h; } }
+  return best;
+}
+function pathAt(e) {
+  let best = -1, close = 9;
+  seen.paths.forEach((p, i) => { if (!p.problem) for (let k = 0; k < p.way.length; k += STEP) { const d = Math.hypot(X(p.way[k + 1]) - e.offsetX, Y(p.way[k + 2]) - e.offsetY); if (d < close) { close = d; best = i; } } });
+  return best;
+}
+/** Rounds a place to half inches, or to tenths with Shift, and lines it up with its neighbors. */
+function tidy(at, oldX, oldY, lines) {
+  const grid = at.fine ? .1 : .5, one = (v, old, name) => {
+    v = Math.max(-70, Math.min(70, v));
+    if (!at.fine && Math.abs(v - old) < .4) return old;
+    if (!at.fine && lines) for (const l of lines.with) if (Math.abs(l[name] - v) < .7) { lines.found.push([name, l[name]]); return l[name]; }
+    return Math.round(v / grid) * grid;
+  };
+  return [one(at.x, oldX, 'x'), one(at.y, oldY, 'y')];
+}
+function start(e) {
+  if (e.button) return false;
+  const p = path();
+  if (adding && p) {
+    if (seen.text !== text) return true;
+    const [x, y] = tidy({ x: backX(e.offsetX), y: backY(e.offsetY), fine: e.shiftKey }, p.end.x[0], p.end.y[0]);
+    picked = { ...picked, piece: p.pieces.length, part: 'end', bend: 0 };
+    edit(added(seen, p, adding, x, y)); return true;
+  }
+  const h = grab(e);
+  if (!h) { const i = pathAt(e); if (i >= 0) pick(i); return false; }
+  playing = false;
+  if (h.part !== 'middle') pick(h.path, h.piece, h.part, h.bend || 0);
+  if (seen.text !== text) return true; // the answer for the last change is still on its way
+  drag = { h, base: seen, x: e.offsetX, y: e.offsetY, moved: false, alone: e.altKey, before: text };
+  return true;
+}
+function move(e) {
+  hover = { x: backX(e.offsetX), y: backY(e.offsetY), fine: e.shiftKey };
+  $('here').textContent = Math.max(Math.abs(hover.x), Math.abs(hover.y)) > HALF ? '' : hover.x.toFixed(0) + ', ' + hover.y.toFixed(0);
+  if (!drag) { const h = adding ? null : grab(e); $('field').style.cursor = adding ? 'crosshair' : h ? 'grab' : pathAt(e) >= 0 ? 'pointer' : ''; tip(e, h); dirty = true; return; }
+  if (!drag.moved && Math.hypot(e.offsetX - drag.x, e.offsetY - drag.y) < 4) return;
+  const h = drag.h, base = drag.base, p = base.paths[h.path], at = hover;
+  let edits = [], words = '';
+  drag.lines = null;
+  if (h.knob) {
+    let a = Math.atan2(at.y - h.y[0], at.x - h.x[0]) / RAD;
+    if (e.shiftKey) a = Math.round(a); else { const straight = Math.round(a / 45) * 45; a = Math.abs(a - straight) < 6 ? straight : Math.round(a / 5) * 5; }
+    edits = turns(base, h, a, drag.alone); words = digits(like(a, h.heading ? h.heading[0] : 0)) + '°';
+  } else if (h.part === 'middle') {
+    const from = h.piece ? p.pieces[h.piece - 1].end : p.start, to = p.pieces[h.piece].end;
+    const c = [2 * at.x - (from.x[0] + to.x[0]) / 2, 2 * at.y - (from.y[0] + to.y[0]) / 2].map(v => Math.max(-100, Math.min(100, Math.round(v * 2) / 2)));
+    edits = bent(base, p, h.piece, c[0], c[1]); words = 'bends toward ' + c.map(v => digits(v)).join(', ');
+  } else if (h.part === 'action') {
+    const k = p.pieces[h.piece], a = k.actions[h.bend], from = h.piece ? p.pieces[h.piece - 1].distance : 0; let best = 1e9, s = 0;
+    for (let i = 0; i < p.way.length; i += STEP) if (p.way[i] >= from - .01 && p.way[i] <= k.distance + .01) { const d = Math.hypot(p.way[i + 1] - at.x, p.way[i + 2] - at.y); if (d < best) { best = d; s = p.way[i]; } }
+    const f = Math.max(0, Math.min(1, Math.round((s - from) / Math.max(1e-6, k.distance - from) * 20) / 20));
+    if (open(a.fraction)) edits = [set(a.fraction, f)]; words = Math.round(f * 100) + '% of this piece';
+  } else {
+    const around = { with: [], found: [] };
+    const list = [p.start, ...p.pieces.map(k => k.end)], i = h.part === 'start' ? 0 : h.piece + 1;
+    if (h.part === 'start' || h.part === 'end') for (const n of [list[i - 1], list[i + 1]]) if (n) around.with.push({ x: n.x[0], y: n.y[0] });
+    let [x, y] = tidy(at, h.x[0], h.y[0], around);
+    if (!open(h.x)) x = h.x[0]; if (!open(h.y)) y = h.y[0];
+    drag.lines = around.found;
+    edits = moves(base, h, x, y, drag.alone); words = digits(x) + ', ' + digits(y);
+    if (!edits.length) words = why(h.x);
+  }
+  if (!edits.length) { tip(e, null, words || why(h.heading)); return; }
+  if (!drag.moved) { past.push(drag.before); future = []; lastTag = ''; drag.moved = true; }
+  write(put(base.text, edits));
+  $('field').style.cursor = 'grabbing'; tip(e, null, words);
+}
+function finish() {
+  if (!drag) return;
+  const was = drag; drag = null; $('tip').style.display = 'none';
+  if (was.moved && was.h.part === 'middle') picked = { ...picked, piece: was.h.piece, part: 'bend', bend: 0 };
+  look(); show();
+}
+function tip(e, h, words) {
+  if (h) {
+    words = h.knob ? digits(h.facing) + '°' : h.part === 'middle' ? 'Drag to bend this line' : h.part === 'action' ? h.text
+      : (h.name ? h.name + ': ' : '') + digits(h.x[0]) + ', ' + digits(h.y[0]);
+    if (!h.knob && h.x && !open(h.x) && !open(h.y)) words += '. ' + why(h.x) + '.';
+  }
+  const t = $('tip'); t.style.display = words ? 'block' : 'none'; if (!words) return;
+  t.textContent = words; t.style.left = Math.max(0, Math.min(view.w - t.offsetWidth - 4, e.offsetX + 14)) + 'px'; t.style.top = Math.max(0, e.offsetY - 30) + 'px';
+}
+const field = $('field');
+field.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !grab(e) && !adding) { const i = pathAt(e); if (i >= 0) pick(i); return; } if (start(e)) { field.setPointerCapture(e.pointerId); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); e.preventDefault(); } });
+field.addEventListener('pointermove', move);
+field.addEventListener('pointerup', finish);
+field.addEventListener('pointercancel', finish);
+field.addEventListener('pointerleave', () => { hover = null; $('here').textContent = ''; if (!drag) $('tip').style.display = 'none'; dirty = true; });
+// On a phone the page still scrolls when the finger is not on something that can be moved.
+field.addEventListener('touchstart', e => { const r = field.getBoundingClientRect(), t = e.touches[0]; if (adding || grab({ pointerType: 'touch', offsetX: t.clientX - r.left, offsetY: t.clientY - r.top })) e.preventDefault(); }, { passive: false });
+
+// ---- The lists beside the field ----------------------------------------------------------
+function show() {
+  dirty = true;
+  $('fieldname').textContent = seen.game || 'Field';
+  const list = $('paths');
+  list.replaceChildren(...seen.paths.map((p, i) => {
+    const b = make('button', { onclick: () => pick(i) }, make('b', { textContent: p.label }), make('span', { className: 'num', textContent: p.problem ? '' : p.seconds.toFixed(2) + ' s   ' + p.length.toFixed(0) + ' in' }));
+    b.setAttribute('aria-pressed', i === picked.path);
+    if (p.problem) b.append(make('small', { className: 'warn', textContent: 'Line ' + p.problemLine + ': ' + p.problem }));
+    else if (p.touches.some(t => t.bad)) b.append(make('small', { className: 'bad', textContent: p.touches.find(t => t.bad).text }));
+    else if (p.warning) b.append(make('small', { className: 'warn', textContent: p.warning }));
+    return b;
+  }));
+  if (!seen.paths.length) list.append(empty());
+  $('fresh').disabled = !seen.paths.some(p => p.statement);
+  const p = path();
+  // A number that somebody types may make no sense until it is complete. The field stays.
+  $('onebox').hidden = !p && !$('points').contains(document.activeElement); $('time').hidden = $('now').hidden = !p;
+  if (p) details(p);
+  marks();
+}
+function empty() {
+  const box = make('div', { className: 'note', style: 'padding: 4px 8px' }, text.trim() ? 'There is no path in this code yet. Add one like this where the others should be, and it shows up here: ' : 'Paste the code of an autonomous into the box, or begin with an example. ');
+  const line = 'Path toGoal = Path.from(60, -40, 180)\n        .lineTo(30, -45)\n        .build();';
+  if (text.trim()) box.append(make('code', { textContent: line.replace(/\s+/g, ' ') }), ' ', make('button', { className: 'small', textContent: 'Copy', onclick: () => copy(line) }));
+  else box.append(make('button', { className: 'small', textContent: 'Show me an example', onclick: () => become(EXAMPLE) }));
+  return box;
+}
+const EXAMPLE = `// Red alliance. x points toward the audience, y toward the blue side, and the middle of the field is 0, 0.
+Path toRow = Path.from(60, -40, 180)
+        .lineTo(30, -45)
+        .turnTo(-90)
+        .build();
+
+Path toLaunch = Path.after(toRow)
+        .curveTo(10, -60, -30, -40)
+        .turnTo(45)
+        .build();
+`;
+/** Puts these into a box, but leaves the box alone if they are in there already. Then nobody who types in it is disturbed. */
+function fill(box, all) { if (box.childNodes.length !== all.length || all.some((e, i) => box.childNodes[i] !== e)) box.replaceChildren(...all); return box; }
+/** A field for a number. It is the same one every time, as long as it is shown. */
+function cell(n, id, change, step = .5) {
+  const i = $(id) || make('input', { id, type: 'number', step, inputMode: 'decimal' });
+  const right = () => { const v = digits(n[0]); if (i.value !== v) i.value = v; };
+  if (document.activeElement !== i || !steps || steps.text !== text) right(); // not while somebody types in it
+  i.disabled = !open(n); i.title = open(n) ? '' : why(n);
+  i.oninput = () => { const v = parseFloat(i.value); if (!isNaN(v)) change(v); };
+  i.onblur = right;
+  return i;
+}
+/** A row of the table: what it is, and what stands in the cells behind that. */
+function line(id, h, what, title, ...cells) {
+  const row = $('row' + id) || make('tr', { id: 'row' + id }, make('td'), ...cells.map(() => make('td')));
+  row.className = isPicked(h) ? 'picked' : ''; row.cells[0].textContent = what; row.cells[0].title = title;
+  cells.forEach((c, i) => fill(row.cells[i + 1], c ? [c] : []));
+  row.onclick = e => { if (e.target.tagName !== 'INPUT') pick(h.path, h.piece, h.part, h.bend || 0); };
+  row.about = h;
+  return row;
+}
+const note = (id, words) => { const e = $(id) || make('span', { id, className: 'note' }); e.textContent = words; return e; };
+// Picks the point that somebody is about to type a number for.
+$('points').addEventListener('focusin', e => {
+  const row = e.target.closest('tr'), h = row.about; if (isPicked(h)) return;
+  picked = { ...picked, piece: h.piece, part: h.part, bend: h.bend || 0 };
+  for (const r of $('points').children) r.className = r === row ? 'picked' : '';
+  point(path()); marks(); dirty = true;
+});
+function details(p) {
+  $('name').textContent = p.label;
+  const rows = [], all = places(seen).filter(h => h.path === picked.path), through = h => h.piece !== null && p.pieces[h.piece].kind === 'through';
+  // The points of through(...) in the order in which the robot gets there, so the last one comes last.
+  for (const h of all.slice()) if (through(h) && h.part === 'end' && p.pieces[h.piece].bends.length) { const i = all.indexOf(h); all.splice(i, 1); all.splice(i + p.pieces[h.piece].bends.length, 0, h); }
+  for (const h of all) {
+    const k = h.piece === null ? null : p.pieces[h.piece], id = h.part + (h.piece ?? '') + (h.bend ?? ''), first = !k || h === all.find(q => q.piece === h.piece);
+    const what = h.part === 'start' ? 'Start' : h.part === 'aim' ? '\u2003looks at' : first ? (h.piece + 1) + '\u2002' + ({ lineTo: 'Line', curveTo: 'Curve', through: 'Through' })[k.kind] : through(h) ? '\u2003then' : '\u2003bends to';
+    const typed = (letter, change) => v => stepwise(letter + h.path + id, base => { const q = same(base, h); return q ? change(base, q, v) : []; });
+    const faces = h.part === 'start' || h.part === 'end' && k.facing === 'turnTo' ? h.heading : null;
+    const last = faces ? cell(faces, 'h' + id, typed('h', (base, q, v) => turns(base, q, v, false)), 5)
+      : h.part === 'end' ? note('n' + id, ({ keepHeading: 'as before', faceForward: 'forward', faceBackward: 'backward', facePoint: 'a point' })[k.facing] || '') : null;
+    rows.push(line(id, h, what, h.name || '', cell(h.x, 'x' + id, typed('x', (base, q, v) => moves(base, q, v, q.y[0], false))), cell(h.y, 'y' + id, typed('y', (base, q, v) => moves(base, q, q.x[0], v, false))), last));
+    // Behind the last point of a piece: what happens on the way.
+    if (k && h === all.filter(q => q.piece === h.piece).pop()) k.actions.forEach((a, n) => {
+      const its = 'action' + h.piece + '-' + n, field = cell(a.fraction, 'f' + its, v => { if (v >= 0 && v <= 1) stepwise(h.path + its, base => { const q = base.paths[h.path]?.pieces?.[h.piece]?.actions[n]; return q ? [set(q.fraction, v)] : []; }); }, .05);
+      const row = line(its, { path: h.path, piece: h.piece, part: 'action', bend: n }, '\u2003at', '', field, $('c' + its) || make('code', { id: 'c' + its })); row.cells[2].colSpan = 2; row.cells[2].firstChild.textContent = a.text; rows.push(row);
+    });
+  }
+  fill($('points'), rows);
+  $('addline').classList.toggle('on', adding === 'line'); $('addcurve').classList.toggle('on', adding === 'curve');
+  $('addline').textContent = adding === 'line' ? 'Click on the field' : 'Add a line'; $('addcurve').textContent = adding === 'curve' ? 'Click on the field' : 'Add a curve';
+  point(p);
+  const notes = p.touches.map(t => make('button', { className: t.bad ? 'bad' : 'warn', textContent: t.text + ', after ' + t.seconds.toFixed(2) + ' s', onclick: () => { clock = t.seconds; playing = false; dirty = true; } }));
+  if (p.warning) notes.push(make('div', { className: 'warn', textContent: p.warning }));
+  if (p.calledAt) notes.push(make('div', { className: 'note', textContent: 'The numbers this method gets are taken from line ' + p.calledAt + '.' }));
+  $('warnings').replaceChildren(...notes);
+  $('use').replaceChildren('Times are for ' + ((seen.robot && seen.robot.whose) || 'a typical robot') + '.');
+  if (p.name) { const c = 'robot.drive.follow(' + p.name + ')'; $('use').append(' In your autonomous, ', make('code', { textContent: c }), ' drives it. ', make('button', { className: 'small', textContent: 'Copy', onclick: () => copy(c) })); }
+}
+/** What can be done with the picked point. */
+function point(p) {
+  const box = $('point'), k = picked.piece === null ? null : p.pieces[picked.piece], n = picked.piece;
+  if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  if (!k || picked.part === 'start') { box.replaceChildren(...(p.after ? [make('span', { className: 'note', textContent: 'This path starts where ' + p.after + ' ends.' })] : [])); return; }
+  if (picked.part === 'action') {
+    const a = k.actions[picked.bend]; if (!a) { box.replaceChildren(); return; }
+    box.replaceChildren(make('div', { className: 'note' }, 'This happens ' + Math.round(a.fraction[0] * 100) + '% of the way along piece ' + (n + 1) + '. Drag its black dot to move it.')); return;
+  }
+  const way = make('select', { id: 'way', onchange: () => {
+    const v = way.value, here = facingAt(p, n);
+    edit(faces(seen, p, n, v, v === 'turnTo' ? [digits(Math.round(like(here, 0)))] : v === 'facePoint' ? ['0', '0'] : []));
+  } }, ...[['keepHeading', 'keeps facing the same way'], ['turnTo', 'turns on the way'], ['faceForward', 'drives forward'], ['faceBackward', 'drives backward'], ['facePoint', 'keeps looking at a point']].map(o => new Option(o[1], o[0], false, o[0] === k.facing)));
+  const limit = make('input', { id: 'limit', type: 'number', step: 5, min: 1, placeholder: 'none', value: k.speed ? digits(k.limit[0]) : '', onchange: () => {
+    const v = parseFloat(limit.value); limit.blur();
+    if (k.speed) { if (v > 0 && open(k.limit)) edit([set(k.limit, v)]); else if (!(v > 0)) edit([{ from: k.speed.dot, to: after(k.speed), text: '' }]); }
+    else if (v > 0) edit([{ from: k.to, to: k.to, text: '.maxSpeed(' + digits(v) + ')' }]);
+  } });
+  if (k.speed && !open(k.limit)) { limit.disabled = true; limit.title = why(k.limit); }
+  const bends = k.kind === 'lineTo' ? make('button', { className: 'small', textContent: 'Make it a curve', onclick: () => { const from = n ? p.pieces[n - 1].end : p.start, m = aside(from.x[0], from.y[0], k.end.x[0], k.end.y[0]); if (edit(bent(seen, p, n, m[0], m[1]))) picked = { ...picked, piece: n, part: 'bend', bend: 0 }; } })
+    : k.kind === 'curveTo' ? make('button', { className: 'small', textContent: 'Make it straight', onclick: () => { if (edit(straight(seen, p, n))) picked = { ...picked, piece: n, part: 'end', bend: 0 }; } }) : '';
+  const gone = make('button', { className: 'small', textContent: 'Delete', disabled: p.pieces.length < 2, title: p.pieces.length < 2 ? 'A path needs at least one piece' : '', onclick: () => erase() });
+  box.replaceChildren(
+    make('label', { className: 'row' }, make('span', { textContent: 'On piece ' + (n + 1) + ' the robot' }), way),
+    make('label', { className: 'row' }, make('span', { textContent: 'Speed limit from here on, in/s' }), limit),
+    make('div', { className: 'row' }, bends, gone));
+}
+function erase() {
+  const p = path(), n = picked.piece; if (!p || n === null || p.pieces.length < 2 || picked.part === 'action') return;
+  const lost = p.pieces[n].actions.length;
+  if (edit(remove(seen, p, n))) { picked = { ...picked, piece: Math.max(0, n - 1), part: 'end', bend: 0 }; if (lost) say('What was to happen on the way is gone with it. Undo brings it back.'); }
+}
+$('addline').onclick = () => { adding = adding === 'line' ? null : 'line'; show(); };
+$('addcurve').onclick = () => { adding = adding === 'curve' ? null : 'curve'; show(); };
+/** Writes a new path behind the picked one, that starts where that one ends. */
+$('fresh').onclick = () => {
+  if (seen.text !== text) return;
+  const p = path() && path().statement ? path() : seen.paths.filter(q => q.statement && !q.problem).pop(); if (!p) return;
+  const [from, to, name] = p.statement, t = seen.text; let word = 'nextPath';
+  for (let i = 2; new RegExp('\\b' + word + '\\b').test(t); i++) word = 'nextPath' + i;
+  const e = p.end, heading = facingAt(p, p.pieces.length - 1), first = e.name && e.heading ? e.name : [e.x[0], e.y[0], like(heading, 0)].map(v => digits(v)).join(', ');
+  // About a tile toward the middle of its half of the field, where there is room to drag it from.
+  const goal = [[-24, 0], [24, 0], [0, 24], [0, -24]].map(d => [e.x[0] + d[0], e.y[0] + d[1]]).filter(q => Math.abs(q[0]) < 60 && Math.abs(q[1]) < 60).sort((a, b) => Math.abs(Math.abs(a[1]) - 42) - Math.abs(Math.abs(b[1]) - 42))[0];
+  const start = t.lastIndexOf('\n', from - 1) + 1, before = /^[ \t]*$/.test(t.slice(start, from)) ? t.slice(start, from) : '', call = indent(seen, p) || '\n' + before + '        ';
+  const code = '\n\n' + before + t.slice(from, name) + word + ' = ' + t.slice(t.indexOf('=', name) + 1, p.from).trimStart() + 'Path.from(' + first + ')' + call + '.lineTo(' + digits(Math.round(goal[0])) + ', ' + digits(Math.round(goal[1])) + ')' + call + '.build()' + t.slice(p.to, to);
+  const index = seen.paths.indexOf(p) + 1;
+  if (edit([{ from: to, to, text: code }])) { picked = { path: index, piece: 0, part: 'end', bend: 0, label: word }; clock = 0; say('Added ' + word + '. Give it a better name in the code.'); }
+};
+
+// ---- The code ------------------------------------------------------------------------------
+/** Shows which part of the code belongs to the picked path and point. */
+function marks() {
+  const box = $('marks'), p = seen.paths[picked.path];
+  const count = text.split('\n').length;
+  if (+$('lines').dataset.count !== count) { $('lines').dataset.count = count; $('lines').textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n') + '\n\n'; }
+  if (!p || seen.text !== text) { box.textContent = text + '\n\n'; follow(); return; }
+  const from = p.statement ? p.statement[0] : p.from, to = p.statement ? p.statement[1] : p.to, inside = [];
+  const h = p.problem ? null : places(seen).find(isPicked);
+  if (h) for (const n of [h.x, h.y, h.heading]) if (open(n)) inside.push([n[1], n[2]]);
+  if (picked.part === 'action' && !p.problem) { const a = p.pieces[picked.piece].actions[picked.bend]; if (a && open(a.fraction)) inside.push([a.fraction[1], a.fraction[2]]); }
+  const all = [[from, to, inside.filter(r => r[0] >= from && r[1] <= to)], ...inside.filter(r => r[0] < from || r[1] > to).map(r => [r[0], r[1], [r]])].sort((a, b) => a[0] - b[0]);
+  const parts = []; let at = 0;
+  for (const [a, b, deep] of all) {
+    if (a < at) continue;
+    parts.push(text.slice(at, a)); const m = make('mark'); let k = a;
+    for (const [c, d] of deep.sort((q, r) => q[0] - r[0])) { if (c < k) continue; m.append(text.slice(k, c), make('mark', { textContent: text.slice(c, d) })); k = d; }
+    m.append(text.slice(k, b)); parts.push(m); at = b;
+  }
+  parts.push(text.slice(at) + '\n\n'); box.replaceChildren(...parts); follow();
+}
+function follow() { $('marks').scrollTop = $('lines').scrollTop = $('code').scrollTop; $('marks').scrollLeft = $('code').scrollLeft; }
+$('code').addEventListener('scroll', follow);
+/** Scrolls the code to the picked path. */
+function reveal() {
+  const p = seen.paths[picked.path]; if (!p || document.activeElement === $('code')) return;
+  const h = p.problem ? null : places(seen).find(isPicked), at = h && open(h.x) ? h.x[1] : p.from, line = text.slice(0, at).split('\n').length;
+  const high = 18.75, c = $('code'), top = (line - 1) * high; if (top < c.scrollTop + 20 || top > c.scrollTop + c.clientHeight - 80) c.scrollTop = Math.max(0, top - c.clientHeight / 3);
+}
+let typed;
+$('code').addEventListener('input', () => {
+  const next = $('code').value; clearTimeout(typed);
+  const now = performance.now(); if (lastTag !== 'typed' || now - lastTime > 900) { past.push(text); future = []; } lastTag = 'typed'; lastTime = now;
+  text = next; marks(); status(); if (!file) try { localStorage.setItem('lodestar-paths', next); } catch (e) {}
+  typed = setTimeout(look, 150);
+});
+/** Picks the path that the cursor is in. */
+function cursor() {
+  if (seen.text !== text) return; const at = $('code').selectionStart, i = seen.paths.findIndex(p => at >= (p.statement ? p.statement[0] : p.from) && at <= (p.statement ? p.statement[1] : p.to));
+  if (i >= 0 && i !== picked.path) pick(i, null, null, 0, false);
+}
+$('code').addEventListener('click', cursor); $('code').addEventListener('keyup', e => { if (e.key.startsWith('Arrow') || e.key.startsWith('Page')) cursor(); });
+$('code').addEventListener('keydown', e => { if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.ctrlKey) { e.preventDefault(); const c = $('code'), a = c.selectionStart; c.setRangeText('    ', a, c.selectionEnd, 'end'); c.dispatchEvent(new Event('input')); } });
+async function copy(what) {
+  try { await navigator.clipboard.writeText(what); } catch (e) { // a robot's page is not https, and then browsers have only the old way
+    const t = make('textarea', { value: what, style: 'position:fixed;opacity:0' }); document.body.append(t); t.select(); const done = document.execCommand('copy'); t.remove(); if (!done) { prompt('Copy this:', what); return; }
+  }
+  say('Copied.');
+}
+$('copy').onclick = () => copy(text);
+
+// ---- Files ------------------------------------------------------------------------------------
+function status() {
+  $('undo').disabled = !past.length; $('redo').disabled = !future.length;
+  const changed = !!file && text !== disk; $('save').disabled = !changed; $('saved').textContent = !file ? '' : changed ? 'Not saved yet' : 'Saved';
+}
+function question(words, ...choices) {
+  const box = $('asks'); box.hidden = !words; box.replaceChildren(); if (!words) return;
+  const row = make('div', { className: 'row' }, make('span', { textContent: words }));
+  for (const [name, act] of choices) row.append(make('button', { className: 'small', textContent: name, onclick: () => { question(''); act(); } }));
+  box.append(row);
+}
+async function load(name) {
+  const got = await ask('read', { file: name }); if (got === null) return;
+  file = name; past = []; future = []; lastTag = ''; clock = 0; picked = { path: 0, piece: null, part: null, bend: 0 }; adding = null; question('');
+  $('code').value = got; disk = text = $('code').value; $('code').scrollTop = 0; $('file').value = name; seen = { text: null, paths: [] };
+  try { localStorage.setItem('lodestar-paths-file', name); } catch (e) {}
+  status(); await look(); reveal();
+}
+async function save() {
+  if (!file || text === disk) return;
+  const mine = text, answer = await ask('write', { file, before: disk, code: mine });
+  if (answer === null) { compare(); return; }
+  disk = mine; status();
+  const wrong = JSON.parse(answer);
+  question(wrong.length ? 'Saved, but the simulator still uses the code from before. ' + wrong.join('. ') : '', ['OK', () => {}]);
+  if (!wrong.length) say('Saved. Press Init on the dashboard to drive it.');
+}
+$('save').onclick = save;
+/** Looks whether somebody changed the open file, for example in Android Studio. */
+async function compare() {
+  if (!file || drag) return;
+  const now = await ask('read', { file }, true); if (now === null || now === disk) return;
+  if (text === disk) { const at = $('code').scrollTop; disk = now; become(now); $('code').scrollTop = at; say('Loaded what you changed in ' + short(file) + '.'); return; }
+  question(short(file) + ' was changed somewhere else, for example in Android Studio.', ['Load it, and drop my changes here', () => { disk = now; become(now); }], ['Keep mine', () => { disk = now; status(); }]);
+}
+// While this page was in the background, the robot's size or tuning may have changed too.
+addEventListener('focus', async () => { await compare(); if (!drag && seen.text === text) { seen.text = null; look(); } });
+addEventListener('beforeunload', e => { if (file && text !== disk) e.preventDefault(); });
+const short = name => name.slice(name.lastIndexOf('/') + 1);
+$('file').onchange = () => { const next = $('file').value; if (text !== disk && file) { $('file').value = file; question(short(file) + ' is not saved yet.', ['Save it', async () => { await save(); if (text === disk) load(next); }], ['Drop the changes', () => load(next)], ['Stay here', () => {}]); } else load(next); };
+async function begin() {
+  const answer = await ask('files', {}), files = answer ? JSON.parse(answer) : [];
+  let last = ''; try { last = localStorage.getItem('lodestar-paths-file') || ''; } catch (e) {}
+  if (files.length) {
+    $('filebar').hidden = false; $('file').replaceChildren(...files.map(f => new Option(short(f), f)));
+    $('codehint').textContent = 'What you draw changes here, and what you type here changes the drawing. Save writes it into your project.';
+    await load(files.includes(last) ? last : files[0]);
+    return;
+  }
+  $('codehint').textContent = 'Paste the code of your autonomous here. When you are done, copy it back into Android Studio.';
+  let before = ''; try { before = localStorage.getItem('lodestar-paths') || ''; } catch (e) {}
+  write(before); if (!before) { await look(); show(); }
+}
+
+// ---- Keys and pictures -----------------------------------------------------------------------------
+addEventListener('keydown', e => {
+  const command = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
+  if (command && key === 's') { e.preventDefault(); save(); return; }
+  if (command && (key === 'z' || key === 'y')) { e.preventDefault(); key === 'y' || e.shiftKey ? step(future, past) : step(past, future); return; }
+  if (command || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) { if (key === 'escape') e.target.blur(); return; }
+  if (key === 'escape') { adding = null; picked.piece = picked.part = null; show(); return; }
+  if (key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('play').click(); return; }
+  if (key === 'delete' || key === 'backspace') { e.preventDefault(); erase(); return; }
+  const way = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, 1], arrowdown: [0, -1] }[key];
+  // Right on top of the next point the path makes no sense, but the next step leads on.
+  const going = steps && steps.text === text && steps.id === 'keys ' + JSON.stringify(picked), h = going ? places(steps.base).find(isPicked) : path() && places(seen).find(isPicked);
+  if (way && h) {
+    e.preventDefault(); const by = (e.shiftKey ? .1 : .5) * (flipped ? -1 : 1), alone = e.altKey;
+    stepwise('keys ' + JSON.stringify(picked), (base, sum) => {
+      const q = same(base, h); if (!q) return [];
+      const edits = moves(base, q, q.x[0] + (sum.x += way[0] * by), q.y[0] + (sum.y += way[1] * by), alone);
+      if (!edits.length) say(why(q.x) + '.');
+      return edits;
+    });
+  }
+});
+$('flip').onclick = () => { flipped = !flipped; $('flip').textContent = flipped ? 'Red at the bottom' : 'Blue at the bottom'; dirty = true; };
+addEventListener('resize', () => { dirty = true; });
+function frame(now) {
+  const dt = Math.min(.1, (now - lastFrame) / 1000), p = path(); lastFrame = now;
+  if (playing && p) { clock = Math.min(p.seconds, clock + dt); if (clock >= p.seconds) playing = false; dirty = true; }
+  if (dirty && !document.hidden) { dirty = false; $('play').textContent = playing ? 'Pause' : 'Play'; drawField(); drawSpeed(); }
+  requestAnimationFrame(frame);
+}
+begin(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

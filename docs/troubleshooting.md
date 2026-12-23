@@ -87,8 +87,18 @@
 
 | You see | Do this |
 |---|---|
-| It starts, but an OpMode is not in the list | The terminal says which files could not be compiled, and why. A mistake in `Robot.java` takes every OpMode with it. Only OpModes that extend `LodestarAuto` or `LodestarTeleOp` are listed. |
+| It starts, but an OpMode is not in the list | The terminal says which files were left out, and why. A mistake in `Robot.java` takes every OpMode with it. Only OpModes that extend `LodestarAuto` or `LodestarTeleOp` are listed. |
+| "Check this:" with a file and a line | Your code has a mistake there. Until it is gone and the file is saved, the simulator goes on with the code from before. |
 | "Is the simulator already running in another window?" | Stop the other one first. |
+
+## The path maker
+
+| You see | Do this |
+|---|---|
+| A path with a line number and a message | The page cannot work this path out without running your code, for example because a number comes from a sensor. The robot still drives it. Write it with plain numbers or constants if you want to draw it. |
+| "There is no path in this code yet" | It looks for `Path.from(...)` and `Path.after(...)` in the file you chose at the top. |
+| "The robot is already where piece 2 ends" | Two points are in the same place, one after the other. Delete one of them. |
+| A question about a file that was changed somewhere else | You also changed it in Android Studio. Choose which of the two you want to keep. |
 
 ## See what the robot did
 

@@ -208,6 +208,11 @@ public abstract class LodestarRobot {
         written = RobotCalibration.parse(text);
     }
 
+    /** What was given to {@link #calibration(String)}, or null. */
+    public final RobotCalibration calibrationInCode() {
+        return written;
+    }
+
     /** Switches the laptop dashboard off, for example at a competition. */
     protected final void noDashboard() {
         dashboardOn = false;

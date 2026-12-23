@@ -119,18 +119,36 @@ public final class SpeedPlan {
     /** Estimated time to drive the whole path from a standstill, in seconds. */
     public static double estimateSeconds(
             Path path, SpeedPlan plan, DriveModel model, double volts, double grip, double most) {
+        double[] times = times(path, plan, model, volts, grip, most);
+        return times[times.length - 1];
+    }
+
+    /** Estimated time to turn on the spot, in seconds. */
+    static double turnSeconds(double radians, DriveModel model, double volts) {
+        double accel = 0.6 * model.maxAccelW, fastest = 0.8 * model.topSpeedTurn(volts), turn = Math.abs(radians);
+        return turn < fastest * fastest / accel ? 2 * Math.sqrt(turn / accel) : turn / fastest + fastest / accel;
+    }
+
+    /** When the robot gets to each stored point of the path, in seconds after it starts from a standstill. */
+    static double[] times(Path path, SpeedPlan plan, DriveModel model, double volts, double grip, double most) {
         WheelSolver solver = new WheelSolver(model);
         solver.limitPush(most);
         PathSample p = new PathSample();
-        double v = 3, time = 0, step = path.step();
-        for (int i = 0; i + 1 < path.size(); i++) {
+        double[] times = new double[path.size()];
+        double v = 3, step = path.step(), turned = 0;
+        for (int i = 0; i + 1 < times.length; i++) {
             path.sample(i * step, p);
+            if (i == 0) turned = p.heading;
             load(solver, p, v);
             double accel = solver.range(volts, LAUNCH * path.grip(), grip * path.grip()) ? Math.max(0, solver.hi) : 0;
             double next = Math.min(Math.sqrt(v * v + 2 * accel * step), Math.max(3, plan.at((i + 1) * step)));
-            time += 2 * step / (v + next);
+            times[i + 1] = times[i] + 2 * step / (v + next);
             v = next;
         }
-        return time;
+        // A short move with a big turn takes as long as the turn.
+        path.sample(path.length(), p);
+        double longer = turnSeconds(p.heading - turned, model, volts) / times[times.length - 1];
+        if (longer > 1) for (int i = 0; i < times.length; i++) times[i] *= longer;
+        return times;
     }
 }

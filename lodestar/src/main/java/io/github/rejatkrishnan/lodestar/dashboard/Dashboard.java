@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar.dashboard;
 
 import io.github.rejatkrishnan.lodestar.Drive;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
@@ -12,7 +13,10 @@ import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.season.FieldDrawing;
+import io.github.rejatkrishnan.lodestar.season.Game;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -46,6 +50,39 @@ public final class Dashboard {
 
         /** Keys held on the page, for driver control. */
         void keys(String held);
+
+        /** The files with the robot's code, for the path maker, such as "autos/ClosedSideAuto.java". */
+        default List<String> files() {
+            return Collections.emptyList();
+        }
+
+        /** What is in one of these files, or null. */
+        default String read(String file) {
+            return null;
+        }
+
+        /**
+         * Changes one of these files, but only if it still is as it was when it was read. Returns what to tell the page if that did not
+         * work, and null if it did.
+         */
+        default String write(String file, String before, String after) {
+            return "This simulator cannot save. Copy the code instead.";
+        }
+
+        /** What is wrong with the code since it was changed, such as "Robot.java, line 12: ';' expected". */
+        default List<String> mistakes() {
+            return Collections.emptyList();
+        }
+
+        /** The robot that the code in a file is for, or null. It is not connected to anything. */
+        default LodestarRobot robot(String file) {
+            return null;
+        }
+
+        /** What tuning that robot gives in the simulator, or null. */
+        default RobotCalibration calibration(LodestarRobot robot) {
+            return null;
+        }
     }
 
     private static final double INTERVAL = 0.05;
@@ -53,11 +90,11 @@ public final class Dashboard {
 
     private static final Hub hub = new Hub();
     private static Server server;
-    private static Runner runner;
+    private static volatile Runner runner;
     private static String opMode = "";
 
     // The robot being shown, and what can be changed on it. Only the robot's own thread touches these.
-    private static LodestarRobot robot;
+    private static volatile LodestarRobot robot;
     private static Panel panel = Panel.empty();
     private static double nextSend;
     private static Path shownPath;
@@ -140,7 +177,17 @@ public final class Dashboard {
     private static synchronized void startServer(boolean thisComputerOnly) {
         if (server != null) return;
         try {
-            server = new Server(PORT, thisComputerOnly, hub, Dashboard::receive);
+            server = new Server(PORT, thisComputerOnly, hub, new Server.Receiver() {
+                @Override
+                public String receive(String action, String name, String value) {
+                    return Dashboard.receive(action, name, value);
+                }
+
+                @Override
+                public String paths(String what, Map<String, String> form) throws Server.Refused {
+                    return Dashboard.paths(what, form);
+                }
+            });
         } catch (java.io.IOException e) {
             // A robot must run without its dashboard, for example when the port is taken.
             System.err.println("Lodestar: the dashboard could not start: " + e.getMessage());
@@ -166,6 +213,40 @@ public final class Dashboard {
         if ((action.equals("run") || action.equals("move")) && !r.isStarted()) return "Press START first.";
         inbox.add(new String[] {action, name, value});
         return null;
+    }
+
+    /** Answers the path maker. Runs on a server thread, too. */
+    private static String paths(String what, Map<String, String> form) throws Server.Refused {
+        Runner r = runner;
+        String file = form.getOrDefault("file", "");
+        switch (what) {
+            case "look":
+                try {
+                    return PathMaker.look(form.getOrDefault("code", ""), file, robot, r);
+                } catch (RuntimeException | StackOverflowError e) {
+                    throw new Server.Refused("This page could not read the code: " + e);
+                }
+            case "files":
+                List<String> files = new ArrayList<>();
+                if (r != null) for (String each : r.files()) if (PathMaker.hasPaths(r.read(each))) files.add(each);
+                return list(files);
+            case "read":
+                String code = r == null ? null : r.read(file);
+                if (code == null) throw new Server.Refused("There is no file " + file + " any more.");
+                return code;
+            case "write":
+                String problem = r == null ? "Only the simulator can save." : r.write(file, form.get("before"), form.get("code"));
+                if (problem != null) throw new Server.Refused(problem);
+                return list(r.mistakes());
+            default:
+                throw new Server.Refused("This page is older or newer than the program behind it. Load it again.");
+        }
+    }
+
+    private static String list(List<String> texts) {
+        Json j = new Json().openList();
+        for (String each : texts) j.text(each);
+        return j.closeList().toString();
     }
 
     private static void handle(String[] message) {
@@ -307,23 +388,15 @@ public final class Dashboard {
             for (String s : runner.opModes()) j.text(s);
             j.closeList().key("tricks").openList();
             for (String s : runner.tricks()) j.text(s);
+            j.closeList().key("mistakes").openList();
+            for (String s : runner.mistakes()) j.text(s);
             j.closeList();
         }
         if (r != null) {
             j.key("robot").open().key("length").number(r.length()).key("width").number(r.width());
             j.key("odometry").text(r.odometryKind()).key("tuned").flag(r.calibration().tuned);
             j.key("calibration").text(r.calibration().tuned ? r.calibration().toText() : "").close();
-            if (r.game() != null) {
-                j.key("game").text(r.game().name()).key("field").openList();
-                FieldDrawing drawing = new FieldDrawing();
-                r.game().draw(drawing);
-                for (FieldDrawing.Shape s : drawing.shapes()) {
-                    j.open().key("kind").text(s.kind).key("color").text(s.color).key("text").text(s.text).key("at").openList();
-                    for (double n : s.numbers) j.number(n);
-                    j.closeList().close();
-                }
-                j.closeList();
-            }
+            describeField(j, r.game());
             j.key("tags").openList();
             for (Map.Entry<Integer, TagMap.Landmark> e : r.map().tagsById().entrySet()) {
                 j.open().key("id").text(e.getValue().key).key("places").openList();
@@ -342,6 +415,20 @@ public final class Dashboard {
             j.closeList();
         }
         return j.close().toString();
+    }
+
+    /** The game's name and the picture of its field. */
+    static void describeField(Json j, Game game) {
+        if (game == null) return;
+        FieldDrawing drawing = new FieldDrawing();
+        game.draw(drawing);
+        j.key("game").text(game.name()).key("field").openList();
+        for (FieldDrawing.Shape s : drawing.shapes()) {
+            j.open().key("kind").text(s.kind).key("color").text(s.color).key("text").text(s.text).key("at").openList();
+            for (double n : s.numbers) j.number(n);
+            j.closeList().close();
+        }
+        j.closeList();
     }
 
     private static void outline(Json j, Path p) {

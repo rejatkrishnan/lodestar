@@ -76,7 +76,9 @@ A game is one file: [`Biobuzz.java`](../lodestar/src/main/java/io/github/rejatkr
 
    For a tag that moves between fixed places, give all of them, as `cell(...)` does.
 4. In `draw(...)`, change the shapes for the dashboard: boxes, lines, circles and words.
-5. In `Robot.java`, write `game(new TheNewGame())`.
+5. In `obstacles()`, list what stands on the floor, as boxes and circles. The [path maker](paths.md#draw-it-in-your-browser) warns
+   when a path touches one of them.
+6. In `Robot.java`, write `game(new TheNewGame())`.
 
 Nothing else in the library knows about the game. The base autonomous programs in `TeamCode` are for you to rewrite.
 

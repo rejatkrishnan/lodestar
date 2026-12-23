@@ -3,6 +3,25 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.4.0, December 23, 2026
+
+Paths are easier to make now, and some that the robot gave up on before now work.
+
+- **A path maker in your browser.** Drag a point on the field, and the numbers in your own Java file change. It shows how long the
+  path takes and warns about walls and field elements. [How to use it](docs/paths.md#draw-it-in-your-browser).
+- **The simulator takes in changed code by itself.** Save your file and press **Init** again. If your code has a mistake, the page
+  says which line it is in, and the simulator goes on with the code from before.
+- **One path can drive straight in and straight back out.** With 0.3.0 and older the robot stopped at the turning point and gave up
+  there, so an autonomous needed two paths for that.
+- **Very tight curves work.** Where a curve turns back on itself, the robot now stops for a moment instead of missing the turn.
+- **Short moves with a big turn are cleaner.** On a move of an inch or two, the robot could turn up to 36 degrees too far and come
+  back. Now it is 6 at most.
+- **A robot that is pushed against a wall notices it within about a second,** and goes on with the next step.
+- **The dashboard on a real robot no longer shows Init, Start and Stop.** Those buttons belong to the simulator and did nothing on
+  a robot. Use the Driver Station there.
+
+If you copied the `simulator` folder into your own project, copy it again.
+
 ## 0.3.0, December 23, 2026
 
 Cameras are easy to set up now, and driver control knows where the robot is.

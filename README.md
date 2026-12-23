@@ -13,14 +13,16 @@ drives the paths you write.
 - **Webcams or a Limelight** put the robot right again after a hit, even with BIOBUZZ's moving AprilTags. Measure where the
   camera sits with a ruler, and the robot learns the rest
 - **Flywheels, lifts, arms, turrets, claws and intakes** that also tune themselves
+- **A path maker in your browser**: drag a point on the field, and the numbers in your own Java file change. It shows how long the
+  path takes and what the robot would touch
 - **A dashboard in your browser**: watch the path and every subsystem, and change numbers while the robot runs
-- **A simulator**: run your real autonomous on your laptop, with no robot
+- **A simulator**: run your real autonomous on your laptop, with no robot. Change your code, press Init, and it drives the new one
 - **A check before every match**: the screen says READY only once the gyro has calibrated with nobody touching the robot
 - **It copes with trouble**: a Pinpoint that loses power for a moment, an odometry wheel that jams, a gyro that creeps. The
   Driver Station says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.3.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
+> **Status: 0.4.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
 > autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
@@ -77,9 +79,13 @@ public class MyAuto extends LodestarAuto {
 }
 ```
 
-**No robot nearby?** In Android Studio's terminal, run `.\gradlew simulator:run` on Windows or
-`./gradlew simulator:run` on a Mac. Then open <http://localhost:8888>. With `simulator:autos` instead, it tries every
-autonomous once and says how long each takes and where it ends.
+**6. Try it without the robot, and draw instead of typing.** In Android Studio's terminal, run `.\gradlew simulator:run` on
+Windows or `./gradlew simulator:run` on a Mac. Then open <http://localhost:8888> to drive your autonomous, and
+<http://localhost:8888/paths> to [draw its paths](docs/paths.md#draw-it-in-your-browser).
+
+![The path maker: drag the points of a path on the field, and the numbers in your code change](docs/images/paths.png)
+
+With `simulator:autos` instead, it tries every autonomous once and says how long each takes and where it ends.
 
 ## Guides
 
@@ -89,7 +95,7 @@ autonomous once and says how long each takes and where it ends.
 | [Setup](docs/setup.md) | New or existing project, wiring, every line of `Robot.java` |
 | [Switching from Pedro Pathing or Road Runner](docs/switching.md) | The same autonomous in both, coordinates, and what becomes what |
 | [Tuning](docs/tuning.md) | Drivetrain, odometry wheels, flywheel, lift, arm, turret, claw, intake and camera, step by step |
-| [Paths and driving](docs/paths.md) | Field coordinates, building paths, doing things on the way |
+| [Paths and driving](docs/paths.md) | Field coordinates, writing or drawing paths, doing things on the way |
 | [Mechanisms and commands](docs/mechanisms.md) | Intake, launcher, lift, claw, your own mechanisms, buttons |
 | [Cameras](docs/cameras.md) | Mounting and setting up a webcam or Limelight, and what its messages mean |
 | [BIOBUZZ](docs/biobuzz.md) | The base autonomous for each side, field numbers, and updating for next season |

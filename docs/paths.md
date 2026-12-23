@@ -48,8 +48,44 @@ More, for when you need it:
 
 `Path.after(other)` starts where another path ends.
 
+One path may drive straight in and straight back out, for example to push something and leave. It turns back at that point.
+
 **You do not set speeds.** Lodestar works out the fastest speed for every inch of the path from what Auto Tune measured:
 battery, motors, weight and grip. It slows down for bends and brakes as late as it safely can.
+
+## Draw it in your browser
+
+The path maker shows the paths in your autonomous on the field. Drag a point, and the numbers in your code change.
+
+![The path maker with the field, the points of a path and its code](images/paths.png)
+
+1. Start the [simulator](dashboard.md#the-simulator) and open <http://localhost:8888/paths>.
+2. Choose your autonomous at the top, then one of its paths.
+3. Drag its points and click **Save**.
+4. Click **Dashboard**, then **Init** and **Start**. The simulated robot drives what you drew.
+
+It works on your own Java file, so there is nothing to export. Your names, your comments and the rest of your code stay as they
+are, and you can go on in Android Studio at any time.
+
+| To do this | Do that |
+|---|---|
+| Move a point | Drag its dot, or type its numbers into the table. The arrow keys move it half an inch. |
+| Turn the robot at a point | Drag the knob in front of the robot |
+| Bend a line | Drag the small ring in its middle. The diamond that appears is the point the curve bends toward. |
+| Add a piece at the end | Click **Add a line** or **Add a curve**, then click on the field |
+| Face another way, limit the speed, or delete a piece | Click its dot, then choose below the table |
+| Change when something happens on the way (`doAt`) | Drag its black dot |
+| See where the robot is at a moment | Click **Play**, or drag along the speed chart |
+| Work in fine steps | Hold **Shift** |
+
+- **It warns you** when the robot would touch a wall or something else that stands on the field, such as the HIVE frame.
+- **Points in the same place move together**, such as the end of one path and the start of the next. Hold **Alt** to move only one.
+- **A field with a dashed frame** cannot be changed there. Its number is calculated, or it is in another file.
+- **The times** are for your robot once its tuning is in `Robot.java`. Until then they are for a simulated robot.
+- **Write for red**, as everywhere. A path inside `alliance.path(...)` is shown as red drives it.
+
+The robot has this page too, at <http://192.168.43.1:8888/paths>. Your files are not on the robot, so paste your code into the page
+there, and copy it back when you are done.
 
 ## Drive it
 

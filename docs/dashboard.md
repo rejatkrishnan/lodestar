@@ -58,7 +58,8 @@ instead, type `gradle simulator:run` and press Enter. That uses the Java inside 
 
 Then open <http://localhost:8888>. It is the same dashboard with a few more buttons.
 
-1. Choose an OpMode, press **Init**, then **Start**.
+1. Choose an OpMode, press **Init**, then **Start**. Changed your code? Save it and press **Init** again. There is no need to restart
+   the simulator. If your code has a mistake, the page shows it with its line, and the simulator keeps the code from before.
 2. For driver control, use the keyboard: **W A S D** to move, **Q E** to turn, and **1 2 3 4** for A, B, X and Y. A gamepad works
    too.
 3. **Push the robot** and **Tip red HIVE** show how it copes.
@@ -67,11 +68,13 @@ Then open <http://localhost:8888>. It is the same dashboard with a few more butt
 
 The solid robot is where it really is, and the outline is where it thinks it is.
 
+Click **Paths** at the top to [draw your paths](paths.md#draw-it-in-your-browser) on the field.
+
 Mechanisms you have not tuned yet move with made-up numbers. The simulator is good for checking routes, order and timing. It
 does not know your robot's weight, and it has no game pieces or other robots.
 
-Only OpModes that extend `LodestarAuto` or `LodestarTeleOp` are listed. If one is missing, the terminal says which files could not
-be compiled, and why. The rest runs without them.
+Only OpModes that extend `LodestarAuto` or `LodestarTeleOp` are listed. If one is missing, the terminal says which files the simulator
+had to leave out, and why. The rest runs without them.
 
 **After a change, try every autonomous at once:**
 

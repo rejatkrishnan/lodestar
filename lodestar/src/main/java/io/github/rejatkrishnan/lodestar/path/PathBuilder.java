@@ -30,6 +30,19 @@ public final class PathBuilder {
         double maxSpeed = Double.MAX_VALUE;
         double from, to; // distances kept after rounding corners
         double globalStart; // distance of `from` along the finished path
+        boolean stopsAfter; // the corner behind it is too sharp to be rounded
+        List<Hairpin> hairpins = Collections.emptyList();
+        double turnAtStart, turnAtEnd; // how far it turns close to its two ends
+        double straightFrom, straightAt; // where the turn at its start is over: distance and parameter
+        double first = 0, last = 1; // the parameters it begins and ends with
+        Piece whole; // for a part of a curve with a hairpin: that curve
+        double turnsFrom; // the heading at its start
+    }
+
+    /** A place where a curve turns back almost on the spot. */
+    private static final class Hairpin {
+        double distance, parameter;
+        double over, overAt; // where the turn is over: distance and parameter
     }
 
     private static final class Event {
@@ -39,6 +52,9 @@ public final class PathBuilder {
     }
 
     private static final int TABLE = 256;
+
+    /** A curve that turns this far within so many inches is too tight to be driven without a stop. */
+    private static final double HAIRPIN = Math.toRadians(100), HAIRPIN_INCHES = 1.5;
 
     private final Pose start;
     private final List<Piece> pieces = new ArrayList<>();
@@ -171,16 +187,32 @@ public final class PathBuilder {
 
     private static void measure(Piece piece) {
         int fine = TABLE * 4;
-        double[] cumulative = new double[fine + 1];
+        double[] cumulative = new double[fine + 1], turned = new double[fine + 1];
         // Simpson's rule on speed: accurate to far below a thousandth of an inch at this resolution.
-        double before = piece.curve.velocity(0).norm();
+        Vec2 way = piece.curve.velocity(0);
+        double before = way.norm();
         for (int i = 1; i <= fine; i++) {
             double t = i / (double) fine;
             double middle = piece.curve.velocity(t - 0.5 / fine).norm();
-            double after = piece.curve.velocity(t).norm();
+            Vec2 next = piece.curve.velocity(t);
+            double after = next.norm();
             cumulative[i] = cumulative[i - 1] + (before + 4 * middle + after) / (6 * fine);
+            turned[i] = turned[i - 1];
+            if (after > 1e-9) {
+                turned[i] += Math.atan2(way.cross(next), way.dot(next));
+                way = next;
+            }
             before = after;
         }
+        piece.hairpins = hairpins(cumulative, turned);
+        for (int i = 0; i <= fine; i++) {
+            if (cumulative[i] <= HAIRPIN_INCHES / 2) piece.turnAtStart = turned[i];
+            if (cumulative[i] <= cumulative[fine] - HAIRPIN_INCHES / 2) piece.turnAtEnd = turned[fine] - turned[i];
+        }
+        int over = 0;
+        while (Math.abs(turned[over]) < 0.9 * Math.abs(piece.turnAtStart)) over++;
+        piece.straightFrom = cumulative[over];
+        piece.straightAt = (double) over / fine;
         piece.length = cumulative[fine];
         piece.to = piece.length;
         piece.table = new double[TABLE + 1];
@@ -195,10 +227,36 @@ public final class PathBuilder {
         piece.table[TABLE] = 1;
     }
 
+    private static List<Hairpin> hairpins(double[] distance, double[] turned) {
+        List<Hairpin> found = null;
+        for (int i = 1, first = 0; i < distance.length; i++) {
+            while (distance[i] - distance[first] > HAIRPIN_INCHES) first++;
+            double turn = Math.abs(turned[i] - turned[first]);
+            if (turn < HAIRPIN) continue;
+            Hairpin h = new Hairpin();
+            int k = first;
+            while (Math.abs(turned[k + 1] - turned[first]) < turn / 2) k++;
+            h.distance = distance[k];
+            h.parameter = (k + 0.5) / (distance.length - 1);
+            // Most of the turn may lie behind this.
+            while (i + 1 < distance.length && distance[i + 1] - distance[k] < HAIRPIN_INCHES / 2) i++;
+            turn = Math.abs(turned[i] - turned[first]);
+            k++;
+            while (Math.abs(turned[k] - turned[first]) < 0.9 * turn) k++;
+            h.over = distance[k];
+            h.overAt = (double) k / (distance.length - 1);
+            if (found == null) found = new ArrayList<>();
+            found.add(h);
+            first = i;
+        }
+        return found == null ? Collections.emptyList() : found;
+    }
+
     private static double parameterAt(Piece piece, double distance) {
         double u = Math.max(0, Math.min(1, distance / piece.length)) * TABLE;
         int i = Math.min((int) u, TABLE - 1);
-        return piece.table[i] + (piece.table[i + 1] - piece.table[i]) * (u - i);
+        double t = piece.table[i] + (piece.table[i + 1] - piece.table[i]) * (u - i);
+        return Math.max(piece.first, Math.min(piece.last, t));
     }
 
     // ---- Which way to face ---------------------------------------------------------------------
@@ -323,30 +381,56 @@ public final class PathBuilder {
             throw new IllegalStateException(
                     "This path has no length. Add lineTo(), curveTo() or through() with a new position.");
         }
-        List<Double> stops = new ArrayList<>();
-        List<Piece> route = roundCorners(stops);
-
+        List<Piece> route = splitHairpins(roundCorners());
         double total = 0;
         for (Piece p : route) {
             p.globalStart = total;
+            if (p.whole != null && p.from == p.whole.from) p.whole.globalStart = total;
             total += p.to - p.from;
         }
+        List<PathEvent> placed = new ArrayList<>();
+        for (Event e : events) placed.add(new PathEvent(locate(e), e.command));
+        Collections.sort(placed, (a, b) -> Double.compare(a.distance, b.distance));
+        placed = Collections.unmodifiableList(placed);
+
+        // The robot drives from one stop to the next. Between two of them the path is smooth.
+        List<Path> legs = new ArrayList<>();
+        double heading = start.heading;
+        for (int first = 0, i = 0; i < route.size(); i++) {
+            boolean last = i + 1 == route.size();
+            if (!last && !route.get(i).stopsAfter) continue;
+            boolean only = last && first == 0;
+            Path leg = leg(route.subList(first, i + 1), heading, first == 0, only ? placed : Collections.emptyList(),
+                    !last || stopAtEnd);
+            if (only) return leg;
+            legs.add(leg);
+            heading = leg.heading[leg.size() - 1];
+            first = i + 1;
+        }
+        return Path.of(legs, placed);
+    }
+
+    /** A part of the route without a stop on the way. */
+    private Path leg(List<Piece> route, double heading, boolean first, List<PathEvent> placed, boolean stops) {
+        double begin = route.get(0).globalStart;
+        Piece end = route.get(route.size() - 1);
+        double total = end.globalStart + (end.to - end.from) - begin;
         int n = Math.max(8, (int) Math.ceil(total / 0.5)) + 1;
         double step = total / (n - 1);
         double[] x = new double[n], y = new double[n], tx = new double[n], ty = new double[n];
         double[] k = new double[n], limit = new double[n];
-        double[] heading = new double[n];
+        double[] headings = new double[n];
 
         int index = 0;
         for (int i = 0; i < n; i++) {
-            double s = i * step;
+            double s = begin + i * step;
             while (index + 1 < route.size() && s >= route.get(index + 1).globalStart - 1e-9) index++;
             Piece p = route.get(index);
             double t = parameterAt(p, p.from + s - p.globalStart);
             Vec2 at = p.curve.at(t), v = p.curve.velocity(t), a = p.curve.acceleration(t);
             double speed = v.norm();
             if (speed < 1e-6) { // a control point sits on an end point: look slightly inward
-                double inward = t < 0.5 ? t + 1e-4 : t - 1e-4;
+                double inward = i == 0 || i < n - 1 && t < 0.5 ? t + 1e-4 : t - 1e-4;
                 v = p.curve.velocity(inward);
                 a = p.curve.acceleration(inward);
                 speed = Math.max(1e-9, v.norm());
@@ -358,21 +442,12 @@ public final class PathBuilder {
             k[i] = Math.max(-2, Math.min(2, v.cross(a) / (speed * speed * speed)));
             limit[i] = p.maxSpeed;
         }
-        for (double s : stops) {
-            int i = (int) Math.round(s / step);
-            for (int j = Math.max(0, i - 1); j <= Math.min(n - 1, i + 1); j++) limit[j] = 1.5;
-        }
 
-        headings(route, step, x, y, tx, ty, heading);
-        smooth(heading, step);
-        double[] rate = differentiate(heading, step);
+        headings(route, heading, first, begin, step, x, y, tx, ty, headings);
+        smooth(headings, step);
+        double[] rate = differentiate(headings, step);
         double[] accel = differentiate(rate, step);
-
-        List<PathEvent> placed = new ArrayList<>();
-        for (Event e : events) placed.add(new PathEvent(locate(e), e.command));
-        Collections.sort(placed, (a, b) -> Double.compare(a.distance, b.distance));
-        return new Path(total, x, y, tx, ty, k, heading, rate, accel, limit,
-                Collections.unmodifiableList(placed), stopAtEnd, grip);
+        return new Path(total, x, y, tx, ty, k, headings, rate, accel, limit, placed, stops, grip, null);
     }
 
     private double locate(Event e) {
@@ -382,13 +457,13 @@ public final class PathBuilder {
     }
 
     /** Replaces each sharp corner by a short curve, or marks it as a place to stop. */
-    private List<Piece> roundCorners(List<Double> stops) {
+    private List<Piece> roundCorners() {
         List<Piece> route = new ArrayList<>();
         for (Piece p : pieces) {
-            p.from = 0;
+            p.from = p.first = 0;
             p.to = p.length;
+            p.stopsAfter = false;
         }
-        double total = 0;
         for (int i = 0; i < pieces.size(); i++) {
             Piece p = pieces.get(i);
             route.add(p);
@@ -397,13 +472,18 @@ public final class PathBuilder {
             Vec2 out = direction(p, p.length), in = direction(next, 0);
             double angle = Math.abs(Math.atan2(out.cross(in), out.dot(in)));
             if (angle < Math.toRadians(2)) {
-                total += p.to - p.from;
+                if (Math.abs(p.turnAtEnd + next.turnAtStart) > HAIRPIN) {
+                    p.stopsAfter = true;
+                    if (next.straightFrom < next.length / 4) { // leave in the new direction
+                        next.from = next.straightFrom;
+                        next.first = next.straightAt;
+                    }
+                }
                 continue;
             }
             double cut = Math.min(cornerRadius * 1.6, 0.45 * Math.min(p.length, next.length));
             if (cut < 0.5 || angle > Math.toRadians(150)) {
-                total += p.to - p.from;
-                stops.add(total);
+                p.stopsAfter = true;
                 continue;
             }
             p.to = p.length - cut;
@@ -416,10 +496,55 @@ public final class PathBuilder {
             round.facing = null; // blends from one piece's heading to the next
             round.maxSpeed = Math.min(p.maxSpeed, next.maxSpeed);
             measure(round);
-            total += p.to - p.from + round.length;
+            if (!round.hairpins.isEmpty()) { // hardly any room to go around this corner, so stop at it
+                p.to = p.length;
+                next.from = 0;
+                p.stopsAfter = true;
+                continue;
+            }
             route.add(round);
         }
         return route;
+    }
+
+    /** Lets the robot stop where a curve turns back on the spot, by making two pieces of it. */
+    private static List<Piece> splitHairpins(List<Piece> route) {
+        List<Piece> all = new ArrayList<>();
+        boolean stopped = false;
+        for (Piece p : route) {
+            Piece rest = p;
+            for (Hairpin h : p.hairpins) {
+                // One that is next to a stop is a part of that turn.
+                double near = HAIRPIN_INCHES / 2;
+                if (h.distance <= rest.from + (stopped ? near : 0) || h.over >= p.to - (p.stopsAfter ? near : 0)) continue;
+                Piece one = part(p, rest.from, h.distance, rest.first, h.parameter - 1e-3);
+                one.stopsAfter = true;
+                all.add(one);
+                rest = part(p, h.over, p.to, h.overAt + 1e-3, p.last);
+                rest.stopsAfter = p.stopsAfter;
+                stopped = true;
+            }
+            all.add(rest);
+            stopped = p.stopsAfter;
+        }
+        return all;
+    }
+
+    private static Piece part(Piece whole, double from, double to, double first, double last) {
+        Piece p = new Piece();
+        p.whole = whole;
+        p.curve = whole.curve;
+        p.length = whole.length;
+        p.table = whole.table;
+        p.facing = whole.facing;
+        p.turnTo = whole.turnTo;
+        p.point = whole.point;
+        p.maxSpeed = whole.maxSpeed;
+        p.from = from;
+        p.to = to;
+        p.first = first;
+        p.last = last;
+        return p;
     }
 
     private static Vec2 direction(Piece p, double distance) {
@@ -429,9 +554,10 @@ public final class PathBuilder {
         return v.unit();
     }
 
-    private void headings(
-            List<Piece> route, double step, double[] x, double[] y, double[] tx, double[] ty, double[] out) {
-        double current = start.heading;
+    private static void headings(
+            List<Piece> route, double heading, boolean first, double start, double step,
+            double[] x, double[] y, double[] tx, double[] ty, double[] out) {
+        double current = heading;
         int i = 0;
         int n = out.length;
         for (int r = 0; r < route.size(); r++) {
@@ -439,10 +565,16 @@ public final class PathBuilder {
             double begin = p.globalStart;
             double end = begin + p.to - p.from;
             double from = current;
+            if (p.whole != null) { // a turn takes the whole curve, also when the robot stops in the middle of it
+                if (p.from == p.whole.from) p.whole.turnsFrom = current;
+                from = p.whole.turnsFrom;
+                begin = p.whole.globalStart;
+                end = begin + p.whole.to - p.whole.from;
+            }
             // A turn may also use the rounded corners on either side of its piece.
             boolean last = r + 1 == route.size();
-            for (; i < n && (last || i * step < end - 1e-9); i++) {
-                double s = i * step;
+            for (; i < n && (last || start + i * step < end - 1e-9); i++) {
+                double s = start + i * step;
                 double f = end > begin ? Math.max(0, Math.min(1, (s - begin) / (end - begin))) : 1;
                 double angle = Math.atan2(ty[i], tx[i]);
                 double target;
@@ -470,7 +602,7 @@ public final class PathBuilder {
                             target = from;
                     }
                 }
-                out[i] = i == 0 ? target : Angles.unwrap(target, out[i - 1]);
+                out[i] = i == 0 && first ? target : Angles.unwrap(target, i == 0 ? heading : out[i - 1]);
                 current = out[i];
             }
         }

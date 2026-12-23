@@ -1,7 +1,5 @@
 package io.github.rejatkrishnan.lodestar.simulator;
 
-import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
-import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
@@ -17,15 +15,14 @@ import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.TreeMap;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
@@ -41,8 +38,13 @@ public final class Simulator implements Dashboard.Runner {
     /** So many files that did not compile are listed. */
     private static final int MOST_SHOWN = 12;
 
-    private final Map<String, Class<? extends LodestarOpMode>> opModes = new TreeMap<>();
+    /** How often to look whether a file was saved, in milliseconds. */
+    private static final int LOOK_AGAIN = 700;
+
+    private final RobotCode code;
     private final Map<Class<?>, RobotCalibration> tuned = new HashMap<>();
+    private final Map<Class<?>, LodestarRobot> robots = new HashMap<>(); // for planning paths
+    private final Set<String> told = new HashSet<>(); // the robots whose tuning was printed
     private final ConcurrentLinkedQueue<Runnable> todo = new ConcurrentLinkedQueue<>();
 
     private LodestarOpMode opMode;
@@ -51,17 +53,20 @@ public final class Simulator implements Dashboard.Runner {
     private double startedAt;
     private volatile String keys = "";
 
-    /** @param args the folders with compiled robot code, and "autos" in front to only try every autonomous once */
+    private Simulator(File folder) {
+        code = new RobotCode(folder);
+    }
+
+    /** @param args TeamCode's src/main/java, and "autos" in front to only try every autonomous once */
     public static void main(String[] args) throws Exception {
         boolean onlyAutos = args[0].equals("autos");
-        String[] folders = onlyAutos ? Arrays.copyOfRange(args, 1, args.length) : args;
-        Simulator s = new Simulator();
-        for (String f : folders) s.find(new File(f), "");
+        File folder = new File(args[args.length - 1]);
+        Simulator s = new Simulator(folder);
+        s.code.refresh();
         System.out.println();
-        for (String f : folders) sayWhatIsMissing(new File(f, "left-out.txt"));
-        if (s.opModes.isEmpty()) {
-            System.err.println("No OpMode that extends LodestarAuto or LodestarTeleOp was found in "
-                    + Arrays.toString(folders));
+        s.sayWhatIsMissing();
+        if (s.opModes().isEmpty()) {
+            System.err.println("No OpMode that extends LodestarAuto or LodestarTeleOp was found in " + folder);
             System.exit(1);
         }
         if (onlyAutos) System.exit(s.tryAutos() ? 0 : 1);
@@ -70,50 +75,62 @@ public final class Simulator implements Dashboard.Runner {
             System.exit(1);
         }
         System.out.println("The simulator is running. Open http://localhost:" + Dashboard.PORT + " in a browser.");
-        System.out.println("OpModes: " + s.opModes.keySet());
-        System.out.println("Press Ctrl+C to stop.");
+        System.out.println("Draw paths at http://localhost:" + Dashboard.PORT + "/paths");
+        System.out.println("OpModes: " + s.opModes());
+        System.out.println("When you change your code, save it and press Init again. Press Ctrl+C to stop.");
+        Thread watcher = new Thread(s::watch, "Lodestar code");
+        watcher.setDaemon(true);
+        watcher.start();
         s.runForever();
     }
 
     /** Shows the files that did not compile, so that nobody wonders where an OpMode is. */
-    private static void sayWhatIsMissing(File list) throws IOException {
-        if (list.length() == 0) return;
-        List<String> lines = Files.readAllLines(list.toPath(), StandardCharsets.UTF_8);
+    private void sayWhatIsMissing() {
+        List<String> files = code.leftOut();
+        if (files.isEmpty()) return;
         System.out.println("These files are not in the simulator, because they could not be compiled for this computer:");
-        for (int i = 0; i < Math.min(MOST_SHOWN, lines.size()); i++) System.out.println("  " + lines.get(i));
-        if (lines.size() > MOST_SHOWN) System.out.println("  and " + (lines.size() - MOST_SHOWN) + " more");
+        for (String each : files.subList(0, Math.min(MOST_SHOWN, files.size()))) System.out.println("  " + each);
+        if (files.size() > MOST_SHOWN) System.out.println("  and " + (files.size() - MOST_SHOWN) + " more");
         System.out.println();
     }
 
-    /** Looks for OpModes among the compiled classes. */
-    private void find(File folder, String inPackage) {
-        File[] files = folder.listFiles();
-        if (files == null) return;
-        for (File f : files) {
-            if (f.isDirectory()) {
-                find(f, inPackage + f.getName() + ".");
-            } else if (f.getName().endsWith(".class")) {
-                String name = inPackage + f.getName().substring(0, f.getName().length() - 6);
-                try {
-                    Class<?> c = Class.forName(name, false, getClass().getClassLoader());
-                    if (!LodestarOpMode.class.isAssignableFrom(c)) continue;
-                    Autonomous auto = c.getAnnotation(Autonomous.class);
-                    TeleOp teleOp = c.getAnnotation(TeleOp.class);
-                    if (auto == null && teleOp == null) continue;
-                    String shown = auto != null ? auto.name() : teleOp.name();
-                    opModes.put(shown.isEmpty() ? c.getSimpleName() : shown, c.asSubclass(LodestarOpMode.class));
-                } catch (ClassNotFoundException | LinkageError e) {
-                    // A class that needs a real robot. It cannot be simulated, so leave it out.
-                }
+    /** Compiles changes as soon as they are saved, so that Init does not have to wait for it. */
+    private void watch() {
+        try {
+            while (true) {
+                Thread.sleep(LOOK_AGAIN);
+                refresh();
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
+    }
+
+    /** Takes in what has changed in the code. Runs on any thread. */
+    private synchronized void refresh() {
+        List<String> before = code.mistakes();
+        try {
+            boolean fresh = code.refresh();
+            if (fresh) {
+                tuned.clear();
+                robots.clear();
+                System.out.println("Loaded the changed code.");
+            }
+            if (!fresh && code.mistakes().equals(before)) return;
+        } catch (IOException | RuntimeException e) {
+            System.err.println(e.getMessage());
+            return;
+        }
+        if (!code.mistakes().isEmpty()) System.out.println("This has to be right before the simulator can use the changed code:");
+        for (String each : code.mistakes()) System.out.println("  " + each);
+        todo.add(() -> Dashboard.serveSimulator(this)); // shows it on the page
     }
 
     // ---- Buttons on the page. They run on another thread, so they only leave a note. ----------------------
 
     @Override
     public List<String> opModes() {
-        return new ArrayList<>(opModes.keySet());
+        return new ArrayList<>(code.opModes().keySet());
     }
 
     @Override
@@ -160,6 +177,74 @@ public final class Simulator implements Dashboard.Runner {
         keys = held;
     }
 
+    // ---- The path maker. It asks on another thread, too. ---------------------------------------------------
+
+    @Override
+    public List<String> files() {
+        return code.files();
+    }
+
+    @Override
+    public String read(String file) {
+        return code.read(file);
+    }
+
+    @Override
+    public String write(String file, String before, String after) {
+        String problem = code.write(file, before, after);
+        if (problem == null) refresh();
+        return problem;
+    }
+
+    @Override
+    public List<String> mistakes() {
+        return code.mistakes();
+    }
+
+    /** The robot of the OpMode in this file, or the one that most OpModes use. */
+    @Override
+    public synchronized LodestarRobot robot(String file) {
+        String name = file.substring(file.lastIndexOf('/') + 1).replace(".java", "");
+        Map<Class<?>, Integer> uses = new HashMap<>();
+        LodestarRobot best = null;
+        int most = 0;
+        for (Class<? extends LodestarOpMode> type : code.opModes().values()) {
+            LodestarRobot its = robots.get(type);
+            if (its == null) {
+                try {
+                    its = type.getDeclaredConstructor().newInstance().robot();
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                    continue; // pressing Init shows what is wrong with it
+                }
+                robots.put(type, its);
+            }
+            if (isFrom(type, name)) return its;
+            int count = uses.merge(its.getClass(), 1, Integer::sum);
+            if (count <= most) continue;
+            most = count;
+            best = its;
+        }
+        return best;
+    }
+
+    private static boolean isFrom(Class<?> type, String name) {
+        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+            for (Class<?> around = c; around != null; around = around.getEnclosingClass()) {
+                if (around.getSimpleName().equals(name)) return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public RobotCalibration calibration(LodestarRobot robot) {
+        try {
+            return calibrationFor(robot);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
     // ---- Every autonomous once ------------------------------------------------------------------------------
 
     /** Runs them without the page, as quickly as this computer can. Returns false if one of them did not finish. */
@@ -167,8 +252,8 @@ public final class Simulator implements Dashboard.Runner {
         withPage = false;
         boolean fine = true;
         List<String> results = new ArrayList<>();
-        for (String name : opModes.keySet()) {
-            if (!LodestarAuto.class.isAssignableFrom(opModes.get(name))) continue;
+        for (String name : opModes()) {
+            if (!LodestarAuto.class.isAssignableFrom(code.opModes().get(name))) continue;
             String problem = tryOnce(name);
             Pose p = problem == null ? hardware.truePose() : null;
             results.add(String.format(Locale.US, "  %-28s ", name) + (problem != null ? problem : String.format(Locale.US,
@@ -209,7 +294,8 @@ public final class Simulator implements Dashboard.Runner {
 
     private void begin(String name) {
         end();
-        Class<? extends LodestarOpMode> type = opModes.get(name);
+        refresh();
+        Class<? extends LodestarOpMode> type = code.opModes().get(name);
         if (type == null) return;
         try {
             opMode = type.getDeclaredConstructor().newInstance();
@@ -242,10 +328,11 @@ public final class Simulator implements Dashboard.Runner {
     }
 
     /** Tunes the simulated robot the first time, exactly as a real one is tuned. */
-    private RobotCalibration calibrationFor(LodestarRobot robot) throws ReflectiveOperationException {
+    private synchronized RobotCalibration calibrationFor(LodestarRobot robot) throws ReflectiveOperationException {
         RobotCalibration known = tuned.get(robot.getClass());
         if (known != null) return known;
-        System.out.println("Tuning the simulated " + robot.getClass().getSimpleName() + "...");
+        boolean first = told.add(robot.getClass().getName()); // after a change in the code it is the same again
+        if (first) System.out.println("Tuning the simulated " + robot.getClass().getSimpleName() + "...");
         SimHardware workshop = new SimHardware(new SimConfig(), 1);
         LodestarRobot subject = robot.getClass().getDeclaredConstructor().newInstance();
         subject.hideDashboard();
@@ -253,7 +340,7 @@ public final class Simulator implements Dashboard.Runner {
         AutoTuner tuner = new AutoTuner(subject);
         while (!tuner.step()) workshop.advance(LOOP);
         subject.close();
-        for (String line : tuner.summary()) System.out.println("  " + line);
+        if (first) for (String line : tuner.summary()) System.out.println("  " + line);
         if (tuner.result() == null) throw new IllegalStateException(tuner.problem());
         tuned.put(robot.getClass(), tuner.result());
         return tuner.result();

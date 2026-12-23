@@ -23,18 +23,23 @@
   --warn: #fbb315; --red: #e5605f; --blue: #4c93ea; --yellow: #d9a31c; --gray: #7d796f; --white: #e8e6df;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 button, input, select { font: inherit; color: inherit; }
 header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
 header h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: .01em; }
 header h1 small { font-size: 12px; font-weight: 400; color: var(--soft); letter-spacing: 0; }
+header nav { display: flex; gap: 4px; }
+header nav a { color: var(--soft); text-decoration: none; padding: 4px 9px; border-radius: 6px; }
+header nav a:hover { color: var(--ink); }
+header nav a[aria-current] { color: var(--ink); background: var(--tile); }
+header nav a:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
 header .grow { flex: 1; }
 .link { display: inline-flex; align-items: center; gap: 7px; color: var(--soft); }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
 .dot.on { background: var(--good); }
 .dot.off { background: var(--bad); }
 #problems { max-width: 1500px; margin: 0 auto; padding: 14px 16px 0; display: grid; gap: 8px; }
-#problems[hidden] { display: none; }
 #problems div { background: var(--card); border: 1px solid var(--warn); border-left-width: 4px; border-radius: 8px; padding: 8px 12px; }
 #problems b { color: var(--warn); margin-right: 6px; }
 main { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(340px, 460px); gap: 14px; padding: 14px 16px 28px; max-width: 1500px; margin: 0 auto; align-items: start; }
@@ -86,6 +91,7 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
 <body>
 <header>
   <h1>Lodestar <small>{version}</small></h1>
+  <nav><a href="/" aria-current="page">Dashboard</a><a href="/paths">Paths</a></nav>
   <span class="link"><i class="dot" id="dot"></i><span id="link">Connecting</span></span>
   <span class="note" id="what"></span>
   <span class="grow"></span>
@@ -190,7 +196,8 @@ function describe() {
   $('fieldname').textContent = info.game || 'Field';
   $('simbar').hidden = $('keysbox').hidden = !info.simulator;
   if (info.simulator) {
-    const pick = $('mode').value || info.opModes[0];
+    let last = ''; try { last = localStorage.getItem('lodestar-mode') || ''; } catch (e) {}
+    const pick = [$('mode').value, last].find(n => info.opModes.includes(n)) || info.opModes[0];
     $('mode').replaceChildren(...info.opModes.map(n => new Option(n, n, false, n === pick)));
     $('tricks').replaceChildren(...info.tricks.map(n => button(n, () => send('trick', n))));
   }
@@ -204,6 +211,7 @@ function describe() {
   if (signature !== shown) { shown = signature; build(values); }
   values.forEach((v, i) => refresh(i, v));
   buildParts();
+  warn((!ended && state && state.problems) || []);
 }
 function button(text, click) { const b = document.createElement('button'); b.textContent = text; b.onclick = click; return b; }
 const round = v => { const a = Math.abs(v); return String(+v.toFixed(a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 4)); };
@@ -256,6 +264,7 @@ function buildParts() {
 
 // ---- Numbers --------------------------------------------------------------------
 function warn(problems) {
+  problems = [...((info && info.mistakes) || []).map(m => m + '. The simulator still uses the code from before.'), ...problems];
   const box = $('problems'), text = problems.join('|');
   if ((box.dataset.text || '') === text) return;
   box.dataset.text = text; box.hidden = !text;
@@ -394,7 +403,7 @@ function frame(now) {
 }
 
 // ---- Buttons ------------------------------------------------------------------------
-$('init').onclick = () => { trail = []; record = []; frozen = null; send('init', $('mode').value); };
+$('init').onclick = () => { trail = []; record = []; frozen = null; try { localStorage.setItem('lodestar-mode', $('mode').value); } catch (e) {} send('init', $('mode').value); };
 $('start').onclick = () => send('start'); $('stop').onclick = () => send('stop');
 $('clear').onclick = () => { trail = []; };
 $('flip').onclick = () => { flipped = !flipped; $('flip').textContent = flipped ? 'Red at the bottom' : 'Blue at the bottom'; };

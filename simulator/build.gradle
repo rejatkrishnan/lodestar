@@ -7,11 +7,7 @@
 //
 //   include ':simulator'
 
-import java.nio.charset.StandardCharsets
 import java.util.zip.ZipFile
-import javax.tools.Diagnostic
-import javax.tools.DiagnosticCollector
-import javax.tools.ToolProvider
 import org.gradle.api.artifacts.transform.InputArtifact
 import org.gradle.api.artifacts.transform.TransformAction
 import org.gradle.api.artifacts.transform.TransformOutputs
@@ -83,57 +79,9 @@ dependencies {
 
 // ---- The robot code itself --------------------------------------------------------------------------------
 
-/**
- * Compiles TeamCode. A task of its own does this, because Android Studio lets a folder belong to one module only, and that
- * has to be TeamCode. Files with mistakes, or that need something only a robot has, are left out, so that the rest runs.
- */
-abstract class CompileRobotCode extends DefaultTask {
-    @InputFiles
-    abstract ConfigurableFileCollection getSources()
-
-    @Classpath
-    abstract ConfigurableFileCollection getLibraries()
-
-    @OutputDirectory
-    abstract DirectoryProperty getClasses()
-
-    @TaskAction
-    void compile() {
-        def folder = classes.get().asFile
-        def rest = new ArrayList<File>(sources.files)
-        def leftOut = []
-        def compiler = ToolProvider.systemJavaCompiler
-        while (!rest.isEmpty()) {
-            folder.deleteDir()
-            folder.mkdirs()
-            def messages = new DiagnosticCollector()
-            def files = compiler.getStandardFileManager(messages, null, StandardCharsets.UTF_8)
-            def options = ['-d', folder.path, '-classpath', libraries.asPath, '-encoding', 'UTF-8', '-g', '-nowarn', '-proc:none',
-                    '-Xmaxerrs', '9999']
-            def fine = compiler.getTask(null, files, messages, options, null, files.getJavaFileObjectsFromFiles(rest)).call()
-            files.close()
-            if (fine) break
-            def mistakes = messages.diagnostics.findAll { it.kind == Diagnostic.Kind.ERROR }
-            def wrong = mistakes.findAll { it.source != null }.groupBy { new File(it.source.toUri()) }
-            if (wrong.isEmpty()) throw new GradleException(mistakes.join('\n'))
-            wrong.each { file, found ->
-                def why = found[0].getMessage(Locale.ENGLISH).readLines()*.trim().join(', ').replaceAll(/ +/, ' ')
-                leftOut << "$file.name, line ${found[0].lineNumber}: $why"
-            }
-            rest.removeAll(wrong.keySet())
-        }
-        new File(folder, 'left-out.txt').setText(leftOut.join('\n'), 'UTF-8')
-    }
-}
-
-def robotClasses = layout.buildDirectory.dir('robot-code')
-
-def compileRobotCode = tasks.register('compileRobotCode', CompileRobotCode) {
-    description = 'Compiles the code in TeamCode for the simulator.'
-    sources.from(teamCode.fileTree('src/main/java') { include '**/*.java' })
-    libraries.from(sourceSets.main.compileClasspath)
-    classes = robotClasses
-}
+// The simulator compiles it, and does that again whenever a file changes. Nothing here compiles it, because Android Studio lets a
+// folder belong to one module only, and that has to be TeamCode.
+def robotCode = teamCode.file('src/main/java').path
 
 application {
     mainClass = 'io.github.rejatkrishnan.lodestar.simulator.Simulator'
@@ -141,16 +89,13 @@ application {
 
 tasks.named('run') {
     standardInput = System.in
-    dependsOn compileRobotCode
-    classpath += files(robotClasses)
-    args robotClasses.get().asFile.path
+    args robotCode
 }
 
 tasks.register('autos', JavaExec) {
     group = 'application'
     description = 'Runs every autonomous once and says how long each takes and where it ends.'
-    dependsOn compileRobotCode
-    classpath = sourceSets.main.runtimeClasspath + files(robotClasses)
+    classpath = sourceSets.main.runtimeClasspath
     mainClass = application.mainClass
-    args 'autos', robotClasses.get().asFile.path
+    args 'autos', robotCode
 }

@@ -113,6 +113,9 @@ worked out from one reading to the next would be too noisy, and would make the r
 still slow down for everything ahead. The limits are each wheel's voltage and grip, not one top speed for the whole robot.
 This happens during INIT.
 
+**Stops on the way.** Where a path turns back on itself, no speed above zero would do. Lodestar splits it there and plans each part
+by itself. At such a point the robot comes to rest, turns if it has to, and drives on.
+
 **On the path.** Each loop:
 
 1. Find the closest point on the path.
@@ -141,6 +144,9 @@ watches the gyro inside the Control Hub. When the robot leans more than 3 degree
 run with a third less push until all the wheels stay on the floor. From then on, the push along each axis of the robot is one
 more limit in step 4, and the planned speeds use 70% of it. The rest is kept for corrections.
 
+**Something in the way.** A robot that pushes against a wall shakes, so its measured speed says little. What counts is whether it
+gets closer to where it is going. When it has not for a second, it gives up that drive, and the autonomous goes on.
+
 **Floors differ.** When the robot takes off at full push, Lodestar compares its real acceleration with the tuned one. On a
 slippery floor it then brakes earlier, by itself.
 
@@ -167,6 +173,12 @@ follows the encoder three times as quickly, and pushes until the speed is back.
 **Weight.** What the volts did not spend on friction and speed went into speeding the wheel up. A flywheel that nobody has tuned
 adds that up while it starts, and so it knows how heavy it is before it gets to its speed.
 
+## How can a page change my code?
+
+The path maker reads your Java file as text, much as a compiler does. It follows constants, helper methods and `alliance.path(...)`,
+and builds each path with the same code the robot uses. For every number it also remembers where in the text it is written. Dragging
+a point replaces those few characters and nothing else. The times come from the same plan the robot drives by.
+
 ## Where to look in the code
 
 | File | What is in it |
@@ -174,6 +186,7 @@ adds that up while it starts, and so it knows how heavy it is before it gets to 
 | `control/PathFollower.java` | The loop above |
 | `control/WheelSolver.java` | The exact interval |
 | `control/SpeedPlan.java` | The backward pass |
+| `path/PathBuilder.java` | Rounded corners, and stops where a path turns back |
 | `control/MotionObserver.java`, `AxisFilter.java`, `RockFinder.java` | Prediction, disturbances and rocking |
 | `control/MotorDriver.java`, `BatteryModel.java` | What a hub motor and the battery really do |
 | `localization/PoseEstimator.java` | The Kalman filter for the position |
@@ -188,3 +201,4 @@ adds that up while it starts, and so it knows how heavy it is before it gets to 
 | `mechanism/Flywheel.java`, `MotorObserver.java` | How fast a mechanism moves right now |
 | `ftc/HubRead.java` | When the encoders were read |
 | `sim/MecanumSim.java` | The simulated robot |
+| `dashboard/PathCode.java`, `PathMaker.java` | How the path maker reads your code, and its times and warnings |

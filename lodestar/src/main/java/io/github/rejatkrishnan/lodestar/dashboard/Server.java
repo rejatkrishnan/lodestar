@@ -16,23 +16,39 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** A very small web server: one page, one live stream, and one address that takes changes. */
+/** A very small web server: the dashboard with its live stream, the path maker, and the addresses that take what they send. */
 final class Server {
     interface Receiver {
+        /** Takes a change. Returns what to tell the page, or null when all is well. */
         String receive(String action, String name, String value);
+
+        /** Answers the path maker. */
+        String paths(String what, Map<String, String> form) throws Refused;
+    }
+
+    /** Says why something was not done. */
+    static final class Refused extends Exception {
+        Refused(String message) {
+            super(message);
+        }
     }
 
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private static final int MOST_CONNECTIONS = 24;
 
+    /** So many bytes a page may send: a change, or a whole file of code. */
+    private static final int CHANGE = 4096, CODE = 4 << 20;
+
     private final ServerSocket socket;
     private final Hub hub;
     private final Receiver receiver;
+    private final boolean thisComputerOnly;
     private final AtomicInteger open = new AtomicInteger();
 
     Server(int port, boolean thisComputerOnly, Hub hub, Receiver receiver) throws IOException {
         this.hub = hub;
         this.receiver = receiver;
+        this.thisComputerOnly = thisComputerOnly;
         socket = thisComputerOnly
                 ? new ServerSocket(port, 16, InetAddress.getByName("127.0.0.1")) : new ServerSocket(port, 16);
         start(this::acceptForever, "Lodestar dashboard");
@@ -78,27 +94,47 @@ final class Server {
             int query = address.indexOf('?');
             if (query >= 0) address = address.substring(0, query);
             OutputStream out = s.getOutputStream();
-            if (parts[0].equals("GET") && address.equals("/")) {
-                reply(out, "200 OK", "text/html; charset=utf-8", page());
+            // Another web site can pretend to have the address of this computer. What it asks for then has its own name in it.
+            String host = headers.getOrDefault("host", "");
+            if (thisComputerOnly && !host.startsWith("localhost:") && !host.startsWith("127.0.0.1:")) {
+                reply(out, "403 Forbidden", "text/plain", "Open http://localhost instead.".getBytes(UTF8));
+            } else if (parts[0].equals("GET") && address.equals("/")) {
+                reply(out, "200 OK", "text/html; charset=utf-8", page("dashboard.html"));
+            } else if (parts[0].equals("GET") && address.equals("/paths")) {
+                reply(out, "200 OK", "text/html; charset=utf-8", page("paths.html"));
             } else if (parts[0].equals("GET") && address.equals("/events")) {
                 stream(out);
-            } else if (parts[0].equals("POST") && address.equals("/do")) {
-                // Browsers do not let other web sites add this header, so only our own page can change things.
+            } else if (parts[0].equals("POST") && (address.equals("/do") || address.startsWith("/paths/"))) {
+                // Browsers do not let other web sites add this header, so only our own pages can change things.
                 if (!"1".equals(headers.get("x-lodestar"))) {
                     reply(out, "403 Forbidden", "text/plain", "Only the dashboard may do this.".getBytes(UTF8));
                     return;
                 }
-                int length = Math.min(4096, Integer.parseInt(headers.getOrDefault("content-length", "0")));
+                boolean change = address.equals("/do");
+                int length = Integer.parseInt(headers.getOrDefault("content-length", "0"));
+                if (length < 0 || length > (change ? CHANGE : CODE)) {
+                    reply(out, "413 Too Large", "text/plain", "That is too much text.".getBytes(UTF8));
+                    return;
+                }
                 Map<String, String> form = form(read(in, length));
-                String problem = receiver.receive(form.getOrDefault("action", ""),
-                        form.getOrDefault("name", ""), form.getOrDefault("value", ""));
-                reply(out, problem == null ? "200 OK" : "409 Conflict", "text/plain; charset=utf-8",
-                        (problem == null ? "ok" : problem).getBytes(UTF8));
+                try {
+                    String answer = "ok";
+                    if (change) {
+                        String problem = receiver.receive(form.getOrDefault("action", ""), form.getOrDefault("name", ""),
+                                form.getOrDefault("value", ""));
+                        if (problem != null) throw new Refused(problem);
+                    } else {
+                        answer = receiver.paths(address.substring("/paths/".length()), form);
+                    }
+                    reply(out, "200 OK", "text/plain; charset=utf-8", answer.getBytes(UTF8));
+                } catch (Refused e) {
+                    reply(out, "409 Conflict", "text/plain; charset=utf-8", e.getMessage().getBytes(UTF8));
+                }
             } else {
                 reply(out, "404 Not Found", "text/plain", "Not found".getBytes(UTF8));
             }
-        } catch (IOException | NumberFormatException e) {
-            // The page was closed or sent nonsense. Neither matters to the robot.
+        } catch (IOException | RuntimeException e) {
+            // The page was closed or sent nonsense. Neither may matter to the robot.
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
@@ -167,17 +203,19 @@ final class Server {
         out.flush();
     }
 
-    private byte[] page;
+    private final Map<String, byte[]> pages = new HashMap<>();
 
-    private synchronized byte[] page() throws IOException {
+    private synchronized byte[] page(String name) throws IOException {
+        byte[] page = pages.get(name);
         if (page == null) {
-            InputStream in = Server.class.getResourceAsStream("/lodestar/dashboard.html");
-            if (in == null) return "The dashboard page is missing from this build.".getBytes(UTF8);
+            InputStream in = Server.class.getResourceAsStream("/lodestar/" + name);
+            if (in == null) return "This page is missing from this build.".getBytes(UTF8);
             ByteArrayOutputStream all = new ByteArrayOutputStream();
             byte[] some = new byte[8192];
             for (int n = in.read(some); n > 0; n = in.read(some)) all.write(some, 0, n);
             in.close();
             page = new String(all.toByteArray(), UTF8).replace("{version}", Lodestar.VERSION).getBytes(UTF8);
+            pages.put(name, page);
         }
         return page;
     }
