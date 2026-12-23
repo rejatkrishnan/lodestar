@@ -24,6 +24,12 @@ public final class DriveModel {
     /** The hardest the robot can brake, in in/s^2. Rolling drag helps, so this is more than maxAccel. */
     public final double maxBrakeX, maxBrakeY;
 
+    /**
+     * How hard the wheels could push before they slip, compared with {@link #maxAccelX} and {@link #maxAccelY}. It is more than 1 if
+     * the motors are too weak for the tires. 1 also stands for a robot that nobody measured it on.
+     */
+    public final double holds;
+
     /** Seconds between a motor command and the robot visibly reacting to it. */
     public final double latency;
 
@@ -58,7 +64,7 @@ public final class DriveModel {
             double maxBrakeX, double maxBrakeY,
             double latency) {
         this(kSx, kSy, kSw, kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW, maxBrakeX, maxBrakeY,
-                latency, 0, 0, 0, 0, 0, 0);
+                latency, 1, 0, 0, 0, 0, 0, 0);
     }
 
     private DriveModel(
@@ -67,7 +73,7 @@ public final class DriveModel {
             double kAx, double kAy, double kAw,
             double maxAccelX, double maxAccelY, double maxAccelW,
             double maxBrakeX, double maxBrakeY,
-            double latency, double pivotForward, double pivotLeft, double batterySag,
+            double latency, double holds, double pivotForward, double pivotLeft, double batterySag,
             double twist, double weightAhead, double weightLeft) {
         this.kSx = kSx;
         this.kSy = kSy;
@@ -84,6 +90,7 @@ public final class DriveModel {
         this.maxBrakeX = maxBrakeX;
         this.maxBrakeY = maxBrakeY;
         this.latency = latency;
+        this.holds = holds;
         this.pivotForward = pivotForward;
         this.pivotLeft = pivotLeft;
         this.batterySag = batterySag;
@@ -95,19 +102,25 @@ public final class DriveModel {
     /** The same robot, when it turns around a point this far in front of and left of its position. */
     public DriveModel withPivot(double forward, double left) {
         return new DriveModel(kSx, kSy, kSw, kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW,
-                maxBrakeX, maxBrakeY, latency, forward, left, batterySag, twist, weightAhead, weightLeft);
+                maxBrakeX, maxBrakeY, latency, holds, forward, left, batterySag, twist, weightAhead, weightLeft);
+    }
+
+    /** The same robot, with wheels that hold this much, see {@link #holds}. */
+    public DriveModel withHolds(double holds) {
+        return new DriveModel(kSx, kSy, kSw, kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW,
+                maxBrakeX, maxBrakeY, latency, holds, pivotForward, pivotLeft, batterySag, twist, weightAhead, weightLeft);
     }
 
     /** The same robot, when its weight stands on its wheels like this, see {@link #twist}. */
     public DriveModel withWeight(double twist, double ahead, double left) {
         return new DriveModel(kSx, kSy, kSw, kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW,
-                maxBrakeX, maxBrakeY, latency, pivotForward, pivotLeft, batterySag, twist, ahead, left);
+                maxBrakeX, maxBrakeY, latency, holds, pivotForward, pivotLeft, batterySag, twist, ahead, left);
     }
 
     /** The same robot, with a battery that drops this far for each volt that the motors get. */
     public DriveModel withBatterySag(double sag) {
         return new DriveModel(kSx, kSy, kSw, kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW,
-                maxBrakeX, maxBrakeY, latency, pivotForward, pivotLeft, sag, twist, weightAhead, weightLeft);
+                maxBrakeX, maxBrakeY, latency, holds, pivotForward, pivotLeft, sag, twist, weightAhead, weightLeft);
     }
 
     /**
@@ -141,7 +154,7 @@ public final class DriveModel {
 
     /** True when every number is one a real robot could have. */
     public boolean isPlausible() {
-        double[] positive = {kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW, maxBrakeX, maxBrakeY};
+        double[] positive = {kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW, maxBrakeX, maxBrakeY, holds};
         for (double v : positive) {
             if (!(v > 0) || Double.isInfinite(v)) return false;
         }

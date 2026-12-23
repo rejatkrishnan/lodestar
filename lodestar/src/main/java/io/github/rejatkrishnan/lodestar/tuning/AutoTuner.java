@@ -1060,11 +1060,16 @@ public final class AutoTuner {
     }
 
     /**
-     * Plays the test runs to the part of Lodestar that watches the robot while it drives. That finds out how the robot's weight
-     * stands on its wheels, from how it turns and slides to the side when it takes off.
+     * Finds out how much the wheels hold, and then how the robot's weight stands on them, from how it turns and slides to the side
+     * when it takes off.
      */
     private DriveModel withWeight() {
-        MotionObserver observer = new MotionObserver(model);
+        double holds = playRunsTo(MotionObserver.whileTuning(model)).floor();
+        return playRunsTo(new MotionObserver(model.withHolds(holds))).learned();
+    }
+
+    /** Plays the test runs to the part of Lodestar that watches the robot while it drives. */
+    private MotionObserver playRunsTo(MotionObserver observer) {
         for (Log d : logs) {
             for (int run = 0; run < d.starts.size(); run++) {
                 if (d.spoiled.contains(run)) continue;
@@ -1075,7 +1080,7 @@ public final class AutoTuner {
                 }
             }
         }
-        return observer.learned();
+        return observer;
     }
 
     /**

@@ -185,6 +185,7 @@ public final class RobotCalibration {
         double[] weight = {model.twist, model.weightAhead, model.weightLeft};
         for (int i = 0; i < 3; i++) if (weight[i] != 0) put(p, WEIGHT[i], weight[i]);
         if (model.batterySag > 0) put(p, "drive.batterySag", model.batterySag);
+        if (model.holds != 1) put(p, "drive.holds", model.holds);
         if (hardestPush < Double.POSITIVE_INFINITY) put(p, "drive.maxPush", hardestPush);
         if (headingScale != 1) put(p, "heading.scale", headingScale);
         int i = 0;
@@ -222,6 +223,7 @@ public final class RobotCalibration {
         for (int i = 0; i < 3; i++) if (p.getProperty(WEIGHT[i]) != null) weight[i] = number(p, WEIGHT[i]);
         model = model.withWeight(weight[0], weight[1], weight[2]);
         if (p.getProperty("drive.batterySag") != null) model = model.withBatterySag(number(p, "drive.batterySag"));
+        if (p.getProperty("drive.holds") != null) model = model.withHolds(number(p, "drive.holds"));
         if (!model.isPlausible()) throw new IllegalArgumentException("the drive numbers make no sense");
         Map<String, CameraMount> cameras = new LinkedHashMap<>(), camerasInCode = new LinkedHashMap<>();
         for (int i = 0; p.getProperty("camera." + i + ".name") != null; i++) {

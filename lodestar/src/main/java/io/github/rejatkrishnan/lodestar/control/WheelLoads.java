@@ -24,8 +24,8 @@ final class WheelLoads {
     /** So many seconds it takes until the robot leans. */
     private static final double LEAN_TIME = 0.02;
 
-    /** What the wheels hold if all of them carry the same, compared with the hardest push that the tuner saw. */
-    private static final double HOLDS = 1.1;
+    /** So many times more than the whole robot, all its wheels would hold if they always carried the same. */
+    private static final double EVEN = 1.1;
 
     /** A wheel that brakes holds so many times better than one that speeds up, once it turns with more than so many volts. */
     private static final double BRAKES = 2.5, TURNS = 0.6;
@@ -50,8 +50,8 @@ final class WheelLoads {
     WheelLoads(DriveModel model) {
         this.model = model;
         uneven = new double[] {model.twist, model.weightAhead, model.weightLeft};
-        holdsAhead = HOLDS * model.kAx * model.maxAccelX;
-        holdsLeft = HOLDS * model.kAy * model.maxAccelY;
+        holdsAhead = EVEN * model.holds * model.kAx * model.maxAccelX;
+        holdsLeft = EVEN * model.holds * model.kAy * model.maxAccelY;
         lags = model.kAx / (2 * model.kAw);
     }
 

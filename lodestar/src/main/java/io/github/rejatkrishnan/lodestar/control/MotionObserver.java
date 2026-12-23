@@ -46,7 +46,7 @@ public final class MotionObserver {
     /** Looks ahead in steps of so many seconds at most. */
     private static final double STEP = 0.012;
 
-    private final FloorFinder floors = new FloorFinder();
+    private final FloorFinder floors;
 
     /**
      * The floor shows itself while the robot pushes ahead: when no more than this share of the push turns it, and when it moves across
@@ -69,9 +69,19 @@ public final class MotionObserver {
     public double px, py, pHeading, pvx, pvy, pw;
 
     public MotionObserver(DriveModel model) {
+        this(model, new FloorFinder(model.holds));
+    }
+
+    private MotionObserver(DriveModel model, FloorFinder floors) {
         this.model = model;
+        this.floors = floors;
         loads = new WheelLoads(model);
         loadFinder = new LoadFinder(loads);
+    }
+
+    /** One that finds out how much the wheels hold on the floor where the robot is tuned. Before that, all other floors mean nothing. */
+    public static MotionObserver whileTuning(DriveModel model) {
+        return new MotionObserver(model.withHolds(1), FloorFinder.whileTuning());
     }
 
     public void reset() {
@@ -176,7 +186,7 @@ public final class MotionObserver {
     }
 
     /** How much grip this floor has, compared with the one the robot was tuned on. 1 means the same. */
-    double floor() {
+    public double floor() {
         return loads.floor;
     }
 

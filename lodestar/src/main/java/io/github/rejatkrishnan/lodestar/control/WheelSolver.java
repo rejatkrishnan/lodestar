@@ -222,7 +222,9 @@ public final class WheelSolver {
         double sum = 0;
         for (int i = 0; i < 4; i++) {
             double back = m.kVx * vx + SY[i] * m.kVy * vy + SW[i] * m.kVw * w;
-            sum += Math.max(0, powers[i] * MotorDriver.push(powers[i], volts, back));
+            // One that is still turned the other way soon makes its wheel slip. It takes no more than one that stands still.
+            double stalled = powers[i] * powers[i] * volts;
+            sum += Math.max(0, Math.min(stalled, powers[i] * MotorDriver.push(powers[i], volts, back)));
         }
         return sum;
     }

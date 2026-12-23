@@ -59,8 +59,8 @@ public final class PathFollower {
     /** A robot takes this many times as long as planned, and so many seconds to come to rest at the end. */
     private static final double LATE = 1.05, SETTLES = 0.1;
 
-    /** Shares of the measured grip to plan with. The real plan lies between these two. */
-    private static final double SLIPPERY = 0.4, GRIPPY = 1.1;
+    /** There are two plans for each path: one for the usual floor, and one for a floor with this share of its grip. */
+    private static final double SLIPPERY = 0.5;
 
     /**
      * So many inches from the end of a path the robot only has to get exact. When that takes long, it still goes on as long as it got
@@ -95,8 +95,8 @@ public final class PathFollower {
 
     /** Speed plans for one path. */
     private static final class Plans {
-        SpeedPlan[] slippery, grippy; // for each leg
-        double volts, stopping, most;
+        SpeedPlan[] usual, slippery; // for each leg
+        double volts, grip, stopping, most;
     }
 
     private final Map<Path, Plans> prepared = new IdentityHashMap<>();
@@ -105,19 +105,20 @@ public final class PathFollower {
         Plans p = prepared.get(newPath);
         double plan = planningVolts(volts);
         // A small change in battery voltage changes the plan very little.
-        if (p != null && Math.abs(p.volts - plan) < 0.8 && p.stopping == tuning.stoppingGain()
+        if (p != null && Math.abs(p.volts - plan) < 0.8 && p.grip == tuning.grip && p.stopping == tuning.stoppingGain()
                 && p.most == tuning.hardestPush()) return p;
         if (prepared.size() > 100) prepared.clear();
         p = new Plans();
         p.volts = plan;
+        p.grip = tuning.grip;
         p.stopping = tuning.stoppingGain();
         p.most = tuning.hardestPush();
         List<Path> parts = newPath.legs();
+        p.usual = new SpeedPlan[parts.size()];
         p.slippery = new SpeedPlan[parts.size()];
-        p.grippy = new SpeedPlan[parts.size()];
         for (int i = 0; i < parts.size(); i++) {
-            p.slippery[i] = SpeedPlan.compute(parts.get(i), model, plan, SLIPPERY, p.most, p.stopping);
-            p.grippy[i] = SpeedPlan.compute(parts.get(i), model, plan, GRIPPY, p.most, p.stopping);
+            p.usual[i] = SpeedPlan.compute(parts.get(i), model, plan, p.grip, p.most, p.stopping);
+            p.slippery[i] = SpeedPlan.compute(parts.get(i), model, plan, SLIPPERY * p.grip, p.most, p.stopping);
         }
         prepared.put(newPath, p);
         return p;
@@ -131,11 +132,11 @@ public final class PathFollower {
         leg = 0;
         before = 0;
         cornerSince = Double.NaN;
-        double share = (Math.max(SLIPPERY, Math.min(GRIPPY, tuning.grip * observer.floor())) - SLIPPERY) / (GRIPPY - SLIPPERY);
+        double share = (Math.max(SLIPPERY, Math.min(1, observer.floor())) - SLIPPERY) / (1 - SLIPPERY);
         double plan = planningVolts(volts);
         expected = 0;
         for (int i = 0; i < legs.size(); i++) {
-            SpeedPlan speeds = SpeedPlan.between(plans.slippery[i], plans.grippy[i], share);
+            SpeedPlan speeds = SpeedPlan.between(plans.slippery[i], plans.usual[i], share);
             expected += SpeedPlan.estimateSeconds(legs.get(i), speeds, model, plan, tuning.grip, tuning.hardestPush());
             expected += SpeedPlan.turnSeconds(turnAfter(legs, i), model, plan);
         }
@@ -195,12 +196,11 @@ public final class PathFollower {
      */
     public static double[][] forecast(Path path, DriveModel model, Tuning tuning, double volts) {
         double plan = planningVolts(volts), most = tuning.hardestPush(), began = 0;
-        double grip = Math.max(SLIPPERY, Math.min(GRIPPY, tuning.grip));
         List<Path> legs = path.legs();
         double[][] all = new double[legs.size()][];
         for (int k = 0; k < all.length; k++) {
             Path leg = legs.get(k);
-            SpeedPlan speeds = SpeedPlan.compute(leg, model, plan, grip, most, tuning.stoppingGain());
+            SpeedPlan speeds = SpeedPlan.compute(leg, model, plan, tuning.grip, most, tuning.stoppingGain());
             double[] its = all[k] = SpeedPlan.times(leg, speeds, model, plan, tuning.grip, most);
             double before = 0;
             its[0] = began;
@@ -465,11 +465,13 @@ public final class PathFollower {
 
     /** The speed limit at a place on this leg, for the grip the floor has shown so far. */
     private double plannedSpeed(double distance) {
-        double use = Math.min(GRIPPY, tuning.grip * observer.floor());
-        double a = plans.slippery[leg].at(distance), b = plans.grippy[leg].at(distance);
+        double usual = plans.usual[leg].at(distance), floor = observer.floor();
+        if (floor >= 1) return usual;
+        double slippery = plans.slippery[leg].at(distance);
         // Where grip is the limit, speed squared grows evenly with it.
-        if (use < SLIPPERY) return a * Math.sqrt(use / SLIPPERY);
-        return Math.sqrt(a * a + (b * b - a * a) * (use - SLIPPERY) / (GRIPPY - SLIPPERY));
+        if (floor < SLIPPERY) return slippery * Math.sqrt(floor / SLIPPERY);
+        double share = (floor - SLIPPERY) / (1 - SLIPPERY);
+        return Math.sqrt(slippery * slippery + (usual * usual - slippery * slippery) * share);
     }
 
     /** On a slippery floor the robot corrects its turning more gently, or it would swing back and forth. 1 is the usual. */

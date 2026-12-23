@@ -10,15 +10,21 @@ import java.util.Arrays;
  * nothing, because they arrive on any floor. A robot that gains too little speed then is only heavier than it was.
  */
 final class FloorFinder {
-    /** How much grip each floor has, compared with the one where the robot was tuned: 0.25, 0.28 and so on up to 1. */
-    private static final double[] FLOORS = new double[13];
+    /** So many floors, and how much grip the most slippery one has, compared with the one where the robot was tuned. */
+    private static final int FLOORS = 13;
+    private static final double LEAST = 0.18;
 
-    static {
-        for (int i = 0; i < FLOORS.length; i++) FLOORS[i] = Math.pow(0.25, 1 - i / (FLOORS.length - 1.0));
-    }
+    /** The usual floor is so many times likelier than each of the others before the robot has pushed. */
+    private static final double USUAL = 3;
 
-    /** How likely the usual floor is before the robot has pushed. The others share the rest. */
-    private static final double USUAL = 0.4;
+    /** As long as the usual floor explains the readings nearly as well as the best other one, a logarithm, it is the usual one. */
+    private static final double NEARLY = 0.2;
+
+    /** The robot plans with much less than all the grip, so a little less than usual changes nothing. */
+    private static final double ALIKE = 0.9;
+
+    /** What {@link DriveModel#holds} is for most robots, and by which share it differs. */
+    private static final double HOLDS = 1.1, DIFFERS = 0.3;
 
     /** Pushes that ask for less than the first share of the grip do not count, and those that ask for more than the second one do in full. */
     private static final double GENTLE = 0.7, HARD = 1.2;
@@ -29,25 +35,51 @@ final class FloorFinder {
     /** It is never surer than this, a logarithm, and remembers for so many seconds of pushing. The next tiles may be cleaner. */
     private static final double SUREST = 12, MEMORY = 20;
 
-    /** The robot plans with much less than all the grip, so a little less than usual changes nothing. */
-    private static final double ALIKE = 0.9;
+    /** How hard the wheels can push on each floor, compared with the hardest push that the tuner saw, and how likely it is at first. */
+    private final double[] floors = new double[FLOORS], first = new double[FLOORS];
+
+    /** The same for the floor where the robot was tuned, or 1 while it is being tuned. */
+    private final double usual;
+
+    private final boolean tuning;
 
     /** For each direction and floor: speed, push, rockSpeed and rock, as in {@link AxisFilter}. */
-    private final double[][][] robots = new double[2][FLOORS.length][4];
+    private final double[][][] robots = new double[2][FLOORS][4];
 
     /** How unsure they are, which is the same for all of them. */
     private final AxisFilter[] shared = {new AxisFilter(1, 500, 200, 1.44), new AxisFilter(1, 500, 200, 1.44)};
 
     /** Logarithms: how likely each floor makes the readings, compared with the best one. And the same for this push only. */
-    private final double[] likely = new double[FLOORS.length], lately = new double[FLOORS.length];
+    private final double[] likely = new double[FLOORS], lately = new double[FLOORS];
 
-    private final double[] off = new double[FLOORS.length], odds = new double[FLOORS.length];
+    private final double[] off = new double[FLOORS], odds = new double[FLOORS];
     private double grip = 1;
+
+    /** @param holds {@link DriveModel#holds} */
+    FloorFinder(double holds) {
+        this(holds, false);
+    }
+
+    /** One that measures {@link DriveModel#holds}, from how the robot moves while it is tuned. */
+    static FloorFinder whileTuning() {
+        return new FloorFinder(1, true);
+    }
+
+    private FloorFinder(double usual, boolean tuning) {
+        this.usual = usual;
+        this.tuning = tuning;
+        double from = tuning ? HOLDS / 2.5 : LEAST * usual, to = tuning ? HOLDS * 2.5 : usual;
+        for (int i = 0; i < FLOORS; i++) {
+            floors[i] = from * Math.pow(to / from, i / (FLOORS - 1.0));
+            double differs = Math.log(floors[i] / HOLDS) / DIFFERS;
+            first[i] = tuning ? Math.exp(-differs * differs / 2) : i == FLOORS - 1 ? USUAL : 1;
+        }
+    }
 
     void reset(double vx, double vy) {
         shared[0].reset(vx);
         shared[1].reset(vy);
-        for (int i = 0; i < FLOORS.length; i++) {
+        for (int i = 0; i < FLOORS; i++) {
             for (double[][] axis : robots) Arrays.fill(axis[i], 0);
             robots[0][i][0] = vx;
             robots[1][i][0] = vy;
@@ -59,7 +91,7 @@ final class FloorFinder {
      *
      * @param ax what the motors would do to the robot if its wheels never slipped, forward and
      * @param ay to the left
-     * @param use which share of the usual grip that takes
+     * @param use the same as a share of the hardest push that the tuner saw
      * @param c cosine and
      * @param s sine of how far the robot turned the other way since the last reading
      * @param rocksX how often the robot rocks per second when it drives ahead, and {@code rocksY} to the side
@@ -75,9 +107,9 @@ final class FloorFinder {
             f.settle(0); // what one floor gets wrong says nothing about the others
         }
         double least = Double.MAX_VALUE;
-        for (int i = 0; i < FLOORS.length; i++) {
+        for (int i = 0; i < FLOORS; i++) {
             double[] x = robots[0][i], y = robots[1][i];
-            double forward = x[0] * c - y[0] * s, arrives = WheelSolver.arrives(use / FLOORS[i]);
+            double forward = x[0] * c - y[0] * s, arrives = WheelSolver.arrives(use / floors[i]);
             y[0] = x[0] * s + y[0] * c;
             x[0] = forward;
             double offX = shared[0].foretell(x, vx, ax * arrives, dt), offY = shared[1].foretell(y, vy, ay * arrives, dt);
@@ -86,35 +118,38 @@ final class FloorFinder {
             off[i] = Math.min(ODD, offX * offX / shared[0].usual + offY * offY / shared[1].usual);
             least = Math.min(least, off[i]);
         }
-        if (!learns || use < GENTLE) {
+        double hard = use / usual;
+        if (!learns || hard < GENTLE) {
             Arrays.fill(lately, 0);
             return;
         }
-        double counts = Math.min(1, (use - GENTLE) / (HARD - GENTLE)) / 2;
-        for (int i = 0; i < FLOORS.length; i++) lately[i] -= counts * (off[i] - least);
+        double counts = Math.min(1, (hard - GENTLE) / (HARD - GENTLE)) / 2;
+        for (int i = 0; i < FLOORS; i++) lately[i] -= counts * (off[i] - least);
         if (moves) judge(Math.exp(-dt / MEMORY));
     }
 
     /** Finds the floor in the middle: it is as likely that this one has more grip as that it has less. */
     private void judge(double keep) {
         double best = -Double.MAX_VALUE, sum = 0;
-        int last = FLOORS.length - 1;
-        for (int i = 0; i <= last; i++) best = Math.max(best, likely[i] = keep * likely[i] + lately[i]);
+        for (int i = 0; i < FLOORS; i++) best = Math.max(best, likely[i] = keep * likely[i] + lately[i]);
         Arrays.fill(lately, 0);
-        for (int i = 0; i <= last; i++) {
+        for (int i = 0; i < FLOORS; i++) {
             likely[i] = Math.max(-SUREST, likely[i] - best);
-            sum += odds[i] = Math.exp(likely[i]) * (i == last ? USUAL : (1 - USUAL) / last);
+            sum += odds[i] = Math.exp(likely[i]) * first[i];
         }
-        int i = 0;
+        int i = 0, last = FLOORS - 1;
         double half = sum / 2;
         while (i < last && half > odds[i]) half -= odds[i++];
         // Each floor stands for all those that are closest to it.
-        double step = FLOORS[1] / FLOORS[0];
-        grip = i == last ? 1 : FLOORS[i] * Math.pow(step, Math.max(i == 0 ? 0 : -0.5, half / odds[i] - 0.5));
-        if (grip > ALIKE) grip = 1;
+        double beside = Math.max(i == 0 ? 0 : -0.5, Math.min(i == last ? 0 : 0.5, half / odds[i] - 0.5));
+        grip = floors[i] * Math.pow(floors[1] / floors[0], beside) / usual;
+        if (!tuning && (likely[last] > -NEARLY || grip > ALIKE)) grip = 1;
     }
 
-    /** How much grip this floor has, compared with the one where the robot was tuned. 1 means the same. */
+    /**
+     * How much grip this floor has, compared with the one where the robot was tuned. 1 means the same. While it is being tuned, this
+     * is {@link DriveModel#holds}.
+     */
     double grip() {
         return grip;
     }
