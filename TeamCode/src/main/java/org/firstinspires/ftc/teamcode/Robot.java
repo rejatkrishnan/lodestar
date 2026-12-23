@@ -16,15 +16,17 @@ import io.github.rejatkrishnan.lodestar.season.Biobuzz;
  */
 public class Robot extends LodestarRobot {
 
-    // STEP 4 (later): mechanisms. Take away the // in front of the ones you have.
+    // STEP 4 (later): mechanisms. Take away the // in front of the ones you have, and change the names.
+    // Then run "Lodestar 5: Tune Mechanisms" on the Driver Station. It measures the rest.
     //
     // public final Roller intake = add(new Roller("intake"));
-    // public final Flywheel launcher = add(new Flywheel("launcher").maxRpm(6000)
+    // public final Flywheel launcher = add(new Flywheel("launcher")
     //         .shot(28, 2600)      // 28 inches from the HIVE, spin at 2600 RPM
     //         .shot(60, 3300));
+    // public final PositionMotor lift = add(PositionMotor.lift("lift"));     // inches, 0 is the bottom
+    // public final PositionMotor arm = add(PositionMotor.arm("arm"));        // degrees, 0 is level
+    // public final PositionMotor turret = add(PositionMotor.turret("turret")); // degrees, 0 is ahead
     // public final Positions claw = add(new Positions("claw").at("open", 0.20).at("closed", 0.55));
-    // public final PositionMotor lift = add(new PositionMotor("lift")
-    //         .ticksPerUnit(100).limits(0, 26).speed(40, 200).gravity(0.08));
 
     public Robot() {
         // STEP 1: the four drive motors. Their directions do not matter. Auto Tune finds them.

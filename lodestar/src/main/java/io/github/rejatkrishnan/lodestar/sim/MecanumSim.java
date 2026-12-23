@@ -28,6 +28,7 @@ public final class MecanumSim implements Drivetrain, Clock {
     private final double[] wheel = new double[4];
     private final double[] power = new double[4];
     private double sag;
+    private double wall = Double.MAX_VALUE, halfLength, halfWidth;
 
     private final double[][] queue = new double[64][5];
     private int queueHead, queueTail;
@@ -46,6 +47,13 @@ public final class MecanumSim implements Drivetrain, Clock {
         vx = vy = omega = 0;
         for (int i = 0; i < 4; i++) wheel[i] = power[i] = 0;
         queueHead = queueTail = 0;
+    }
+
+    /** Puts walls around the field, so the robot cannot leave it. Sizes in inches. */
+    public void walls(double fromCenter, double robotLength, double robotWidth) {
+        wall = fromCenter * INCH;
+        halfLength = robotLength / 2 * INCH;
+        halfWidth = robotWidth / 2 * INCH;
     }
 
     /** Instantly changes the velocity, like being hit by another robot. Field frame, inches/second. */
@@ -139,6 +147,16 @@ public final class MecanumSim implements Drivetrain, Clock {
         x += vx * STEP;
         y += vy * STEP;
         heading += omega * STEP;
+        double roomX = wall - Math.abs(cos) * halfLength - Math.abs(sin) * halfWidth;
+        double roomY = wall - Math.abs(sin) * halfLength - Math.abs(cos) * halfWidth;
+        if (Math.abs(x) > roomX) {
+            x = Math.signum(x) * roomX;
+            if (vx * x > 0) vx = 0;
+        }
+        if (Math.abs(y) > roomY) {
+            y = Math.signum(y) * roomY;
+            if (vy * y > 0) vy = 0;
+        }
         time += STEP;
     }
 

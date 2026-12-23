@@ -191,7 +191,10 @@ public final class PathFollower {
         // Across the path: bend with it, and close the error without overshooting.
         double room = tuning.correctionShare * Math.min(model.maxAccelX, model.maxAccelY);
         double wantAcross = approach(-crossTrack, tuning.positionGain(), room);
-        double fixAcross = clamp((wantAcross - across) * tuning.velocityGain(), room);
+        double fixAcross = (wantAcross - across) * tuning.velocityGain();
+        // Tires hold better when they slow the robot down than when they speed it up.
+        double stopping = tuning.correctionShare * Math.min(model.maxBrakeX, model.maxBrakeY);
+        fixAcross = clamp(fixAcross, fixAcross * across < 0 ? Math.max(room, stopping) : room);
         double bend = at.curvature * progress * along;
 
         // Turning: rotate with the path, plus correction.
@@ -204,13 +207,14 @@ public final class PathFollower {
         double horizon = 1 / (tuning.velocityGain() * 1.4);
         targetSpeed = Math.min(plannedSpeed(s + Math.max(0, progress) * horizon), pathSpeedCap);
         double off = Math.abs(crossTrack);
-        if (off > 3) targetSpeed *= Math.max(0.25, 1 - (off - 3) / 9);
+        if (off > 1) targetSpeed *= Math.max(0.25, 1 - (off - 1) / 8);
         double wantAccel = (targetSpeed - along) / horizon;
 
         double ux = at.tx * c + at.ty * sn, uy = -at.tx * sn + at.ty * c;
         double wx = -uy, wy = ux; // across, in the robot frame
         double turnPerAlong = at.headingRate;
         double aim = Math.max(along, 4);
+        double mustBrake = Math.min(0, wantAccel + 20);
         double scale = 1;
         double accel = 0;
         for (int k = 0; k < 12; k++) {
@@ -220,7 +224,8 @@ public final class PathFollower {
                     wx * a, wy * a, turnWithPath + fixTurn * scale,
                     ux, uy, turnPerAlong,
                     observer.disturbanceX(), observer.disturbanceY(), observer.disturbanceTurn());
-            boolean fits = solver.range(volts, SpeedPlan.LAUNCH, 1.0);
+            // When the robot must brake and correct at once, both get the same share of the grip.
+            boolean fits = solver.range(volts, SpeedPlan.LAUNCH, 1.0) && solver.lo <= mustBrake * scale;
             accel = Math.max(solver.lo, Math.min(solver.hi, wantAccel));
             if (fits) break;
             accel = Math.min(0, wantAccel);

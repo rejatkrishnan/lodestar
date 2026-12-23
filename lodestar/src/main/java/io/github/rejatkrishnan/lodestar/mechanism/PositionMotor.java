@@ -194,7 +194,7 @@ public final class PositionMotor extends Mechanism {
         position = goal = planned = start;
         plannedSpeed = 0;
         holding = byHand = false;
-        if (kP < 0) kP = 6 / topSpeed;
+        if (kP < 0 && isSetUp()) kP = 6 / topSpeed;
     }
 
     /** False until it has been tuned or given {@link #ticksPerUnit}. Until then it will not move. */
@@ -533,6 +533,23 @@ public final class PositionMotor extends Mechanism {
     /** Names of its motors in the robot configuration. */
     public String[] motorNames() {
         return names.clone();
+    }
+
+    /** Stands in for the tuner in the simulator, so that a mechanism nobody has tuned yet still moves. */
+    public void guessNumbers() {
+        if (isSetUp()) return;
+        boolean lift = shape().equals("lift"), arm = shape().equals("arm");
+        ticksPerUnit = lift ? 100 : 6;
+        if (!limitsWritten) {
+            min = lift ? 0 : arm ? -30 : -150;
+            max = lift ? 26 : arm ? 120 : 150;
+        }
+        if (!speedWritten) {
+            topSpeed = lift ? 40 : 240;
+            accel = lift ? 200 : 900;
+        }
+        if (gravity == 0 && !shape().equals("turret")) gravity = 0.1;
+        if (kP < 0) kP = 6 / topSpeed;
     }
 
     /** Sets up simulated motors that match the numbers written in the code. */

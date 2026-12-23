@@ -20,21 +20,12 @@ public class ExampleRobot extends LodestarRobot {
     public final Roller intake = add(new Roller("intake"));
 
     public final Flywheel launcher = add(new Flywheel("launcher")
-            .maxRpm(6000)
             .shot(28, 2600)     // 28 inches from the HIVE, spin at 2600 RPM
             .shot(60, 3300));
 
-    public final PositionMotor lift = add(new PositionMotor("lift")
-            .ticksPerUnit(120)  // encoder ticks per inch
-            .limits(0, 22)
-            .speed(30, 120)     // inches per second, inches per second squared
-            .gravity(0.10));
+    public final PositionMotor lift = add(PositionMotor.lift("lift"));  // inches, 0 is the bottom
 
-    public final PositionMotor arm = add(new PositionMotor("arm")
-            .ticksPerUnit(8)    // encoder ticks per degree
-            .limits(-20, 110)
-            .speed(200, 700)
-            .armGravity(0.12));
+    public final PositionMotor arm = add(PositionMotor.arm("arm"));     // degrees, 0 is level
 
     public final Positions claw = add(new Positions("claw").at("open", 0.20).at("closed", 0.55).startAt("closed"));
 

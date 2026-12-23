@@ -30,7 +30,9 @@ public final class SimMotor implements MotorIO {
     private double ticksPerDegree, degreesAtZero;
     private SimMotor shaft; // another motor turning the same shaft, or null
     private int motorsOnShaft = 1;
-    private double asked, power, wait, position, speed, others;
+    private double asked, power, time, position, speed, others;
+    private final double[] sentPower = new double[64], sentAt = new double[64]; // on their way to the motor
+    private int oldest, newest;
     private boolean reversed;
 
     /** Turns the same shaft as another motor, whose encoder is the one that counts. */
@@ -62,7 +64,8 @@ public final class SimMotor implements MotorIO {
         double p = Math.max(-1, Math.min(1, newPower)) * sign();
         if (p == asked) return;
         asked = p;
-        wait = delay;
+        sentPower[newest % 64] = p;
+        sentAt[newest++ % 64] = time;
     }
 
     private int sign() {
@@ -90,8 +93,8 @@ public final class SimMotor implements MotorIO {
 
     void advance(double dt, double volts) {
         for (double t = 0; t < dt - 1e-9; t += STEP) {
-            wait -= STEP;
-            if (wait <= 0) power = asked;
+            time += STEP;
+            while (oldest < newest && time - sentAt[oldest % 64] >= delay) power = sentPower[oldest++ % 64];
             if (shaft != null) continue;
             double total = (power + others) / motorsOnShaft;
             double gravity = ticksPerDegree == 0 ? pull

@@ -8,6 +8,8 @@ import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarAuto;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarOpMode;
+import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
@@ -142,10 +144,14 @@ public final class Simulator implements Dashboard.Runner {
             opMode.gamepad2 = new Gamepad();
             LodestarRobot robot = opMode.robot();
             hardware = new SimHardware(new SimConfig(), 1);
+            hardware.sim.walls(70.5, robot.length(), robot.width());
             hardware.saveCalibration(calibrationFor(robot));
             robot.showLive(opMode);
             Dashboard.showOpMode(name);
             robot.connect(hardware);
+            for (Mechanism m : robot.mechanisms()) {
+                if (m instanceof PositionMotor) ((PositionMotor) m).guessNumbers();
+            }
             hardware.matchMechanisms(robot);
             redTipped = false;
             if (hardware.field != null && robot.game() instanceof Biobuzz) Biobuzz.lean(hardware.field, false, false);

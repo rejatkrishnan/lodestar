@@ -56,6 +56,22 @@ public class AutoTunerTest {
         assertNull(tuner.result());
     }
 
+    /** The Driver Station tells people to clear 3 tiles by 3 tiles, so the robot must stay inside that. */
+    @Test
+    public void staysInsideThreeTiles() {
+        SimHardware h = new SimHardware(new SimConfig(), 5);
+        TestRobot robot = new TestRobot(false, false);
+        robot.connect(h);
+        AutoTuner tuner = new AutoTuner(robot);
+        double furthest = 0;
+        while (!tuner.step()) {
+            h.advance(0.010);
+            furthest = Math.max(furthest, Math.max(Math.abs(h.truePose().x), Math.abs(h.truePose().y)));
+        }
+        System.out.printf("The auto-tuner moved the robot's center %.1f in from where it started%n", furthest);
+        assertTrue("moved " + furthest + " in", furthest < 26);
+    }
+
     @Test
     public void calibrationSurvivesFilesAndText() throws Exception {
         java.util.Map<String, Double> lift = new java.util.LinkedHashMap<>();

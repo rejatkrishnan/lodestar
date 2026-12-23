@@ -18,7 +18,6 @@ import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
-import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
