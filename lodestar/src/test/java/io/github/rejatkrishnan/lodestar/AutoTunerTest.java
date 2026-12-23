@@ -141,6 +141,19 @@ public class AutoTunerTest {
         }
     }
 
+    /** The battery's voltage drops while the motors push. Asking the hub for it takes time, so that is worked out in between. */
+    @Test
+    public void findsHowFarTheBatteryDrops() {
+        for (double resistance : new double[] {0.04, 0.15}) {
+            SimConfig c = new SimConfig();
+            c.batteryResistance = resistance;
+            AutoTuner tuner = TestRobot.tune(new TestRobot(false, false), new SimHardware(c, 1));
+            assertNotNull(tuner.problem(), tuner.result());
+            double drops = resistance * c.stallCurrent / 12;
+            assertEquals(drops, tuner.result().model.batterySag, 0.25 * drops);
+        }
+    }
+
     /** Light and heavy, slow and fast, grippy and slippery, wired in every way, with slow and quick loops. */
     @Test
     public void tunesManyDifferentRobots() {
@@ -202,7 +215,7 @@ public class AutoTunerTest {
         java.util.Map<String, Double> lift = new java.util.LinkedHashMap<>();
         lift.put("ticksPerUnit", 123.456);
         RobotCalibration tuned = TestRobot.tunedOnce();
-        DriveModel uneven = tuned.model.withWeight(0.15, -0.1, 0.05).withBatterySag(0.07);
+        DriveModel uneven = tuned.model.withHolds(1.23).withWeight(0.15, -0.1, 0.05).withBatterySag(0.07);
         RobotCalibration c = tuned.withDrive(tuned.motorReversed, tuned.pods, uneven).withMechanism("lift", lift);
         File f = new File(folder.getRoot(), "deep/calibration.properties");
         c.save(f);
@@ -218,20 +231,21 @@ public class AutoTunerTest {
         assertEquals(a.kAy, b.kAy, 1e-5);
         assertEquals(a.maxBrakeX, b.maxBrakeX, 1e-3);
         assertEquals(a.latency, b.latency, 1e-5);
+        assertEquals(a.holds, b.holds, 1e-5);
         assertEquals(a.twist, b.twist, 1e-5);
         assertEquals(a.weightAhead, b.weightAhead, 1e-5);
         assertEquals(a.weightLeft, b.weightLeft, 1e-5);
         assertEquals(a.batterySag, b.batterySag, 1e-5);
     }
 
-    /** Teams have files from before Auto Tune measured the weight on each wheel and the battery. */
+    /** Teams have files from before Auto Tune measured the battery, the weight on each wheel and how much the wheels hold. */
     @Test
     public void aCalibrationFromAnOlderVersionStillWorks() throws Exception {
         RobotCalibration tuned = TestRobot.tunedOnce();
-        String old = tuned.toText().replaceAll("drive[.](weight|batterySag)[^;]*; ", "");
-        assertFalse(old, old.contains("weight") || old.contains("Sag"));
+        String old = tuned.toText().replaceAll("drive[.](weight|batterySag|holds)[^;]*; ", "");
+        assertFalse(old, old.contains("weight") || old.contains("Sag") || old.contains("holds"));
         RobotCalibration c = RobotCalibration.parse(old);
         assertTrue(c.tuned);
-        check(tuned.model.withWeight(0, 0, 0).withBatterySag(0), c.model);
+        check(tuned.model.withHolds(1).withWeight(0, 0, 0).withBatterySag(0), c.model);
     }
 }

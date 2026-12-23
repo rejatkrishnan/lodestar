@@ -5,13 +5,16 @@ import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.SlowHub;
+import io.github.rejatkrishnan.lodestar.TestRobot;
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.sim.SimMotor;
 import org.junit.Test;
 
-/** A launcher on a robot as they are: nobody tuned it, the hub answers when it likes, and each ball slows it down. */
+/** A launcher as they are: nobody tuned it, the hub answers when it likes, and each ball slows it down. */
 public class LauncherTest {
     private static final class Robot extends LodestarRobot {
         final Flywheel launcher = add(new Flywheel("launcher"));
@@ -30,6 +33,7 @@ public class LauncherTest {
     /** @param slowness seconds the wheel needs for two thirds of its top speed */
     private void build(double slowness) {
         world = new SimHardware(new SimConfig(), 1);
+        world.saveCalibration(TestRobot.tunedOnce());
         SlowHub hub = new SlowHub(world);
         hub.readEncodersSlowly();
         robot = new Robot();
@@ -89,6 +93,27 @@ public class LauncherTest {
             while (world.sim.seconds() < 3) loopOnce();
             holds(3000, 120);
         }
+    }
+
+    /** The drive wheels take volts from it whenever they push. It is told at once, long before it gets slower. */
+    @Test
+    public void keepsItsSpeedWhileTheRobotDrives() {
+        build(0.6);
+        robot.drive.setPose(Pose.ZERO);
+        robot.launcher.set(3000);
+        while (world.sim.seconds() < 3) loopOnce();
+        double sum = 0;
+        int loops = 0;
+        for (int k = 0; k < 6; k++) {
+            Command drive = robot.drive.goTo(k % 2 == 0 ? 45 : 0, 0, 0);
+            robot.run(drive);
+            while (robot.scheduler().isRunning(drive)) {
+                loopOnce();
+                sum += Math.pow(rpm() - 3000, 2);
+                loops++;
+            }
+        }
+        assertEquals(0, Math.sqrt(sum / loops), 7);
     }
 
     /** It must not take the time in which a ball blocked it for its own weight. */

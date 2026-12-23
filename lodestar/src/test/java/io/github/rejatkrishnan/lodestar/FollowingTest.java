@@ -215,6 +215,84 @@ public class FollowingTest {
         }
     }
 
+    /** On a floor that is only a little dusty the wheels hardly slip when the robot takes off, but it cannot brake as hard. */
+    @Test
+    public void stopsInTimeOnEveryFloor() {
+        String[] kinds = {"plain", "heavy", "light", "grippy", "slick", "tall", "tired battery"};
+        for (int kind = 0; kind < kinds.length; kind++) {
+            RobotCalibration tuned = TestRobot.tune(new TestRobot(false, false), new SimHardware(body(kind), 1)).result();
+            for (double share : new double[] {0.35, 0.5, 0.6, 0.7, 0.85}) {
+                for (int seed = 1; seed <= 4; seed++) {
+                    SimConfig c = body(kind);
+                    c.grip *= share;
+                    hardware = new SimHardware(c, seed);
+                    hardware.saveCalibration(tuned);
+                    robot = new TestRobot(false, false);
+                    robot.connect(hardware);
+                    Pose from = Pose.of(0, -50, seed % 2 == 0 ? 90 : 0);
+                    hardware.place(from);
+                    robot.drive.setPose(from);
+                    Command drive = robot.drive.follow(Path.from(from).lineTo(0, 20).build());
+                    robot.run(drive);
+                    double past = 0;
+                    while (robot.scheduler().isRunning(drive)) {
+                        step();
+                        past = Math.max(past, hardware.sim.truePose().y - 20);
+                        assertTrue("took too long", hardware.sim.seconds() < 8);
+                    }
+                    assertEquals(kinds[kind] + " robot, " + share + " of the grip, slid past the end", 0, past, 0.45);
+                }
+            }
+        }
+    }
+
+    private static SimConfig body(int kind) {
+        SimConfig c = new SimConfig();
+        if (kind == 1 || kind == 2) {
+            c.mass *= kind == 1 ? 1.4 : 0.7;
+            c.inertia *= kind == 1 ? 1.4 : 0.7;
+        } else if (kind == 3 || kind == 4) {
+            c.grip *= kind == 3 ? 1.2 : 0.7;
+        } else if (kind == 5) {
+            c.mass = 11;
+            c.inertia = 0.3;
+            c.halfWheelbase = 0.12;
+            c.comHeight = 0.18;
+        } else if (kind == 6) {
+            c.batteryResistance = 0.12;
+        }
+        return c;
+    }
+
+    /** It used to brake a little long before it had to, let go again, and then brake hard. */
+    @Test
+    public void brakesInOneGo() {
+        double gentlest = 0;
+        for (int seed = 1; seed <= 8; seed++) {
+            hardware = new SimHardware(new SimConfig(), seed);
+            hardware.saveCalibration(TestRobot.tunedOnce());
+            robot = new TestRobot(false, false);
+            robot.connect(hardware);
+            Pose from = Pose.of(0, -50, seed % 2 == 0 ? 90 : 0);
+            hardware.place(from);
+            robot.drive.setPose(from);
+            Command drive = robot.drive.follow(Path.from(from).lineTo(0, 20).build());
+            robot.run(drive);
+            double fastest = 0, before = 0, least = Double.MAX_VALUE;
+            boolean brakes = false;
+            while (robot.scheduler().isRunning(drive)) {
+                for (int i = 0; i < 4; i++) step();
+                double speed = hardware.sim.trueVelocity().speed();
+                fastest = Math.max(fastest, speed);
+                if (brakes && speed > 12) least = Math.min(least, (before - speed) / 0.048);
+                brakes |= speed < 0.93 * fastest;
+                before = speed;
+            }
+            gentlest += least / 8;
+        }
+        assertTrue("braked with only " + gentlest + " in/s^2 for a moment", gentlest > 105);
+    }
+
     /** A heavy robot is slow as well, and so is one that is told to take it easy. Both can brake as usual. */
     @Test
     public void aSlowRobotDoesNotBlameTheFloor() {

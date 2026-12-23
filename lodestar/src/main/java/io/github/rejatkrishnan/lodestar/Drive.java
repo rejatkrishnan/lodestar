@@ -613,7 +613,7 @@ public final class Drive {
     }
 
     private void handPowers(double[] p) {
-        double t = handTurn;
+        double t = handTurn, battery = Math.max(8, voltsNow);
         boolean blind = isBlind();
         if (!Double.isNaN(lockedHeading) && !blind) {
             double error = Angles.wrap(lockedHeading - estimator.pose().heading);
@@ -621,15 +621,15 @@ public final class Drive {
             if (Math.abs(error) < Math.toRadians(0.6) && Math.abs(velocity().omega) < 0.1) want = 0;
             double v = model.kVw * want + model.kAw * 10 * (want - velocity().omega)
                     + Math.signum(want) * Math.min(1, Math.abs(want) / 0.2) * model.kSw;
-            t = v / Math.max(8, volts);
+            t = v / battery;
         }
         t = Math.max(-1, Math.min(1, t));
-        double f = handForward, l = handLeft, v = Math.max(8, volts), most = tuning.hardestPush();
+        double f = handForward, l = handLeft, most = tuning.hardestPush();
         Twist now = velocity();
         boolean gentle = tuning.limitsAcceleration() && !blind;
         if (gentle) {
-            f = MotorDriver.gently(f * v, now.vx, model.kSx, model.kVx, model.kAx * most) / v;
-            l = MotorDriver.gently(l * v, now.vy, model.kSy, model.kVy, model.kAy * most) / v;
+            f = MotorDriver.gently(f * battery, now.vx, model.kSx, model.kVx, model.kAx * most) / battery;
+            l = MotorDriver.gently(l * battery, now.vy, model.kSy, model.kVy, model.kAy * most) / battery;
         }
         p[0] = f - l - t;
         p[1] = f + l + t;
@@ -640,10 +640,10 @@ public final class Drive {
         for (int i = 0; i < 4; i++) p[i] /= max;
         if (!gentle) return;
         double bx = model.kVx * now.vx, by = model.kVy * now.vy, bw = model.kVw * now.omega;
-        p[0] = drivers[0].power(p[0] * v, bx - by - bw, v);
-        p[1] = drivers[1].power(p[1] * v, bx + by + bw, v);
-        p[2] = drivers[2].power(p[2] * v, bx + by - bw, v);
-        p[3] = drivers[3].power(p[3] * v, bx - by + bw, v);
+        p[0] = drivers[0].power(p[0] * battery, bx - by - bw, battery);
+        p[1] = drivers[1].power(p[1] * battery, bx + by + bw, battery);
+        p[2] = drivers[2].power(p[2] * battery, bx + by - bw, battery);
+        p[3] = drivers[3].power(p[3] * battery, bx - by + bw, battery);
     }
 
     /** Stops the wheels and cameras. Called when the OpMode ends. */
