@@ -36,6 +36,7 @@ import java.util.Map;
  */
 public abstract class Mechanism {
     private final String name;
+    private Devices devices;
 
     protected Mechanism(String name) {
         this.name = name;
@@ -120,13 +121,19 @@ public abstract class Mechanism {
 
     /** For internal use. */
     public final void doConnect(Devices devices, Map<String, Double> tuned) {
+        this.devices = devices;
         if (tuned != null && !tuned.isEmpty()) useTuning(tuned);
         connect(devices);
     }
 
     /** For internal use. */
     public final Map<String, Double> doTune(TuningConsole console) {
-        return tune(console);
+        devices.readVoltageOften(true);
+        try {
+            return tune(console);
+        } finally {
+            devices.readVoltageOften(false);
+        }
     }
 
     /** For internal use. */

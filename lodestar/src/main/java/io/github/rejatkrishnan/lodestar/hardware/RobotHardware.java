@@ -27,9 +27,6 @@ public interface RobotHardware extends Devices {
 
     TagCamera limelight(String name, CameraMount mount, TagMap map);
 
-    /** Reads the battery on every loop instead of now and then. The auto-tuner needs this. */
-    default void readVoltageOften(boolean often) {}
-
     /**
      * The hub's own gyro: a heading in radians that counts on past a half turn, or NaN when it does not answer. Null if
      * there is none.

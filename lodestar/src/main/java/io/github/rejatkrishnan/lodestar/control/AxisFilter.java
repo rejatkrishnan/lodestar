@@ -1,7 +1,5 @@
 package io.github.rejatkrishnan.lodestar.control;
 
-import java.util.Arrays;
-
 /**
  * Splits the speed measured in one direction into how fast the whole robot moves and how fast it rocks on its
  * wheels.
@@ -40,9 +38,16 @@ final class AxisFilter {
 
     private final double scale; // squared
     private final double pushing, rocking, rough;
-    private final double[][] p = new double[4][4], next = new double[4][4]; // how unsure each of the four is
-    private final double[][] f = new double[4][4];
-    private final double[] gain = new double[4];
+
+    // How unsure it is of each of the four, and how much two of them are wrong together. 0 is the speed, 1 the push, 2 how fast the
+    // robot swings and 3 how far. This runs for many filters on every loop, so there are no tables and no loops here.
+    private double p00, p01, p02, p03, p11, p12, p13, p22, p23, p33;
+
+    // What becomes of the swing in one step: how fast it is comes from how fast and how far it was, and how far does, too.
+    private double fastFromFast, fastFromFar, farFromFast, farFromFar;
+
+    /** How much of a surprise each of the four takes over. */
+    private double gain0, gain1, gain2, gain3;
 
     /** @param scale how large numbers are in this direction, compared with inches */
     AxisFilter(double scale) {
@@ -64,17 +69,21 @@ final class AxisFilter {
         this.pushing = pushing;
         this.rocking = rocking;
         this.rough = rough;
-        f[0][0] = f[1][1] = 1;
         reset(0);
     }
 
     void reset(double measured) {
         speed = measured;
         push = rock = rockSpeed = 0;
-        for (double[] row : p) Arrays.fill(row, 0);
-        p[0][0] = 9 * scale;
-        p[1][1] = 400 * scale;
-        p[2][2] = scale;
+        startAgain();
+    }
+
+    /** Knows nothing yet about how the robot moves. */
+    void startAgain() {
+        p01 = p02 = p03 = p12 = p13 = p23 = p33 = 0;
+        p00 = 9 * scale;
+        p11 = 400 * scale;
+        p22 = scale;
     }
 
     /**
@@ -86,72 +95,87 @@ final class AxisFilter {
         // Drive on, and swing on.
         moveOn(dt);
         speed += (accel + push) * dt;
-        double swung = f[2][2] * rockSpeed + f[2][3] * rock;
-        rock = f[3][2] * rockSpeed + f[3][3] * rock;
-        rockSpeed = swung;
+        double swings = fastFromFast * rockSpeed + fastFromFar * rock;
+        rock = farFromFast * rockSpeed + farFromFar * rock;
+        rockSpeed = swings;
 
         // Share what the sensors say between the four.
         off = measured - speed - rockSpeed;
-        hit = off * off > HIT * HIT * usual;
-        if (hit) {
-            p[0][0] += off * off;
-            usual += off * off;
-        }
-        settle();
-        speed += gain[0] * off;
-        push += gain[1] * off;
-        rockSpeed += gain[2] * off;
-        rock += gain[3] * off;
+        settle(off * off);
+        speed += gain0 * off;
+        push += gain1 * off;
+        rockSpeed += gain2 * off;
+        rock += gain3 * off;
     }
 
-    /** How much less sure it is of the four after some more time. */
-    private void moveOn(double dt) {
+    /** How much less sure it is of the four after some more time. Then comes {@link #settle}. */
+    void moveOn(double dt) {
         double w = 2 * Math.PI * rocks, fade = SETTLES * w, swing = w * Math.sqrt(1 - SETTLES * SETTLES);
         double e = Math.exp(-fade * dt), c = Math.cos(swing * dt), s = Math.sin(swing * dt) / swing;
-        f[0][1] = dt;
-        f[2][2] = e * (c - fade * s);
-        f[2][3] = -e * w * w * s;
-        f[3][2] = e * s;
-        f[3][3] = e * (c + fade * s);
-        multiply(f, p, next, false);
-        multiply(next, f, p, true);
-        p[0][0] += DRIVING * scale * dt;
-        p[1][1] += pushing * scale * dt;
-        p[2][2] += rocking * scale * dt;
-        usual = p[0][0] + 2 * p[0][2] + p[2][2] + rough * scale;
-    }
-
-    /** What a reading counts for with each of the four, and how sure it is after that. */
-    private void settle() {
-        for (int i = 0; i < 4; i++) gain[i] = (p[i][0] + p[i][2]) / usual;
-        for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) next[i][j] = p[i][j] - gain[i] * (p[0][j] + p[2][j]);
-        for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) p[i][j] = (next[i][j] + next[j][i]) / 2;
+        double a = fastFromFast = e * (c - fade * s), b = fastFromFar = -e * w * w * s;
+        double g = farFromFast = e * s, h = farFromFar = e * (c + fade * s);
+        double p11 = this.p11, p12 = this.p12, p13 = this.p13, p22 = this.p22, p23 = this.p23, p33 = this.p33;
+        double p02 = this.p02 + dt * p12, p03 = this.p03 + dt * p13;
+        p00 += dt * (2 * p01 + dt * p11) + DRIVING * scale * dt;
+        p01 += dt * p11;
+        this.p11 = p11 + pushing * scale * dt;
+        this.p02 = a * p02 + b * p03;
+        this.p03 = g * p02 + h * p03;
+        this.p12 = a * p12 + b * p13;
+        this.p13 = g * p12 + h * p13;
+        this.p22 = a * a * p22 + 2 * a * b * p23 + b * b * p33 + rocking * scale * dt;
+        this.p23 = a * g * p22 + (a * h + b * g) * p23 + b * h * p33;
+        this.p33 = g * g * p22 + 2 * g * h * p23 + h * h * p33;
+        usual = p00 + 2 * this.p02 + this.p22 + rough * scale;
     }
 
     /**
-     * Gets ready to follow many robots that only differ in how they are pushed. All that this takes much work for is the same for
-     * them. Then call {@link #follow(double[], double, double, double)} for each.
+     * What a reading counts for with each of the four, and how sure it is of them after that.
+     *
+     * @param squared how far off the filter was, squared. If that is far more than usual, only the reading counts.
      */
-    void prepare(double dt) {
-        moveOn(dt);
-        settle();
+    void settle(double squared) {
+        hit = squared > HIT * HIT * usual;
+        if (hit) {
+            p00 += squared;
+            usual += squared;
+        }
+        double h0 = p00 + p02, h1 = p01 + p12, h2 = p02 + p22, h3 = p03 + p23;
+        double g0 = gain0 = h0 / usual, g1 = gain1 = h1 / usual, g2 = gain2 = h2 / usual, g3 = gain3 = h3 / usual;
+        p00 -= g0 * h0;
+        p01 -= g0 * h1;
+        p02 -= g0 * h2;
+        p03 -= g0 * h3;
+        p11 -= g1 * h1;
+        p12 -= g1 * h2;
+        p13 -= g1 * h3;
+        p22 -= g2 * h2;
+        p23 -= g2 * h3;
+        p33 -= g3 * h3;
     }
 
     /**
-     * Follows one of many robots, see {@link #prepare}.
+     * Lets one of many robots drive on. They only differ in how they are pushed and in what the sensors say. All that takes much work
+     * is the same for them, so {@link #moveOn} and {@link #settle} are called once for all, before and after this.
      *
      * @param robot its speed, push, rockSpeed and rock, which this changes
      * @return how far off it was
      */
-    double follow(double[] robot, double measured, double accel, double dt) {
-        double speed = robot[0] + (accel + robot[1]) * dt;
-        double rockSpeed = f[2][2] * robot[2] + f[2][3] * robot[3], rock = f[3][2] * robot[2] + f[3][3] * robot[3];
-        double off = measured - speed - rockSpeed;
-        robot[0] = speed + gain[0] * off;
-        robot[1] += gain[1] * off;
-        robot[2] = rockSpeed + gain[2] * off;
-        robot[3] = rock + gain[3] * off;
-        return off;
+    double foretell(double[] robot, double measured, double accel, double dt) {
+        double fast = robot[2], far = robot[3], speed = robot[0] + (accel + robot[1]) * dt;
+        double swings = fastFromFast * fast + fastFromFar * far;
+        robot[0] = speed;
+        robot[2] = swings;
+        robot[3] = farFromFast * fast + farFromFar * far;
+        return measured - speed - swings;
+    }
+
+    /** Puts one of those robots right, after it was so far off. */
+    void correct(double[] robot, double off) {
+        robot[0] += gain0 * off;
+        robot[1] += gain1 * off;
+        robot[2] += gain2 * off;
+        robot[3] += gain3 * off;
     }
 
     /**
@@ -164,13 +188,12 @@ final class AxisFilter {
      * @return how much of the last surprise it would explain
      */
     double trace(double[][] trace, int k, double accel, double dt) {
-        double speed = trace[0][k] + (trace[1][k] + accel) * dt, push = trace[1][k];
-        double swings = f[2][2] * trace[2][k] + f[2][3] * trace[3][k], swung = f[3][2] * trace[2][k] + f[3][3] * trace[3][k];
-        double seen = speed + swings;
-        trace[0][k] = speed - gain[0] * seen;
-        trace[1][k] = push - gain[1] * seen;
-        trace[2][k] = swings - gain[2] * seen;
-        trace[3][k] = swung - gain[3] * seen;
+        double push = trace[1][k], fast = trace[2][k], far = trace[3][k], speed = trace[0][k] + (push + accel) * dt;
+        double swings = fastFromFast * fast + fastFromFar * far, seen = speed + swings;
+        trace[0][k] = speed - gain0 * seen;
+        trace[1][k] = push - gain1 * seen;
+        trace[2][k] = swings - gain2 * seen;
+        trace[3][k] = farFromFast * fast + farFromFar * far - gain3 * seen;
         return seen;
     }
 
@@ -180,16 +203,5 @@ final class AxisFilter {
         push += times * trace[1][k];
         rockSpeed += times * trace[2][k];
         rock += times * trace[3][k];
-    }
-
-    /** out = a b, or a b' when flipped. */
-    private static void multiply(double[][] a, double[][] b, double[][] out, boolean flipped) {
-        for (int i = 0; i < 4; i++) {
-            for (int j = 0; j < 4; j++) {
-                double sum = 0;
-                for (int k = 0; k < 4; k++) sum += a[i][k] * (flipped ? b[j][k] : b[k][j]);
-                out[i][j] = sum;
-            }
-        }
     }
 }

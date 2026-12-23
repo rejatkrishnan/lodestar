@@ -26,6 +26,9 @@ public final class WheelSolver {
     /** When less than this share of a push arrives, nobody can steer against that. And a wheel that carries less than this just turns. */
     private static final double LEAST = 0.3, LIFTED = 0.15;
 
+    /** Whoever corrects a push changes how the wheels slip, so it is corrected so many times. Once more would hardly change anything. */
+    private static final int ROUNDS = 2;
+
     private final DriveModel m;
     private final WheelLoads loads; // or null
 
@@ -166,20 +169,22 @@ public final class WheelSolver {
     public void powers(double alongAccel, double volts, MotorDriver[] drivers, double[] out) {
         double x = wishX + morePushX * alongAccel, y = wishY + morePushY * alongAccel, w = wishW + moreW * alongAccel;
         if (loads != null) {
-            double leanX = WheelLoads.leans(x), leanY = WheelLoads.leans(y);
+            double leanX = WheelLoads.leans(x), leanY = WheelLoads.leans(y), wantsX = x, wantsY = y, wantsW = w;
             loads.carry(leanX, leanY, loads.uneven, carries);
-            share(x, y, w, volts);
-            // The wheels that carry little slip more than the others, and then the robot turns or slides to the side. Steer against
-            // that. But never push harder along the path because of it: that would take from the steering what it needs.
-            double arrives = Math.max(LEAST, loads.act(push, leanX, leanY, loads.uneven, does));
-            double missX = m.kAx * (x - does[0] / arrives), alongX = m.kAx * morePushX;
-            double missY = m.kAy * (y - does[1] / arrives), alongY = m.kAy * morePushY;
-            double missW = m.kAw * (w - does[2] / arrives), alongW = m.kAw * moreW;
-            double along = (missX * alongX + missY * alongY + missW * alongW)
-                    / (alongX * alongX + alongY * alongY + alongW * alongW + 1e-12);
-            x += (missX - along * alongX) / m.kAx;
-            y += (missY - along * alongY) / m.kAy;
-            w += (missW - along * alongW) / m.kAw;
+            for (int round = 0; round < ROUNDS; round++) {
+                share(x, y, w, volts);
+                // The wheels that carry little slip more than the others, and then the robot turns or slides to the side. Steer against
+                // that. But never push harder along the path because of it: that would take from the steering what it needs.
+                double arrives = Math.max(LEAST, loads.act(push, leanX, leanY, loads.uneven, does));
+                double missX = m.kAx * (wantsX - does[0] / arrives), alongX = m.kAx * morePushX;
+                double missY = m.kAy * (wantsY - does[1] / arrives), alongY = m.kAy * morePushY;
+                double missW = m.kAw * (wantsW - does[2] / arrives), alongW = m.kAw * moreW;
+                double along = (missX * alongX + missY * alongY + missW * alongW)
+                        / (alongX * alongX + alongY * alongY + alongW * alongW + 1e-12);
+                x += (missX - along * alongX) / m.kAx;
+                y += (missY - along * alongY) / m.kAy;
+                w += (missW - along * alongW) / m.kAw;
+            }
         }
         share(x, y, w, volts);
         for (int i = 0; i < 4; i++) out[i] = drivers[i].power(back[i] + rubs[i] + nets[i], back[i], volts);

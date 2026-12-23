@@ -21,6 +21,12 @@ public final class MecanumSim implements Drivetrain, Clock {
     private static final double[] FRONT = {1, 1, -1, -1};
     private static final double[] ROLLER = {-1, 1, 1, -1}; // sideways part of the roller's push
 
+    /**
+     * Walls give way a little: they push with so many newtons per meter, and so many more for each m/s. They hold back what slides
+     * along them with this share of that, and touch the robot this high above the floor, in meters.
+     */
+    private static final double WALL = 150000, SOFT = 1700, RUBS = 0.2, TOUCHES = 0.05;
+
     public final SimConfig config;
     private final double resistance, torquePerAmp, voltsPerSpeed;
 
@@ -33,7 +39,8 @@ public final class MecanumSim implements Drivetrain, Clock {
     private final double[] wheel = new double[4];
     private final double[] power = new double[4];
     private double sag, others; // volts lost, and amps for the robot's other motors
-    private double wall = Double.MAX_VALUE, halfLength, halfWidth;
+    private double wall = 1e9, halfLength, halfWidth;
+    private double wallX, wallY, wallTorque; // what the walls do to the robot, in the field's directions
 
     private final double[][] queue = new double[64][5];
     private int queueHead, queueTail;
@@ -49,6 +56,7 @@ public final class MecanumSim implements Drivetrain, Clock {
         x = pose.x * INCH;
         y = pose.y * INCH;
         heading = pose.heading;
+        comeInside();
         vx = vy = omega = 0;
         rockX = rockY = rockVx = rockVy = twist = 0;
         pitch.angle = pitch.rate = roll.angle = roll.rate = 0;
@@ -61,6 +69,38 @@ public final class MecanumSim implements Drivetrain, Clock {
         wall = fromCenter * INCH;
         halfLength = robotLength / 2 * INCH;
         halfWidth = robotWidth / 2 * INCH;
+        comeInside();
+    }
+
+    /** Somebody who puts the robot down never puts it into a wall. */
+    private void comeInside() {
+        double cos = Math.abs(Math.cos(heading)), sin = Math.abs(Math.sin(heading));
+        double roomX = wall - cos * halfLength - sin * halfWidth, roomY = wall - sin * halfLength - cos * halfWidth;
+        x = Math.max(-roomX, Math.min(roomX, x));
+        y = Math.max(-roomY, Math.min(roomY, y));
+    }
+
+    /** The walls push on every corner that touches them. So a robot that drives against one turns until its side lies flat on it. */
+    private void touchWalls(double cos, double sin) {
+        wallX = wallY = wallTorque = 0;
+        double reach = wall - halfLength - halfWidth;
+        if (Math.abs(x) < reach && Math.abs(y) < reach) return;
+        for (int i = 0; i < 4; i++) {
+            double px = FRONT[i] * halfLength, py = SIDE[i] * halfWidth, rx = px * cos - py * sin, ry = px * sin + py * cos;
+            double cornerVx = vx - omega * ry, cornerVy = vy + omega * rx;
+            double pushX = push(x + rx, cornerVx), pushY = push(y + ry, cornerVy);
+            double nx = pushX - RUBS * Math.abs(pushY) * Math.tanh(cornerVx / 0.02);
+            double ny = pushY - RUBS * Math.abs(pushX) * Math.tanh(cornerVy / 0.02);
+            wallX += nx;
+            wallY += ny;
+            wallTorque += rx * ny - ry * nx;
+        }
+    }
+
+    /** What a wall on either side does to a corner that is here and moves this fast. */
+    private double push(double at, double speed) {
+        double way = Math.signum(at), in = Math.abs(at) - wall;
+        return in <= 0 ? 0 : -way * Math.max(0, WALL * in + SOFT * speed * way);
     }
 
     /** Instantly changes the velocity, like being hit by another robot. Field frame, inches/second. */
@@ -157,13 +197,16 @@ public final class MecanumSim implements Drivetrain, Clock {
         }
         sag += ((Math.max(0, current) + others) * c.batteryResistance - sag) * STEP / 0.004;
 
-        ax += (fx / c.mass - ax) * STEP / 0.03;
-        ay += (fy / c.mass - ay) * STEP / 0.03;
-        vx += (fx * cos - fy * sin + c.pushX) / c.mass * STEP;
-        vy += (fx * sin + fy * cos + c.pushY) / c.mass * STEP;
+        touchWalls(cos, sin);
+        // The wheels push at the floor, so the robot leans. A wall pushes higher up, and takes most of that back.
+        double upright = Math.max(0, 1 - TOUCHES / c.comHeight);
+        ax += ((fx + upright * (wallX * cos + wallY * sin)) / c.mass - ax) * STEP / 0.03;
+        ay += ((fy + upright * (wallY * cos - wallX * sin)) / c.mass - ay) * STEP / 0.03;
+        vx += (fx * cos - fy * sin + c.pushX + wallX) / c.mass * STEP;
+        vy += (fx * sin + fy * cos + c.pushY + wallY) / c.mass * STEP;
         double give = Math.toRadians(c.twistGive);
         twist += (omega - Math.abs(omega) * twist / give) * STEP;
-        omega += (torque - c.twistDrag * twist / give) / c.inertia * STEP;
+        omega += (torque - c.twistDrag * twist / give + wallTorque) / c.inertia * STEP;
         double w = 2 * Math.PI * c.rockFrequency;
         rockVx += (c.rockShare * fx / c.mass - 2 * c.rockDamping * w * rockVx - w * w * rockX) * STEP;
         rockVy += (c.rockShare * fy / c.mass - 2 * c.rockDamping * w * rockVy - w * w * rockY) * STEP;
@@ -172,16 +215,6 @@ public final class MecanumSim implements Drivetrain, Clock {
         x += (vx + rockVx * cos - rockVy * sin) * STEP;
         y += (vy + rockVx * sin + rockVy * cos) * STEP;
         heading += omega * STEP;
-        double roomX = wall - Math.abs(cos) * halfLength - Math.abs(sin) * halfWidth;
-        double roomY = wall - Math.abs(sin) * halfLength - Math.abs(cos) * halfWidth;
-        if (Math.abs(x) > roomX) {
-            x = Math.signum(x) * roomX;
-            if (vx * x > 0) vx = 0;
-        }
-        if (Math.abs(y) > roomY) {
-            y = Math.signum(y) * roomY;
-            if (vy * y > 0) vy = 0;
-        }
         time += STEP;
     }
 

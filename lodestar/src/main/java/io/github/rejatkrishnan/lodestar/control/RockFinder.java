@@ -1,5 +1,7 @@
 package io.github.rejatkrishnan.lodestar.control;
 
+import java.util.Arrays;
+
 /**
  * Finds out how often a robot rocks on its wheels, by listening to it while it drives.
  *
@@ -20,26 +22,37 @@ final class RockFinder {
     /** Seconds of driving that it remembers, and how many readings it takes before it says anything. */
     private static final double MEMORY = 10, ENOUGH = 60;
 
-    private final AxisFilter[][] filters = new AxisFilter[2][RATES.length];
+    /** It is enough to compare the filters after every so many readings. */
+    private static final int LOOKS = 10;
 
-    /** For each filter, the squares of how far off it was against what it expected, and the logarithms of those. */
-    private final double[][] squares = new double[2][RATES.length], logs = new double[2][RATES.length];
+    /** One for each rate. How unsure they are is the same for both directions. */
+    private final AxisFilter[] filters = new AxisFilter[RATES.length];
+
+    /** For each direction and rate: speed, push, rockSpeed and rock, as in {@link AxisFilter}. */
+    private final double[][][] robots = new double[2][RATES.length][4];
+
+    /** For each filter, the squares of how far off it was against what it expected, and the logarithms of what it expected. */
+    private final double[][] squares = new double[2][RATES.length];
+    private final double[] logs = new double[RATES.length], fits = new double[RATES.length];
 
     private final int[] chosen = {RATES.length - 1, RATES.length - 1};
     private double heard; // readings
+    private int unseen; // since it last compared the filters
 
     RockFinder() {
-        for (AxisFilter[] axis : filters) {
-            for (int k = 0; k < RATES.length; k++) {
-                axis[k] = new AxisFilter(1, 5000, k == 0 ? 0 : 50, 1);
-                if (k > 0) axis[k].rocks = RATES[k];
-            }
+        for (int k = 0; k < RATES.length; k++) {
+            filters[k] = new AxisFilter(1, 5000, k == 0 ? 0 : 50, 1);
+            if (k > 0) filters[k].rocks = RATES[k];
         }
     }
 
     void reset(double vx, double vy) {
-        for (AxisFilter f : filters[0]) f.reset(vx);
-        for (AxisFilter f : filters[1]) f.reset(vy);
+        for (int k = 0; k < RATES.length; k++) {
+            filters[k].reset(0);
+            for (double[][] axis : robots) Arrays.fill(axis[k], 0);
+            robots[0][k][0] = vx;
+            robots[1][k][0] = vy;
+        }
     }
 
     /**
@@ -50,38 +63,40 @@ final class RockFinder {
      * @param s sine of how far the robot turned the other way since the last reading
      */
     void listen(double vx, double vy, double[] accel, double c, double s, double dt) {
-        boolean moves = Math.hypot(vx, vy) > 2;
-        double keep = Math.exp(-dt / MEMORY);
+        boolean moves = vx * vx + vy * vy > 4;
+        double keep = 1 - dt / MEMORY;
         if (moves) heard = heard * keep + 1;
         for (int k = 0; k < RATES.length; k++) {
-            AxisFilter x = filters[0][k], y = filters[1][k];
-            double forward = x.speed * c - y.speed * s;
-            y.speed = x.speed * s + y.speed * c;
-            x.speed = forward;
-            x.update(vx, accel[0], dt);
-            y.update(vy, accel[1], dt);
+            AxisFilter f = filters[k];
+            double[] x = robots[0][k], y = robots[1][k];
+            double forward = x[0] * c - y[0] * s;
+            y[0] = x[0] * s + y[0] * c;
+            x[0] = forward;
+            f.moveOn(dt);
+            double offX = f.foretell(x, vx, accel[0], dt), offY = f.foretell(y, vy, accel[1], dt);
+            double squareX = offX * offX, squareY = offY * offY;
+            f.settle(Math.max(squareX, squareY));
+            f.correct(x, offX);
+            f.correct(y, offY);
             if (!moves) continue;
-            for (int axis = 0; axis < 2; axis++) {
-                AxisFilter f = filters[axis][k];
-                squares[axis][k] = squares[axis][k] * keep + Math.min(40, f.off * f.off / f.usual);
-                logs[axis][k] = logs[axis][k] * keep + Math.log(f.usual);
-            }
+            squares[0][k] = squares[0][k] * keep + Math.min(40, squareX / f.usual);
+            squares[1][k] = squares[1][k] * keep + Math.min(40, squareY / f.usual);
+            logs[k] = logs[k] * keep + Math.log(f.usual);
         }
-        if (!moves || heard < ENOUGH) return;
+        if (!moves || heard < ENOUGH || ++unseen < LOOKS) return;
+        unseen = 0;
         choose(0);
         choose(1);
     }
 
     private void choose(int axis) {
         int best = 1;
-        for (int k = 2; k < RATES.length; k++) if (fit(axis, k) > fit(axis, best)) best = k;
-        double fit = fit(axis, best);
-        if (fit > fit(axis, 0) + SURE && fit > fit(axis, chosen[axis]) + BETTER) chosen[axis] = best;
-    }
-
-    /** How well a filter fits: the logarithm of how likely it makes the readings, however rough they are in general. */
-    private double fit(int axis, int k) {
-        return -(heard * Math.log(Math.max(1e-9, squares[axis][k] / heard)) + logs[axis][k]) / 2;
+        for (int k = 0; k < RATES.length; k++) {
+            // How well a filter fits: the logarithm of how likely it makes the readings, however rough they are in general.
+            fits[k] = -(heard * Math.log(Math.max(1e-9, squares[axis][k] / heard)) + logs[k]) / 2;
+            if (k > 1 && fits[k] > fits[best]) best = k;
+        }
+        if (fits[best] > fits[0] + SURE && fits[best] > fits[chosen[axis]] + BETTER) chosen[axis] = best;
     }
 
     /** How often the robot rocks per second when it drives forward (0) or sideways (1). */

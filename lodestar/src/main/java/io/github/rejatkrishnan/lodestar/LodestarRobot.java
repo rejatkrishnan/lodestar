@@ -295,6 +295,11 @@ public abstract class LodestarRobot {
             }
 
             @Override
+            public void readVoltageOften(boolean often) {
+                from.readVoltageOften(often);
+            }
+
+            @Override
             public Clock clock() {
                 return from.clock();
             }

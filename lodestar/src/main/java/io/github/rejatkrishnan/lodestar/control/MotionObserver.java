@@ -43,6 +43,9 @@ public final class MotionObserver {
 
     private static final double[] ZERO = new double[4];
 
+    /** Looks ahead in steps of so many seconds at most. */
+    private static final double STEP = 0.012;
+
     private final FloorFinder floors = new FloorFinder();
 
     /**
@@ -86,12 +89,21 @@ public final class MotionObserver {
         count++;
     }
 
-    /** Index of the newest command that has reached the wheels by {@code time}, or -1. */
+    /** The newest command that has reached the wheels by {@code time}, or -1. They are counted from the first one ever sent. */
     private int active(double time) {
-        for (int i = count - 1; i >= 0 && i > count - HISTORY; i--) {
-            if (times[i % HISTORY] + model.latency <= time) return i % HISTORY;
-        }
+        for (int i = count - 1; i >= 0 && i > count - HISTORY; i--) if (arrives(i) <= time) return i;
         return -1;
+    }
+
+    /** When a command reaches the wheels. */
+    private double arrives(int command) {
+        return times[command % HISTORY] + model.latency;
+    }
+
+    /** Works out what the motors do to the wheels after this command. */
+    private void push(int command, double vx, double vy, double w, WheelLoads.Push out) {
+        int slot = command % HISTORY;
+        WheelSolver.push(model, command < 0 ? ZERO : powers[slot], command < 0 ? 12 : volts[slot], vx, vy, w, out);
     }
 
     /** Takes in a new velocity measurement, robot frame. */
@@ -114,9 +126,9 @@ public final class MotionObserver {
             return;
         }
         double dt = time - lastTime;
-        int slot = active(lastTime + dt / 2);
-        boolean driven = slot >= 0;
-        WheelSolver.push(model, driven ? powers[slot] : ZERO, driven ? volts[slot] : 12, vx, vy, w, push);
+        int command = active(lastTime + dt / 2);
+        boolean driven = command >= 0;
+        push(command, vx, vy, w, push);
         loads.act(push, leanX, leanY, loads.uneven, accel);
         // The robot turns under its own velocity vector, so robot-frame velocity rotates the other way.
         double turn = -w * dt;
@@ -189,12 +201,13 @@ public final class MotionObserver {
         pw = w;
         double t = from;
         double dx = this.dx, dy = this.dy, dw = this.dw, leanX = this.leanX, leanY = this.leanY;
-        while (t < to - 1e-6) {
-            double dt = Math.min(0.006, to - t);
+        int command = active(from);
+        while (to - t > 1e-6) {
+            // The motors do the same until the next command reaches them.
+            while (command + 1 < count && arrives(command + 1) < t + 1e-4) command++;
+            double left = (command + 1 < count ? Math.min(to, arrives(command + 1)) : to) - t, dt = left / Math.ceil(left / STEP);
             if (t > pushedUntil) dx = dy = dw = 0;
-            int slot = active(t + dt / 2);
-            boolean driven = slot >= 0;
-            WheelSolver.push(model, driven ? powers[slot] : ZERO, driven ? volts[slot] : 12, pvx, pvy, pw, later);
+            push(command, pvx, pvy, pw, later);
             loads.act(later, leanX, leanY, loads.uneven, accel);
             leanX = WheelLoads.leans(leanX, accel[0], dt);
             leanY = WheelLoads.leans(leanY, accel[1], dt);

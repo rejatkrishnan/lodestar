@@ -88,6 +88,9 @@ final class RunCheck {
     /** From where the robot was beside a path when that began, to where it was on it. */
     private final List<int[]> beginnings = new ArrayList<>();
 
+    /** Where something that the robot touched held it off its path. */
+    private final List<int[]> touches = new ArrayList<>();
+
     RunCheck(RunReport run) {
         this.run = run;
         table = run.table;
@@ -119,9 +122,9 @@ final class RunCheck {
         floor();
         frame();
         shaking();
-        driving();
         beginnings();
         offThePath();
+        driving();
         waiting();
         mechanisms();
         unfinished();
@@ -299,7 +302,13 @@ final class RunCheck {
         tell(slid, "The robot slid %.1f in past the end of its path", unlessLame("Run Auto Tune again, on the floor that it drives on."
                 + " If it still slides, lower **Grip** on the dashboard to 0.5, and clean the rollers of the wheels."));
         String beside = null;
-        for (int[] each : left) for (int i = each[0]; i <= each[1] && beside == null; i++) beside = neighbor(i);
+        for (int[] each : left) {
+            String touched = null;
+            for (int i = each[0]; i <= each[1] && touched == null; i++) touched = neighbor(i);
+            if (touched == null) continue;
+            beside = touched;
+            touches.add(each);
+        }
         tell(left, "The robot was %.1f in off its path", beside != null
                 ? "It touched " + beside + ". A robot that turns needs more room than one that goes straight."
                 : unlessLame("Something pushed it or was in its way, or its wheels slipped. If that happens at the same place every time,"
@@ -351,6 +360,7 @@ final class RunCheck {
             double took = d.seconds(time);
             String at = neighbor(c.to);
             boolean silent = isNear(silences, c.from, c.to, 0), shook = isNear(shakes, c.from, c.to, 0);
+            boolean touched = isNear(touches, c.from, c.to, 0); // that also made it slow
             if (c.how.equals("refused")) {
                 tell(Kind.BAD, c.from, c.to, "The robot did not drive, because it did not know where it is", c.what,
                         "Say where it starts with `startPose()`, or let its camera see an AprilTag first.");
@@ -374,7 +384,7 @@ final class RunCheck {
                 String missed = say("The robot stopped %.1f in and %.1f degrees from where it should", d.missed, d.missedTurn);
                 tell(Kind.LOOK, c.to, c.to, missed, c.what,
                         unlessLame("Something may have been in its way. If it always does that, run Auto Tune again."));
-            } else if (c.how.equals("done") && !silent && !lame && usualGrip > SLIPPERY && took > 1.3 * d.planned + 0.8) {
+            } else if (c.how.equals("done") && !silent && !touched && !lame && usualGrip > SLIPPERY && took > 1.3 * d.planned + 0.8) {
                 tell(Kind.LOOK, c.from, c.to, say("This drive took %.1f s instead of %.1f s", took, d.planned), c.what, shook
                         ? "It shook on the way." : "Something held the robot back, such as another robot or a weak battery.");
             }
@@ -434,7 +444,8 @@ final class RunCheck {
      */
     private double twist() {
         float[] twist = table.column("twist");
-        return twist == null || Math.abs(twist[last]) < DriveModel.TWISTED ? 0 : twist[last];
+        // Auto Tune measures it more exactly than one run can.
+        return twist == null || Math.abs(twist[last]) < 1.5 * DriveModel.TWISTED ? 0 : twist[last];
     }
 
     private void frame() {

@@ -13,6 +13,9 @@ public interface Devices {
     /** Battery voltage. */
     double voltage();
 
+    /** Reads the battery on every loop instead of now and then. That takes 2 or 3 ms each time, but tuning gets more exact. */
+    default void readVoltageOften(boolean often) {}
+
     /** The time in seconds, for everything on the robot. */
     Clock clock();
 }

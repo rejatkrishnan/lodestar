@@ -70,15 +70,19 @@ final class FloorFinder {
             boolean learns, boolean moves) {
         shared[0].rocks = rocksX;
         shared[1].rocks = rocksY;
-        shared[0].prepare(dt);
-        shared[1].prepare(dt);
+        for (AxisFilter f : shared) {
+            f.moveOn(dt);
+            f.settle(0); // what one floor gets wrong says nothing about the others
+        }
         double least = Double.MAX_VALUE;
         for (int i = 0; i < FLOORS.length; i++) {
             double[] x = robots[0][i], y = robots[1][i];
             double forward = x[0] * c - y[0] * s, arrives = WheelSolver.arrives(use / FLOORS[i]);
             y[0] = x[0] * s + y[0] * c;
             x[0] = forward;
-            double offX = shared[0].follow(x, vx, ax * arrives, dt), offY = shared[1].follow(y, vy, ay * arrives, dt);
+            double offX = shared[0].foretell(x, vx, ax * arrives, dt), offY = shared[1].foretell(y, vy, ay * arrives, dt);
+            shared[0].correct(x, offX);
+            shared[1].correct(y, offY);
             off[i] = Math.min(ODD, offX * offX / shared[0].usual + offY * offY / shared[1].usual);
             least = Math.min(least, off[i]);
         }

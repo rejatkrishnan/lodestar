@@ -379,8 +379,13 @@ public class RunCheckTest {
             Command program() {
                 return robot.drive.follow(Path.from(START).curveTo(30, -48, 20, -66).turnTo(180).build());
             }
-        }, "LOOK 1.2 The robot was ... in off its path. It touched the wall. A robot that turns needs more room",
-                "LOOK * The robot gave up 3... in before it was there: follow Path");
+        }, "LOOK 1.2 The robot gave up 3... in before it was there: follow Path");
+        says(new Run() {
+            @Override
+            Command program() {
+                return robot.drive.follow(Path.from(START).lineTo(40, -62).lineTo(-10, -62).turnTo(180).build());
+            }
+        }, "LOOK * The robot was 2... in off its path. It touched the wall. A robot that turns needs more room");
         says(new Run() {
             @Override
             Command program() {
