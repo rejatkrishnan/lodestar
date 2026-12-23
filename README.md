@@ -17,9 +17,9 @@ drives the paths you write.
   Driver Station says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.1.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
+> **Status: 0.2.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
 > autonomous programs with it. The newest changes have only been simulated so far. Start with
-> [your first robot test](docs/first-test.md).
+> [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
 ## Start here
 
@@ -27,6 +27,7 @@ You need Android Studio, an FTC robot with SDK 12 and mecanum wheels, and odomet
 
 **1. Get it.** Clone this repository and open the folder in Android Studio. It is the normal FTC robot
 project with Lodestar already in it. Do you have a project already? [Add Lodestar to it](docs/setup.md#add-lodestar-to-a-project-you-already-have) with two lines.
+Do you use Pedro Pathing or Road Runner? [See what becomes what](docs/switching.md).
 
 **2. Describe your robot** in [`Robot.java`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Robot.java).
 The names are the ones in your robot configuration:
@@ -74,7 +75,8 @@ public class MyAuto extends LodestarAuto {
 ```
 
 **No robot nearby?** In Android Studio's terminal, run `.\gradlew simulator:run` on Windows or
-`./gradlew simulator:run` on a Mac. Then open <http://localhost:8888>.
+`./gradlew simulator:run` on a Mac. Then open <http://localhost:8888>. With `simulator:autos` instead, it tries every
+autonomous once and says how long each takes and where it ends.
 
 ## Guides
 
@@ -82,6 +84,7 @@ public class MyAuto extends LodestarAuto {
 |---|---|
 | [Your first robot test](docs/first-test.md) | One page to follow at the robot, from the first download to a driven path |
 | [Setup](docs/setup.md) | New or existing project, wiring, every line of `Robot.java` |
+| [Switching from Pedro Pathing or Road Runner](docs/switching.md) | The same autonomous in both, coordinates, and what becomes what |
 | [Tuning](docs/tuning.md) | Drivetrain, odometry wheels, flywheel, lift, arm, turret, claw, intake and camera, step by step |
 | [Paths and driving](docs/paths.md) | Field coordinates, building paths, doing things on the way |
 | [Mechanisms and commands](docs/mechanisms.md) | Intake, launcher, lift, claw, your own mechanisms, buttons |

@@ -9,7 +9,7 @@ plugins {
 }
 
 group = 'io.github.rejatkrishnan'
-version = '0.1.0'
+version = file('src/main/java/io/github/rejatkrishnan/lodestar/Lodestar.java').text.find(/VERSION = "(.+?)"/) { it[1] }
 
 apply from: 'ftc-sdk.gradle'
 

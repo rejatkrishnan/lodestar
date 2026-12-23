@@ -65,6 +65,6 @@ public abstract class LodestarAuto extends LodestarOpMode {
 
     /** True once the whole plan has finished. */
     public final boolean isFinished() {
-        return plan != null && !robot().scheduler().isRunning(plan);
+        return begun && !robot().scheduler().isRunning(plan);
     }
 }

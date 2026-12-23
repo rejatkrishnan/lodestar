@@ -34,7 +34,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.1.0'                               // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.2.0'                               // and this
    }
    ```
 
@@ -43,7 +43,14 @@ Your project must use FTC SDK 12.0 or newer.
    `Tuning.java` puts the tuning programs on the Driver Station.
 3. Press **Sync Now**, then Run.
 
+If you want the [simulator](dashboard.md#the-simulator) too, copy the `simulator` folder next to `TeamCode` and add
+`include ':simulator'` to `settings.gradle`.
+
+**To update later**, change the version number in that line and press **Sync Now**. [What is new](../CHANGELOG.md) lists the
+versions.
+
 Lodestar brings in no other libraries. It can sit next to Pedro Pathing or Road Runner while you try it.
+[Switching](switching.md) shows what your old code becomes.
 
 ## Describe your robot
 

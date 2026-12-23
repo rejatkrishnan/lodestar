@@ -41,6 +41,11 @@ public final class HeadingCorrection implements Odometry {
     }
 
     @Override
+    public void placed() {
+        sensor.placed();
+    }
+
+    @Override
     public void update() {
         sensor.update();
         Pose now = sensor.pose();

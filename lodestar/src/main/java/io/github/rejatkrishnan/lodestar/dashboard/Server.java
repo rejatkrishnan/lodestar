@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.dashboard;
 
+import io.github.rejatkrishnan.lodestar.Lodestar;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -176,7 +177,7 @@ final class Server {
             byte[] some = new byte[8192];
             for (int n = in.read(some); n > 0; n = in.read(some)) all.write(some, 0, n);
             in.close();
-            page = all.toByteArray();
+            page = new String(all.toByteArray(), UTF8).replace("{version}", Lodestar.VERSION).getBytes(UTF8);
         }
         return page;
     }

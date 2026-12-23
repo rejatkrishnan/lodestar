@@ -103,6 +103,7 @@ public final class Drive {
     /** Says where the robot is. Use it once at the start of a match. */
     public void setPose(Pose pose) {
         estimator.reset(pose, odometry.pose(), clock.seconds());
+        odometry.placed();
         spare.set(pose.heading);
         lockedHeading = Double.NaN;
     }
@@ -446,7 +447,9 @@ public final class Drive {
         sightings.clear();
         for (int i = 0; i < cameras.size(); i++) cameras.get(i).collect(map, sightings);
         if (useCameras) {
-            for (int i = 0; i < sightings.size(); i++) estimator.see(sightings.get(i));
+            for (int i = 0; i < sightings.size(); i++) {
+                if (estimator.see(sightings.get(i))) odometry.placed();
+            }
         }
         if (!sightings.isEmpty()) {
             inView = sightings.size();

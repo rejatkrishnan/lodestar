@@ -68,4 +68,30 @@ The solid robot is where it really is, and the outline is where it thinks it is.
 Mechanisms you have not tuned yet move with made-up numbers. The simulator is good for checking routes, order and timing. It
 does not know your robot's weight, and it has no game pieces or other robots.
 
-Only OpModes that extend `LodestarAuto` or `LodestarTeleOp` are listed.
+Only OpModes that extend `LodestarAuto` or `LodestarTeleOp` are listed. If one is missing, the terminal says which files could not
+be compiled, and why. The rest runs without them.
+
+**After a change, try every autonomous at once:**
+
+```
+.\gradlew simulator:autos      (Windows)
+./gradlew simulator:autos      (Mac and Linux)
+```
+
+This drives each of them once, without the page. In a few seconds you see how long each one takes and where it ends:
+
+```
+  BLUE far side                finished after  9.8 s at x 34.9, y 56.7, heading 89.8
+  RED audience side            finished after  9.8 s at x -34.9, y -56.7, heading -90.2
+  My auto                      NOT FINISHED after 30 seconds. Still running: [step 2 of 2: wait until]
+```
+
+**In a project you already had**, copy this repository's [`simulator`](../simulator) folder next to `TeamCode`, and add this line to
+`settings.gradle`:
+
+```gradle
+include ':simulator'
+```
+
+It does not mind Pedro Pathing, Road Runner or other libraries in the same project. When you update Lodestar, copy the
+folder again.

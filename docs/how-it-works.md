@@ -46,8 +46,9 @@ robot does. Lodestar does two things about that.
   Pinpoint's gyro calibrates. If all stays quiet for another half a second, the screen says READY. With two wheels and no
   Pinpoint, Lodestar watches the hub's gyro for a second instead, and learns how quickly it creeps.
 - A robot cannot turn without rolling its odometry wheels. When the heading creeps although they stand still, that is the gyro's
-  mistake. Lodestar measures it at every stop, takes back what crept in since the wheels stopped, and leaves it out from then
-  on. In the recording of that real robot, it finds the whole error at the first stop.
+  mistake. Lodestar measures it at every stop and leaves it out from then on. The gyro was like that on the way there as well,
+  so when the robot drives on, Lodestar also takes out what the mistake did to its position and its heading. In the recording of
+  that real robot, it finds the whole error at the first stop.
 
 With two wheels and a hub gyro that creeps by 0.3 degrees per second, the simulated robot ends 0.3 degrees off, just as with a
 perfect gyro. Without all this it would be 5 degrees.

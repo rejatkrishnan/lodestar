@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.tuning;
 
+import io.github.rejatkrishnan.lodestar.Lodestar;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.control.Clock;
@@ -171,7 +172,7 @@ public final class AutoTuner {
     /** The raw measurements, for anyone who wants to look at them later. */
     private String table() {
         String[] names = {"forward", "left", "turn"};
-        StringBuilder b = new StringBuilder("test,run,seconds,power,volts,position,lean\n");
+        StringBuilder b = new StringBuilder("test,run,seconds,power,volts,position,lean,Lodestar " + Lodestar.VERSION + "\n");
         for (int a = 0; a < 3; a++) {
             Log d = logs[a];
             for (int run = 0; run < d.starts.size(); run++) {
@@ -181,7 +182,7 @@ public final class AutoTuner {
                         b.append(',');
                         Csv.number(b, v);
                     }
-                    b.append('\n');
+                    b.append(",\n");
                 }
             }
         }
@@ -651,8 +652,10 @@ public final class AutoTuner {
             boolean fast = Math.abs(power) > 0.8;
             double lag = speed * (dt + 0.02);
             double braked = speed * speed / Math.min(260, 1.7 * hardestPush);
-            boolean full = axis != 2 && Math.abs(x) + lag + braked + 2 > ROOM;
-            boolean far = axis == 2 ? Math.abs(x) > 5.5 : full || !fast && Math.abs(x) + lag + 0.25 * speed + 2 > ROOM;
+            double toEdge = EDGE - Math.signum(power) * (axis == 0 ? p.x : p.y);
+            double left = Math.min(ROOM - 2 - Math.abs(x), toEdge) - lag;
+            boolean full = axis != 2 && braked > left;
+            boolean far = axis == 2 ? Math.abs(x) > 5.5 : full || !fast && 0.25 * speed > left;
             // A robot that slips can go astray.
             far |= Math.max(Math.abs(p.x), Math.abs(p.y)) > EDGE;
             if (!braking && (far || elapsed() > (axis == 2 ? 1.0 : 1.5))) {

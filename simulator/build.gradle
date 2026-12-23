@@ -1,12 +1,25 @@
 // Runs the robot code from TeamCode on this computer, against a simulated robot and field.
 //
 //   ./gradlew simulator:run        then open http://localhost:8888 in a browser
+//   ./gradlew simulator:autos      runs every autonomous once, as quickly as the computer can
+//
+// To use it in another project, copy this folder next to TeamCode and add this line to settings.gradle:
+//
+//   include ':simulator'
+
+import java.nio.charset.StandardCharsets
+import java.util.zip.ZipFile
+import javax.tools.Diagnostic
+import javax.tools.DiagnosticCollector
+import javax.tools.ToolProvider
+import org.gradle.api.artifacts.transform.InputArtifact
+import org.gradle.api.artifacts.transform.TransformAction
+import org.gradle.api.artifacts.transform.TransformOutputs
+import org.gradle.api.artifacts.transform.TransformParameters
 
 plugins {
     id 'application'
 }
-
-apply from: '../lodestar/ftc-sdk.gradle'
 
 tasks.withType(JavaCompile).configureEach {
     options.release = 8
@@ -14,25 +27,112 @@ tasks.withType(JavaCompile).configureEach {
     options.compilerArgs << '-Xlint:-options'
 }
 
-dependencies {
-    implementation project(':lodestar')
-    implementation ftcSdkClasses
-    implementation androidClasses
+// ---- The robot code gets the same libraries here as on the robot ------------------------------------------
+
+/** Most of them are Android archives, which plain Java cannot read. This takes the classes out of them. */
+abstract class ClassesOfAar implements TransformAction<TransformParameters.None> {
+    @InputArtifact
+    abstract Provider<FileSystemLocation> getAar()
+
+    @Override
+    void transform(TransformOutputs outputs) {
+        def input = aar.get().asFile
+        def name = input.name.replaceAll(/\.aar$/, '')
+        def zip = new ZipFile(input)
+        try {
+            zip.entries().findAll { it.name == 'classes.jar' || it.name ==~ /libs\/[^\/]+\.jar/ }.each { jar ->
+                outputs.file("$name-${jar.name.replace('libs/', '')}").bytes = zip.getInputStream(jar).bytes
+            }
+        } finally {
+            zip.close()
+        }
+    }
 }
 
-// The robot code is compiled by a task of its own instead of being a source folder of this module. Android
-// Studio lets a folder belong to one module only, and it has to be TeamCode.
+evaluationDependsOn(':TeamCode')
+def teamCode = project(':TeamCode')
+teamCode.repositories.each { repositories.add(it) }
+
+configurations {
+    robotLibraries {
+        canBeConsumed = false
+        attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME)) }
+    }
+}
+
+def artifactType = Attribute.of('artifactType', String)
+
+def robotJars = files(configurations.robotLibraries.incoming.artifactView {
+    attributes { attribute(artifactType, 'jar') }
+    lenient = true
+}.files)
+
+dependencies {
+    registerTransform(ClassesOfAar) {
+        from.attribute(artifactType, 'aar')
+        to.attribute(artifactType, 'jar')
+    }
+    teamCode.configurations.implementation.allDependencies.each {
+        if (!(it instanceof ProjectDependency)) robotLibraries it
+    }
+    if (findProject(':lodestar')) implementation project(':lodestar')
+    implementation robotJars
+    // Android's own classes, as empty shells that are only good for compiling.
+    implementation 'com.google.android:android:4.1.1.4@jar'
+}
+
+// ---- The robot code itself --------------------------------------------------------------------------------
+
+/**
+ * Compiles TeamCode. A task of its own does this, because Android Studio lets a folder belong to one module only, and that
+ * has to be TeamCode. Files with mistakes, or that need something only a robot has, are left out, so that the rest runs.
+ */
+abstract class CompileRobotCode extends DefaultTask {
+    @InputFiles
+    abstract ConfigurableFileCollection getSources()
+
+    @Classpath
+    abstract ConfigurableFileCollection getLibraries()
+
+    @OutputDirectory
+    abstract DirectoryProperty getClasses()
+
+    @TaskAction
+    void compile() {
+        def folder = classes.get().asFile
+        def rest = new ArrayList<File>(sources.files)
+        def leftOut = []
+        def compiler = ToolProvider.systemJavaCompiler
+        while (!rest.isEmpty()) {
+            folder.deleteDir()
+            folder.mkdirs()
+            def messages = new DiagnosticCollector()
+            def files = compiler.getStandardFileManager(messages, null, StandardCharsets.UTF_8)
+            def options = ['-d', folder.path, '-classpath', libraries.asPath, '-encoding', 'UTF-8', '-g', '-nowarn', '-proc:none',
+                    '-Xmaxerrs', '9999']
+            def fine = compiler.getTask(null, files, messages, options, null, files.getJavaFileObjectsFromFiles(rest)).call()
+            files.close()
+            if (fine) break
+            def mistakes = messages.diagnostics.findAll { it.kind == Diagnostic.Kind.ERROR }
+            def wrong = mistakes.findAll { it.source != null }.groupBy { new File(it.source.toUri()) }
+            if (wrong.isEmpty()) throw new GradleException(mistakes.join('\n'))
+            wrong.each { file, found ->
+                def why = found[0].getMessage(Locale.ENGLISH).readLines()*.trim().join(', ').replaceAll(/ +/, ' ')
+                leftOut << "$file.name, line ${found[0].lineNumber}: $why"
+            }
+            rest.removeAll(wrong.keySet())
+        }
+        new File(folder, 'left-out.txt').setText(leftOut.join('\n'), 'UTF-8')
+    }
+}
+
 def robotClasses = layout.buildDirectory.dir('robot-code')
 
-def compileRobotCode = tasks.register('compileRobotCode', JavaCompile) {
+def compileRobotCode = tasks.register('compileRobotCode', CompileRobotCode) {
     description = 'Compiles the code in TeamCode for the simulator.'
-    source = fileTree('../TeamCode/src/main/java') {
-        include '**/*.java'
-        // Leave out code that needs another library, such as:
-        // exclude 'org/firstinspires/ftc/teamcode/lastseason/**'
-    }
-    classpath = sourceSets.main.compileClasspath
-    destinationDirectory = robotClasses
+    sources.from(teamCode.fileTree('src/main/java') { include '**/*.java' })
+    libraries.from(sourceSets.main.compileClasspath)
+    classes = robotClasses
 }
 
 application {
@@ -41,6 +141,16 @@ application {
 
 tasks.named('run') {
     standardInput = System.in
-    classpath += files(compileRobotCode.flatMap { it.destinationDirectory })
+    dependsOn compileRobotCode
+    classpath += files(robotClasses)
     args robotClasses.get().asFile.path
+}
+
+tasks.register('autos', JavaExec) {
+    group = 'application'
+    description = 'Runs every autonomous once and says how long each takes and where it ends.'
+    dependsOn compileRobotCode
+    classpath = sourceSets.main.runtimeClasspath + files(robotClasses)
+    mainClass = application.mainClass
+    args 'autos', robotClasses.get().asFile.path
 }

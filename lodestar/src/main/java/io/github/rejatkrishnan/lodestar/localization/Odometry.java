@@ -79,6 +79,12 @@ public interface Odometry {
         return false;
     }
 
+    /**
+     * Says that somebody has just set or corrected the robot's position, such as a camera. If the sensor finds out later
+     * that it was wrong before this moment, it must not make up for that a second time.
+     */
+    default void placed() {}
+
     /** Odometry wheel readings before any direction or offset is applied. */
     final class RawPods {
         /** Forward wheel (or the left one of two), inches rolled as the encoder counts it. */

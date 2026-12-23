@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.ftc;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import io.github.rejatkrishnan.lodestar.Lodestar;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
@@ -18,7 +19,10 @@ public abstract class LodestarOpMode extends LinearOpMode {
 
     private LodestarRobot robot;
     private double nextTelemetry;
-    private boolean ready, begun;
+    private boolean ready;
+
+    /** True from the first loop after START in which the robot may move. */
+    boolean begun;
 
     /** Says which robot this OpMode drives: {@code private final Robot robot = use(new Robot());} */
     protected final <R extends LodestarRobot> R use(R newRobot) {
@@ -32,7 +36,10 @@ public abstract class LodestarOpMode extends LinearOpMode {
      */
     protected void show(Telemetry telemetry) {}
 
-    /** Your own code that has to run on every loop. It must return right away. */
+    /**
+     * Your own code that has to run on every loop, from START on. It must return right away. Start a command from here
+     * with {@code robot.run(command)}.
+     */
     protected void everyLoop() {}
 
     // ---- Building blocks for commands, so an OpMode needs no extra imports ------------------------------
@@ -119,7 +126,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
             begun = true;
             begin();
         }
-        everyLoop();
+        if (begun) everyLoop();
         robot().loop();
     }
 
@@ -127,7 +134,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
     public final void runOpMode() {
         LodestarRobot r = robot();
         try {
-            telemetry.addLine("Lodestar: getting ready. Keep the robot still.");
+            telemetry.addLine("Lodestar " + Lodestar.VERSION + ": getting ready. Keep the robot still.");
             telemetry.update();
             r.showLive(this);
             Dashboard.showOpMode(getClass().getSimpleName());
@@ -149,7 +156,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
                 tick();
                 if (telemetryDue()) {
                     if (r.notReady() != null) telemetry.addLine(r.notReady());
-                    show(telemetry);
+                    if (begun) show(telemetry);
                     describe(r);
                     telemetry.update();
                 }

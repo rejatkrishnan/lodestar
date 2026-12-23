@@ -72,7 +72,7 @@ public class AutoTunerTest {
             furthest = Math.max(furthest, Math.max(Math.abs(h.truePose().x), Math.abs(h.truePose().y)));
         }
         System.out.printf("The auto-tuner moved the robot's center %.1f in from where it started%n", furthest);
-        assertTrue("moved " + furthest + " in", furthest < 26);
+        assertTrue("moved " + furthest + " in", furthest < 24.5);
     }
 
     /** On a real hub the calculation takes a while. The robot must still go back before it drives the test path. */
@@ -94,7 +94,7 @@ public class AutoTunerTest {
         assertEquals(0, checkedFrom.distanceTo(Pose.of(-10, -14, 0)), 3);
         assertNull(tuner.problem());
         assertTrue("strayed " + tuner.testPathError(), tuner.testPathError() < 0.5);
-        assertTrue("moved " + furthest + " in", furthest < 26);
+        assertTrue("moved " + furthest + " in", furthest < 24.5);
     }
 
     /** Readings from a real robot are noisy. That must not make the robot look quicker than it is. */
@@ -189,7 +189,7 @@ public class AutoTunerTest {
         }
         System.out.printf("60 different robots: strayed %.2f in at most on the test path, and moved %.1f in from the start%n",
                 worst, furthest);
-        assertTrue("moved " + furthest + " in", furthest < 27);
+        assertTrue("moved " + furthest + " in", furthest < 24.5);
     }
 
     private static double between(Random r, double low, double high) {

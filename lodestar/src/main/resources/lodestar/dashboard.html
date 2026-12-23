@@ -27,6 +27,7 @@ body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.4 sys
 button, input, select { font: inherit; color: inherit; }
 header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
 header h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: .01em; }
+header h1 small { font-size: 12px; font-weight: 400; color: var(--soft); letter-spacing: 0; }
 header .grow { flex: 1; }
 .link { display: inline-flex; align-items: center; gap: 7px; color: var(--soft); }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
@@ -80,7 +81,7 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
 </head>
 <body>
 <header>
-  <h1>Lodestar</h1>
+  <h1>Lodestar <small>{version}</small></h1>
   <span class="link"><i class="dot" id="dot"></i><span id="link">Connecting</span></span>
   <span class="note" id="what"></span>
   <span class="grow"></span>
@@ -387,7 +388,7 @@ $('copycal').onclick = async () => { const line = 'calibration("' + info.robot.c
 $('csv').onclick = () => {
   const rows = [['seconds', 'x', 'y', 'heading_deg', 'speed', 'planned_speed', 'off_path', 'off_heading_deg', 'battery', 'loops_per_s']];
   for (const s of record) rows.push([s.t, s.pose[0], s.pose[1], deg(s.pose[2]).toFixed(2), s.speed, s.wanted, s.off, s.offTurn, s.volts, s.rate.toFixed(0)]);
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' })); a.download = 'lodestar-recording.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' })); a.download = 'lodestar-{version}-recording.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 
 // ---- Driving the simulated robot -------------------------------------------------------

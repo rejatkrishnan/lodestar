@@ -47,8 +47,9 @@ final class RunLog {
             if (moves(view.kind)) names.append(',').append(name).append(" goal");
             if (!view.kind.equals("servo")) names.append(',').append(name).append(" power");
         }
-        header = names.append('\n').toString();
-        columns = header.split(",").length;
+        columns = names.toString().split(",").length;
+        // The last column is empty. Its title says which version of Lodestar wrote this.
+        header = names.append(",Lodestar ").append(Lodestar.VERSION).append('\n').toString();
         data = new float[columns * ROWS];
     }
 
@@ -127,8 +128,9 @@ final class RunLog {
             int i = r % ROWS * columns;
             for (int c = 0; c < columns; c++) {
                 Csv.number(b, data[i + c]);
-                b.append(c + 1 < columns ? ',' : '\n');
+                b.append(',');
             }
+            b.append('\n');
         }
         return b.toString();
     }

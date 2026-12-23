@@ -79,3 +79,16 @@ A game is one file: [`Biobuzz.java`](../lodestar/src/main/java/io/github/rejatkr
 5. In `Robot.java`, write `game(new TheNewGame())`.
 
 Nothing else in the library knows about the game. The base autonomous programs in `TeamCode` are for you to rewrite.
+
+### Let other teams have it
+
+They get Lodestar from this repository's `maven` folder. To put a new version there:
+
+1. Raise the number in [`Lodestar.java`](../lodestar/src/main/java/io/github/rejatkrishnan/lodestar/Lodestar.java), in
+   [setup](setup.md#add-lodestar-to-a-project-you-already-have) and in the README. Say what is new in
+   [`CHANGELOG.md`](../CHANGELOG.md).
+2. In the terminal, run `./gradlew lodestar:test lodestar:publishToRepository`.
+3. Commit everything, with the `maven` folder, and push.
+
+Never change a version that is already on GitHub. Android Studio downloads each version only once, so teams that have it would
+not get the change.

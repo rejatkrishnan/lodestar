@@ -76,7 +76,8 @@ public class RunLogTest {
         assertEquals(201, lines.length);
         List<String> names = Arrays.asList(lines[0].split(","));
         for (String line : lines) assertEquals(line, names.size(), line.split(",", -1).length);
-        assertTrue(lines[0], lines[0].endsWith("motorsMs,launcher,launcher goal,launcher power,gate,intake power"));
+        assertTrue(lines[0], lines[0].endsWith(
+                "motorsMs,launcher,launcher goal,launcher power,gate,intake power,Lodestar " + Lodestar.VERSION));
         String[] last = lines[200].split(",", -1);
         assertEquals(20, Double.parseDouble(last[names.indexOf("y")]), 0.5);
         assertEquals(3000, Double.parseDouble(last[names.indexOf("launcher")]), 60);

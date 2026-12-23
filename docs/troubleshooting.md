@@ -84,9 +84,8 @@
 
 | You see | Do this |
 |---|---|
-| "package ... does not exist" | Some code in TeamCode uses another library. Add that library to `simulator/build.gradle` too, or leave the code out with the `exclude` line there. |
+| It starts, but an OpMode is not in the list | The terminal says which files could not be compiled, and why. A mistake in `Robot.java` takes every OpMode with it. Only OpModes that extend `LodestarAuto` or `LodestarTeleOp` are listed. |
 | "Is the simulator already running in another window?" | Stop the other one first. |
-| Your OpMode is not in the list | Only OpModes that extend `LodestarAuto` or `LodestarTeleOp` can be simulated. |
 
 ## See what the robot did
 
@@ -97,6 +96,7 @@ measurements the same way.
 - `odometryRead` is 0 where a reading failed.
 - `gyroError` is how many degrees per second the gyro was found to count too much. It is already left out of the heading.
 - The columns that end in `Ms` say what took the time in each loop.
+- The title of the last column says which version of Lodestar the robot ran.
 
 With the robot connected in Android Studio, open **View > Tool Windows > Device Explorer** and go to
 `sdcard/FIRST/lodestar/logs`. The files open in any spreadsheet.

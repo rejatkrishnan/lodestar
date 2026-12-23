@@ -36,6 +36,8 @@ public class BeforeStartTest {
     /** Drives across the field and back twice, with a stop at each end. */
     private static final class Auto extends LodestarAuto {
         final LodestarRobot robot;
+        boolean ownCodeTooEarly;
+        Runnable ownCode = () -> {};
 
         Auto(int wheels) {
             robot = use(new Kind(wheels));
@@ -56,6 +58,12 @@ public class BeforeStartTest {
                 all[2 * i + 1] = waitSeconds(2.5);
             }
             return sequence(all);
+        }
+
+        @Override
+        protected void everyLoop() {
+            ownCodeTooEarly |= robot.isCalibrating(); // it could start a motor
+            ownCode.run();
         }
     }
 
@@ -129,6 +137,7 @@ public class BeforeStartTest {
         hardware.shake(0);
         double left = drive(auto);
         assertTrue("set off after " + left + " s", left > 0.25 && left < 0.45);
+        assertFalse(auto.ownCodeTooEarly);
         endsWhereItShould(0.8, 0.6);
     }
 
@@ -149,14 +158,35 @@ public class BeforeStartTest {
         }
     }
 
-    /** Nobody noticed that the calibration went wrong. The odometry wheels do, at the first stop. */
+    /**
+     * Nobody noticed that the calibration went wrong. The odometry wheels do, at the first stop, and by then the heading
+     * is a degree off.
+     */
     @Test
     public void noticesAWrongGyroWhileItDrives() {
         Auto auto = init(new Auto(0), 0);
         assertTrue(ready(auto, 2) > 0.4);
         hardware.spoilGyro(0.3); // 5 degrees by the end
         drive(auto);
-        endsWhereItShould(2.5, 1);
+        endsWhereItShould(0.8, 0.6);
+    }
+
+    /** What a camera or the program has put right must not be put right a second time. */
+    @Test
+    public void correctsAWrongGyroOnlyOnce() {
+        Auto auto = init(new Auto(0), 0);
+        assertTrue(ready(auto, 2) > 0.4);
+        hardware.spoilGyro(0.3);
+        boolean[] done = {false};
+        auto.ownCode = () -> {
+            Pose real = hardware.sim.truePose();
+            if (done[0] || real.distanceTo(START) < 99.5) return; // at the first stop, before the gyro has been looked at
+            done[0] = true;
+            auto.robot.drive.setPose(real);
+        };
+        drive(auto);
+        assertTrue(done[0]);
+        endsWhereItShould(0.8, 0.6);
     }
 
     /** Two wheels use the hub's gyro. It cannot be told to calibrate again, but it can be watched. */
@@ -178,7 +208,7 @@ public class BeforeStartTest {
         assertTrue(ready(auto, 2) > 0.4);
         hardware.pods.gyroDrift = Math.toRadians(0.3);
         drive(auto);
-        endsWhereItShould(2.5, 1);
+        endsWhereItShould(1.2, 1);
     }
 
     @Test
