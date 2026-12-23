@@ -64,6 +64,15 @@ public class FollowingTest {
         assertTrue(hardware.sim.truePose().distanceTo(sCurve().end()) < 1);
     }
 
+    /** Paths are planned during INIT, before the first loop, so they need the real battery voltage by then. */
+    @Test
+    public void knowsTheBatteryBeforeTheFirstLoop() {
+        SimConfig c = new SimConfig();
+        c.batteryVolts = 13.6;
+        begin(c, Pose.of(0, 0, 0), false);
+        assertEquals(13.6, robot.drive.voltage(), 0.05);
+    }
+
     @Test
     public void eventsHappenOnTheWay() {
         begin(new SimConfig(), Pose.of(0, 0, 0), false);

@@ -9,15 +9,17 @@ import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.util.Random;
 
 /**
  * Simulated hardware on which things take time, as they do on a real hub: restarting the Pinpoint takes a
- * third of a second, and a long calculation takes as long as the test says.
+ * third of a second, a long calculation takes as long as the test says, and the hub can stop for a moment.
  */
 final class SlowHub {
     final RobotHardware hardware;
     private final SimHardware world;
-    private double thinking;
+    private final Random random = new Random(11);
+    private double thinking, pauseChance, longestPause;
     private boolean asked;
 
     SlowHub(SimHardware world) {
@@ -40,6 +42,12 @@ final class SlowHub {
         asked = false;
     }
 
+    /** Makes the hub stop now and then, right between reading the odometry and looking at the clock. */
+    void stopSometimes(double chance, double longest) {
+        pauseChance = chance;
+        longestPause = longest;
+    }
+
     private double seconds() {
         if (asked && thinking > 0) {
             world.advance(thinking);
@@ -54,6 +62,7 @@ final class SlowHub {
             @Override
             public void update() {
                 real.update();
+                if (random.nextDouble() < pauseChance) world.advance(longestPause * random.nextDouble());
             }
 
             @Override

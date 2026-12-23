@@ -38,6 +38,7 @@ public final class AutoTuner {
     private static final double ROOM = 38; // inches a test run may use, including braking
     private static final double EDGE = 23; // inches from the start where every test run ends
     private static final double[] LEVELS = {0.30, 0.55, 1.0};
+    private static final double WORST_FIT = 1.5; // volts; a healthy robot is under 0.5
     private static final String[] WHEELS = {"front left", "front right", "back left", "back right"};
 
     private final LodestarRobot robot;
@@ -569,7 +570,7 @@ public final class AutoTuner {
     private final class TestPath extends Step {
         PathFollower follower;
         Path path;
-        double worst;
+        double worst, longestPause;
         Pose origin;
 
         TestPath() {
@@ -594,11 +595,15 @@ public final class AutoTuner {
             send(follower.update(now, clock.seconds(), p, odometry.velocity(), volts));
             if (follower.mode() == PathFollower.Mode.PATH) {
                 worst = Math.max(worst, Math.abs(follower.positionError()));
+                longestPause = Math.max(longestPause, dt);
             }
             if (!follower.isDone() || elapsed() < path.length() / 200) return false;
             testError = worst;
             testEnd = p.distanceTo(path.end());
-            if (worst > 6) {
+            if (worst > 6 && longestPause > 0.1) {
+                fail(String.format(Locale.US, "The robot strayed %.1f inches from its test path because the Control Hub"
+                        + " stopped for %.1f seconds. Restart the robot and tune again.", worst, longestPause));
+            } else if (worst > 6) {
                 fail(String.format(Locale.US, "The robot strayed %.1f inches from its test path. Check that the wheels"
                         + " and the odometry wheels are tight, charge the battery and tune again.", worst));
             }
@@ -637,19 +642,38 @@ public final class AutoTuner {
         }
 
         /** The volts sent since the run began, added up over time, for each entry. */
-        double[] voltSeconds() {
-            double[] sum = new double[n];
+        double[] voltSeconds;
+
+        /**
+         * True for entries next to a pause. A hub sometimes stops for a moment, and then a reading and its
+         * time can be far apart, which looks like a sudden jump in speed.
+         */
+        boolean[] nearPause;
+
+        /** Works out the two lists above, once the driving is over. */
+        void close() {
+            voltSeconds = new double[n];
+            nearPause = new boolean[n];
+            double[] loops = new double[n];
+            int count = 0;
             for (int run = 0; run < starts.size(); run++) {
                 for (int i = starts.get(run) + 1; i < end(run); i++) {
-                    sum[i] = sum[i - 1] + u[i - 1] * v[i - 1] * (t[i] - t[i - 1]);
+                    loops[count++] = t[i] - t[i - 1];
+                    voltSeconds[i] = voltSeconds[i - 1] + u[i - 1] * v[i - 1] * (t[i] - t[i - 1]);
                 }
             }
-            return sum;
+            if (count == 0) return;
+            Arrays.sort(loops, 0, count);
+            double pause = Math.max(0.025, 2.5 * loops[count / 2]);
+            for (int i = 1; i < n; i++) {
+                if (t[i] - t[i - 1] < pause) continue;
+                for (int k = i - 1; k <= Math.min(n - 1, i + 1); k++) nearPause[k] = true;
+            }
         }
 
-        /** The same at any time from entry {@code i} until the next one. Each command stays until the next. */
-        double voltSecondsAt(double[] sum, int i, double time) {
-            return sum[i] + u[i] * v[i] * Math.max(0, time - t[i]);
+        /** The volts added up at any time from entry {@code i} until the next one. */
+        double voltSecondsAt(int i, double time) {
+            return voltSeconds[i] + u[i] * v[i] * Math.max(0, time - t[i]);
         }
     }
 
@@ -662,6 +686,7 @@ public final class AutoTuner {
         double[] grip = new double[3];
         double[] brake = new double[3];
         for (int a = 0; a < 3; a++) {
+            logs[a].close();
             grip[a] = topAcceleration(logs[a], false);
             brake[a] = Math.max(grip[a], topAcceleration(logs[a], true));
         }
@@ -687,6 +712,11 @@ public final class AutoTuner {
             }
         }
         fitError = Math.sqrt(bestScore / 3);
+        if (fitError > WORST_FIT) {
+            fail(String.format(Locale.US, "The measurements do not fit together (they are off by %.1f V). Check that the"
+                    + " wheels and the odometry wheels are tight, charge the battery and tune again.", fitError));
+            return;
+        }
         model = new DriveModel(
                 Math.max(0, fits[0][0]), Math.max(0, fits[1][0]), Math.max(0, fits[2][0]),
                 fits[0][1], fits[1][1], fits[2][1],
@@ -713,6 +743,7 @@ public final class AutoTuner {
             for (int i = from + 1; i < to - 1; i++) {
                 while (j < to - 1 && d.t[j] - d.t[i] < 0.07) j++;
                 if (d.t[j] - d.t[i] < 0.06) break;
+                if (d.nearPause[i] || d.nearPause[j]) continue;
                 double before = speedAt(d, i, from, to), after = speedAt(d, j, from, to);
                 if (Math.abs(after) < Math.abs(before) != braking) continue;
                 all.add(Math.abs(after - before) / (d.t[j] - d.t[i]));
@@ -734,7 +765,6 @@ public final class AutoTuner {
         double[][] m = new double[3][4];
         double[] solution = null;
         double error = 0;
-        double[] sum = d.voltSeconds();
         for (int pass = 0; pass < 2; pass++) {
             int used = 0;
             error = 0;
@@ -745,6 +775,7 @@ public final class AutoTuner {
                     while (j < to - 1 && d.t[j] - d.t[i] < 0.05) j++;
                     double span = d.t[j] - d.t[i];
                     if (span < 0.045) break;
+                    if (d.nearPause[i] || d.nearPause[j]) continue;
                     // The commands that were in force from t[i] to t[j], given that they arrive late.
                     double t0 = d.t[i] - delay, t1 = d.t[j] - delay;
                     while (a0 + 1 < to && d.t[a0 + 1] <= t0) a0++;
@@ -754,7 +785,7 @@ public final class AutoTuner {
                     if (Math.abs(speed) * scale < 5 || v0 * v1 <= 0) continue;
                     // Slipping tires hide what the motors are doing.
                     if (Math.abs(accel) > 0.72 * grip) continue;
-                    double applied = (d.voltSecondsAt(sum, b0, t1) - d.voltSecondsAt(sum, a0, t0)) / span;
+                    double applied = (d.voltSecondsAt(b0, t1) - d.voltSecondsAt(a0, t0)) / span;
                     double s = Math.signum(speed);
                     double[] row = {s, speed, accel};
                     if (pass == 0) {

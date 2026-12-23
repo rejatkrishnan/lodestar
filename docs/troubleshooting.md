@@ -28,7 +28,9 @@
 | The robot spun instead of driving forward | Two motors have each other's names. |
 | The forward odometry wheel did not turn | It is off the floor, unplugged, or swapped with the strafe wheel. |
 | The odometry wheels seem to be ... inches from the center, which is too far | The wrong wheel type in `Robot.java`. |
+| The measurements do not fit together, or do not add up | A wheel or an odometry wheel slips on its shaft, or the battery is low. |
 | The robot strayed ... inches from its test path | Something is loose, or the battery is low. |
+| ... because the Control Hub stopped for ... seconds | The hub was busy. Restart the robot, and close other pages on its Wi-Fi. |
 
 ## It drives, but not well
 

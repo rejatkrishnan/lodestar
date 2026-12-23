@@ -93,6 +93,26 @@ public class AutoTunerTest {
         assertTrue("moved " + furthest + " in", furthest < 22);
     }
 
+    /** Android sometimes stops a program for a moment. That must not change the numbers. */
+    @Test
+    public void ignoresMomentsWhenTheHubStops() {
+        for (int seed = 1; seed <= 5; seed++) {
+            SimHardware h = new SimHardware(new SimConfig(), seed);
+            SlowHub hub = new SlowHub(h);
+            TestRobot robot = new TestRobot(false, false);
+            robot.connect(hub.hardware);
+            AutoTuner tuner = new AutoTuner(robot);
+            hub.stopSometimes(0.02, 0.1);
+            while (!tuner.step()) h.advance(0.007);
+            assertNull(tuner.problem());
+            DriveModel expected = TestRobot.tunedOnce().model, found = tuner.result().model;
+            assertTrue("off by " + tuner.fitErrorVolts() + " V", tuner.fitErrorVolts() < 0.35);
+            assertEquals(expected.latency, found.latency, 0.006);
+            assertEquals(expected.kVx, found.kVx, 0.03 * expected.kVx);
+            assertEquals(expected.kAx, found.kAx, 0.12 * expected.kAx);
+        }
+    }
+
     /** Light and heavy, slow and fast, grippy and slippery, wired in every way, with slow and quick loops. */
     @Test
     public void tunesManyDifferentRobots() {

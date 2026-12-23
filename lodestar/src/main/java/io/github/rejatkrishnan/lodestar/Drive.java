@@ -48,7 +48,7 @@ public final class Drive {
     private final List<TagSighting> sightings = new ArrayList<>();
     private final double[] sent = {9, 9, 9, 9};
 
-    private double sensedAt, volts = 12;
+    private double sensedAt, volts;
     private final List<Path> planned = new ArrayList<>();
     private final List<TagSighting> recentSightings = new ArrayList<>();
     private int inView;
@@ -69,6 +69,7 @@ public final class Drive {
         this.tuning = tuning;
         this.clock = clock;
         this.follower = new PathFollower(model, tuning);
+        volts = wheels.voltage();
         odometry.update();
         sensedAt = clock.seconds();
         estimator.reset(Pose.ZERO, odometry.pose(), sensedAt);
