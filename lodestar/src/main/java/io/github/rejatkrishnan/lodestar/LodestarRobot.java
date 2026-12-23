@@ -11,6 +11,7 @@ import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.HeadingCorrection;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
+import io.github.rejatkrishnan.lodestar.localization.SafeOdometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
@@ -71,7 +72,7 @@ public abstract class LodestarRobot {
     private String notReady;
     private RunLog log;
     private final List<Object> liveOwners = new ArrayList<>();
-    private boolean started;
+    private boolean started, blindSaid;
 
     private RobotHardware hardware;
     private RobotCalibration calibration;
@@ -223,7 +224,8 @@ public abstract class LodestarRobot {
         placed = aroundTheMiddle(from);
         List<TagCamera> cameras = new ArrayList<>();
         for (CameraMaker c : cameraMakers) cameras.add(c.make(from, placed, map));
-        heading = new HeadingCorrection(odometryMaker.make(from, placed), placed.headingScale);
+        heading = new HeadingCorrection(
+                new SafeOdometry(odometryMaker.make(from, placed), clock), placed.headingScale);
         drive = new Drive(from.drivetrain(motorNames, placed.motorReversed),
                 heading, cameras, map, placed, tuning, clock);
         notReady = whyNotReady();
@@ -234,8 +236,8 @@ public abstract class LodestarRobot {
         lastLoop = clock.seconds();
         loops = 0;
         slowest = 0;
-        started = false;
-        log = from.isSimulated() ? null : new RunLog();
+        started = blindSaid = false;
+        log = from.isSimulated() ? null : new RunLog(mechanisms);
         if (liveOwners.isEmpty()) liveOwners.add(this);
         if (dashboardOn) Dashboard.attach(this);
     }
@@ -281,8 +283,16 @@ public abstract class LodestarRobot {
 
     /** Reads the sensors, runs the commands and moves the robot. Called over and over. */
     public final void loop() {
+        if (log != null) log.loopBegins(clock.seconds());
         hardware.beginLoop();
         drive.sense();
+        // The SDK interrupts this thread when the program has to stop. After that it hands over zeros instead of
+        // readings, so nothing may act on them.
+        if (Thread.currentThread().isInterrupted()) return;
+        if (drive.isBlind() && !blindSaid) {
+            blindSaid = true;
+            hardware.warn("The odometry stopped sending readings. Check its cables.");
+        }
         double now = clock.seconds();
         double dt = now - lastLoop;
         lastLoop = now;
@@ -290,12 +300,20 @@ public abstract class LodestarRobot {
             loopSeconds += 0.05 * (dt - loopSeconds);
             slowest = Math.max(slowest * 0.995, dt);
         }
+        partEnds();
         if (dashboardOn) Dashboard.beforeCommands(this);
         scheduler.update();
+        partEnds();
         for (int i = 0; i < mechanisms.size(); i++) mechanisms.get(i).doUpdate(dt);
+        partEnds();
         drive.act();
+        partEnds();
         if (log != null) log.add(now, drive);
         if (dashboardOn) Dashboard.afterLoop(this);
+    }
+
+    private void partEnds() {
+        if (log != null) log.partEnds(clock.seconds());
     }
 
     /** Stops everything. */

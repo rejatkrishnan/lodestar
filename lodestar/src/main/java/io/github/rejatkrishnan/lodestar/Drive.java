@@ -143,7 +143,8 @@ public final class Drive {
 
     /**
      * Goes straight to a pose from wherever the robot is, turning on the way. There is no path to plan
-     * and nothing in the way is avoided.
+     * and nothing in the way is avoided. It then holds that pose until another drive command starts or the
+     * driver moves a stick.
      */
     public Command goTo(Pose target) {
         return goTo(() -> target).named("go to " + target);
@@ -298,6 +299,7 @@ public final class Drive {
         private Supplier<Vec2> aim;
         private double aimOffset;
         private DoubleSupplier slow = () -> 1;
+        private boolean waiting;
 
         private StickDrive(DoubleSupplier forward, DoubleSupplier left, DoubleSupplier turn) {
             this.forward = forward;
@@ -352,6 +354,13 @@ public final class Drive {
 
         @Override
         protected void start() {
+            // After goTo, for example, the robot keeps holding its place until the driver moves a stick.
+            waiting = follower.mode() == PathFollower.Mode.HOLD && aim == null;
+            if (!waiting) takeOver();
+        }
+
+        private void takeOver() {
+            waiting = false;
             follower.idle();
             byHand = true;
             lockedHeading = Double.NaN;
@@ -362,6 +371,10 @@ public final class Drive {
             double k = slow.getAsDouble();
             double f = shape(forward.getAsDouble()) * k, l = shape(left.getAsDouble()) * k;
             double t = shape(turn.getAsDouble()) * k;
+            if (waiting) {
+                if (f == 0 && l == 0 && t == 0) return;
+                takeOver();
+            }
             Pose p = pose();
             if (fieldCentric) {
                 double a = driverHeading - p.heading;
@@ -411,8 +424,11 @@ public final class Drive {
     /** Reads the sensors and updates the pose. The robot calls this at the start of each loop. */
     void sense() {
         odometry.update();
-        sensedAt = clock.seconds();
-        estimator.odometry(sensedAt, odometry.pose());
+        double now = clock.seconds();
+        if (!odometry.readFailed()) {
+            sensedAt = now;
+            estimator.odometry(now, odometry.pose());
+        }
         sightings.clear();
         for (int i = 0; i < cameras.size(); i++) cameras.get(i).collect(map, sightings);
         if (useCameras) {
@@ -420,10 +436,10 @@ public final class Drive {
         }
         if (!sightings.isEmpty()) {
             inView = sightings.size();
-            inViewAt = sensedAt;
+            inViewAt = now;
             recentSightings.clear();
             recentSightings.addAll(sightings);
-        } else if (sensedAt - inViewAt > 0.3) {
+        } else if (now - inViewAt > 0.3) {
             inView = 0;
             recentSightings.clear();
         }
@@ -432,11 +448,17 @@ public final class Drive {
         rememberedAt = Clock.SYSTEM.seconds();
     }
 
+    /** True when the odometry has not said anything for a while. The robot then only follows the driver's sticks. */
+    public boolean isBlind() {
+        return clock.seconds() - sensedAt > PathFollower.BLIND_AFTER;
+    }
+
     /** Works out and sends the motor powers. The robot calls this at the end of each loop. */
     void act() {
         double now = clock.seconds();
         double[] p = follower.update(sensedAt, now, estimator.pose(), odometry.velocity(), volts);
         if (byHand) handPowers(p);
+        if (follower.mode() == PathFollower.Mode.IDLE) follower.sent(now, p, volts);
         // Each motor write costs time on the hub, so skip the ones that would change nothing.
         boolean changed = false;
         for (int i = 0; i < 4; i++) {
@@ -450,7 +472,8 @@ public final class Drive {
 
     private void handPowers(double[] p) {
         double t = handTurn;
-        if (!Double.isNaN(lockedHeading)) {
+        boolean blind = isBlind();
+        if (!Double.isNaN(lockedHeading) && !blind) {
             double error = Angles.wrap(lockedHeading - estimator.pose().heading);
             double want = Math.max(-6, Math.min(6, 7 * error));
             if (Math.abs(error) < Math.toRadians(0.6) && Math.abs(velocity().omega) < 0.1) want = 0;
@@ -461,7 +484,8 @@ public final class Drive {
         t = Math.max(-1, Math.min(1, t));
         double f = handForward, l = handLeft, v = Math.max(8, volts), most = tuning.hardestPush();
         Twist now = velocity();
-        if (tuning.limitsAcceleration()) {
+        boolean gentle = tuning.limitsAcceleration() && !blind;
+        if (gentle) {
             f = MotorDriver.gently(f * v, now.vx, model.kSx, model.kVx, model.kAx * most) / v;
             l = MotorDriver.gently(l * v, now.vy, model.kSy, model.kVy, model.kAy * most) / v;
         }
@@ -472,7 +496,7 @@ public final class Drive {
         double max = 1;
         for (int i = 0; i < 4; i++) max = Math.max(max, Math.abs(p[i]));
         for (int i = 0; i < 4; i++) p[i] /= max;
-        if (!tuning.limitsAcceleration()) return;
+        if (!gentle) return;
         double bx = model.kVx * now.vx, by = model.kVy * now.vy, bw = model.kVw * now.omega;
         p[0] = drivers[0].power(p[0] * v, bx - by - bw, v);
         p[1] = drivers[1].power(p[1] * v, bx + by + bw, v);

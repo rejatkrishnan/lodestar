@@ -232,4 +232,36 @@ public class FollowingTest {
         assertEquals(12, blue.end().y, 1e-6);
         assertEquals(0, Math.abs(Math.toDegrees(blue.end().heading)) % 360, 1e-6);
     }
+
+    /** A driver sends the robot to its launching place. It has to stay there, even when hit, until the driver moves on. */
+    @Test
+    public void holdsItsPlaceUntilAStickMoves() {
+        begin(new SimConfig(), Pose.of(0, 0, 90), false);
+        double[] stick = {0};
+        robot.scheduler().whenIdle(robot.drive, robot.drive.sticks(() -> stick[0], () -> 0, () -> 0));
+        Pose place = Pose.of(12, 10, 90);
+        Command go = robot.drive.goTo(place);
+        robot.run(go);
+        while (robot.scheduler().isRunning(go)) step();
+        for (int i = 0; i < 100; i++) step();
+        assertEquals("it let go", 0, robot.pose().distanceTo(place), 0.2);
+        hardware.sim.config.pushX = 60; // another robot leans on it
+        for (int i = 0; i < 40; i++) step();
+        hardware.sim.config.pushX = 0;
+        for (int i = 0; i < 80; i++) step();
+        assertEquals("it did not come back", 0, robot.pose().distanceTo(place), 0.3);
+        stick[0] = 0.7;
+        for (int i = 0; i < 60; i++) step();
+        assertTrue("the driver could not take over", robot.pose().y > place.y + 6);
+        stick[0] = 0;
+        for (int i = 0; i < 100; i++) step();
+        Pose stopped = robot.pose();
+        assertTrue("it went back", stopped.y > place.y + 6);
+        for (double power : robot.drive.lastPowers()) assertEquals("nobody drives", 0, power, 0);
+    }
+
+    private void step() {
+        robot.loop();
+        hardware.advance(0.012);
+    }
 }

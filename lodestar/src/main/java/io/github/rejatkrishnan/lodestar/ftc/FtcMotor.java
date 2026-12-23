@@ -11,6 +11,8 @@ final class FtcMotor implements MotorIO {
 
     private final DcMotorEx motor;
     private double sent = Double.NaN;
+    private double ticks;
+    private int zeros;
 
     FtcMotor(DcMotorEx motor) {
         this.motor = motor;
@@ -39,9 +41,14 @@ final class FtcMotor implements MotorIO {
                 brake ? DcMotor.ZeroPowerBehavior.BRAKE : DcMotor.ZeroPowerBehavior.FLOAT);
     }
 
+    /** When a hub cannot be read, the SDK hands over a zero. A sudden zero is only believed when it stays. */
     @Override
     public double ticks() {
-        return motor.getCurrentPosition();
+        double now = motor.getCurrentPosition();
+        if (now == 0 && Math.abs(ticks) > 20 && zeros++ < 10) return ticks;
+        zeros = 0;
+        ticks = now;
+        return now;
     }
 
     @Override

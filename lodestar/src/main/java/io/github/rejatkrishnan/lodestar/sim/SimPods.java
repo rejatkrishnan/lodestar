@@ -45,6 +45,11 @@ public final class SimPods {
         last = sim.truePose();
     }
 
+    /** Counts from zero again. */
+    void restart() {
+        forward = forwardRight = strafe = 0;
+    }
+
     /** Rolls the wheels to match how the robot moved. Call often, at least every 2 ms. */
     public void roll(double dt) {
         Pose now = sim.truePose();

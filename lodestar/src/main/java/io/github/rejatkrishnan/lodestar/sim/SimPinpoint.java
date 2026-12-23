@@ -5,6 +5,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
 import java.util.Random;
+import java.util.function.BooleanSupplier;
 
 /**
  * A simulated goBILDA Pinpoint. It adds up its wheels and gyro a thousand times a second by itself, so its
@@ -14,6 +15,8 @@ final class SimPinpoint implements Odometry {
     private final SimPods pods;
     private final Random random;
     private final SimConfig config;
+    private final BooleanSupplier lost;
+    private boolean failed;
     private PodCalibration calibration;
 
     /** How exactly the moment of a reading is known, in seconds. */
@@ -30,9 +33,11 @@ final class SimPinpoint implements Odometry {
     private Twist velocity = Twist.ZERO;
     private final RawPods raw = new RawPods();
 
-    SimPinpoint(SimPods pods, PodCalibration calibration, long seed, SimConfig config) {
+    /** @param lost true while nothing can be read from it */
+    SimPinpoint(SimPods pods, PodCalibration calibration, long seed, SimConfig config, BooleanSupplier lost) {
         this.pods = pods;
         this.config = config;
+        this.lost = lost;
         this.calibration = calibration;
         random = new Random(seed);
         update();
@@ -61,8 +66,21 @@ final class SimPinpoint implements Odometry {
         last = now;
     }
 
+    /** Counts from zero again. */
+    void restart() {
+        x = y = h = 0;
+        last = null;
+    }
+
+    @Override
+    public boolean readFailed() {
+        return failed;
+    }
+
     @Override
     public void update() {
+        failed = lost.getAsBoolean();
+        if (failed) return;
         double early = random.nextGaussian() * jitter * config.sensorNoise;
         pose = new Pose(x + vx * early, y + vy * early, h + w * early);
         double noise = speedNoise * config.sensorNoise * Math.min(1, (Math.abs(vx) + Math.abs(vy) + 6 * Math.abs(w)) / 5);

@@ -42,6 +42,9 @@ public final class PathFollower {
     /** Shares of the measured grip to plan with. The real plan lies between these two. */
     private static final double SLIPPERY = 0.4, GRIPPY = 1.1;
 
+    /** The robot stops after this many seconds without a reading, and gives up what it was doing after a second. */
+    public static final double BLIND_AFTER = 0.25;
+
     private SpeedPlan slippery, grippy;
     private double floor = 1;
     private double pushingSince = Double.NaN, feltAt, feltSpeed;
@@ -52,6 +55,7 @@ public final class PathFollower {
     private boolean timedOut;
     private boolean resting;
     private double slowSince = Double.NaN;
+    private double workingSince, restingSince, closeAt; // while holding
     private double loop = 0.012, lastTime = Double.NaN;
     private double crossTrack, headingError, targetSpeed;
 
@@ -118,7 +122,7 @@ public final class PathFollower {
         timedOut = false;
         resting = false;
         startedAt = now;
-        arrivedAt = now;
+        arrivedAt = workingSince = now;
         expected = 0;
         slowSince = Double.NaN;
     }
@@ -147,7 +151,7 @@ public final class PathFollower {
     /**
      * Computes the next wheel powers.
      *
-     * @param sensed when the pose and velocity were measured
+     * @param sensed when the pose and velocity were measured; the robot goes by its motors after that
      * @param now when the powers will be sent
      * @param measured robot-frame velocity
      * @return powers in the order front left, front right, back left, back right; reused every call
@@ -166,12 +170,26 @@ public final class PathFollower {
             return out;
         }
         double safeVolts = battery.under(load);
+        if (now - sensed > BLIND_AFTER) {
+            out[0] = out[1] = out[2] = out[3] = 0;
+            observer.sent(now, out, safeVolts);
+            if (now - sensed > 1 && !finished) {
+                idle();
+                timedOut = true;
+            }
+            return out;
+        }
         observer.predict(pose, sensed, now + model.latency + loop / 2);
         solver.limitPush(tuning.hardestPush());
         if (mode == Mode.PATH) followPath(safeVolts, now);
         if (mode == Mode.HOLD) holdTarget(safeVolts, pose, now);
         observer.sent(now, out, battery.under(observer.load(out, safeVolts)));
         return out;
+    }
+
+    /** Says what the motors got from someone else, such as a driver, so that the speed stays right. */
+    public void sent(double now, double[] powers, double volts) {
+        observer.sent(now, powers, battery.under(observer.load(powers, volts)));
     }
 
     private void followPath(double volts, double now) {
@@ -181,7 +199,7 @@ public final class PathFollower {
         if (remaining < (stops ? 0.1 : 0.5)) {
             if (stops) {
                 mode = Mode.HOLD;
-                arrivedAt = now;
+                arrivedAt = workingSince = now;
             } else {
                 finished = true;
                 // Keep rolling along the last direction until the next path takes over.
@@ -290,6 +308,21 @@ public final class PathFollower {
         return floor;
     }
 
+    /** How close to its place a robot rests, in inches and radians, and how far off it goes back to work. */
+    private static final double RESTS_AT = 0.04, RESTS_TURNED = 0.003, LEAVES_AT = 0.12, LEAVES_TURNED = 0.005;
+
+    /** The motors go off below these speeds: inches and radians per second. */
+    private static final double SLOW = 5, SLOW_TURN = 0.4;
+
+    /** It goes back to work at once when this many times too far away, and otherwise after this many seconds. */
+    private static final double FAR = 2.5, STAYS = 0.15;
+
+    /** How much further a robot rolls, or turns, after its motors go off at this speed. */
+    private static double rollsOn(double speed, double kS, double kV, double kA) {
+        double v = Math.abs(speed);
+        return speed * v * kA / Math.max(1e-6, 2 * kS + kV * v);
+    }
+
     private void holdTarget(double volts, Pose pose, double now) {
         double c = Math.cos(observer.pHeading), sn = Math.sin(observer.pHeading);
         double ex = target.x - observer.px, ey = target.y - observer.py;
@@ -308,14 +341,26 @@ public final class PathFollower {
         }
         watch(now, speed + 6 * Math.abs(observer.pw), Double.MAX_VALUE);
 
-        // Close the last bit exactly, then rest with the motors off until something moves the robot. A robot
-        // that cannot get that close soon rests a little earlier, so that it never keeps twitching.
-        double off = Math.abs(headingError);
-        double patience = Math.max(0, Math.min(1, now - arrivedAt - 0.3));
-        boolean still = speed < 1.5 && Math.abs(observer.pw) < 0.08;
-        resting = resting
-                ? distance < 0.16 && off < 0.009
-                : still && distance < 0.04 + 0.08 * patience && off < 0.003 + 0.004 * patience;
+        // Rest with the motors off as soon as the robot would come to a stop in the right place by itself. A robot
+        // that cannot get that close soon rests a little further off, so that it never keeps twitching.
+        double onX = rollsOn(observer.pvx, model.kSx, model.kVx, model.kAx);
+        double onY = rollsOn(observer.pvy, model.kSy, model.kVy, model.kAy);
+        double missed = Math.hypot(ex - onX * c + onY * sn, ey - onX * sn - onY * c);
+        double missedTurn = Math.abs(headingError - rollsOn(observer.pw, model.kSw, model.kVw, model.kAw));
+        double patience = Math.max(0, Math.min(1, now - workingSince - 0.3));
+        if (resting) {
+            // It may swing a little at first. Only when it stays away from its place do the motors work again.
+            double away = Math.max(measuredDistance / LEAVES_AT, Math.toRadians(measuredTurn) / LEAVES_TURNED);
+            if (away < 1 + patience) closeAt = now;
+            if (away > FAR * (1 + patience) || now - closeAt > STAYS) {
+                resting = false;
+                if (now - restingSince > 0.5) workingSince = now; // something moved it, so be exact again
+            }
+        } else if (speed < SLOW && Math.abs(observer.pw) < SLOW_TURN
+                && missed < RESTS_AT * (1 + 2 * patience) && missedTurn < RESTS_TURNED * (1 + patience)) {
+            resting = true;
+            restingSince = closeAt = now;
+        }
         if (resting) {
             out[0] = out[1] = out[2] = out[3] = 0;
             return;
@@ -330,7 +375,7 @@ public final class PathFollower {
         double wantVx = dirX * want, wantVy = dirY * want;
         double turnRoom = 0.8 * model.maxAccelW;
         double wantW = approach(headingError, tuning.headingGain(), turnRoom);
-        if (off > 0.002) wantW = Math.signum(headingError) * Math.max(Math.abs(wantW), 0.12);
+        if (Math.abs(headingError) > 0.002) wantW = Math.signum(headingError) * Math.max(Math.abs(wantW), 0.12);
         double ax = (wantVx - fieldVx) * tuning.velocityGain();
         double ay = (wantVy - fieldVy) * tuning.velocityGain();
         double norm = Math.hypot(ax, ay);
@@ -380,7 +425,7 @@ public final class PathFollower {
             timedOut = true;
             target = new Pose(observer.px, observer.py, observer.pHeading);
             mode = Mode.HOLD;
-            arrivedAt = now;
+            arrivedAt = workingSince = now;
         }
     }
 

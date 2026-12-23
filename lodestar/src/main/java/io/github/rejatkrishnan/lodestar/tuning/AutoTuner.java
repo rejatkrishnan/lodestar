@@ -123,6 +123,13 @@ public final class AutoTuner {
         if (finished) return true;
         hardware.beginLoop();
         odometry.update();
+        if (odometry.readFailed()) {
+            // Nothing new to learn from. The motors go on as they were, but not for long.
+            if (clock.seconds() - now < PathFollower.BLIND_AFTER) return false;
+            fail("The odometry stopped sending readings. Check its cables and tune again.");
+            stop();
+            return true;
+        }
         read();
         if (index < 0) next();
         boolean done = step.run();

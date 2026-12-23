@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -104,6 +105,8 @@ public class TippingTest {
                 robot.loop();
                 pass();
             }
+            double speed = hardware.sim.trueVelocity().vx;
+            assertEquals("the robot does not know its speed", speed, robot.drive.velocity().vx, 5);
         }
         assertTrue("still rolling", hardware.sim.trueVelocity().speed() < 3);
     }

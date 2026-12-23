@@ -28,6 +28,8 @@ dependencies {
     compileOnly androidClasses
 
     testImplementation 'junit:junit:4.13.2'
+    testImplementation ftcSdkClasses // to test against the SDK's own Pinpoint driver
+    testImplementation androidClasses
 }
 
 tasks.named('jar') {

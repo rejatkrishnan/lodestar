@@ -36,7 +36,8 @@
 
 | The robot | Try |
 |---|---|
-| shakes or buzzes on the path or at the end | Run Auto Tune again, then `tuning().responsiveness = 0.8`. Check for a loose odometry wheel. |
+| shakes or buzzes on the path or at the end | Check for a loose odometry wheel and run Auto Tune again. If it still shakes, `tuning().responsiveness = 0.7`. |
+| stops in the middle of a path, and the Driver Station says that the odometry stopped sending readings | A cable came loose. Push in the plugs of the Pinpoint, or of the odometry wheels, and secure them with tape or a zip tie. |
 | slides past the end | Run Auto Tune again, then `tuning().grip = 0.5`. Clean the mecanum rollers. |
 | lifts its front or back wheels | Add `tuning().maxAcceleration = 160;` to `Robot.java`, and lower the number until all wheels stay down. It works for Auto Tune, paths and the sticks. Moving heavy parts lower helps even more. |
 | does not move in an autonomous or in Test Path | Read the first line on the Driver Station. The robot has not been tuned, or its odometry has changed since. |
@@ -81,8 +82,10 @@
 
 ## See what the robot did
 
-The robot keeps a table of each of its last 12 runs: where it was on every loop, where it wanted to be, and what it sent to
-the motors. Auto Tune keeps its raw measurements the same way. With the robot connected in Android Studio, open **View >
+The robot keeps a table of each of its last 12 runs: where it was on every loop, where it wanted to be, what it sent to
+the motors, and what each mechanism did, such as a flywheel's speed, its goal and its power. `odometryRead` is 0 where a
+reading failed, and the columns that end in `Ms` say what took the time in each loop. Auto Tune keeps its raw measurements
+the same way. With the robot connected in Android Studio, open **View >
 Tool Windows > Device Explorer** and go to `sdcard/FIRST/lodestar/logs`. The files open in any spreadsheet.
 
 Still stuck? [Open an issue](https://github.com/rejatkrishnan/lodestar/issues) with the message, your `Robot.java` and

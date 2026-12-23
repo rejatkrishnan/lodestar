@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Random;
+import java.util.function.DoubleSupplier;
 
 /** A whole simulated robot. Your {@code Robot} class runs on it unchanged. */
 public final class SimHardware implements RobotHardware {
@@ -41,6 +42,7 @@ public final class SimHardware implements RobotHardware {
     private final List<SimCamera> cameras = new ArrayList<>();
     private SimPinpoint pinpoint;
     private double battery = Double.NaN, batteryReadAt, batteryInterval = 0.06;
+    private double lostUntil = -1;
     private RobotCalibration calibration;
     private Properties values;
     private final Random random;
@@ -71,6 +73,26 @@ public final class SimHardware implements RobotHardware {
             for (SimCamera c : cameras) c.advance();
             left -= dt;
         }
+    }
+
+    /** Makes every reading of the odometry fail for a while, as with a loose cable. */
+    public void loseOdometry(double seconds) {
+        lostUntil = sim.seconds() + seconds;
+    }
+
+    /** Makes the odometry count from zero again, as after losing power for a moment. */
+    public void restartOdometry() {
+        pods.restart();
+        if (pinpoint != null) pinpoint.restart();
+    }
+
+    private boolean lost() {
+        return sim.seconds() < lostUntil;
+    }
+
+    /** A hub that cannot read an encoder says zero. */
+    private DoubleSupplier encoder(DoubleSupplier wheel) {
+        return () -> lost() ? 0 : wheel.getAsDouble();
     }
 
     /** Gives the simulated motors loads that suit the mechanisms they drive. */
@@ -122,19 +144,19 @@ public final class SimHardware implements RobotHardware {
 
     @Override
     public Odometry pinpoint(String name, OdometryPod pod, RobotCalibration c) {
-        pinpoint = new SimPinpoint(pods, c.pods, seed + 5, sim.config);
+        pinpoint = new SimPinpoint(pods, c.pods, seed + 5, sim.config, this::lost);
         return pinpoint;
     }
 
     @Override
     public Odometry twoWheels(String forward, String strafe, OdometryPod pod, RobotCalibration c) {
-        return WheelOdometry.twoWheels(pods::forward, pods::strafe, pods::gyro, c.pods, sim);
+        return WheelOdometry.twoWheels(encoder(pods::forward), encoder(pods::strafe), pods::gyro, c.pods, sim);
     }
 
     @Override
     public Odometry threeWheels(String left, String right, String strafe, OdometryPod pod, RobotCalibration c) {
-        return WheelOdometry.threeWheels(
-                pods::forward, pods::forwardRight, pods::strafe, pods::gyro, c.pods, sim);
+        return WheelOdometry.threeWheels(encoder(pods::forward), encoder(pods::forwardRight),
+                encoder(pods::strafe), pods::gyro, c.pods, sim);
     }
 
     @Override

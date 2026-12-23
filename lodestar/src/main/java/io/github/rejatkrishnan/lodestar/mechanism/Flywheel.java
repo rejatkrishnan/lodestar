@@ -45,7 +45,7 @@ public final class Flywheel extends Mechanism {
     // volts = kS + kV rpm + kA (rpm per second)
     private double kS, kV, kA;
     private boolean modelled;
-    private double trim, angle, lastTicks;
+    private double trim, angle, lastTicks, sinceRead;
     private final boolean[] powerFlipped;
 
     private boolean tuningNow;
@@ -237,7 +237,7 @@ public final class Flywheel extends Mechanism {
      * encoder's position with a motor model, which is smooth and has no delay.
      */
     private void measure(double dt, double battery) {
-        double ticks = motors[0].ticks(), perTurn = ticksPerTurn / 60;
+        double perTurn = ticksPerTurn / 60;
         if (dt <= 0) return;
         double average = rpm;
         if (!tuningNow) { // follow the model through this loop, however long it was
@@ -249,11 +249,15 @@ public final class Flywheel extends Mechanism {
             rpm = after;
         }
         angle += average * perTurn * dt;
-        double missed = ticks - angle, rate = tuningNow ? 40 : 25;
-        double k = 1 - Math.exp(-2 * rate * dt);
+        // Reading an encoder can take half of a loop, and the model is good enough for a few loops.
+        sinceRead += dt;
+        if (!tuningNow && sinceRead < (target > 0 || Math.abs(rpm) > 60 ? 0.02 : 0.1)) return;
+        double ticks = motors[0].ticks(), missed = ticks - angle, rate = tuningNow ? 40 : 25;
+        double k = 1 - Math.exp(-2 * rate * sinceRead);
         angle += k * missed;
         rpm += rate * rate / (2 * rate) * k * missed / perTurn;
         lastTicks = ticks;
+        sinceRead = 0;
     }
 
     private void send(double newPower) {

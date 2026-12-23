@@ -21,6 +21,7 @@ final class PinpointOdometry implements Odometry {
     private Pose pose = Pose.ZERO;
     private Twist velocity = Twist.ZERO;
     private double lastTime = Double.NaN;
+    private boolean failed;
 
     // The Pinpoint reports velocity along its own fixed axes. Firmware could differ, so check that
     // against how the position changes and use whichever reading of it fits.
@@ -57,6 +58,10 @@ final class PinpointOdometry implements Odometry {
             Thread.currentThread().interrupt();
             return;
         }
+        if (!answered()) {
+            throw new IllegalStateException("The Pinpoint does not answer. Check its cable, and that it is on the right"
+                    + " I2C port in the robot configuration.");
+        }
         DeviceStatus status = pinpoint.getDeviceStatus();
         if (status == DeviceStatus.FAULT_X_POD_NOT_DETECTED || status == DeviceStatus.FAULT_Y_POD_NOT_DETECTED
                 || status == DeviceStatus.FAULT_NO_PODS_DETECTED) {
@@ -65,6 +70,21 @@ final class PinpointOdometry implements Odometry {
                             : status == DeviceStatus.FAULT_Y_POD_NOT_DETECTED ? "the wheel on its Y port"
                             : "either odometry wheel") + ". Check the cable.");
         }
+    }
+
+    /**
+     * When a read fails, the SDK hands over zeros, as if the robot were back where it started. It says so only for
+     * old Pinpoints. One that answers says that it is ready, and how long its own loop took. Zeros say neither.
+     */
+    private boolean answered() {
+        DeviceStatus status = pinpoint.getDeviceStatus();
+        return status != DeviceStatus.FAULT_BAD_READ
+                && (status != DeviceStatus.NOT_READY || pinpoint.getLoopTime() > 0);
+    }
+
+    @Override
+    public boolean readFailed() {
+        return failed;
     }
 
     @Override
@@ -84,7 +104,11 @@ final class PinpointOdometry implements Odometry {
         double h = pinpoint.getHeading(UnnormalizedAngleUnit.RADIANS);
         double vx = pinpoint.getVelX(DistanceUnit.INCH), vy = pinpoint.getVelY(DistanceUnit.INCH);
         double w = pinpoint.getHeadingVelocity(UnnormalizedAngleUnit.RADIANS);
-        if (Double.isNaN(x + y + h + vx + vy + w)) return;
+        failed = !answered() || Double.isNaN(x + y + h + vx + vy + w);
+        if (failed) return;
+        raw.forward = pinpoint.getEncoderX() / pod.ticksPerInch;
+        raw.strafe = pinpoint.getEncoderY() / pod.ticksPerInch;
+        raw.heading = h;
 
         double c = Math.cos(h), s = Math.sin(h);
         double dt = now - lastTime;
@@ -117,9 +141,6 @@ final class PinpointOdometry implements Odometry {
 
     @Override
     public RawPods raw() {
-        raw.forward = pinpoint.getEncoderX() / pod.ticksPerInch;
-        raw.strafe = pinpoint.getEncoderY() / pod.ticksPerInch;
-        raw.heading = pose.heading;
         return raw;
     }
 }

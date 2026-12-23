@@ -25,6 +25,8 @@ public final class MecanumSim implements Drivetrain, Clock {
     private double time;
     private double x, y, heading, vx, vy, omega; // field frame, SI
     private double ax, ay; // robot frame, for weight transfer
+    private double rockX, rockY, rockVx, rockVy; // robot frame: how far the bottom is from under the middle
+    private double twist; // how far the rollers have given way to turning, in radians
     private final double[] wheel = new double[4];
     private final double[] power = new double[4];
     private double sag;
@@ -45,6 +47,7 @@ public final class MecanumSim implements Drivetrain, Clock {
         y = pose.y * INCH;
         heading = pose.heading;
         vx = vy = omega = 0;
+        rockX = rockY = rockVx = rockVy = twist = 0;
         for (int i = 0; i < 4; i++) wheel[i] = power[i] = 0;
         queueHead = queueTail = 0;
     }
@@ -100,7 +103,7 @@ public final class MecanumSim implements Drivetrain, Clock {
         }
         SimConfig c = config;
         double cos = Math.cos(heading), sin = Math.sin(heading);
-        double bx = vx * cos + vy * sin, by = -vx * sin + vy * cos;
+        double bx = vx * cos + vy * sin + rockVx, by = -vx * sin + vy * cos + rockVy;
         double fx = 0, fy = 0, torque = 0, current = 0;
         double volts = c.batteryVolts - sag;
         double weight = c.mass * 9.81;
@@ -147,9 +150,16 @@ public final class MecanumSim implements Drivetrain, Clock {
         ay += (fy / c.mass - ay) * STEP / 0.03;
         vx += (fx * cos - fy * sin + c.pushX) / c.mass * STEP;
         vy += (fx * sin + fy * cos + c.pushY) / c.mass * STEP;
-        omega += torque / c.inertia * STEP;
-        x += vx * STEP;
-        y += vy * STEP;
+        double give = Math.toRadians(c.twistGive);
+        twist += (omega - Math.abs(omega) * twist / give) * STEP;
+        omega += (torque - c.twistDrag * twist / give) / c.inertia * STEP;
+        double w = 2 * Math.PI * c.rockFrequency;
+        rockVx += (c.rockShare * fx / c.mass - 2 * c.rockDamping * w * rockVx - w * w * rockX) * STEP;
+        rockVy += (c.rockShare * fy / c.mass - 2 * c.rockDamping * w * rockVy - w * w * rockY) * STEP;
+        rockX += rockVx * STEP;
+        rockY += rockVy * STEP;
+        x += (vx + rockVx * cos - rockVy * sin) * STEP;
+        y += (vy + rockVx * sin + rockVy * cos) * STEP;
         heading += omega * STEP;
         double roomX = wall - Math.abs(cos) * halfLength - Math.abs(sin) * halfWidth;
         double roomY = wall - Math.abs(sin) * halfLength - Math.abs(cos) * halfWidth;
@@ -171,6 +181,7 @@ public final class MecanumSim implements Drivetrain, Clock {
 
     /** True robot-frame velocity. */
     public Twist trueVelocity() {
-        return new Twist(vx / INCH, vy / INCH, omega).rotate(-heading);
+        Twist whole = new Twist(vx / INCH, vy / INCH, omega).rotate(-heading);
+        return new Twist(whole.vx + rockVx / INCH, whole.vy + rockVy / INCH, omega);
     }
 }

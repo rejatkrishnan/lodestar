@@ -9,6 +9,14 @@ public class SimConfig {
     public double comForward = 0.01, comLeft = -0.008;
 
     public double comHeight = 0.13;
+
+    /**
+     * How a robot rocks on its wheels when it is pushed: how often per second, how quickly that dies out (1 is at
+     * once), and how much of a sudden push goes into rocking, compared with moving the whole robot. A tall robot
+     * rocks more. The odometry wheels feel it, because they touch the floor.
+     */
+    public double rockFrequency = 11, rockDamping = 0.15, rockShare = 0;
+
     public double halfWheelbase = 0.165, halfTrack = 0.175;
     public double wheelRadius = 0.052;
 
@@ -29,6 +37,12 @@ public class SimConfig {
 
     /** Drag of the rollers when they roll sideways, as a fraction of the load. */
     public double rollerDrag = 0.12;
+
+    /**
+     * What it takes to twist the rollers on the tiles when the robot turns, in newton meters for all four together.
+     * They give a little first, by about {@link #twistGive} degrees, and spring back when the push ends.
+     */
+    public double twistDrag = 0, twistGive = 0.4;
 
     /** Small differences between the four motors. */
     public double[] motorStrength = {1.0, 0.97, 1.02, 0.99};

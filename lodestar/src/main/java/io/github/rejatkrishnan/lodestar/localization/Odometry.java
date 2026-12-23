@@ -14,6 +14,14 @@ public interface Odometry {
     /** Reads the sensors once. Called at the start of every loop. */
     void update();
 
+    /**
+     * True when the last {@link #update} got no usable reading, for example because of a loose cable. The pose and the
+     * velocity are then still the ones from before, and the robot goes by what its motors have done since.
+     */
+    default boolean readFailed() {
+        return false;
+    }
+
     /** Position since start-up, in inches and radians. */
     Pose pose();
 

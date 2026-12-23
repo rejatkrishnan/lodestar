@@ -26,6 +26,7 @@ public final class MotionObserver {
 
     private double vx, vy, w; // of the point the robot turns around
     private double dx, dy, dw;
+    private final AxisFilter fx = new AxisFilter(1), fy = new AxisFilter(1), fw = new AxisFilter(0.1);
     private double lastTime = Double.NaN;
     private final double[] accel = new double[3];
     private static final double[] ZERO = new double[4];
@@ -62,12 +63,16 @@ public final class MotionObserver {
 
     /** Takes in a new velocity measurement, robot frame. */
     public void measure(double time, Twist measured) {
+        if (time == lastTime) return; // the sensors had nothing new to say
         double measuredX = measured.vx - measured.omega * model.pivotLeft;
         double measuredY = measured.vy + measured.omega * model.pivotForward;
         if (Double.isNaN(lastTime) || time - lastTime > 0.25 || time <= lastTime) {
             vx = measuredX;
             vy = measuredY;
             w = measured.omega;
+            fx.reset(vx);
+            fy.reset(vy);
+            fw.reset(w);
             lastTime = time;
             return;
         }
@@ -80,30 +85,29 @@ public final class MotionObserver {
         double turn = -w * dt;
         double c = Math.cos(turn), s = Math.sin(turn);
         double rx = vx * c - vy * s, ry = vx * s + vy * c;
-        double ex = measuredX - (rx + (accel[0] + dx) * dt);
-        double ey = measuredY - (ry + (accel[1] + dy) * dt);
-        double ew = measured.omega - (w + (accel[2] + dw) * dt);
-
-        double trust = 1 - Math.exp(-dt / 0.012);
-        double learn = 1 - Math.exp(-dt / 0.12);
-        vx = rx + (accel[0] + dx) * dt + trust * ex;
-        vy = ry + (accel[1] + dy) * dt + trust * ey;
-        w = w + (accel[2] + dw) * dt + trust * ew;
-        if (driven) {
-            dx = limit(dx + learn * ex / dt * 0.5, 0.35 * model.maxAccelX);
-            dy = limit(dy + learn * ey / dt * 0.5, 0.35 * model.maxAccelY);
-            dw = limit(dw + learn * ew / dt * 0.5, 0.35 * model.maxAccelW);
-        } else {
-            dx = dy = dw = 0;
-        }
+        fx.speed = rx;
+        fy.speed = ry;
+        fx.update(measuredX, accel[0], dt);
+        fy.update(measuredY, accel[1], dt);
+        fw.update(measured.omega, accel[2], dt);
+        fx.push = driven ? limit(fx.push, 0.35 * model.maxAccelX) : 0;
+        fy.push = driven ? limit(fy.push, 0.35 * model.maxAccelY) : 0;
+        fw.push = driven ? limit(fw.push, 0.35 * model.maxAccelW) : 0;
+        vx = fx.speed;
+        vy = fy.speed;
+        w = fw.speed;
+        dx = fx.push;
+        dy = fy.push;
+        dw = fw.push;
         lastTime = time;
     }
 
     /** Plays the commands in flight forward from {@code from} to {@code to}. */
     public void predict(Pose pose, double from, double to) {
         pHeading = pose.heading;
-        px = pose.x + pivotX(pHeading);
-        py = pose.y + pivotY(pHeading);
+        double c0 = Math.cos(pHeading), s0 = Math.sin(pHeading);
+        px = pose.x + pivotX(pHeading) - fx.rock * c0 + fy.rock * s0;
+        py = pose.y + pivotY(pHeading) - fx.rock * s0 - fy.rock * c0;
         pvx = vx;
         pvy = vy;
         pw = w;

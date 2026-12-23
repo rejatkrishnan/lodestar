@@ -13,6 +13,10 @@ read sensors -> where am I? -> where will I be when this command lands? -> what 
 **Odometry.** Two or three wheels and a gyro give a small move each loop. It is added up along an arc, not a straight line,
 which matters when the robot turns while it drives.
 
+**Failed readings.** A loose cable or a busy hub makes a reading fail, and the FTC SDK then hands over zeros as if they had
+been measured. Lodestar ignores those, and any jump that no robot could make. Meanwhile it goes by its motors. After a
+quarter of a second without a reading it stops, and after a second it gives up the path.
+
 **Cameras.** An extended Kalman filter holds the pose and how unsure it is about x, y and heading.
 
 - A tag gives a range and a bearing. Those are what a camera measures well, much better than the full pose of one tag.
@@ -29,6 +33,11 @@ A command takes time to reach the wheels: the loop, the hub and the motor. Auto 
 robot ahead by that much with its motor model, and steers from there.
 
 A small observer also estimates pushes the model does not explain, such as a sloped floor or a dragging wheel, and cancels them.
+
+**Tall robots rock.** A robot that is pushed leans, and swings back and forth about ten times a second until that dies out.
+The odometry wheels are on the floor, so they feel every swing. Correcting that as if the robot drove wrong comes half a swing
+too late, and keeps the robot shaking. So the observer splits the measured speed in two, with a Kalman filter in each direction.
+What swings that quickly is rocking and is left alone. The rest is driving.
 
 ## What must each wheel do?
 
@@ -66,6 +75,9 @@ already. The wheel just coasts. Only zero power and reverse power brake it. When
 gives, Lodestar takes turns between coasting and braking from loop to loop, so that the average is right. The model of the
 robot knows this too, and it knows how far the battery sags under the load of the moment.
 
+**Stopping.** The motors go off as soon as the robot would roll to a stop within 0.04 inches of the right place. They come back on
+only if it rests more than 0.12 inches away, or something pushes it. That is why it stands still and quiet at the end.
+
 **Tall robots tip.** A robot with its weight high or far back lifts its wheels before its tires slip. With
 `tuning().maxAcceleration`, the push along each axis of the robot becomes one more limit in step 4, and the planned speeds use
 70% of it. The rest is kept for corrections.
@@ -87,9 +99,10 @@ coarse steps.
 | `control/PathFollower.java` | The loop above |
 | `control/WheelSolver.java` | The exact interval |
 | `control/SpeedPlan.java` | The backward pass |
-| `control/MotionObserver.java` | Prediction and disturbances |
+| `control/MotionObserver.java`, `AxisFilter.java` | Prediction, disturbances and rocking |
 | `control/MotorDriver.java`, `BatteryModel.java` | What a hub motor and the battery really do |
-| `localization/PoseEstimator.java` | The Kalman filter |
+| `localization/PoseEstimator.java` | The Kalman filter for the position |
+| `localization/SafeOdometry.java`, `JumpCheck.java` | Failed readings |
 | `tuning/AutoTuner.java` | The tuning procedure |
 | `mechanism/PositionMotorTuner.java`, `MotorFit.java` | Mechanism tuning |
 | `sim/MecanumSim.java` | The simulated robot |

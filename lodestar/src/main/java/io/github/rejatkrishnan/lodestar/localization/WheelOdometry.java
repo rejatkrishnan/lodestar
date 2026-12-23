@@ -24,6 +24,8 @@ public final class WheelOdometry implements Odometry {
     private double x, y, heading;
     private double lastTime = Double.NaN;
     private Twist velocity = Twist.ZERO;
+    private final JumpCheck check = new JumpCheck();
+    private boolean failed;
 
     private WheelOdometry(
             DoubleSupplier forward, DoubleSupplier forwardRight, DoubleSupplier strafe,
@@ -69,15 +71,27 @@ public final class WheelOdometry implements Odometry {
         double r = forwardRight == null ? 0 : forwardRight.getAsDouble() * (c.forwardRightReversed ? -1 : 1);
         double h = forwardRight == null ? gyro.getAsDouble() : 0;
         if (Double.isNaN(lastTime)) {
-            lastForward = f;
-            lastRight = r;
-            lastStrafe = s;
-            lastHeading = h;
-            lastTime = now;
+            remember(f, r, s, h, now);
             return;
         }
         double dt = now - lastTime;
         if (dt < 1e-4) return;
+        // When a hub cannot be read, every wheel suddenly says zero.
+        boolean nothing = f == 0 && r == 0 && s == 0
+                && Math.abs(lastForward) + Math.abs(lastRight) + Math.abs(lastStrafe) > 0.1;
+        failed = nothing || Double.isNaN(f + r + s + h);
+        if (failed) {
+            check.nothing();
+            return;
+        }
+        JumpCheck.Step step =
+                check.judge(now, lastTime, f - lastForward, r - lastRight, s - lastStrafe, h - lastHeading);
+        failed = step == JumpCheck.Step.WRONG;
+        if (failed) return;
+        if (step == JumpCheck.Step.RESTARTED) {
+            remember(f, r, s, h, now);
+            return;
+        }
 
         double df = f - lastForward, ds = s - lastStrafe, dr = r - lastRight;
         double turn, dx;
@@ -105,12 +119,20 @@ public final class WheelOdometry implements Odometry {
         y += lx * sin + ly * cos;
         heading += turn;
         velocity = new Twist(dx / dt, dy / dt, turn / dt);
+        remember(f, r, s, h, now);
+    }
 
+    private void remember(double f, double r, double s, double h, double now) {
         lastForward = f;
         lastRight = r;
         lastStrafe = s;
         lastHeading = h;
         lastTime = now;
+    }
+
+    @Override
+    public boolean readFailed() {
+        return failed;
     }
 
     @Override
