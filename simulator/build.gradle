@@ -1,6 +1,6 @@
 // Runs the robot code from TeamCode on this computer, against a simulated robot and field.
 //
-//   gradlew simulator:run        then open http://localhost:8888 in a browser
+//   ./gradlew simulator:run        then open http://localhost:8888 in a browser
 
 plugins {
     id 'application'

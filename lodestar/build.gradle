@@ -1,7 +1,7 @@
 // The Lodestar library: one plain Java archive with no dependencies of its own.
 //
-//   gradlew lodestar:test                 run the tests, most of which drive a simulated robot
-//   gradlew lodestar:publishToRepository  put a release in the maven folder, where other teams get it
+//   ./gradlew lodestar:test                 run the tests, most of which drive a simulated robot
+//   ./gradlew lodestar:publishToRepository  put a release in the maven folder, where other teams get it
 
 plugins {
     id 'java-library'

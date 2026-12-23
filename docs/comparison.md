@@ -142,7 +142,7 @@ cd lodestar
 ./gradlew -p benchmarks run
 ```
 
-It takes about 20 seconds and needs Java 17 or newer. It writes the charts and tables on this page to `benchmarks/results`.
+On Windows, write `.\gradlew` instead. It takes about 20 seconds and needs Java 17 or newer. It writes the charts and tables on this page to `benchmarks/results`.
 The code is in [`benchmarks/`](../benchmarks). If you know a fairer way to set up Pedro, please
 [open an issue](https://github.com/rejatkrishnan/lodestar/issues).
 

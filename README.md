@@ -69,8 +69,8 @@ public class MyAuto extends LodestarAuto {
 }
 ```
 
-**No robot nearby?** Run `gradlew simulator:run` in Android Studio's terminal and open
-<http://localhost:8888>.
+**No robot nearby?** In Android Studio's terminal, run `.\gradlew simulator:run` on Windows or
+`./gradlew simulator:run` on a Mac. Then open <http://localhost:8888>.
 
 ## Guides
 
