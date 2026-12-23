@@ -10,7 +10,7 @@ final class MotorObserver {
     private static final int HISTORY = 32;
     private static final double QUICKNESS = 45; // per second, how fast the encoder corrects the model
 
-    private final double[] sentAt = new double[HISTORY], sentVolts = new double[HISTORY];
+    private final double[] sentAt = new double[HISTORY], sentVolts = new double[HISTORY], sentHold = new double[HISTORY];
     private int sent;
     private double at, position, speed;
     private double kS, kV, kA, delay;
@@ -35,11 +35,13 @@ final class MotorObserver {
     /**
      * Remembers what was sent.
      *
-     * @param volts volts that move it, so without the ones that hold it against gravity
+     * @param volts what the motor got
+     * @param hold the part of it that holds the mechanism against gravity
      */
-    void sent(double time, double volts) {
+    void sent(double time, double volts, double hold) {
         sentAt[sent % HISTORY] = time;
-        sentVolts[sent++ % HISTORY] = volts;
+        sentVolts[sent % HISTORY] = volts;
+        sentHold[sent++ % HISTORY] = hold;
     }
 
     /** Takes a new reading of the encoder. */
@@ -68,13 +70,33 @@ final class MotorObserver {
         while (next < sent && sentAt[next % HISTORY] + delay <= at) next++;
         while (at < until) {
             double end = next < sent ? Math.min(until, sentAt[next % HISTORY] + delay) : until;
-            push(next == 0 ? 0 : sentVolts[(next - 1) % HISTORY], end - at);
+            if (next > 0) push(sentVolts[(next - 1) % HISTORY], sentHold[(next - 1) % HISTORY], end - at);
+            else push(0, 0, end - at);
             at = end;
             next++;
         }
     }
 
+    private void push(double given, double hold, double dt) {
+        if (given * speed > 0 && Math.abs(given) < kV * Math.abs(speed)) dt = coast(given, hold, dt);
+        push(given - hold, dt);
+    }
+
+    /**
+     * With less power than the motor makes by itself, it coasts: only friction and gravity change its speed.
+     *
+     * @return the time left when it has become slow enough for the motor to push again
+     */
+    private double coast(double given, double hold, double dt) {
+        double slowing = -(hold + kS * Math.signum(speed)) / kA, end = given / kV;
+        double time = slowing * speed < 0 ? Math.min(dt, (end - speed) / slowing) : dt;
+        position += (speed + slowing * time / 2) * time;
+        speed += slowing * time;
+        return dt - time;
+    }
+
     private void push(double volts, double dt) {
+        if (dt <= 0) return;
         if (speed == 0 && Math.abs(volts) <= kS) return; // friction holds it
         double way = speed != 0 ? Math.signum(speed) : Math.signum(volts);
         double lasting = (volts - kS * way) / kV; // the speed it would end up with

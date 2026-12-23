@@ -6,6 +6,7 @@ import static org.junit.Assert.fail;
 
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
@@ -68,7 +69,7 @@ public class MechanismTuningTest {
     }
 
     /** Moves the mechanism by hand to each place in turn, and presses A when the screen asks. */
-    private final class Person extends TuningConsole {
+    private class Person extends TuningConsole {
         final SimMotor hand;
         final double[] places;
         int next;
@@ -144,6 +145,129 @@ public class MechanismTuningTest {
         assertEquals(2.4, t.get("kG"), 0.3);
     }
 
+    /** A heavy load sinks while the tuner looks for the directions of the motors, and it could drop after that. */
+    @Test
+    public void tunesALiftThatStartsAtTheTop() {
+        for (double friction : new double[] {0.04, 0.12}) {
+            build();
+            SimMotor lift = hardware.simMotor("lift");
+            lift.pull = 0.3;
+            lift.friction = friction;
+            double[] fastest = {0};
+            Map<String, Double> t = robot.lift.doTune(new Person(lift, 0, 2640, 2640) {
+                @Override
+                public Keys loop(String... lines) {
+                    if (lines[0].contains("part 2") && !lines[2].contains("Measuring")) {
+                        fastest[0] = Math.max(fastest[0], Math.abs(lift.trueSpeed()) / lift.freeSpeed);
+                    }
+                    return super.loop(lines);
+                }
+            });
+            assertEquals(3.6, t.get("kG"), 0.3);
+            assertTrue("it dropped at " + fastest[0], fastest[0] < 0.6);
+            robot.lift.aim(15);
+            for (int i = 0; i < 200; i++) loopOnce();
+            assertEquals(15 * 132, lift.truePosition(), 60);
+        }
+    }
+
+    /** Past straight up, gravity pulls the arm along instead of holding it back. */
+    @Test
+    public void tunesAnArmThatSwingsOverTheTop() {
+        SimMotor arm = hardware.simMotor("arm");
+        arm.lowestTicks = -1206;
+        Map<String, Double> t = robot.arm.doTune(new Person(arm, 0, -540, 120, -1200, 120));
+        assertEquals(200, t.get("high"), 0.5);
+        assertEquals(2.4, t.get("kG"), 0.3);
+        double highest = 0;
+        for (double goal : new double[] {80, 160, 10}) {
+            double from = arm.truePosition() / -6, past = 0;
+            robot.arm.aim(goal);
+            for (int i = 0; i < 250; i++) {
+                loopOnce();
+                past = Math.max(past, Math.signum(goal - from) * (arm.truePosition() / -6 - goal));
+            }
+            assertEquals(goal, arm.truePosition() / -6, 1);
+            highest = Math.max(highest, past);
+        }
+        assertTrue("it went past by " + highest, highest < 3);
+    }
+
+    @Test
+    public void aTurretStopsWithoutSwingingPast() {
+        quickestLoop = 3;
+        SimMotor turret = hardware.simMotor("turret");
+        turret.timeConstant = 0.05;
+        turret.friction = 0.03;
+        turret.delay = 0.025;
+        turret.lowestTicks = -1200;
+        turret.highestTicks = 1200;
+        robot.turret.doTune(new Person(turret, 0, 720, -1150, 1150, 0));
+        double past = 0;
+        for (double goal : new double[] {60, -45, 0}) {
+            double way = Math.signum(goal - turret.truePosition() / 8);
+            robot.turret.aim(goal);
+            for (int i = 0; i < 300; i++) {
+                loopOnce();
+                past = Math.max(past, way * (turret.truePosition() / 8 - goal));
+            }
+        }
+        assertTrue("it went past by " + past, past < 1.5);
+    }
+
+    /** Someone moved the lift before INIT, so its 0 is somewhere in the middle. */
+    @Test
+    public void findsTheBottomFromAnywhere() {
+        for (double pull : new double[] {0.05, 0.3}) {
+            for (double height : new double[] {0, 1, 15}) {
+                hardware = new SimHardware(new SimConfig(), 1);
+                robot = new Robot();
+                robot.lift.ticksPerUnit(132).limits(0, 20).speed(10, 60).gravity(pull);
+                robot.connect(hardware);
+                SimMotor motor = hardware.simMotor("lift");
+                motor.lowestTicks = -height * 132;
+                motor.highestTicks = (20 - height) * 132;
+                motor.pull = pull;
+                motor.friction = 0.04;
+                hardware.simMotor("lift2").joinShaft(motor, false);
+                Command home = robot.lift.homeAgainstStop(-0.3, 0);
+                robot.run(home);
+                for (int i = 0; i < 600 && (i < 5 || home.isRunning()); i++) loopOnce();
+                assertTrue(!home.isRunning());
+                String which = "pull " + pull + ", from " + height;
+                assertEquals(which, motor.lowestTicks, motor.truePosition(), 7);
+                assertEquals(which, 0, robot.lift.position(), 0.05);
+            }
+        }
+    }
+
+    /** A motor that gets less power than it turns with coasts on a hub, and then a heavy lift would simply drop. */
+    @Test
+    public void aJoystickLowersAHeavyLiftSlowly() {
+        for (boolean tuned : new boolean[] {false, true}) {
+            hardware = new SimHardware(new SimConfig(), 1);
+            robot = new Robot();
+            PositionMotor lift = robot.lift.opposed(1);
+            if (!tuned) lift.ticksPerUnit(132).limits(0, 20).speed(10, 60).gravity(0.3);
+            robot.connect(hardware);
+            SimMotor motor = hardware.simMotor("lift");
+            motor.lowestTicks = 0;
+            motor.highestTicks = 2700;
+            motor.pull = 0.3;
+            motor.friction = 0.04;
+            hardware.simMotor("lift2").joinShaft(motor, true);
+            if (tuned) lift.doTune(new Person(motor, 0, 2640, 0));
+            motor.moveTo(2600);
+            robot.run(lift.manual(() -> -0.3));
+            double fastest = 0;
+            for (int i = 0; i < 100; i++) {
+                loopOnce();
+                fastest = Math.max(fastest, -motor.trueSpeed() / motor.freeSpeed);
+            }
+            assertEquals(tuned ? "tuned" : "by hand", 0.3, fastest, 0.12);
+        }
+    }
+
     @Test
     public void tunesAFlywheel() {
         Map<String, Double> t = robot.wheel.doTune(new Person(hardware.simMotor("wheel")));
@@ -159,6 +283,21 @@ public class MechanismTuningTest {
         }
         double turns = (hardware.simMotor("wheel").truePosition() - before) / 28;
         assertEquals(3000, turns / (hardware.sim.seconds() - then) * 60, 30);
+    }
+
+    /** Friction alone would take several seconds. */
+    @Test
+    public void slowsTheLauncherDownQuickly() {
+        robot.wheel.doTune(new Person(hardware.simMotor("wheel")));
+        robot.wheel.set(3400);
+        for (int i = 0; i < 300; i++) loopOnce();
+        robot.wheel.set(2600);
+        for (int i = 0; i < 60; i++) loopOnce();
+        assertTrue(robot.wheel.ready());
+        for (int i = 0; i < 200; i++) {
+            loopOnce();
+            assertEquals(2600, Math.abs(hardware.simMotor("wheel").trueSpeed()) / 28 * 60, 60);
+        }
     }
 
     /** Android can stop the program for a moment. The wheel must not change its speed because of that. */

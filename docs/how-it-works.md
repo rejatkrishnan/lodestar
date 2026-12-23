@@ -105,6 +105,11 @@ acceleration, feedforward from the model, and a spring and damper whose stiffnes
 gravity term changes with the cosine of its angle. A flywheel uses a speed observer, because the hub reports motor speed in
 coarse steps.
 
+Their motors coast at low power too. So a heavy lift on its way down, and a turret that slows down, also take turns between
+coasting and braking. Otherwise the lift would drop, and the turret would swing past its goal. The tuner leaves out every
+moment in which a motor coasted, because the volts say nothing about the mechanism then. Close to its speed, a flywheel may
+coast. When it needs a much lower speed, it brakes.
+
 ## Where to look in the code
 
 | File | What is in it |

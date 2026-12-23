@@ -32,8 +32,8 @@ robot.launcher.off()
 ```java
 robot.lift.to(18)                                    // inches. For arms and turrets, degrees
 robot.turret.follow(() -> angleToTheHive())          // keep following something that moves
-robot.lift.manual(() -> -gamepad2.left_stick_y)      // by hand. It holds where you let go
-robot.lift.homeAgainstStop(-0.3, 0)                  // push gently down to the stop and call that 0
+robot.lift.manual(() -> -gamepad2.left_stick_y)      // by hand, as fast as you push. It holds where you let go
+robot.lift.homeAgainstStop(-0.3, 0)                  // go down gently to the stop and call that 0
 ```
 
 **Positions**: a servo with named places. Several servos can move together.

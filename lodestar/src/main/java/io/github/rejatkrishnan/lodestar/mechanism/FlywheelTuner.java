@@ -23,7 +23,7 @@ final class FlywheelTuner {
                     "Take out all game pieces and keep hands clear.", "", "A: spin it slowly");
             directions();
             c.waitForYes(title + ", step 2: speed", "",
-                    "It will now spin up to full speed twice, for about 15 seconds.",
+                    "It will now spin up to full speed, for about 10 seconds.",
                     "Keep hands clear. Press STOP to end it at any time.", "", "A: go");
             measure();
             Map<String, Double> best = test();
@@ -44,6 +44,16 @@ final class FlywheelTuner {
         }
     }
 
+    /** Brakes until the wheel stands still. Left alone, a heavy one spins on for half a minute. */
+    private void stop() {
+        m.brakes(true);
+        double began = c.seconds();
+        while (c.seconds() - began < 0.3 || Math.abs(m.rpm()) > 50 && c.seconds() - began < 10) {
+            spin(0, 0.05, false, "Stopping");
+        }
+        m.brakes(false);
+    }
+
     private void directions() {
         String doing = "Spinning slowly";
         for (int i = 0; i < m.motorCount(); i++) {
@@ -58,7 +68,7 @@ final class FlywheelTuner {
                         + "the wheel turned, and that the encoder cable is in the same port as the motor.");
             }
             if (turned < 0) m.flipPower(i);
-            spin(0, 0.8, false, doing);
+            stop(); // or it would still turn when the next motor pushes
         }
         m.testOnly(-1);
         while (true) {
@@ -68,17 +78,18 @@ final class FlywheelTuner {
             if (k.yes) break;
             if (k.no) m.flipEverything();
         }
-        spin(0, 1.0, false, doing);
+        stop();
     }
 
+    /**
+     * The wheel only ever speeds up here. With less power than it turns with, a hub does not slow a motor down but lets
+     * it coast, and then the volts say nothing about the wheel.
+     */
     private void measure() {
-        for (double volts : new double[] {12, 6}) {
-            fit.newRun();
-            spin(volts, 3, true, "Measuring how fast it speeds up");
-            fit.newRun();
-            spin(volts * 0.7, 1.5, true, "Measuring its steady speed");
-            spin(0, 1.5, false, "Slowing down");
-        }
+        fit.newRun();
+        spin(6, 3, true, "Measuring how fast it speeds up");
+        spin(12, 3, true, "Measuring its top speed");
+        stop();
         if (!fit.solve(false, 100) || fit.error > 1.5) {
             throw new TuningConsole.Problem("The measurements did not agree with each other. Check for a loose wheel or "
                     + "belt, charge the battery, and try again.");

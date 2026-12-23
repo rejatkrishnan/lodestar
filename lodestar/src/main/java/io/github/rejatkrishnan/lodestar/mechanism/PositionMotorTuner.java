@@ -13,6 +13,7 @@ final class PositionMotorTuner {
     private final MotorFit fit = new MotorFit(0.08);
     private final String title;
     private double low, high, range;
+    private double lifted; // volts that just moved it in the last recording
 
     PositionMotorTuner(PositionMotor motor, TuningConsole console) {
         m = motor;
@@ -25,7 +26,7 @@ final class PositionMotorTuner {
             m.beginTuning();
             showItTheEnds();
             c.waitForYes(title + ", part 2: it moves by itself", "",
-                    "It will move between its two ends for about 20 seconds.",
+                    "It will move between its two ends for about half a minute. It may sink a little first.",
                     "Keep hands and wires clear. Press STOP to end it at any time.", "", "A: go");
             findDirections();
             measure();
@@ -158,6 +159,12 @@ final class PositionMotorTuner {
 
     /** Pushes both ways. Returns which way it went more for a forward push, or 0 if that is not clear. */
     private double push(double volts) {
+        double way = pushOnce(volts);
+        // A heavy load sinks all the while. It can reach the bottom between two pushes, so make sure.
+        return way != 0 && pushOnce(volts) == way ? way : 0;
+    }
+
+    private double pushOnce(double volts) {
         double enough = Math.max(0.012 * range, m.oneTick() * 6);
         double forward = nudge(volts, enough), back = nudge(-volts, enough);
         return Math.abs(forward - back) > enough ? Math.signum(forward - back) : 0;
@@ -185,25 +192,46 @@ final class PositionMotorTuner {
 
     /** Runs the motor until the mechanism has crossed most of its range, and records it. */
     private void record(int way, double startVolts, double voltsPerSecond, String doing) {
-        double began = c.seconds();
+        double began = c.seconds(), from = m.position(); // or the farthest it sank back
         double end = way > 0 ? 0.68 : 0.32;
+        lifted = 0;
         fit.newRun();
         while ((way > 0 ? fraction() < end : fraction() > end) && c.seconds() - began < 6) {
             m.testVolts(way * Math.min(11, startVolts + voltsPerSecond * (c.seconds() - began)));
             status(doing); // this reads the encoder and then sends those volts
-            fit.add(m.readAt(), m.position(), m.testedVolts(), m.gravityShape(m.position()));
+            if (m.speed() > 0 ? fraction() > 0.97 : m.speed() < 0 && fraction() < 0.03) fit.newRun(); // it may hit its end
+            else fit.add(m.readAt(), m.position(), m.testedVolts(), m.gravityShape(m.position()));
+            if (way * (m.position() - from) < 0) from = m.position();
+            if (lifted == 0 && way * (m.position() - from) > 0.01 * range) lifted = m.testedVolts();
         }
         m.testVolts(0);
         double until = c.seconds() + 0.25;
         while (c.seconds() < until) status(doing);
     }
 
+    /** Brings it down from the top before anything is known about it. It is braked when it gets fast. */
+    private void letDown() {
+        double began = c.seconds(), last = began, volts = 0;
+        while (fraction() > 0.25 && c.seconds() - began < 8) {
+            boolean fast = m.speed() < -0.25 * range;
+            if (!fast) volts = Math.min(11, volts + 3 * (c.seconds() - last));
+            last = c.seconds();
+            m.testVolts(fast ? 0 : -volts);
+            status("Going down first");
+        }
+    }
+
     private void measure() {
+        boolean gravity = !m.shape().equals("turret");
         int first = fraction() < 0.5 ? 1 : -1;
         String doing = "Measuring friction, gravity and speed";
-        record(first, 0, 3, doing);
-        record(-first, 0, 3, doing);
-        boolean gravity = !m.shape().equals("turret");
+        if (first < 0 && gravity) letDown();
+        else if (first < 0) record(-1, 0, 3, doing);
+        double level = m.gravityShape(m.position());
+        record(1, 0, 3, doing);
+        // Let a load down slowly, starting from the volts that hold it. It would only drop with less than none.
+        double held = gravity ? lifted * Math.max(-1, Math.min(1, m.gravityShape(m.position()) / Math.max(0.2, level))) : 0;
+        if (first > 0 || gravity) record(-1, -held, 3, doing);
         if (!fit.solve(gravity, 0.02 * range)) {
             throw new TuningConsole.Problem("It hardly moved. Check that it can move freely between its two ends.");
         }

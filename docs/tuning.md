@@ -7,7 +7,7 @@ robot measures the rest and saves it.
 |---|---|---|---|
 | Drivetrain and odometry wheels | **Lodestar 1: Auto Tune** | 1 minute | Clear 3 by 3 tiles and press START |
 | Flywheel | **Lodestar 5: Tune Mechanisms** | 20 seconds | Say if it spins the right way |
-| Lift, arm or turret | **Lodestar 5: Tune Mechanisms** | 30 seconds | Move it to its ends by hand |
+| Lift, arm or turret | **Lodestar 5: Tune Mechanisms** | 1 minute | Move it to its ends by hand |
 | Claw or other servo | **Lodestar 5: Tune Mechanisms** | 1 minute | Nudge it with the D-pad |
 | Intake or roller | **Lodestar 5: Tune Mechanisms** | 10 seconds | Say if it spins the right way |
 | Camera | **Lodestar 4: Calibrate Camera** | 20 seconds | Put a tag in view |
@@ -96,7 +96,7 @@ The encoder cable must be in the same port as the first motor you list.
 ### Flywheel
 
 1. It spins slowly and asks if that is the way that launches. Press **A** for yes or **B** to turn it around.
-2. It spins up to full speed twice and works out its friction, speed and weight.
+2. It spins up to full speed once and brakes. From that it works out its friction, speed and weight.
 3. It tests itself at a launching speed.
 
 **It is good when** it holds within about 50 RPM. Then set your shots by trying them: how fast for how far.
@@ -112,7 +112,8 @@ It fills in the distances between. `launcher.trackDistance(...)` then sets the s
 1. Move it by hand to its lowest place and press **A**, then to its highest and press **A**.
 2. Set how many inches apart those are with the D-pad. Measure with a ruler.
 3. Put it where it is when you press INIT before a match, and press **A**.
-4. Let go, press **A**, and it moves by itself for about 20 seconds.
+4. Let go, press **A**, and it moves by itself for about half a minute. A heavy lift sinks a little first, while the robot
+   finds out which way each motor turns.
 
 From then on the bottom is 0 and everything is in inches: `robot.lift.to(18)`.
 
@@ -131,7 +132,8 @@ then as far right and left as it may go, then where it starts.
 **A lift, arm or turret is good when** the last screen says it stopped within about half an inch or 2 degrees.
 
 If it swings past its goal in the test, it makes itself gentler and tries again. The automatic tests tune 160 different
-simulated lifts, arms, turrets and flywheels, from light to heavy and from smooth to stiff.
+simulated lifts, arms, turrets and flywheels, from light to heavy and from smooth to stiff. Their motors coast at low power,
+like those on a real hub.
 
 ### Claw and other servos
 

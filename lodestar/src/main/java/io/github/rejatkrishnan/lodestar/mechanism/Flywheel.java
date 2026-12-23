@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.control.MotorDriver;
 import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
@@ -46,6 +47,8 @@ public final class Flywheel extends Mechanism {
     private double kS, kV, kA;
     private boolean modelled;
     private double trim, angle, lastTicks, sinceRead;
+    private final MotorDriver driver = new MotorDriver(true);
+    private boolean slowing;
     private final boolean[] powerFlipped;
 
     private boolean tuningNow;
@@ -225,11 +228,19 @@ public final class Flywheel extends Mechanism {
             readySince = -1;
         }
         // Learn what the model misses, such as a warm motor, while the speed is close.
-        if (Math.abs(error) < 0.06 * target && Math.abs(power) < 0.98) {
+        if (Math.abs(error) < 0.06 * target && power < 0.98 && !coasts(battery)) {
             trim = Math.max(-2, Math.min(2, trim + kV * error * 1.5 * dt));
         }
-        double volts = kS + kV * target + trim + Math.max(3 * kV, 10 * kA - kV) * error;
-        send(Math.max(0, Math.min(1, volts / battery)));
+        double volts = Math.max(1e-3, kS + kV * target + trim + Math.max(3 * kV, 10 * kA - kV) * error);
+        // Brake only on the way down to a lower speed. Close to the target, friction is enough.
+        slowing = -error > (slowing ? tolerance / 3 : tolerance);
+        send(slowing ? driver.power(volts, kV * rpm, battery) : volts / battery);
+    }
+
+    /** With less power than the turning motor makes by itself, the hub lets it coast. */
+    private boolean coasts(double battery) {
+        double given = power * battery, back = kV * rpm;
+        return given == 0 || given * back > 0 && Math.abs(given) < Math.abs(back);
     }
 
     /**
@@ -241,11 +252,15 @@ public final class Flywheel extends Mechanism {
         if (dt <= 0) return;
         double average = rpm;
         if (!tuningNow) { // follow the model through this loop, however long it was
-            boolean coasting = power == 0; // off means coasting, not braking
-            double volts = power * battery - (Math.abs(rpm) > 1 ? kS * Math.signum(rpm) : 0) - trim;
-            double lasting = coasting ? 0 : volts / kV, settling = kA / kV / (coasting ? 0.3 : 1);
-            double faded = Math.exp(-dt / settling), after = lasting + (rpm - lasting) * faded;
-            average = lasting + (rpm - lasting) * settling / dt * (1 - faded);
+            double against = (Math.abs(rpm) > 1 ? kS * Math.signum(rpm) : 0) + trim, after;
+            if (coasts(battery)) { // only friction slows it down
+                after = rpm - Math.signum(rpm) * Math.min(Math.abs(rpm), Math.max(0, against * Math.signum(rpm)) / kA * dt);
+                average = (rpm + after) / 2;
+            } else {
+                double lasting = (power * battery - against) / kV, settling = kA / kV, faded = Math.exp(-dt / settling);
+                after = lasting + (rpm - lasting) * faded;
+                average = lasting + (rpm - lasting) * settling / dt * (1 - faded);
+            }
             rpm = after;
         }
         angle += average * perTurn * dt;
@@ -281,6 +296,7 @@ public final class Flywheel extends Mechanism {
         tuningNow = false;
         testMotor = -1;
         target = 0;
+        brakes(false);
         send(0);
     }
 
@@ -295,6 +311,11 @@ public final class Flywheel extends Mechanism {
 
     void testOnly(int motor) {
         testMotor = motor;
+    }
+
+    /** What the motors do when they get no power: brake, or coast as they do in a match. */
+    void brakes(boolean on) {
+        for (MotorIO each : motors) each.setBrake(on);
     }
 
     void flipPower(int motor) {

@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.control.MotorDriver;
 import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
@@ -53,9 +54,11 @@ public final class PositionMotor extends Mechanism {
     private MotorIO[] motors = new MotorIO[0];
     private double zeroTicks, position, speed, time, loopTime = 0.015;
     private final MotorObserver motion = new MotorObserver();
+    private final MotorDriver driver = new MotorDriver();
     private double goal, planned, plannedSpeed, speedAhead;
     private double manual;
     private boolean holding, byHand;
+    private boolean homing; // looking for the end, so nobody knows yet where the limits are
     private double extra; // volts learned at rest, for friction or weight that the measurements missed
 
     private boolean tuningNow;
@@ -268,6 +271,7 @@ public final class PositionMotor extends Mechanism {
             @Override
             protected void start() {
                 still = 0;
+                homing = true;
             }
 
             @Override
@@ -284,6 +288,7 @@ public final class PositionMotor extends Mechanism {
 
             @Override
             protected void end(boolean interrupted) {
+                homing = false;
                 if (!interrupted) {
                     zeroTicks += (position - value) * unit();
                     position = value;
@@ -341,7 +346,11 @@ public final class PositionMotor extends Mechanism {
         if (motors.length == 0) return;
         position = (motors[0].ticks() - zeroTicks) / unit();
         speed = motors[0].ticksPerSecond() / unit();
-        if (modelled) motion.read(time, position);
+        if (modelled) {
+            // Look ahead to the middle of the time that this loop's power will be in charge.
+            motion.read(time, position);
+            motion.lookAhead(time + delay + loopTime / 2);
+        }
         double battery = Math.max(8, devices.voltage());
         if (tuningNow && !Double.isNaN(testVolts)) {
             send(testVolts, battery);
@@ -349,8 +358,8 @@ public final class PositionMotor extends Mechanism {
         }
         double hold = modelled ? kG * gravityShape() : 12 * gravity * gravityShape();
         if (byHand) {
-            boolean blocked = (manual > 0 && position >= max) || (manual < 0 && position <= min);
-            send((blocked ? 0 : manual * battery) + hold, battery);
+            boolean blocked = !homing && (manual > 0 && position >= max || manual < 0 && position <= min);
+            drive((blocked ? 0 : manual * battery) + hold, hold, battery);
             return;
         }
         if (!holding || !isSetUp()) {
@@ -362,9 +371,7 @@ public final class PositionMotor extends Mechanism {
         double pushing = plannedPush(dt);
         double volts;
         if (modelled) {
-            // Look ahead to the middle of the time this power will be in charge. Then correct like a spring
-            // and damper that fit the model.
-            motion.lookAhead(time + delay + loopTime / 2);
+            // Correct like a spring and damper that fit the model.
             double spring = kA * rate * rate + 0.6 * kV * rate, damper = Math.max(0, 2 * rate * kA - kV);
             double error = planned - motion.soon;
             double friction = plannedSpeed != 0 ? Math.signum(plannedSpeed)
@@ -376,7 +383,14 @@ public final class PositionMotor extends Mechanism {
             volts = 12 * (kP * (planned - position) + 0.12 * kP * (plannedSpeed - speed)
                     + 0.5 * plannedSpeed / topSpeed) + hold;
         }
-        send(volts, battery);
+        drive(volts, hold, battery);
+    }
+
+    /** Sends power that pushes it like these volts would, also when that means to brake gently. */
+    private void drive(double volts, double hold, double battery) {
+        // Numbers written by hand say little about the motor, so then this only keeps a load from dropping.
+        double back = modelled ? kV * motion.soonSpeed : hold * speed < 0 ? 6 * speed / topSpeed : 0;
+        send(driver.power(volts, back, battery) * battery, battery);
     }
 
     /** Stuck just short of the goal? Then push a little harder, bit by bit, until it gets there. */
@@ -423,7 +437,7 @@ public final class PositionMotor extends Mechanism {
     private void send(double volts, double battery) {
         double p = Math.max(-1, Math.min(1, volts / battery));
         power = p;
-        if (modelled) motion.sent(time, p * battery - kG * gravityShape() - extra);
+        if (modelled) motion.sent(time, p * battery, kG * gravityShape() + extra);
         for (int i = 0; i < motors.length; i++) {
             boolean on = !tuningNow || testMotor < 0 || testMotor == i;
             motors[i].setPower(!on ? 0 : powerFlipped[i] ? -p : p);

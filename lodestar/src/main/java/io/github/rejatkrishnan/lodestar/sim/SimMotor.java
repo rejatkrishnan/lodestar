@@ -1,9 +1,16 @@
 package io.github.rejatkrishnan.lodestar.sim;
 
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
-/** A simulated motor with an encoder, for mechanisms. The drive motors are part of {@link MecanumSim}. */
+/**
+ * A simulated motor with an encoder, for mechanisms. The drive motors are part of {@link MecanumSim}.
+ *
+ * <p>It sits on a REV hub, which lets go of a motor between its pulses. So less power than the turning motor makes by
+ * itself does not slow it down: it coasts.
+ */
 public final class SimMotor implements MotorIO {
     private static final double STEP = 0.0005;
 
@@ -22,6 +29,9 @@ public final class SimMotor implements MotorIO {
     /** Friction, as a fraction of full power. */
     public double friction = 0.01;
 
+    /** Share of the motor's force that its gears, chains and bearings lose, whichever way it pushes. */
+    public double gearLoss = 0.1;
+
     /** Seconds before a new power takes effect. */
     public double delay = 0.012;
 
@@ -29,19 +39,19 @@ public final class SimMotor implements MotorIO {
     public boolean mountedBackward;
 
     private double ticksPerDegree, degreesAtZero;
-    private SimMotor shaft; // another motor turning the same shaft, or null
-    private int motorsOnShaft = 1;
-    private double asked, power, time, position, speed, others;
+    private SimMotor first = this; // on this shaft; its encoder is the one that counts
+    private final List<SimMotor> helpers = new ArrayList<>(); // the other motors on this shaft
+    private double asked, power, time, position, speed;
     private final double[] sentPower = new double[64], sentAt = new double[64]; // on their way to the motor
     private int oldest, newest;
     private final double[] past = new double[100]; // positions over the last 50 ms
     private int pastSteps;
-    private boolean reversed;
+    private boolean reversed, brakes = true;
 
     /** Turns the same shaft as another motor, whose encoder is the one that counts. */
     public void joinShaft(SimMotor other, boolean backward) {
-        shaft = other;
-        other.motorsOnShaft++;
+        first = other;
+        other.helpers.add(this);
         mountedBackward = backward;
     }
 
@@ -63,6 +73,11 @@ public final class SimMotor implements MotorIO {
         return position;
     }
 
+    /** How fast it really turns, in ticks per second. */
+    public double trueSpeed() {
+        return speed;
+    }
+
     @Override
     public void setPower(double newPower) {
         double p = Math.max(-1, Math.min(1, newPower)) * sign();
@@ -82,36 +97,38 @@ public final class SimMotor implements MotorIO {
     }
 
     @Override
-    public void setBrake(boolean brake) {}
+    public void setBrake(boolean brake) {
+        brakes = brake;
+    }
 
     @Override
     public double ticks() {
-        return Math.rint(shaft == null ? position : shaft.position) * sign();
+        return Math.rint(first.position) * sign();
     }
 
     /** The hub counts the ticks of the last 50 ms. So its speed comes in steps of 20, and a little late. */
     @Override
     public double ticksPerSecond() {
-        SimMotor m = shaft == null ? this : shaft;
-        return (Math.rint(m.position) - Math.rint(m.past[m.pastSteps % past.length])) * 20 * sign();
+        return (Math.rint(first.position) - Math.rint(first.past[first.pastSteps % past.length])) * 20 * sign();
     }
 
     void advance(double dt, double volts) {
+        if (first != this) return; // the first motor moves the shaft for all of them
         int steps = (int) Math.max(1, Math.round(dt / STEP)); // the same rounding as the clock in MecanumSim
         for (int i = 0; i < steps; i++) {
-            time += STEP;
             past[pastSteps++ % past.length] = position;
-            while (oldest < newest && time - sentAt[oldest % 64] >= delay) power = sentPower[oldest++ % 64];
-            if (shaft != null) continue;
-            double total = (power + others) / motorsOnShaft;
+            double push = push(volts, speed / freeSpeed);
+            for (SimMotor each : helpers) push += each.push(volts, speed / freeSpeed);
+            push /= 1 + helpers.size();
             double gravity = ticksPerDegree == 0 ? pull
                     : pull * Math.cos(Math.toRadians(degreesAtZero + position / ticksPerDegree));
-            double push = total * volts / 12 - gravity;
-            if (Math.abs(speed) < freeSpeed * 0.002 && Math.abs(push) < friction) {
+            double rubs = friction + gearLoss * Math.abs(push);
+            push -= gravity;
+            if (Math.abs(speed) < freeSpeed * 0.002 && Math.abs(push) < rubs) {
                 speed = 0;
             } else {
-                push -= friction * Math.signum(speed != 0 ? speed : push);
-                speed += (push * freeSpeed - speed) / timeConstant * STEP;
+                push -= rubs * Math.signum(speed != 0 ? speed : push);
+                speed += push * freeSpeed / timeConstant * STEP;
             }
             position += speed * STEP;
             if (position < lowestTicks) {
@@ -123,8 +140,15 @@ public final class SimMotor implements MotorIO {
                 speed = Math.min(0, speed);
             }
         }
-        if (shaft == null) others = 0;
-        else shaft.others += power;
+    }
+
+    /** One step in time. Returns how hard this motor pushes, as a fraction of the most it can do. */
+    private double push(double volts, double back) {
+        time += STEP;
+        while (oldest < newest && time - sentAt[oldest % 64] >= delay) power = sentPower[oldest++ % 64];
+        double given = power * volts / 12;
+        boolean coasts = given == 0 ? !brakes : given * back > 0 && Math.abs(given) < Math.abs(back);
+        return coasts ? 0 : given - back;
     }
 
     /** Slows the wheel suddenly, as launching a game piece does. */

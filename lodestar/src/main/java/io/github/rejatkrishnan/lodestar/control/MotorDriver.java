@@ -14,7 +14,18 @@ public final class MotorDriver {
     /** Enough for the hub to count as power, and not nearly enough to turn anything. */
     private static final double COAST = 0.02;
 
+    private final boolean floats;
     private double owed; // braking still to be done, in loops
+
+    /** For a motor that is set to brake when it gets no power. */
+    public MotorDriver() {
+        this(false);
+    }
+
+    /** @param floats true for a motor that is set to coast when it gets no power. A touch of power the other way brakes it. */
+    public MotorDriver(boolean floats) {
+        this.floats = floats;
+    }
 
     /**
      * @param wanted the volts the controller wants
@@ -27,7 +38,7 @@ public final class MotorDriver {
         owed += 1 - wanted / back;
         if (owed >= 0.5) {
             owed -= 1;
-            return 0;
+            return floats ? -Math.signum(back) * COAST : 0;
         }
         return Math.abs(power) > COAST ? power : Math.signum(back) * COAST;
     }

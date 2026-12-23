@@ -8,6 +8,9 @@ import java.util.List;
  *
  * <p>Acceleration from an encoder is very noisy. So every term is averaged with the same triangular
  * window, which turns the acceleration into a difference of positions and leaves the equation exact.
+ *
+ * <p>With less power than the turning motor makes by itself (kV·speed), a hub lets the motor coast. The volts say
+ * nothing about the motor then, so those moments are left out.
  */
 final class MotorFit {
     private static final class Sample {
@@ -51,23 +54,25 @@ final class MotorFit {
      * @return false if there was not enough movement to tell
      */
     boolean solve(boolean withGravity, double slow) {
-        double best = Double.MAX_VALUE;
-        double[] answer = null;
-        for (double d = 0; d <= 0.0601; d += 0.005) {
-            double[] x = solve(withGravity, slow, d);
-            if (x != null && x[4] < best) {
-                best = x[4];
-                answer = x;
-                delay = d;
+        for (int round = 0; round < 4; round++) { // each round knows better when the motor coasted
+            double best = Double.MAX_VALUE;
+            double[] answer = null;
+            for (double d = 0; d <= 0.0601; d += 0.005) {
+                double[] x = solve(withGravity, slow, d);
+                if (x != null && x[4] < best) {
+                    best = x[4];
+                    answer = x;
+                    delay = d;
+                }
             }
+            if (answer == null || answer[2] <= 0) return false;
+            kS = Math.max(0, answer[0]);
+            kG = answer[1];
+            kV = answer[2];
+            kA = Math.max(answer[3], kV * 0.01);
+            error = answer[4];
         }
-        if (answer == null) return false;
-        kS = Math.max(0, answer[0]);
-        kG = answer[1];
-        kV = answer[2];
-        kA = Math.max(answer[3], Math.max(0, kV) * 0.01);
-        error = answer[4];
-        return kV > 0;
+        return true;
     }
 
     /** Average volts that reached the motor between sample i and the next one, when they arrive late. */
@@ -104,7 +109,6 @@ final class MotorFit {
             double vAfter = (samples.get(to).position - middle.position) / after;
             double acceleration = 2 * (vAfter - vBefore) / (before + after);
             double weight = 0, volts = 0, gravity = 0, speed = 0;
-            boolean moving = true;
             for (int k = from; k < to; k++) {
                 Sample p = samples.get(k), q = samples.get(k + 1);
                 double dt = q.time - p.time, t = (p.time + q.time) / 2;
@@ -119,8 +123,9 @@ final class MotorFit {
             volts /= weight;
             gravity /= weight;
             speed /= weight;
-            if (Math.abs(speed) < slow || Math.signum(vBefore) != Math.signum(vAfter)) moving = false;
-            if (!moving) continue;
+            if (Math.abs(speed) < slow || Math.signum(vBefore) != Math.signum(vAfter)) continue;
+            // Leave out what coasted. Before anything is known, that is whatever gravity helped along.
+            if (kV == 0 ? gravity * speed < 0 : volts * speed > 0 && Math.abs(volts) < kV * Math.abs(speed)) continue;
             double[] row = {Math.signum(speed), withGravity ? gravity : 0, speed, acceleration, volts};
             for (int r = 0; r < 4; r++) for (int c = 0; c < 5; c++) a[r][c] += row[r] * row[c];
             sumSquares += volts * volts;
