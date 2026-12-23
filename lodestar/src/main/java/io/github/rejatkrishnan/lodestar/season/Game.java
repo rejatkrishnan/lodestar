@@ -1,6 +1,9 @@
 package io.github.rejatkrishnan.lodestar.season;
 
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * What Lodestar needs to know about a season's game. This is the only thing to write for a new season:
@@ -15,4 +18,9 @@ public interface Game {
 
     /** Draws the field for the dashboard. */
     void draw(FieldDrawing field);
+
+    /** Things on the field that a robot has to drive around, for finding routes. */
+    default List<Obstacle> obstacles() {
+        return Collections.emptyList();
+    }
 }

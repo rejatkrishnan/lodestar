@@ -1,5 +1,10 @@
 # BIOBUZZ 2026-27
 
+## The smart autonomous
+
+[The smart autonomous](smart-auto.md) decides by itself what to collect, where to launch and how to drive around robots. It
+is for robots that launch POLLEN. The base autonomous below does the same steps every time and is easier to change.
+
 ## The base autonomous for each side
 
 There are four programs, one for each side of each alliance. As they come, they only drive. Fill in the lines marked
@@ -15,6 +20,9 @@ HIVE to launch into the opening that is up now, and parks.
 
 **Closed side:** waits until your partner has tipped the HIVE, then launches, collects, launches again and parks. Agree on
 `PARTNER_TIPS_BY` with your partner before the match.
+
+**Only POLLEN?** Humans put only NECTAR in the LOADING ZONE. If your robot cannot pick up NECTAR, collect from the GARDEN or
+a FLOWER instead.
 
 Everything is written for red and turned around for blue, so each file is one program to maintain.
 
