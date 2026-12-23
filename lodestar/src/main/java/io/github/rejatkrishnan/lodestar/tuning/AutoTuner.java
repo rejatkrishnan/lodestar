@@ -141,8 +141,14 @@ public final class AutoTuner {
 
     private void next() {
         step = steps.get(++index);
-        stepStarted = now;
+        restartClock();
         step.begin();
+    }
+
+    /** Working out the numbers and restarting the Pinpoint take a while. The next step starts after that. */
+    private void restartClock() {
+        now = clock.seconds();
+        stepStarted = now;
     }
 
     private void read() {
@@ -574,6 +580,7 @@ public final class AutoTuner {
         void begin() {
             odometry.calibrate(pods());
             odometry.update();
+            restartClock();
             origin = odometry.pose();
             follower = new PathFollower(model, robot.tuning());
             path = Path.from(0, 0, 0).curveTo(18, 0, 18, 16).turnTo(90).curveTo(18, 30, 2, 24)
@@ -627,6 +634,22 @@ public final class AutoTuner {
 
         int end(int run) {
             return run + 1 < starts.size() ? starts.get(run + 1) : n;
+        }
+
+        /** The volts sent since the run began, added up over time, for each entry. */
+        double[] voltSeconds() {
+            double[] sum = new double[n];
+            for (int run = 0; run < starts.size(); run++) {
+                for (int i = starts.get(run) + 1; i < end(run); i++) {
+                    sum[i] = sum[i - 1] + u[i - 1] * v[i - 1] * (t[i] - t[i - 1]);
+                }
+            }
+            return sum;
+        }
+
+        /** The same at any time from entry {@code i} until the next one. Each command stays until the next. */
+        double voltSecondsAt(double[] sum, int i, double time) {
+            return sum[i] + u[i] * v[i] * Math.max(0, time - t[i]);
         }
     }
 
@@ -711,22 +734,27 @@ public final class AutoTuner {
         double[][] m = new double[3][4];
         double[] solution = null;
         double error = 0;
+        double[] sum = d.voltSeconds();
         for (int pass = 0; pass < 2; pass++) {
             int used = 0;
             error = 0;
             for (int run = 0; run < d.starts.size(); run++) {
                 int from = d.starts.get(run), to = d.end(run);
-                int j = from;
+                int j = from, a0 = from, b0 = from;
                 for (int i = from + 1; i < to - 1; i++) {
                     while (j < to - 1 && d.t[j] - d.t[i] < 0.05) j++;
                     double span = d.t[j] - d.t[i];
                     if (span < 0.045) break;
+                    // The commands that were in force from t[i] to t[j], given that they arrive late.
+                    double t0 = d.t[i] - delay, t1 = d.t[j] - delay;
+                    while (a0 + 1 < to && d.t[a0 + 1] <= t0) a0++;
+                    while (b0 + 1 < to && d.t[b0 + 1] <= t1) b0++;
                     double v0 = speedAt(d, i, from, to), v1 = speedAt(d, j, from, to);
                     double speed = (d.x[j] - d.x[i]) / span, accel = (v1 - v0) / span;
                     if (Math.abs(speed) * scale < 5 || v0 * v1 <= 0) continue;
                     // Slipping tires hide what the motors are doing.
                     if (Math.abs(accel) > 0.72 * grip) continue;
-                    double applied = meanVolts(d, from, to, d.t[i] - delay, d.t[j] - delay);
+                    double applied = (d.voltSecondsAt(sum, b0, t1) - d.voltSecondsAt(sum, a0, t0)) / span;
                     double s = Math.signum(speed);
                     double[] row = {s, speed, accel};
                     if (pass == 0) {
@@ -750,17 +778,6 @@ public final class AutoTuner {
             }
         }
         return new double[] {solution[0], solution[1], solution[2], error};
-    }
-
-    /** Average voltage on the motors between two times, given that each command stays until the next. */
-    private static double meanVolts(Log d, int from, int to, double t0, double t1) {
-        double sum = 0;
-        for (int i = from; i < to; i++) {
-            double a = Math.max(t0, d.t[i]), b = Math.min(t1, i + 1 < to ? d.t[i + 1] : Double.MAX_VALUE);
-            if (b > a) sum += (b - a) * d.u[i] * d.v[i];
-            if (i + 1 < to && d.t[i + 1] >= t1) break;
-        }
-        return sum / (t1 - t0);
     }
 
     private static double[] solve3(double[][] m) {

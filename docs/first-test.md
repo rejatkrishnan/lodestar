@@ -28,8 +28,27 @@ You do not need to know which motors run backward.
 
 ## 3. Put it on the robot
 
-- [ ] Press the green Run button in Android Studio, with **TeamCode** chosen next to it.
+- [ ] Turn the robot on, and connect the Control Hub's USB-C port to the computer.
+      [No cable?](#without-a-cable)
+- [ ] At the top of Android Studio, choose **TeamCode** and, next to it, the hub. Press the green Run button.
 - [ ] The Driver Station's TeleOp list now has a **Lodestar** group.
+
+If the Driver Station says that the apps do not match, update it to version 12.0, the version of this project.
+On a Driver Hub, connect to a Wi-Fi with internet and open **Software Manager**.
+[Other ways](https://ftc-docs.firstinspires.org/ftc_sdk/updating/ds_app/Updating-the-DS-App.html)
+
+### Without a cable
+
+Connect the computer to the robot's Wi-Fi. In Android Studio open **View > Tool Windows > Terminal** and run
+
+| | |
+|---|---|
+| Mac | `~/Library/Android/sdk/platform-tools/adb connect 192.168.43.1:5555` |
+| Windows | `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb" connect 192.168.43.1:5555` |
+| Linux | `~/Android/Sdk/platform-tools/adb connect 192.168.43.1:5555` |
+
+The hub then appears in the list next to **TeamCode**. The computer has no internet while it is on that Wi-Fi,
+so build the project once before you switch.
 
 ## 4. Auto Tune (1 minute)
 

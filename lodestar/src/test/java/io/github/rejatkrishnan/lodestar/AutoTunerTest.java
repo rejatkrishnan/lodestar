@@ -74,6 +74,25 @@ public class AutoTunerTest {
         assertTrue("moved " + furthest + " in", furthest < 26);
     }
 
+    /** On a real hub the calculation takes a while. The robot must still go back before it drives the test path. */
+    @Test
+    public void staysInsideThreeTilesOnASlowHub() {
+        SimHardware h = new SimHardware(new SimConfig(), 5);
+        SlowHub hub = new SlowHub(h);
+        TestRobot robot = new TestRobot(false, false);
+        robot.connect(hub.hardware);
+        AutoTuner tuner = new AutoTuner(robot);
+        double furthest = 0;
+        do {
+            h.advance(0.010);
+            if (tuner.label().equals("Working out the numbers")) hub.thinkFor(5);
+            furthest = Math.max(furthest, Math.max(Math.abs(h.truePose().x), Math.abs(h.truePose().y)));
+        } while (!tuner.step());
+        assertNull(tuner.problem());
+        assertTrue("strayed " + tuner.testPathError(), tuner.testPathError() < 0.5);
+        assertTrue("moved " + furthest + " in", furthest < 22);
+    }
+
     /** Light and heavy, slow and fast, grippy and slippery, wired in every way, with slow and quick loops. */
     @Test
     public void tunesManyDifferentRobots() {
