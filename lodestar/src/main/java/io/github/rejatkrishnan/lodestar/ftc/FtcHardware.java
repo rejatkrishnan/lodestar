@@ -14,6 +14,7 @@ import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.RobotLog;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.control.BatteryModel;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
@@ -70,7 +71,7 @@ public final class FtcHardware implements RobotHardware {
     private final VoltageSensor battery;
     private IMU imu;
     private double volts = 12, readAt = -1;
-    private double voltageInterval = 0.06;
+    private double voltageInterval = BatteryModel.EVERY;
 
     public FtcHardware(HardwareMap map) {
         this.map = map;
@@ -104,7 +105,7 @@ public final class FtcHardware implements RobotHardware {
 
     @Override
     public void readVoltageOften(boolean often) {
-        voltageInterval = often ? 0 : 0.06;
+        voltageInterval = often ? 0 : BatteryModel.EVERY;
     }
 
     /** Finds a device, or explains what is wrong in words a team can act on. */

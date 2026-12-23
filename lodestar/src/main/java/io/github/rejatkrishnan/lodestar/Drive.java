@@ -50,11 +50,15 @@ public final class Drive {
     private PoseEstimator estimator = new PoseEstimator();
     private final List<TagSighting> sightings = new ArrayList<>();
     private final double[] sent = {9, 9, 9, 9};
+
+    /** A change of a wheel's power that is smaller than this waits. The wheels' friction is about three times as much. */
+    private static final double SMALLEST_CHANGE = 0.03;
+
     private final MotorDriver[] drivers = {new MotorDriver(), new MotorDriver(), new MotorDriver(), new MotorDriver()};
 
     private final SpareGyro spare;
 
-    private double sensedAt, volts;
+    private double sensedAt, volts, voltsNow; // the battery's last reading, and what it is by now
     private final List<Path> planned = new ArrayList<>();
     private final List<TagSighting> recentSightings = new ArrayList<>();
     private int inView;
@@ -93,7 +97,7 @@ public final class Drive {
         this.tuning = tuning;
         this.clock = clock;
         this.follower = new PathFollower(model, tuning);
-        volts = wheels.voltage();
+        volts = voltsNow = wheels.voltage();
         odometry.update();
         sensedAt = clock.seconds();
         estimator.reset(Pose.ZERO, odometry.pose(), sensedAt);
@@ -548,6 +552,7 @@ public final class Drive {
             recentSightings.clear();
         }
         volts = wheels.voltage();
+        voltsNow = follower.voltage(clock.seconds(), volts);
         // An OpMode in which nobody says anything about it has nothing to pass on.
         remembered = told || assumed || !estimator.isGuess() ? estimator : null;
         rememberedAt = Clock.SYSTEM.seconds();
@@ -576,21 +581,35 @@ public final class Drive {
         return clock.seconds() - sensedAt > PathFollower.BLIND_AFTER;
     }
 
-    /** Works out and sends the motor powers. The robot calls this at the end of each loop. */
-    void act() {
+    /**
+     * Works out and sends the motor powers. The robot calls this at the end of each loop.
+     *
+     * @param others how hard the mechanisms pull on the battery, see {@link Mechanism#load}
+     */
+    void act(double others) {
+        follower.othersPull(others);
         double now = clock.seconds();
         double[] p = follower.update(sensedAt, now, estimator.pose(), odometry.velocity(), volts);
         if (byHand) handPowers(p);
-        if (follower.mode() == PathFollower.Mode.IDLE) follower.sent(now, p, volts);
-        // Each motor write costs time on the hub, so skip the ones that would change nothing.
         boolean changed = false;
         for (int i = 0; i < 4; i++) {
-            if (Math.abs(p[i] - sent[i]) > 0.004 || (p[i] == 0 && sent[i] != 0)) changed = true;
+            if (matters(p[i], sent[i])) changed = true;
+            else p[i] = sent[i];
         }
+        follower.sent(now, p, volts);
         if (changed) {
             wheels.setPowers(p[0], p[1], p[2], p[3]);
             System.arraycopy(p, 0, sent, 0, 4);
         }
+    }
+
+    /**
+     * Whether a wheel needs this new power now. Writing it takes the hub over a millisecond, so a small change waits until it has
+     * grown. The robot knows what its wheels really got, so nothing is lost. A wheel that begins or stops to brake does so at once.
+     */
+    private static boolean matters(double power, double before) {
+        return Math.signum(power) != Math.signum(before) || Math.abs(power) >= 1 && power != before
+                || Math.abs(power - before) > SMALLEST_CHANGE;
     }
 
     private void handPowers(double[] p) {
@@ -712,8 +731,14 @@ public final class Drive {
         return null;
     }
 
+    /** The battery's voltage when it was read last. */
     public double voltage() {
         return volts;
+    }
+
+    /** The battery's voltage at this moment. It drops by volts as soon as the wheels push, and it is read only now and then. */
+    public double voltageNow() {
+        return voltsNow;
     }
 
     @Override

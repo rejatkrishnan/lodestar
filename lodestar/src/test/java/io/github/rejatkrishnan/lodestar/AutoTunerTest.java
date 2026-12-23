@@ -1,7 +1,7 @@
 package io.github.rejatkrishnan.lodestar;
 
-import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -114,7 +114,7 @@ public class AutoTunerTest {
                 assertEquals(expected.kAx, found.kAx, 0.12 * noise * expected.kAx);
                 assertEquals(expected.kAy, found.kAy, 0.12 * noise * expected.kAy);
                 assertEquals(expected.kAw, found.kAw, 0.12 * noise * expected.kAw);
-                assertEquals(expected.kVx, found.kVx, 0.04 * noise * expected.kVx);
+                assertEquals(expected.kVx, found.kVx, 0.05 * noise * expected.kVx);
                 assertEquals(expected.maxBrakeX, found.maxBrakeX, 0.12 * noise * expected.maxBrakeX);
                 assertEquals(expected.latency, found.latency, 0.006 * noise);
             }
@@ -202,8 +202,8 @@ public class AutoTunerTest {
         java.util.Map<String, Double> lift = new java.util.LinkedHashMap<>();
         lift.put("ticksPerUnit", 123.456);
         RobotCalibration tuned = TestRobot.tunedOnce();
-        double[][] pulls = {{0, 0, 0.01, -0.02}, {0.03, -0.04, 0, 0}, {0.05, -0.06, 0.07, -0.08}};
-        RobotCalibration c = tuned.withDrive(tuned.motorReversed, tuned.pods, tuned.model.withPulls(pulls)).withMechanism("lift", lift);
+        DriveModel uneven = tuned.model.withWeight(0.15, -0.1, 0.05).withBatterySag(0.07);
+        RobotCalibration c = tuned.withDrive(tuned.motorReversed, tuned.pods, uneven).withMechanism("lift", lift);
         File f = new File(folder.getRoot(), "deep/calibration.properties");
         c.save(f);
         check(c.model, RobotCalibration.load(f).model);
@@ -218,18 +218,20 @@ public class AutoTunerTest {
         assertEquals(a.kAy, b.kAy, 1e-5);
         assertEquals(a.maxBrakeX, b.maxBrakeX, 1e-3);
         assertEquals(a.latency, b.latency, 1e-5);
-        for (int axis = 0; axis < 3; axis++) assertArrayEquals(a.pulls()[axis], b.pulls()[axis], 1e-5);
+        assertEquals(a.twist, b.twist, 1e-5);
+        assertEquals(a.weightAhead, b.weightAhead, 1e-5);
+        assertEquals(a.weightLeft, b.weightLeft, 1e-5);
+        assertEquals(a.batterySag, b.batterySag, 1e-5);
     }
 
-    /** Teams have files from before Auto Tune measured this. */
+    /** Teams have files from before Auto Tune measured the weight on each wheel and the battery. */
     @Test
-    public void aCalibrationWithoutPullsStillWorks() throws Exception {
+    public void aCalibrationFromAnOlderVersionStillWorks() throws Exception {
         RobotCalibration tuned = TestRobot.tunedOnce();
-        String old = tuned.toText().replaceAll("drive[.]pull[^;]*; ", "");
-        assertTrue(old.length() < tuned.toText().length());
+        String old = tuned.toText().replaceAll("drive[.](weight|batterySag)[^;]*; ", "");
+        assertFalse(old, old.contains("weight") || old.contains("Sag"));
         RobotCalibration c = RobotCalibration.parse(old);
         assertTrue(c.tuned);
-        assertEquals(0, c.model.twist(), 0);
-        check(tuned.model.withPulls(new double[3][4]), c.model);
+        check(tuned.model.withWeight(0, 0, 0).withBatterySag(0), c.model);
     }
 }

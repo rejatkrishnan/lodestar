@@ -74,6 +74,15 @@ public abstract class Mechanism {
         return null;
     }
 
+    /**
+     * How hard its motors pull on the battery at the moment, in volts: for each motor its power times the volts that push it. This
+     * makes everything else on the robot a little more exact, because the voltage drops long before it is read again. The default
+     * is 0, and then the robot finds out at the next reading.
+     */
+    public double load() {
+        return 0;
+    }
+
     /** A command for this mechanism that runs some code once. */
     protected final Command command(String label, Runnable action) {
         return Commands.run(action).needs(this).named(name + " " + label);

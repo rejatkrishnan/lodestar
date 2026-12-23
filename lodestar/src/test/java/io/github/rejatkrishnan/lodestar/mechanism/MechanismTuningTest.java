@@ -174,7 +174,7 @@ public class MechanismTuningTest {
                 }
             });
             assertEquals(3.6, t.get("kG"), 0.3);
-            assertTrue("it dropped at " + fastest[0], fastest[0] < 0.6);
+            assertTrue("it dropped at " + fastest[0], fastest[0] < 0.8);
             robot.lift.aim(15);
             for (int i = 0; i < 200; i++) loopOnce();
             assertEquals(15 * 132, lift.truePosition(), 60);

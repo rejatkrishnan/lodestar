@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.TestRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
@@ -22,6 +23,7 @@ public class BeforeStartTest {
     private static final double LOOP = 0.010;
 
     private SimHardware hardware;
+    private long day = 3; // every one brings other chances
 
     private static final class Kind extends LodestarRobot {
         Kind(int wheels) {
@@ -77,7 +79,7 @@ public class BeforeStartTest {
 
     /** Presses INIT. With a Pinpoint, somebody touches the robot in that moment. */
     private <O extends LodestarOpMode> O init(O opMode, int wheels) {
-        hardware = new SimHardware(new SimConfig(), 3);
+        hardware = new SimHardware(new SimConfig(), day);
         RobotCalibration tuned = TestRobot.tunedOnce();
         PodCalibration pods = wheels == 3 ? new PodCalibration(3.2, -5.6, -4.1, false, false, false) : tuned.pods;
         hardware.saveCalibration(tuned.withDrive(tuned.motorReversed, pods, tuned.model));
@@ -103,7 +105,7 @@ public class BeforeStartTest {
         auto.startPressed();
         double began = hardware.sim.seconds(), left = Double.NaN;
         while (Double.isNaN(left) || !auto.isFinished()) {
-            if (!auto.robot.isCalibrating()) hardware.shake(1); // no flywheel starts before that
+            if (!auto.robot.isCalibrating()) hardware.hum(1); // no flywheel starts before that
             auto.tick();
             hardware.advance(LOOP);
             double now = hardware.sim.seconds() - began;
@@ -172,18 +174,38 @@ public class BeforeStartTest {
         endsWhereItShould(0.8, 0.6);
     }
 
-    /** The worse it is, the sooner the robot has to know. Most programs only stop for a moment. */
+    /** Most programs only stop for a moment. If one stop is too short to be sure, several of them have to do. */
     @Test
-    public void noticesAVeryWrongGyroAtAShortStop() {
-        for (double wrong : new double[] {0.8, -0.8}) {
-            Auto auto = new Auto(0);
-            auto.stops = 0.7;
-            init(auto, 0);
-            assertTrue(ready(auto, 2) > 0.4);
-            hardware.spoilGyro(wrong); // 10 degrees by the end
-            drive(auto);
-            endsWhereItShould(1, 1);
+    public void noticesAWrongGyroAtShortStops() {
+        for (double wrong : new double[] {0.8, -0.8, 0.5, -0.5, 0.25, -0.25}) {
+            for (day = 1; day <= 3; day++) {
+                Auto auto = new Auto(0);
+                auto.stops = 0.6;
+                init(auto, 0);
+                assertTrue(ready(auto, 2) > 0.4);
+                hardware.spoilGyro(wrong); // 3 to 10 degrees by the end
+                drive(auto);
+                endsWhereItShould(1, 1.2);
+            }
         }
+    }
+
+    /** A heading that only creeps is no reason to turn the robot. It would never stand still. */
+    @Test
+    public void staysPutWhenOnlyItsGyroCreeps() {
+        Auto auto = init(new Auto(0), 0);
+        assertTrue(ready(auto, 2) > 0.4);
+        hardware.spoilGyro(0.8); // 2 degrees at every stop
+        double[] stop = {0, 0, 0}; // how long it lasts so far, how the robot stood after a while, and how far it turned since
+        auto.ownCode = () -> {
+            boolean stands = auto.robot.drive.follower().mode() == PathFollower.Mode.HOLD;
+            stop[0] = stands ? stop[0] + LOOP : 0;
+            double heading = hardware.sim.truePose().heading;
+            if (stop[0] < 0.4) stop[1] = heading;
+            else stop[2] = Math.max(stop[2], Math.abs(heading - stop[1]));
+        };
+        drive(auto);
+        assertEquals("degrees", 0, Math.toDegrees(stop[2]), 0.05);
     }
 
     /** What a camera or the program has put right must not be put right a second time. */

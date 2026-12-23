@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar.sim;
 
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.control.BatteryModel;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
@@ -50,7 +51,7 @@ public final class SimHardware implements RobotHardware {
     private final List<SimCamera> cameras = new ArrayList<>();
     private SimPinpoint pinpoint; // of the latest OpMode
     private WheelOdometry wheels;
-    private double battery = Double.NaN, batteryReadAt, batteryInterval = 0.06;
+    private double battery = Double.NaN, batteryReadAt, batteryInterval = BatteryModel.EVERY;
     private double lostUntil = -1;
     private RobotCalibration calibration;
     private Properties values;
@@ -78,7 +79,12 @@ public final class SimHardware implements RobotHardware {
             sim.advance(dt);
             pods.roll(dt);
             if (pinpoint != null) pinpoint.step(dt);
-            for (SimMotor m : motors.values()) m.advance(dt, sim.voltage());
+            double draws = 0;
+            for (SimMotor m : motors.values()) {
+                m.advance(dt, sim.voltage());
+                draws += m.draws();
+            }
+            sim.othersDraw(draws * sim.config.stallCurrent);
             for (SimCamera c : cameras) c.advance();
             left -= dt;
         }
@@ -95,9 +101,14 @@ public final class SimHardware implements RobotHardware {
         if (pinpoint != null) pinpoint.restart();
     }
 
-    /** Makes the robot tremble for a while without going anywhere, as hands on it do, or a flywheel. */
+    /** Makes the robot tremble for a while without going anywhere, as hands on it do. */
     public void shake(double seconds) {
         pods.shake(seconds);
+    }
+
+    /** Makes the robot tremble for a while as a running flywheel does, which is quicker and much less than hands do. */
+    public void hum(double seconds) {
+        pods.hum(seconds);
     }
 
     /** Makes the Pinpoint's gyro count too much, as when somebody touched the robot while it calibrated. */
@@ -302,6 +313,6 @@ public final class SimHardware implements RobotHardware {
 
     @Override
     public void readVoltageOften(boolean often) {
-        batteryInterval = often ? 0 : 0.06;
+        batteryInterval = often ? 0 : BatteryModel.EVERY;
     }
 }

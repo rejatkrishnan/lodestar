@@ -32,7 +32,7 @@ public final class MecanumSim implements Drivetrain, Clock {
     private double twist; // how far the rollers have given way to turning, in radians
     private final double[] wheel = new double[4];
     private final double[] power = new double[4];
-    private double sag;
+    private double sag, others; // volts lost, and amps for the robot's other motors
     private double wall = Double.MAX_VALUE, halfLength, halfWidth;
 
     private final double[][] queue = new double[64][5];
@@ -94,6 +94,11 @@ public final class MecanumSim implements Drivetrain, Clock {
         return time;
     }
 
+    /** What the robot's other motors draw from the battery, in amps. */
+    void othersDraw(double amps) {
+        others = amps;
+    }
+
     /** Moves the world forward. */
     public void advance(double seconds) {
         int steps = (int) Math.max(1, Math.round(seconds / STEP));
@@ -150,7 +155,7 @@ public final class MecanumSim implements Drivetrain, Clock {
             double stop = friction / c.wheelInertia * STEP;
             wheel[i] = Math.abs(next) <= stop ? 0 : next - Math.signum(next) * stop;
         }
-        sag += (Math.max(0, current) * c.batteryResistance - sag) * STEP / 0.004;
+        sag += ((Math.max(0, current) + others) * c.batteryResistance - sag) * STEP / 0.004;
 
         ax += (fx / c.mass - ax) * STEP / 0.03;
         ay += (fy / c.mass - ay) * STEP / 0.03;

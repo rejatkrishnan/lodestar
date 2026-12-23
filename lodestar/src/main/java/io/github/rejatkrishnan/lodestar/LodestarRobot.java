@@ -6,8 +6,12 @@ import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
+import io.github.rejatkrishnan.lodestar.hardware.Devices;
+import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.HeadingCorrection;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
@@ -241,7 +245,8 @@ public abstract class LodestarRobot {
         if (calibration == null) calibration = written != null ? written : RobotCalibration.untuned();
         tuning.staysDownUpTo(calibration.hardestPush);
         scheduler = new Scheduler(clock);
-        for (Mechanism m : mechanisms) m.doConnect(from, calibration.mechanisms.get(m.name()));
+        Devices devices = forMechanisms(from);
+        for (Mechanism m : mechanisms) m.doConnect(devices, calibration.mechanisms.get(m.name()));
         placed = aroundTheMiddle(from);
         List<TagCamera> cameras = new ArrayList<>();
         for (CameraMaker c : cameraMakers) cameras.add(c.make(from, placed, map));
@@ -264,6 +269,36 @@ public abstract class LodestarRobot {
         for (String problem : problems()) if (log != null) log.note("warning", problem);
         if (liveOwners.isEmpty()) liveOwners.add(this);
         if (dashboardOn) Dashboard.attach(this);
+    }
+
+    /** The same devices, with the battery's voltage at every moment. The wheels change it long before it is read again. */
+    private Devices forMechanisms(RobotHardware from) {
+        return new Devices() {
+            @Override
+            public MotorIO motor(String name) {
+                return from.motor(name);
+            }
+
+            @Override
+            public ServoIO servo(String name) {
+                return from.servo(name);
+            }
+
+            @Override
+            public CrServoIO crServo(String name) {
+                return from.crServo(name);
+            }
+
+            @Override
+            public double voltage() {
+                return drive == null ? from.voltage() : drive.voltageNow();
+            }
+
+            @Override
+            public Clock clock() {
+                return from.clock();
+            }
+        };
     }
 
     private String whyNotReady() {
@@ -325,9 +360,13 @@ public abstract class LodestarRobot {
         if (dashboardOn) Dashboard.beforeCommands(this);
         scheduler.update();
         partEnds();
-        for (int i = 0; i < mechanisms.size(); i++) mechanisms.get(i).doUpdate(dt);
+        double load = 0;
+        for (int i = 0; i < mechanisms.size(); i++) {
+            mechanisms.get(i).doUpdate(dt);
+            load += mechanisms.get(i).load();
+        }
         partEnds();
-        drive.act();
+        drive.act(load);
         partEnds();
         if (log != null) log.add(now, gyro.errorDegrees(), waiting);
         if (dashboardOn) Dashboard.afterLoop(this);

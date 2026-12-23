@@ -1,0 +1,117 @@
+package io.github.rejatkrishnan.lodestar.control;
+
+import java.util.Arrays;
+
+/**
+ * Finds out how much grip the floor has while the robot drives.
+ *
+ * <p>It follows the robot once for each of many floors, from very slippery to as good as the one where the robot was tuned, and sees
+ * which of them foretells the speed best. On a slippery floor that takes about a tenth of a second of pushing hard. Gentle pushes say
+ * nothing, because they arrive on any floor. A robot that gains too little speed then is only heavier than it was.
+ */
+final class FloorFinder {
+    /** How much grip each floor has, compared with the one where the robot was tuned: 0.25, 0.28 and so on up to 1. */
+    private static final double[] FLOORS = new double[13];
+
+    static {
+        for (int i = 0; i < FLOORS.length; i++) FLOORS[i] = Math.pow(0.25, 1 - i / (FLOORS.length - 1.0));
+    }
+
+    /** How likely the usual floor is before the robot has pushed. The others share the rest. */
+    private static final double USUAL = 0.4;
+
+    /** Pushes that ask for less than the first share of the grip do not count, and those that ask for more than the second one do in full. */
+    private static final double GENTLE = 0.7, HARD = 1.2;
+
+    /** A reading counts for no more than one that is 3 times as far off as usual. Something else happened then. */
+    private static final double ODD = 9;
+
+    /** It is never surer than this, a logarithm, and remembers for so many seconds of pushing. The next tiles may be cleaner. */
+    private static final double SUREST = 12, MEMORY = 20;
+
+    /** The robot plans with much less than all the grip, so a little less than usual changes nothing. */
+    private static final double ALIKE = 0.9;
+
+    /** For each direction and floor: speed, push, rockSpeed and rock, as in {@link AxisFilter}. */
+    private final double[][][] robots = new double[2][FLOORS.length][4];
+
+    /** How unsure they are, which is the same for all of them. */
+    private final AxisFilter[] shared = {new AxisFilter(1, 500, 200, 1.44), new AxisFilter(1, 500, 200, 1.44)};
+
+    /** Logarithms: how likely each floor makes the readings, compared with the best one. And the same for this push only. */
+    private final double[] likely = new double[FLOORS.length], lately = new double[FLOORS.length];
+
+    private final double[] off = new double[FLOORS.length], odds = new double[FLOORS.length];
+    private double grip = 1;
+
+    void reset(double vx, double vy) {
+        shared[0].reset(vx);
+        shared[1].reset(vy);
+        for (int i = 0; i < FLOORS.length; i++) {
+            for (double[][] axis : robots) Arrays.fill(axis[i], 0);
+            robots[0][i][0] = vx;
+            robots[1][i][0] = vy;
+        }
+    }
+
+    /**
+     * Takes in a reading.
+     *
+     * @param ax what the motors would do to the robot if its wheels never slipped, forward and
+     * @param ay to the left
+     * @param use which share of the usual grip that takes
+     * @param c cosine and
+     * @param s sine of how far the robot turned the other way since the last reading
+     * @param rocksX how often the robot rocks per second when it drives ahead, and {@code rocksY} to the side
+     * @param learns false if this says nothing about the floor
+     * @param moves false as long as the robot may stand at a wall. Only once it moves does it count what it learned from this push.
+     */
+    void listen(double vx, double vy, double ax, double ay, double use, double c, double s, double dt, double rocksX, double rocksY,
+            boolean learns, boolean moves) {
+        shared[0].rocks = rocksX;
+        shared[1].rocks = rocksY;
+        shared[0].prepare(dt);
+        shared[1].prepare(dt);
+        double least = Double.MAX_VALUE;
+        for (int i = 0; i < FLOORS.length; i++) {
+            double[] x = robots[0][i], y = robots[1][i];
+            double forward = x[0] * c - y[0] * s, arrives = WheelSolver.arrives(use / FLOORS[i]);
+            y[0] = x[0] * s + y[0] * c;
+            x[0] = forward;
+            double offX = shared[0].follow(x, vx, ax * arrives, dt), offY = shared[1].follow(y, vy, ay * arrives, dt);
+            off[i] = Math.min(ODD, offX * offX / shared[0].usual + offY * offY / shared[1].usual);
+            least = Math.min(least, off[i]);
+        }
+        if (!learns || use < GENTLE) {
+            Arrays.fill(lately, 0);
+            return;
+        }
+        double counts = Math.min(1, (use - GENTLE) / (HARD - GENTLE)) / 2;
+        for (int i = 0; i < FLOORS.length; i++) lately[i] -= counts * (off[i] - least);
+        if (moves) judge(Math.exp(-dt / MEMORY));
+    }
+
+    /** Finds the floor in the middle: it is as likely that this one has more grip as that it has less. */
+    private void judge(double keep) {
+        double best = -Double.MAX_VALUE, sum = 0;
+        int last = FLOORS.length - 1;
+        for (int i = 0; i <= last; i++) best = Math.max(best, likely[i] = keep * likely[i] + lately[i]);
+        Arrays.fill(lately, 0);
+        for (int i = 0; i <= last; i++) {
+            likely[i] = Math.max(-SUREST, likely[i] - best);
+            sum += odds[i] = Math.exp(likely[i]) * (i == last ? USUAL : (1 - USUAL) / last);
+        }
+        int i = 0;
+        double half = sum / 2;
+        while (i < last && half > odds[i]) half -= odds[i++];
+        // Each floor stands for all those that are closest to it.
+        double step = FLOORS[1] / FLOORS[0];
+        grip = i == last ? 1 : FLOORS[i] * Math.pow(step, Math.max(i == 0 ? 0 : -0.5, half / odds[i] - 0.5));
+        if (grip > ALIKE) grip = 1;
+    }
+
+    /** How much grip this floor has, compared with the one where the robot was tuned. 1 means the same. */
+    double grip() {
+        return grip;
+    }
+}

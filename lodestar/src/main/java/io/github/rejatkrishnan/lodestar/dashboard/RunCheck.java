@@ -427,16 +427,21 @@ final class RunCheck {
                 + " the wheels and the tiles. If you compete on this one, run Auto Tune here.");
     }
 
-    /** Wheels that carry little weight slip first. The robot notices how that turns it. */
-    private void frame() {
+    /**
+     * Wheels that carry little weight slip first. The robot notices how that turns it.
+     *
+     * @return above 0 if those are the front left and the back right one, below 0 if they are the other two, and 0 if all is well
+     */
+    private double twist() {
         float[] twist = table.column("twist");
-        if (twist == null || lame || usualGrip < SLIPPERY) return;
-        // Auto Tune looks at it closely. Without its word for it, a run has to show it more clearly.
-        double least = (twist[0] == 0 ? 1.75 : 1) * DriveModel.TWISTED;
-        if (Math.abs(twist[last]) < least) return;
-        String which = twist[last] > 0 ? "front left and back right" : "front right and back left";
+        return twist == null || Math.abs(twist[last]) < DriveModel.TWISTED ? 0 : twist[last];
+    }
+
+    private void frame() {
+        if (twist() == 0 || lame || usualGrip < SLIPPERY) return;
+        String which = twist() > 0 ? "front left and back right" : "front right and back left";
         add(Kind.LOOK, start, last, "The " + which + " wheels carry less of the robot's weight than the other two. So it turns a little"
-                + " by itself whenever it speeds up or brakes hard", "Lodestar steers against that, but it drives more exactly if you"
+                + " by itself whenever it speeds up hard", "Lodestar steers against that, but it drives more exactly if you"
                 + " mend it. Put the robot on a flat floor and slide a sheet of paper under each wheel. If it slides easily under these"
                 + " two, the frame is twisted: loosen its screws, press all four wheels down, and tighten them again.");
     }
@@ -606,6 +611,8 @@ final class RunCheck {
         for (int k = 1; k < 4; k++) if (pushes[k] < pushes[weakest]) weakest = k;
         double share = pushes[weakest] / ((4 - pushes[weakest]) / 3);
         lame = share < 0.6;
+        // In a twisted frame, one of the two light wheels may be the weakest. Then nothing is wrong with it.
+        if (share > 0.35 && (weakest == 0 || weakest == 3 ? twist() > 0 : twist() < 0)) lame = false;
         if (!lame) return;
         String wheel = "The " + new String[] {"front left", "front right", "back left", "back right"}[weakest] + " wheel ";
         String pushed = share < 0.2 ? "did not push" : say("pushed only %.0f%% as hard as the others", 100 * share);

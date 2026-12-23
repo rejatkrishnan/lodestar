@@ -151,13 +151,8 @@ public final class RobotCalibration {
 
     // ---- Saving --------------------------------------------------------------------------------
 
-    /** What the robot does by itself when it is pushed, by the way it is pushed. A robot tuned before 0.6.0 has none of these. */
-    private static final String[] PULLS = {
-        "drive.pull.forward.turn", "drive.pull.backward.turn", "drive.pull.left.turn", "drive.pull.right.turn",
-        "drive.pull.forward.strafe", "drive.pull.backward.strafe", "drive.pull.left.forward", "drive.pull.right.forward"};
-
-    /** Where each of them is in {@link DriveModel#pulls}. */
-    private static final int[] PULLS_AXIS = {2, 2, 2, 2, 1, 1, 0, 0}, PULLS_PUSH = {0, 1, 2, 3, 0, 1, 2, 3};
+    /** How the robot's weight stands on its wheels, see {@link DriveModel#twist}. A robot tuned before 0.6.0 has none of these. */
+    private static final String[] WEIGHT = {"drive.weight.twist", "drive.weight.forward", "drive.weight.left"};
 
     public Properties toProperties() {
         Properties p = new Properties();
@@ -187,11 +182,9 @@ public final class RobotCalibration {
         put(p, "drive.maxBrake.forward", model.maxBrakeX);
         put(p, "drive.maxBrake.strafe", model.maxBrakeY);
         put(p, "drive.latency", model.latency);
-        double[][] pulls = model.pulls();
-        for (int i = 0; i < PULLS.length; i++) {
-            double pull = pulls[PULLS_AXIS[i]][PULLS_PUSH[i]];
-            if (pull != 0) put(p, PULLS[i], pull);
-        }
+        double[] weight = {model.twist, model.weightAhead, model.weightLeft};
+        for (int i = 0; i < 3; i++) if (weight[i] != 0) put(p, WEIGHT[i], weight[i]);
+        if (model.batterySag > 0) put(p, "drive.batterySag", model.batterySag);
         if (hardestPush < Double.POSITIVE_INFINITY) put(p, "drive.maxPush", hardestPush);
         if (headingScale != 1) put(p, "heading.scale", headingScale);
         int i = 0;
@@ -225,11 +218,10 @@ public final class RobotCalibration {
                 number(p, "drive.maxAccel.forward"), number(p, "drive.maxAccel.strafe"),
                 number(p, "drive.maxAccel.turn"), number(p, "drive.maxBrake.forward"),
                 number(p, "drive.maxBrake.strafe"), number(p, "drive.latency"));
-        double[][] pulls = new double[3][4];
-        for (int i = 0; i < PULLS.length; i++) {
-            if (p.getProperty(PULLS[i]) != null) pulls[PULLS_AXIS[i]][PULLS_PUSH[i]] = number(p, PULLS[i]);
-        }
-        model = model.withPulls(pulls);
+        double[] weight = new double[3];
+        for (int i = 0; i < 3; i++) if (p.getProperty(WEIGHT[i]) != null) weight[i] = number(p, WEIGHT[i]);
+        model = model.withWeight(weight[0], weight[1], weight[2]);
+        if (p.getProperty("drive.batterySag") != null) model = model.withBatterySag(number(p, "drive.batterySag"));
         if (!model.isPlausible()) throw new IllegalArgumentException("the drive numbers make no sense");
         Map<String, CameraMount> cameras = new LinkedHashMap<>(), camerasInCode = new LinkedHashMap<>();
         for (int i = 0; p.getProperty("camera." + i + ".name") != null; i++) {

@@ -267,7 +267,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         data[i++] = (float) f.floorGrip();
         data[i++] = (float) f.twist();
         for (int k = 0; k < 4; k++) data[i++] = (float) power[k];
-        data[i++] = (float) drive.voltage();
+        data[i++] = (float) drive.voltageNow();
         data[i++] = drive.odometry().readFailed() ? 0 : 1;
         data[i++] = (float) gyroError;
         for (int k = 0; k < 4; k++) data[i++] = (float) (1000 * parts[k]);

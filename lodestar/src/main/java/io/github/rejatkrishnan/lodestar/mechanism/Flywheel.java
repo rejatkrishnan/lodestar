@@ -41,7 +41,7 @@ public final class Flywheel extends Mechanism {
     private Devices devices;
     private MotorIO[] motors = new MotorIO[0];
     private double target, rpm, readySince = -1;
-    private double power;
+    private double power, battery = 12;
 
     // volts = kS + kV rpm + kA (rpm per second)
     private double kS, kV, kA;
@@ -216,8 +216,8 @@ public final class Flywheel extends Mechanism {
     @Override
     protected void update(double dt) {
         if (motors.length == 0) return;
-        double battery = Math.max(8, devices.voltage());
-        measure(devices.clock().seconds(), battery);
+        battery = Math.max(8, devices.voltage());
+        measure(devices.clock().seconds());
         if (tuningNow) {
             send(testVolts / battery);
             return;
@@ -237,7 +237,7 @@ public final class Flywheel extends Mechanism {
         // Learn what the model misses, such as a warm motor. While the speed still changes there is nothing to learn from.
         usual += (rpm - usual) * (1 - Math.exp(-dt / 0.15));
         boolean calm = Math.abs(rpm - usual) < 0.006 * target && Math.abs(error) < 0.1 * target;
-        if (calm && power < 0.98 && !coasts(battery)) {
+        if (calm && power < 0.98 && !coasts()) {
             trim = Math.max(-2, Math.min(2, trim + (firmness + kV) * error * Math.min(dt, 0.05)));
         }
         double volts = Math.max(1e-3, kS + kV * target + trim + firmness * error);
@@ -252,7 +252,7 @@ public final class Flywheel extends Mechanism {
     }
 
     /** With less power than the turning motor makes by itself, the hub lets it coast. */
-    private boolean coasts(double battery) {
+    private boolean coasts() {
         double given = power * battery, back = kV * rpm;
         return given == 0 || given * back > 0 && Math.abs(given) < Math.abs(back);
     }
@@ -261,7 +261,7 @@ public final class Flywheel extends Mechanism {
      * Works out the speed. The hub's own speed only comes in steps of about 40 RPM, so this follows the
      * encoder's position with a motor model, which is smooth and has no delay.
      */
-    private void measure(double now, double battery) {
+    private void measure(double now) {
         double perTurn = ticksPerTurn / 60, dt = now - time;
         if (dt <= 0) return;
         time = now;
@@ -269,7 +269,7 @@ public final class Flywheel extends Mechanism {
         double average = rpm;
         if (!tuningNow) { // follow the model through this loop, however long it was
             double against = (Math.abs(rpm) > 1 ? kS * Math.signum(rpm) : 0) + trim, after;
-            if (coasts(battery)) { // only friction slows it down
+            if (coasts()) { // only friction slows it down
                 after = rpm - Math.signum(rpm) * Math.min(Math.abs(rpm), Math.max(0, against * Math.signum(rpm)) / kA * dt);
                 average = (rpm + after) / 2;
             } else {
@@ -299,27 +299,27 @@ public final class Flywheel extends Mechanism {
         rpm += rate / 2 * k * missed / perTurn;
         lastTicks = ticks;
         readAt = read;
-        if (startedAt >= 0) weigh(battery);
+        if (startedAt >= 0) weigh();
     }
 
     /**
      * How a wheel speeds up from rest shows how heavy it is. So it works well even when nobody has tuned it. What the volts
      * did not spend on friction and speed went into speeding it up. Added up over time, that is kA times rpm.
      */
-    private void weigh(double battery) {
+    private void weigh() {
         if (Math.abs(lastTicks - ticksThen) < 2) { // it does not turn yet, or something blocks it
             startedAt = readAt;
             voltSeconds = power * battery * (time - readAt);
             return;
         }
         double speed = motors[0].ticksPerSecond() / ticksPerTurn * 60;
-        if (speed > 800 && !coasts(battery)) {
+        if (speed > 800 && !coasts()) {
             double late = time - readAt + 0.025, seconds = time - startedAt - late; // that speed is an average over 50 ms
             double turned = (lastTicks - ticksThen) / ticksPerTurn - speed / 60 * 0.025;
             double weight = (voltSeconds - power * battery * late - kS * seconds - kV * 60 * turned) / speed;
             kA = Math.max(0.1 * kV, Math.min(3 * kV, weight));
         }
-        if (speed > 0.9 * target || coasts(battery)) startedAt = -1; // it has arrived
+        if (speed > 0.9 * target || coasts()) startedAt = -1; // it has arrived
     }
 
     private void send(double newPower) {
@@ -462,6 +462,11 @@ public final class Flywheel extends Mechanism {
         view.high = maxRpm;
         view.power = power;
         view.ready = ready();
+    }
+
+    @Override
+    public double load() {
+        return motors.length * Math.max(0, power * MotorDriver.push(power, battery, kV * rpm));
     }
 
     @Override

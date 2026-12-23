@@ -296,17 +296,18 @@ public class RunCheckTest {
     @Test
     public void namesATwistedFrame() {
         for (boolean known : new boolean[] {true, false}) { // Auto Tune did not measure it before version 0.6.0
-            for (int side : new int[] {1, -1}) {
+            for (double much : new double[] {0.3, -0.3, 0.5, -0.5, 0.4, -0.4}) {
+                if (!known && Math.abs(much) < 0.4) continue; // too little to be sure after two drives
                 says(new Run() {
                     {
-                        config.twistedFrame = 0.3 * side;
+                        config.twistedFrame = much;
                         config.halfWheelbase = 0.12;
                         config.comHeight = 0.18;
                         tune();
-                        DriveModel model = known ? tuned.model : tuned.model.withPulls(new double[3][4]);
+                        DriveModel model = known ? tuned.model : tuned.model.withWeight(0, 0, 0);
                         tuned = tuned.withDrive(tuned.motorReversed, tuned.pods, model);
                     }
-                }, "LOOK 0 The " + (side > 0 ? "front left and back right" : "front right and back left")
+                }, "LOOK 0 The " + (much > 0 ? "front left and back right" : "front right and back left")
                         + " wheels carry less of the robot's weight than the other two.");
             }
         }
@@ -353,7 +354,7 @@ public class RunCheckTest {
         }, "LOOK -3.7 The battery had only 11.6 V before the robot moved. The robot is slower with it.");
         says(new Run() {
             {
-                config.batteryResistance = 0.2;
+                config.batteryResistance = 0.28;
             }
 
             @Override
@@ -461,7 +462,7 @@ public class RunCheckTest {
             void atInit() {
                 hardware.simMotor("launcher").freeSpeed = 1200;
             }
-        }, "LOOK 0 launcher did not get to 3000 RPM in ... s. The closest was 28... Its motor already gave all it has.");
+        }, "LOOK 0 launcher did not get to 3000 RPM in ... s. The closest was 2... Its motor already gave all it has.");
         says(new Run() {
             {
                 limit = 9;

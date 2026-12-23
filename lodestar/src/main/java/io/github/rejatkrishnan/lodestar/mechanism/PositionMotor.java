@@ -48,7 +48,7 @@ public final class PositionMotor extends Mechanism {
     private boolean modelled;
     private double kS, kG, kV, kA, delay, rate;
     private final boolean[] powerFlipped;
-    private double power; // sent last
+    private double power, battery = 12; // sent last, and the voltage then
 
     private Devices devices;
     private MotorIO[] motors = new MotorIO[0];
@@ -445,7 +445,8 @@ public final class PositionMotor extends Mechanism {
         return dt > 0 ? (speedAhead - last) / dt : 0;
     }
 
-    private void send(double volts, double battery) {
+    private void send(double volts, double batteryNow) {
+        battery = batteryNow;
         double p = Math.max(-1, Math.min(1, volts / battery));
         power = p;
         if (modelled) motion.sent(time, p * battery, kG * gravityShape() + extra);
@@ -676,6 +677,12 @@ public final class PositionMotor extends Mechanism {
         view.low = Math.max(min, -1e5);
         view.high = Math.min(max, 1e5);
         view.ready = atGoal();
+    }
+
+    @Override
+    public double load() {
+        double back = modelled ? kV * speed : 8 * speed / topSpeed;
+        return motors.length * Math.max(0, power * MotorDriver.push(power, battery, back));
     }
 
     @Override

@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.tuning;
 import io.github.rejatkrishnan.lodestar.Lodestar;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.control.BatteryModel;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
@@ -10,6 +11,7 @@ import io.github.rejatkrishnan.lodestar.control.MotionObserver;
 import io.github.rejatkrishnan.lodestar.control.MotorDriver;
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
+import io.github.rejatkrishnan.lodestar.control.WheelSolver;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.hardware.Csv;
@@ -554,6 +556,7 @@ public final class AutoTuner {
         @Override
         boolean run() {
             send(follower.update(now, clock.seconds(), tracker.pose(), tracker.velocity(), volts));
+            follower.sent(clock.seconds(), toWheels, volts);
             if (!follower.isDone() && elapsed() < 4) return false;
             wheels.setPowers(0, 0, 0, 0);
             stillSince(0.2);
@@ -763,6 +766,7 @@ public final class AutoTuner {
                 result = result.withHardestPush(staysDownUpTo());
             }
             send(follower.update(now, clock.seconds(), p, odometry.velocity(), volts));
+            follower.sent(clock.seconds(), toWheels, volts);
             if (follower.mode() == PathFollower.Mode.PATH) {
                 worst = Math.max(worst, Math.abs(follower.positionError()));
                 longestPause = Math.max(longestPause, dt);
@@ -1049,17 +1053,17 @@ public final class AutoTuner {
             fail("The measurements do not add up. Check that every wheel turns freely, then tune again.");
             return;
         }
-        model = model.withPulls(pulls());
+        model = withWeight().withBatterySag(batterySag());
         result = robot.calibration().withDrive(motorReversed, pods(), model).withOdometry(robot.odometryKind())
                 .withHardestPush(staysDownUpTo());
         robot.tuning().staysDownUpTo(staysDownUpTo());
     }
 
     /**
-     * Plays the test runs to the part of Lodestar that watches the robot while it drives. That finds out what the robot does by
-     * itself when it is pushed, see {@link DriveModel#pulls}.
+     * Plays the test runs to the part of Lodestar that watches the robot while it drives. That finds out how the robot's weight
+     * stands on its wheels, from how it turns and slides to the side when it takes off.
      */
-    private double[][] pulls() {
+    private DriveModel withWeight() {
         MotionObserver observer = new MotionObserver(model);
         for (Log d : logs) {
             for (int run = 0; run < d.starts.size(); run++) {
@@ -1071,7 +1075,37 @@ public final class AutoTuner {
                 }
             }
         }
-        return observer.pulls();
+        return observer.learned();
+    }
+
+    /**
+     * How far the battery drops while the wheels push. That differs from battery to battery, and with every plug on the way.
+     *
+     * <p>This plays the test runs to the model that foretells the battery in a match. It gets no more readings than there, because many
+     * readings right after each other all have the same mistakes in them, and it would believe those. So all of them take four times.
+     */
+    private double batterySag() {
+        double sum = 0;
+        int times = 4;
+        for (int time = 0; time < times; time++) {
+            BatteryModel battery = new BatteryModel();
+            for (Log d : logs) {
+                for (int run = 0; run < d.starts.size(); run++) {
+                    int first = d.starts.get(run);
+                    double next = d.t[first] + BatteryModel.EVERY * time / times;
+                    for (int i = first + 1; i < d.end(run); i++) {
+                        if (d.t[i] < next) continue;
+                        next = d.t[i] + BatteryModel.EVERY;
+                        // When it was read, the wheels still had the powers of the loop before.
+                        double[] powers = {d.wheels[0][i - 1], d.wheels[1][i - 1], d.wheels[2][i - 1], d.wheels[3][i - 1]};
+                        battery.read(d.t[i], d.v[i],
+                                WheelSolver.load(model, powers, d.v[i], d.speed[0][i], d.speed[1][i], d.speed[2][i]));
+                    }
+                }
+            }
+            sum += battery.sag();
+        }
+        return sum / times;
     }
 
     /**
@@ -1228,8 +1262,8 @@ public final class AutoTuner {
                     staysDownUpTo()));
         }
         out.add(String.format(Locale.US, "Reaction time: %.0f ms", model.latency * 1000));
-        if (Math.abs(model.twist()) > DriveModel.TWISTED) {
-            out.add("The " + (model.twist() > 0 ? "front left and back right" : "front right and back left") + " wheels carry less"
+        if (Math.abs(model.twist) > DriveModel.TWISTED) {
+            out.add("The " + (model.twist > 0 ? "front left and back right" : "front right and back left") + " wheels carry less"
                     + " weight than the other two. Lodestar makes up for that, but look if the frame is twisted: slide a sheet of"
                     + " paper under each wheel.");
         }

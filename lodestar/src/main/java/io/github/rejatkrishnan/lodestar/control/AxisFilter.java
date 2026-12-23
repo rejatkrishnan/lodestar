@@ -84,6 +84,28 @@ final class AxisFilter {
      */
     void update(double measured, double accel, double dt) {
         // Drive on, and swing on.
+        moveOn(dt);
+        speed += (accel + push) * dt;
+        double swung = f[2][2] * rockSpeed + f[2][3] * rock;
+        rock = f[3][2] * rockSpeed + f[3][3] * rock;
+        rockSpeed = swung;
+
+        // Share what the sensors say between the four.
+        off = measured - speed - rockSpeed;
+        hit = off * off > HIT * HIT * usual;
+        if (hit) {
+            p[0][0] += off * off;
+            usual += off * off;
+        }
+        settle();
+        speed += gain[0] * off;
+        push += gain[1] * off;
+        rockSpeed += gain[2] * off;
+        rock += gain[3] * off;
+    }
+
+    /** How much less sure it is of the four after some more time. */
+    private void moveOn(double dt) {
         double w = 2 * Math.PI * rocks, fade = SETTLES * w, swing = w * Math.sqrt(1 - SETTLES * SETTLES);
         double e = Math.exp(-fade * dt), c = Math.cos(swing * dt), s = Math.sin(swing * dt) / swing;
         f[0][1] = dt;
@@ -91,31 +113,45 @@ final class AxisFilter {
         f[2][3] = -e * w * w * s;
         f[3][2] = e * s;
         f[3][3] = e * (c + fade * s);
-        speed += (accel + push) * dt;
-        double swung = f[2][2] * rockSpeed + f[2][3] * rock;
-        rock = f[3][2] * rockSpeed + f[3][3] * rock;
-        rockSpeed = swung;
         multiply(f, p, next, false);
         multiply(next, f, p, true);
         p[0][0] += DRIVING * scale * dt;
         p[1][1] += pushing * scale * dt;
         p[2][2] += rocking * scale * dt;
-
-        // Share what the sensors say between the four.
-        off = measured - speed - rockSpeed;
         usual = p[0][0] + 2 * p[0][2] + p[2][2] + rough * scale;
-        hit = off * off > HIT * HIT * usual;
-        if (hit) {
-            p[0][0] += off * off;
-            usual += off * off;
-        }
+    }
+
+    /** What a reading counts for with each of the four, and how sure it is after that. */
+    private void settle() {
         for (int i = 0; i < 4; i++) gain[i] = (p[i][0] + p[i][2]) / usual;
-        speed += gain[0] * off;
-        push += gain[1] * off;
-        rockSpeed += gain[2] * off;
-        rock += gain[3] * off;
         for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) next[i][j] = p[i][j] - gain[i] * (p[0][j] + p[2][j]);
         for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) p[i][j] = (next[i][j] + next[j][i]) / 2;
+    }
+
+    /**
+     * Gets ready to follow many robots that only differ in how they are pushed. All that this takes much work for is the same for
+     * them. Then call {@link #follow(double[], double, double, double)} for each.
+     */
+    void prepare(double dt) {
+        moveOn(dt);
+        settle();
+    }
+
+    /**
+     * Follows one of many robots, see {@link #prepare}.
+     *
+     * @param robot its speed, push, rockSpeed and rock, which this changes
+     * @return how far off it was
+     */
+    double follow(double[] robot, double measured, double accel, double dt) {
+        double speed = robot[0] + (accel + robot[1]) * dt;
+        double rockSpeed = f[2][2] * robot[2] + f[2][3] * robot[3], rock = f[3][2] * robot[2] + f[3][3] * robot[3];
+        double off = measured - speed - rockSpeed;
+        robot[0] = speed + gain[0] * off;
+        robot[1] += gain[1] * off;
+        robot[2] = rockSpeed + gain[2] * off;
+        robot[3] = rock + gain[3] * off;
+        return off;
     }
 
     /**

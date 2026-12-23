@@ -47,6 +47,7 @@ public final class SimMotor implements MotorIO {
     private final double[] past = new double[100]; // positions over the last 50 ms
     private int pastSteps;
     private boolean reversed, brakes = true;
+    private double draws;
 
     /** @param now the simulator's time */
     SimMotor(double now) {
@@ -128,8 +129,14 @@ public final class SimMotor implements MotorIO {
         return 0.85 * freeSpeed;
     }
 
+    /** What it draws from the battery, together with the others on its shaft, as a share of what a stalled motor draws at 12 V. */
+    double draws() {
+        return draws;
+    }
+
     void advance(double dt, double volts) {
         if (first != this) return; // the first motor moves the shaft for all of them
+        draws = 0;
         int steps = (int) Math.max(1, Math.round(dt / STEP)); // the same rounding as the clock in MecanumSim
         for (int i = 0; i < steps; i++) {
             past[pastSteps++ % past.length] = position;
@@ -156,6 +163,7 @@ public final class SimMotor implements MotorIO {
                 speed = Math.min(0, speed);
             }
         }
+        draws /= steps;
     }
 
     /** One step in time. Returns how hard this motor pushes, as a fraction of the most it can do. */
@@ -164,7 +172,9 @@ public final class SimMotor implements MotorIO {
         while (oldest < newest && time - sentAt[oldest % 64] >= delay) power = sentPower[oldest++ % 64];
         double given = power * volts / 12;
         boolean coasts = given == 0 ? !brakes : given * back > 0 && Math.abs(given) < Math.abs(back);
-        return coasts ? 0 : given - back;
+        double pushes = coasts ? 0 : given - back;
+        first.draws += Math.max(0, power * pushes);
+        return pushes;
     }
 
     /** Slows the wheel suddenly, as launching a game piece does. */

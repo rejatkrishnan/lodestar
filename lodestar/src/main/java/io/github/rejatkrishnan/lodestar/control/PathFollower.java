@@ -36,7 +36,7 @@ public final class PathFollower {
     private final PathSample at = new PathSample();
     private final double[] out = new double[4];
     private final MotorDriver[] drivers = {new MotorDriver(), new MotorDriver(), new MotorDriver(), new MotorDriver()};
-    private final BatteryModel battery = new BatteryModel();
+    private final BatteryModel battery;
 
     private Mode mode = Mode.IDLE;
     private Path path;
@@ -89,7 +89,8 @@ public final class PathFollower {
         this.model = model;
         this.tuning = tuning;
         this.observer = new MotionObserver(model);
-        this.solver = new WheelSolver(model, observer.pulls);
+        this.solver = new WheelSolver(model, observer.loads);
+        this.battery = new BatteryModel(model.batterySag);
     }
 
     /** Speed plans for one path. */
@@ -218,7 +219,7 @@ public final class PathFollower {
     }
 
     /**
-     * Computes the next wheel powers.
+     * Computes the next wheel powers. Call {@link #sent} afterwards, with the powers that the wheels really got.
      *
      * @param sensed when the pose and velocity were measured; the robot goes by its motors after that
      * @param now when the powers will be sent
@@ -233,7 +234,7 @@ public final class PathFollower {
         observer.measure(sensed, measured);
         // The motors still run on the powers of the last loop.
         double load = observer.load(out, volts);
-        battery.read(volts, load);
+        battery.read(now, volts, load);
         if (now - sensed <= BLIND_AFTER) rolledTo = null;
         if (mode == Mode.IDLE) {
             out[0] = out[1] = out[2] = out[3] = 0;
@@ -242,8 +243,8 @@ public final class PathFollower {
         double safeVolts = battery.under(load);
         if (now - sensed > BLIND_AFTER) {
             out[0] = out[1] = out[2] = out[3] = 0;
-            observer.sent(now, out, safeVolts);
             if (rolledTo == null) {
+                observer.sent(now, out, safeVolts);
                 observer.predict(pose, sensed, now + 1.5, now);
                 rolledTo = new Pose(observer.px, observer.py, observer.pHeading);
             }
@@ -257,7 +258,6 @@ public final class PathFollower {
         solver.limitPush(tuning.hardestPush());
         if (mode == Mode.PATH) followPath(safeVolts, pose, now);
         if (mode == Mode.HOLD) holdTarget(target, safeVolts, pose, now);
-        observer.sent(now, out, battery.under(observer.load(out, safeVolts)));
         return out;
     }
 
@@ -271,9 +271,25 @@ public final class PathFollower {
         return new Pose(observer.px, observer.py, observer.pHeading);
     }
 
-    /** Says what the motors got from someone else, such as a driver, so that the speed stays right. */
+    /** Says which powers were sent to the wheels, whoever made them. Without that, nobody knows what the robot is about to do. */
     public void sent(double now, double[] powers, double volts) {
         observer.sent(now, powers, battery.under(observer.load(powers, volts)));
+    }
+
+    /**
+     * The battery's voltage at this moment. It drops as soon as motors push, long before it is read again.
+     *
+     * @param reading what it was when it was read last
+     */
+    public double voltage(double now, double reading) {
+        double load = observer.load(out, reading);
+        battery.read(now, reading, load);
+        return battery.under(load);
+    }
+
+    /** Says how hard everything but the wheels pulls on the battery, in volts: for each motor its power times the volts that push it. */
+    public void othersPull(double load) {
+        battery.others(load);
     }
 
     private void followPath(double volts, Pose pose, double now) {
@@ -374,7 +390,7 @@ public final class PathFollower {
             solver.load(observer.pvx, observer.pvy, observer.pw,
                     ux * aim + wx * wantAcross, uy * aim + wy * wantAcross, wantTurn,
                     wx * a, wy * a, turnWithPath + fixTurn * scale,
-                    ux, uy, turnPerAlong, wantAccel,
+                    ux, uy, turnPerAlong,
                     observer.disturbanceX(), observer.disturbanceY(), observer.disturbanceTurn());
             // When the robot must brake and correct at once, both get the same share of the grip.
             boolean fits = solver.range(volts, SpeedPlan.LAUNCH * path.grip(), 1.0) && solver.lo <= mustBrake * scale;
@@ -468,7 +484,7 @@ public final class PathFollower {
 
     /** Whether the robot stands unevenly on its wheels, as far as it has noticed by now, see {@link DriveModel#twist}. */
     public double twist() {
-        return DriveModel.twist(observer.pulls());
+        return observer.loads.uneven[WheelLoads.TWIST];
     }
 
     /** How close to its place a robot rests, in inches and radians, and how far off it goes back to work. */
@@ -574,7 +590,7 @@ public final class PathFollower {
             solver.load(observer.pvx, observer.pvy, observer.pw,
                     wantVx * c + wantVy * sn, -wantVx * sn + wantVy * c, wantW,
                     rx * scale, ry * scale, aw * scale,
-                    0, 0, 0, 0,
+                    0, 0, 0,
                     observer.disturbanceX(), observer.disturbanceY(), observer.disturbanceTurn());
             if (solver.range(volts, 2, 1.01)) break; // the grip is taken care of above, so this is about the battery
             scale *= 0.75;

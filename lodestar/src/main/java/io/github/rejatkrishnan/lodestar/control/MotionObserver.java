@@ -9,7 +9,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Twist;
  * <p>It does two jobs. First, it blends measured velocity with what the motor model expects, which
  * gives a clean velocity and also the leftover push that the model cannot explain: a dragging wheel, a
  * heavier robot, a tilted field. The follower cancels that push. Whenever the robot takes off, it also
- * finds out how much grip the floor has and where the robot pulls to by itself. Second, it plays the commands already
+ * finds out how much grip the floor has and how the robot's weight stands on its wheels. Second, it plays the commands already
  * sent to the motors forward in time, so the follower steers the robot from where it is about to be
  * and not from where it was when the sensors were read.
  *
@@ -30,55 +30,45 @@ public final class MotionObserver {
     private final AxisFilter fx = new AxisFilter(1), fy = new AxisFilter(1), fw = new AxisFilter(0.1);
     private final RockFinder finder = new RockFinder();
 
-    /** What the robot does by itself when it is pushed in another direction. */
-    final PullFinder pulls;
+    /** What becomes of the push of each wheel, and who learns that. */
+    final WheelLoads loads;
+    private final LoadFinder loadFinder;
+    private final WheelLoads.Push push = new WheelLoads.Push(), later = new WheelLoads.Push();
+
+    /** How far the robot leans back and to the right, see {@link WheelLoads#leans(double)}. */
+    private double leanX, leanY;
 
     private double lastTime = Double.NaN;
     private final double[] accel = new double[3];
 
     private static final double[] ZERO = new double[4];
 
-    /** How much grip this floor has, compared with the one the robot was tuned on. */
-    private double floor = 1;
-
-    /** True from standing until the robot has its speed. */
-    private boolean takesOff;
-
-    /** For how long it has pushed, how much of the grip that asked for, and what speed it should have gained since then. */
-    private double pushedFor, asked, shouldX, shouldY, beforeX, beforeY, fastest, lookAt;
-
-    /** Wheels push hard when they use this share of the grip. */
-    private static final double HARD = 0.6;
-
-    /** So many seconds are enough to learn from it. The longer it lasts, the surer. */
-    private static final double FEELS = 0.065;
-
-    /** So much speed, in in/s, tells the grip from a robot that rocks. */
-    private static final double CLEAR = 8;
+    private final FloorFinder floors = new FloorFinder();
 
     /**
-     * A robot that loses so much speed while it pushes has hit something. It says nothing about the floor until it has stopped
-     * pushing for so many seconds.
+     * The floor shows itself while the robot pushes ahead: when no more than this share of the push turns it, and when it moves across
+     * the push no faster than this, in in/s, and this share of its speed along the push.
      */
-    private static final double LOST = 2, BLOCKED = 0.3;
+    private static final double TURNS = 0.3, ACROSS = 4, BENDS = 0.3;
 
-    private double blockedFor;
+    /** A robot that pushes and does not get faster than this, in in/s, may stand at a wall. */
+    private static final double MOVES = 4;
 
-    /** Slower than this share of what the motors should do, wheels must slip. Even a very heavy robot is not that slow. */
-    private static final double SLIPS = 0.7, SURELY_SLIPS = 0.55;
+    /**
+     * A robot that loses so much speed, in in/s, while its wheels push ahead with more than this share of the grip has hit something.
+     * It says nothing about the floor until it has stopped pushing hard for so many seconds.
+     */
+    private static final double LOST = 2, PUSHES = 0.3, HARD = 0.6, BLOCKED = 0.3;
 
-    /** The robot plans with much less than all the grip, so a little less than usual changes nothing. */
-    private static final double ALIKE = 0.9;
-
-    /** No floor counts as more slippery, or less. */
-    private static final double LEAST = 0.25, MOST = 1.06;
+    private double fastest, blockedFor;
 
     /** Predicted state, filled in by {@link #predict}. */
     public double px, py, pHeading, pvx, pvy, pw;
 
     public MotionObserver(DriveModel model) {
         this.model = model;
-        pulls = new PullFinder(model);
+        loads = new WheelLoads(model);
+        loadFinder = new LoadFinder(loads);
     }
 
     public void reset() {
@@ -117,15 +107,17 @@ public final class MotionObserver {
             fy.reset(vy);
             fw.reset(w);
             finder.reset(vx, vy);
-            pulls.reset(vx, vy, w);
+            floors.reset(vx, vy);
+            loadFinder.reset(vx, vy, w);
+            leanX = leanY = 0;
             lastTime = time;
             return;
         }
         double dt = time - lastTime;
         int slot = active(lastTime + dt / 2);
         boolean driven = slot >= 0;
-        double use = WheelSolver.accelerationFrom(
-                model, driven ? powers[slot] : ZERO, driven ? volts[slot] : 12, vx, vy, w, floor, accel);
+        WheelSolver.push(model, driven ? powers[slot] : ZERO, driven ? volts[slot] : 12, vx, vy, w, push);
+        loads.act(push, leanX, leanY, loads.uneven, accel);
         // The robot turns under its own velocity vector, so robot-frame velocity rotates the other way.
         double turn = -w * dt;
         double c = Math.cos(turn), s = Math.sin(turn);
@@ -133,18 +125,16 @@ public final class MotionObserver {
         finder.listen(measuredX, measuredY, accel, c, s, dt);
         fx.rocks = finder.rate(0);
         fy.rocks = finder.rate(1);
-        pulls.listen(measuredX, measuredY, measured.omega, accel, c, s, dt, fx.rocks, fy.rocks, driven && blockedFor == 0);
+        loadFinder.listen(measuredX, measuredY, measured.omega, push, leanX, leanY, c, s, dt, fx.rocks, fy.rocks,
+                driven && blockedFor == 0);
         fx.speed = rx;
         fy.speed = ry;
-        double motorsX = accel[0], motorsY = accel[1], motorsW = accel[2];
-        pulls.addTo(accel);
         fx.update(measuredX, accel[0], dt);
         fy.update(measuredY, accel[1], dt);
         fw.update(measured.omega, accel[2], dt);
-        accel[0] = motorsX;
-        accel[1] = motorsY;
-        accel[2] = motorsW;
-        feelTheFloor(use, c, s, dt);
+        leanX = WheelLoads.leans(leanX, accel[0], dt);
+        leanY = WheelLoads.leans(leanY, accel[1], dt);
+        feelTheFloor(measuredX, measuredY, c, s, dt);
         fx.push = driven ? limit(fx.push, 0.35 * model.maxAccelX) : 0;
         fy.push = driven ? limit(fy.push, 0.35 * model.maxAccelY) : 0;
         fw.push = driven ? limit(fw.push, 0.35 * model.maxAccelW) : 0;
@@ -158,58 +148,29 @@ public final class MotionObserver {
     }
 
     /**
-     * Learns how much grip this floor has. When the robot takes off, it should gain speed as quickly as on the floor where it
-     * was tuned. What is missing is grip, and it will be missing when the robot brakes, too.
+     * Learns how much grip this floor has. A robot that pushes ahead should gain speed as quickly as on the floor where it was tuned.
+     * What is missing is grip, and it will be missing when the robot brakes, too.
      */
-    private void feelTheFloor(double use, double c, double s, double dt) {
-        double there = Math.min(1, 1 / use) / Math.min(1, floor / use); // the same powers do this much more on that floor
-        double x = accel[0] * there, y = accel[1] * there, size = Math.hypot(x, y), speed = Math.hypot(fx.speed, fy.speed);
-        double sx = shouldX * c - shouldY * s, sy = shouldX * s + shouldY * c;
-        double bx = beforeX * c - beforeY * s, by = beforeX * s + beforeY * c;
-        if (fx.hit || fy.hit) blockedFor = BLOCKED;
+    private void feelTheFloor(double measuredX, double measuredY, double c, double s, double dt) {
+        double x = this.push.asked[0], y = this.push.asked[1], use = this.push.use, push = Math.hypot(x, y) + 1e-9;
+        double along = (x * fx.speed + y * fy.speed) / push, across = Math.abs(x * fy.speed - y * fx.speed) / push;
+        double speed = Math.hypot(fx.speed, fy.speed);
+        boolean ahead = Math.abs(this.push.asked[2]) < TURNS * model.maxAccelW && across < ACROSS + BENDS * along;
+        fastest = ahead && along > 0 && use > PUSHES ? Math.max(fastest, speed) : 0;
+        if (fx.hit || fy.hit || speed < fastest - LOST) blockedFor = BLOCKED;
         else if (use < HARD) blockedFor = Math.max(0, blockedFor - dt);
-        // Not in a bend, not while it turns, and not any longer once it is about as fast as it wants to be.
-        boolean pushes = use > HARD / 2 && blockedFor == 0 && Math.abs(accel[2]) * there < 0.3 * model.maxAccelW
-                && (speed < 5 || x * fx.speed + y * fy.speed > 0.9 * size * speed)
-                && sx * x + sy * y >= 0.9 * size * Math.hypot(sx, sy);
-        if (!pushes) {
-            takesOff = use < 0.1 && speed < 1.5 && Math.abs(fw.speed) < 0.3;
-            beforeX = takesOff ? 0 : fx.speed;
-            beforeY = takesOff ? 0 : fy.speed;
-            pushedFor = asked = shouldX = shouldY = fastest = 0;
-            lookAt = FEELS;
-            return;
-        }
-        pushedFor += dt;
-        asked += Math.min(1, use) * dt;
-        shouldX = sx + x * dt;
-        shouldY = sy + y * dt;
-        beforeX = bx;
-        beforeY = by;
-        double should = Math.hypot(shouldX, shouldY);
-        double gained = ((fx.speed - bx) * shouldX + (fy.speed - by) * shouldY) / should;
-        fastest = Math.max(fastest, gained);
-        if (gained < fastest - LOST) blockedFor = BLOCKED; // no floor does that: something is in its way
-        // Without all of the push, a heavy robot or a weak battery can be the reason, too, and a robot that is already moving
-        // often gains a little less than it should. Only a big difference tells then.
-        double most = asked / pushedFor;
-        boolean sure = takesOff && most > 0.99;
-        if (blockedFor > 0 || most < HARD || pushedFor < lookAt || gained < CLEAR / 2 || should < (sure ? CLEAR : 2 * CLEAR)) return;
-        lookAt = pushedFor + FEELS;
-        double did = gained / should, grip = Math.max(LEAST, Math.min(MOST, did * most));
-        if (grip > ALIKE) grip = Math.max(1, grip);
-        if (sure || did < (takesOff ? SLIPS : SURELY_SLIPS)) floor += 0.85 * (grip - floor);
-        else floor = Math.max(floor, grip); // the wheels did not slip, so there is at least this much
+        floors.listen(measuredX, measuredY, x, y, use, c, s, dt, fx.rocks, fy.rocks, ahead && blockedFor == 0, speed > MOVES);
+        loads.floor = floors.grip();
     }
 
     /** How much grip this floor has, compared with the one the robot was tuned on. 1 means the same. */
     double floor() {
-        return floor;
+        return loads.floor;
     }
 
-    /** What it has learned about where the robot pulls to, see {@link DriveModel#pulls}. */
-    public double[][] pulls() {
-        return pulls.pulls();
+    /** The same robot, with its weight standing on its wheels as it has learned by now. */
+    public DriveModel learned() {
+        return model.withWeight(loads.uneven[WheelLoads.TWIST], loads.uneven[WheelLoads.AHEAD], loads.uneven[WheelLoads.LEFT]);
     }
 
     /** Plays the commands in flight forward from {@code from} to {@code to}. */
@@ -227,15 +188,16 @@ public final class MotionObserver {
         pvy = vy;
         pw = w;
         double t = from;
-        double dx = this.dx, dy = this.dy, dw = this.dw;
+        double dx = this.dx, dy = this.dy, dw = this.dw, leanX = this.leanX, leanY = this.leanY;
         while (t < to - 1e-6) {
             double dt = Math.min(0.006, to - t);
             if (t > pushedUntil) dx = dy = dw = 0;
             int slot = active(t + dt / 2);
             boolean driven = slot >= 0;
-            WheelSolver.accelerationFrom(
-                    model, driven ? powers[slot] : ZERO, driven ? volts[slot] : 12, pvx, pvy, pw, floor, accel);
-            pulls.addTo(accel);
+            WheelSolver.push(model, driven ? powers[slot] : ZERO, driven ? volts[slot] : 12, pvx, pvy, pw, later);
+            loads.act(later, leanX, leanY, loads.uneven, accel);
+            leanX = WheelLoads.leans(leanX, accel[0], dt);
+            leanY = WheelLoads.leans(leanY, accel[1], dt);
             double mvx = pvx + (accel[0] + dx + pw * pvy) * dt / 2;
             double mvy = pvy + (accel[1] + dy - pw * pvx) * dt / 2;
             double mw = pw + (accel[2] + dw) * dt / 2;
