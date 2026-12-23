@@ -6,8 +6,8 @@ package io.github.rejatkrishnan.lodestar.control;
  */
 public final class Tuning {
     /**
-     * How hard the robot fights to stay on the path. 1 is the default. Try 0.8 if the robot shakes, and
-     * 1.2 if it is steady but slow to correct.
+     * How hard the robot fights to stay on the path. 1 is the default. Try 0.7 if the robot shakes, and
+     * 1.3 if it is steady but slow to correct.
      */
     public double responsiveness = 1.0;
 
@@ -49,17 +49,17 @@ public final class Tuning {
     public double settleTimeout = 0.6;
 
     /** How quickly the last inch of a path is closed, per second. */
-    double stopping = 34;
+    double stopping = 44;
 
     /** Sideways correction gives up this share of the grip to keep the robot moving forward. */
     double correctionShare = 0.95;
 
     double velocityGain() {
-        return 20 * responsiveness;
+        return 26 * responsiveness;
     }
 
     double positionGain() {
-        return 7.5 * responsiveness;
+        return 10 * responsiveness;
     }
 
     double stoppingGain() {
@@ -67,10 +67,10 @@ public final class Tuning {
     }
 
     double headingGain() {
-        return 8.5 * responsiveness;
+        return 11 * responsiveness;
     }
 
     double headingVelocityGain() {
-        return 22 * responsiveness;
+        return 28 * responsiveness;
     }
 }

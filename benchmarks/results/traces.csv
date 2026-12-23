@@ -1,57 +1,57 @@
 library,route,seconds,x,y,heading_deg,speed,off_in
 "Lodestar","Start to launch",0.012,61.599,-12.750,180.00,0.34,-0.000
 "Lodestar","Start to launch",0.038,61.540,-12.748,179.99,4.39,-0.002
-"Lodestar","Start to launch",0.063,61.372,-12.744,179.97,8.63,-0.006
-"Lodestar","Start to launch",0.083,61.167,-12.738,179.95,11.79,-0.012
-"Lodestar","Start to launch",0.108,60.832,-12.729,179.92,15.42,-0.021
-"Lodestar","Start to launch",0.128,60.496,-12.722,179.87,18.07,-0.028
-"Lodestar","Start to launch",0.154,59.981,-12.718,179.83,21.43,-0.032
-"Lodestar","Start to launch",0.178,59.430,-12.718,179.82,24.38,-0.032
-"Lodestar","Start to launch",0.198,58.920,-12.721,179.82,26.61,-0.029
-"Lodestar","Start to launch",0.220,58.292,-12.724,179.82,29.09,-0.026
-"Lodestar","Start to launch",0.253,57.291,-12.725,179.83,32.41,-0.025
-"Lodestar","Start to launch",0.278,56.451,-12.724,179.83,34.66,-0.026
-"Lodestar","Start to launch",0.302,55.594,-12.722,179.83,36.72,-0.028
-"Lodestar","Start to launch",0.324,54.766,-12.719,179.83,38.51,-0.031
-"Lodestar","Start to launch",0.349,53.779,-12.713,179.82,40.40,-0.037
-"Lodestar","Start to launch",0.372,52.830,-12.707,179.81,42.01,-0.043
-"Lodestar","Start to launch",0.394,51.848,-12.701,179.81,43.40,-0.049
-"Lodestar","Start to launch",0.416,50.906,-12.698,179.83,43.69,-0.052
-"Lodestar","Start to launch",0.438,49.980,-12.707,179.86,40.49,-0.043
-"Lodestar","Start to launch",0.459,49.150,-12.729,179.87,37.49,-0.021
-"Lodestar","Start to launch",0.484,48.260,-12.750,179.86,33.91,-0.000
-"Lodestar","Start to launch",0.517,47.234,-12.764,179.93,29.42,0.014
-"Lodestar","Start to launch",0.541,46.579,-12.771,179.95,25.32,0.021
-"Lodestar","Start to launch",0.564,46.027,-12.778,179.97,21.76,0.028
-"Lodestar","Start to launch",0.587,45.560,-12.785,179.97,19.22,0.035
-"Lodestar","Start to launch",0.620,45.029,-12.795,179.98,12.95,0.045
-"Lodestar","Start to launch",0.645,44.763,-12.800,179.99,9.44,0.050
-"Lodestar","Start to launch",0.676,44.507,-12.800,179.99,6.89,0.050
-"Lodestar","Start to launch",0.697,44.375,-12.793,179.98,6.12,0.043
-"Lodestar","Start to launch",0.721,44.235,-12.790,179.98,5.17,0.040
-"Lodestar","Start to launch",0.745,44.131,-12.797,179.98,3.62,0.047
-"Lodestar","Start to launch",0.768,44.060,-12.789,179.97,2.56,0.039
-"Lodestar","Start to launch",0.791,44.024,-12.766,179.97,1.22,0.016
-"Lodestar","Start to launch",0.816,44.007,-12.750,179.96,0.69,-0.000
-"Lodestar","Start to launch",0.842,43.998,-12.741,179.96,0.34,-0.009
-"Lodestar","Start to launch",0.867,43.995,-12.737,179.96,0.11,-0.013
-"Lodestar","Start to launch",0.891,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",0.917,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",0.939,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",0.959,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",0.985,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",1.008,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",1.031,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",1.055,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",1.078,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",1.101,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",1.126,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",1.152,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",1.182,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",1.206,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",1.228,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",1.250,43.994,-12.736,179.96,0.00,-0.014
-"Lodestar","Start to launch",1.272,43.994,-12.736,179.96,0.00,-0.014
+"Lodestar","Start to launch",0.063,61.372,-12.743,179.97,8.66,-0.007
+"Lodestar","Start to launch",0.083,61.166,-12.737,179.95,11.82,-0.013
+"Lodestar","Start to launch",0.108,60.831,-12.727,179.91,15.34,-0.023
+"Lodestar","Start to launch",0.128,60.498,-12.723,179.87,17.97,-0.027
+"Lodestar","Start to launch",0.154,59.986,-12.724,179.84,21.19,-0.026
+"Lodestar","Start to launch",0.178,59.442,-12.733,179.84,24.09,-0.017
+"Lodestar","Start to launch",0.198,58.939,-12.745,179.85,26.21,-0.005
+"Lodestar","Start to launch",0.220,58.321,-12.760,179.87,28.69,0.010
+"Lodestar","Start to launch",0.253,57.332,-12.777,179.89,32.05,0.027
+"Lodestar","Start to launch",0.278,56.500,-12.786,179.90,34.41,0.036
+"Lodestar","Start to launch",0.302,55.650,-12.789,179.91,36.42,0.039
+"Lodestar","Start to launch",0.324,54.828,-12.789,179.91,38.20,0.039
+"Lodestar","Start to launch",0.349,53.849,-12.786,179.91,40.09,0.036
+"Lodestar","Start to launch",0.372,52.908,-12.780,179.91,41.67,0.030
+"Lodestar","Start to launch",0.394,51.932,-12.773,179.91,43.20,0.023
+"Lodestar","Start to launch",0.416,50.989,-12.766,179.90,44.31,0.016
+"Lodestar","Start to launch",0.438,50.017,-12.764,179.90,43.86,0.014
+"Lodestar","Start to launch",0.459,49.103,-12.777,179.92,40.89,0.027
+"Lodestar","Start to launch",0.484,48.151,-12.796,180.02,35.40,0.046
+"Lodestar","Start to launch",0.517,47.104,-12.812,180.04,29.19,0.062
+"Lodestar","Start to launch",0.541,46.460,-12.815,180.03,24.79,0.065
+"Lodestar","Start to launch",0.564,45.926,-12.812,180.01,20.87,0.062
+"Lodestar","Start to launch",0.587,45.485,-12.807,180.00,17.61,0.057
+"Lodestar","Start to launch",0.620,44.987,-12.798,179.96,12.61,0.048
+"Lodestar","Start to launch",0.645,44.710,-12.788,179.93,10.38,0.038
+"Lodestar","Start to launch",0.676,44.435,-12.774,179.93,7.31,0.024
+"Lodestar","Start to launch",0.697,44.300,-12.766,179.94,6.09,0.016
+"Lodestar","Start to launch",0.721,44.173,-12.762,179.93,4.30,0.012
+"Lodestar","Start to launch",0.745,44.086,-12.762,179.93,3.06,0.012
+"Lodestar","Start to launch",0.768,44.027,-12.763,179.93,2.15,0.013
+"Lodestar","Start to launch",0.791,43.987,-12.764,179.92,1.43,0.014
+"Lodestar","Start to launch",0.816,43.959,-12.765,179.92,0.81,0.015
+"Lodestar","Start to launch",0.842,43.944,-12.765,179.91,0.38,0.015
+"Lodestar","Start to launch",0.867,43.939,-12.766,179.91,0.08,0.016
+"Lodestar","Start to launch",0.891,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",0.917,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",0.939,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",0.959,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",0.985,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",1.008,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",1.031,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",1.055,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",1.078,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",1.101,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",1.126,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",1.152,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",1.182,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",1.206,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",1.228,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",1.250,43.938,-12.766,179.91,0.00,0.016
+"Lodestar","Start to launch",1.272,43.938,-12.766,179.91,0.00,0.016
 "Pedro, best settings","Start to launch",0.012,61.599,-12.750,180.00,0.43,-0.000
 "Pedro, best settings","Start to launch",0.038,61.529,-12.748,179.99,5.01,-0.002
 "Pedro, best settings","Start to launch",0.063,61.345,-12.743,179.97,9.23,-0.007
@@ -107,154 +107,154 @@ library,route,seconds,x,y,heading_deg,speed,off_in
 "Pedro, best settings","Start to launch",1.272,44.048,-12.784,179.90,0.00,0.034
 "Pedro, best settings","Start to launch",1.299,44.048,-12.784,179.90,0.00,0.034
 "Lodestar","Launch to loading zone",0.012,44.000,-12.750,180.00,0.27,0.000
-"Lodestar","Launch to loading zone",0.038,43.985,-12.795,179.99,3.40,0.004
-"Lodestar","Launch to loading zone",0.063,43.942,-12.916,179.98,6.67,0.011
-"Lodestar","Launch to loading zone",0.083,43.887,-13.067,179.98,9.24,0.019
-"Lodestar","Launch to loading zone",0.108,43.792,-13.313,179.96,12.22,0.028
-"Lodestar","Launch to loading zone",0.128,43.694,-13.562,179.95,14.45,0.036
-"Lodestar","Launch to loading zone",0.154,43.535,-13.941,179.92,17.10,0.040
-"Lodestar","Launch to loading zone",0.178,43.361,-14.344,179.90,19.43,0.041
-"Lodestar","Launch to loading zone",0.198,43.203,-14.720,179.88,21.35,0.048
-"Lodestar","Launch to loading zone",0.220,43.012,-15.185,179.86,23.23,0.062
-"Lodestar","Launch to loading zone",0.253,42.703,-15.919,179.85,25.67,0.082
-"Lodestar","Launch to loading zone",0.278,42.437,-16.526,179.84,27.31,0.093
-"Lodestar","Launch to loading zone",0.302,42.155,-17.136,179.84,28.67,0.095
-"Lodestar","Launch to loading zone",0.324,41.877,-17.717,179.84,29.78,0.091
-"Lodestar","Launch to loading zone",0.349,41.534,-18.396,179.87,31.04,0.077
-"Lodestar","Launch to loading zone",0.372,41.197,-19.040,179.88,32.08,0.057
-"Lodestar","Launch to loading zone",0.394,40.845,-19.703,179.90,33.17,0.038
-"Lodestar","Launch to loading zone",0.416,40.508,-20.344,179.91,34.23,0.027
-"Lodestar","Launch to loading zone",0.438,40.162,-21.025,179.92,35.21,0.033
-"Lodestar","Launch to loading zone",0.459,39.818,-21.711,179.93,36.05,0.049
-"Lodestar","Launch to loading zone",0.484,39.407,-22.525,179.94,36.87,0.074
-"Lodestar","Launch to loading zone",0.517,38.842,-23.597,179.92,37.65,0.101
-"Lodestar","Launch to loading zone",0.541,38.403,-24.394,179.90,38.22,0.115
-"Lodestar","Launch to loading zone",0.564,37.954,-25.179,179.87,38.70,0.125
-"Lodestar","Launch to loading zone",0.587,37.497,-25.949,179.87,39.10,0.130
-"Lodestar","Launch to loading zone",0.620,36.808,-27.052,179.88,39.70,0.128
-"Lodestar","Launch to loading zone",0.645,36.278,-27.873,179.89,40.02,0.127
-"Lodestar","Launch to loading zone",0.676,35.565,-28.922,179.90,40.51,0.116
-"Lodestar","Launch to loading zone",0.697,35.088,-29.605,179.91,40.77,0.111
-"Lodestar","Launch to loading zone",0.721,34.501,-30.418,179.94,41.08,0.105
-"Lodestar","Launch to loading zone",0.745,33.909,-31.210,179.93,41.29,0.097
-"Lodestar","Launch to loading zone",0.768,33.315,-31.953,179.93,41.48,0.076
-"Lodestar","Launch to loading zone",0.791,32.722,-32.679,179.93,41.76,0.060
-"Lodestar","Launch to loading zone",0.816,32.038,-33.498,179.92,41.98,0.050
-"Lodestar","Launch to loading zone",0.842,31.327,-34.302,179.91,42.20,0.033
-"Lodestar","Launch to loading zone",0.867,30.617,-35.086,179.91,42.42,0.025
-"Lodestar","Launch to loading zone",0.891,29.917,-35.829,179.90,42.62,0.021
-"Lodestar","Launch to loading zone",0.917,29.137,-36.620,179.91,42.83,0.017
-"Lodestar","Launch to loading zone",0.939,28.463,-37.281,179.92,43.01,0.020
-"Lodestar","Launch to loading zone",0.959,27.819,-37.886,179.94,43.16,0.024
-"Lodestar","Launch to loading zone",0.985,26.981,-38.637,179.96,43.37,0.031
-"Lodestar","Launch to loading zone",1.008,26.219,-39.284,179.97,43.58,0.038
-"Lodestar","Launch to loading zone",1.031,25.432,-39.909,179.99,43.80,0.039
-"Lodestar","Launch to loading zone",1.055,24.589,-40.541,180.01,44.07,0.043
-"Lodestar","Launch to loading zone",1.078,23.757,-41.126,180.02,44.36,0.047
-"Lodestar","Launch to loading zone",1.101,22.902,-41.691,180.03,44.71,0.053
-"Lodestar","Launch to loading zone",1.126,21.960,-42.261,180.04,45.19,0.053
-"Lodestar","Launch to loading zone",1.152,20.923,-42.829,180.04,45.81,0.046
-"Lodestar","Launch to loading zone",1.182,19.652,-43.440,180.05,46.68,0.026
-"Lodestar","Launch to loading zone",1.206,18.612,-43.879,180.05,47.40,0.004
-"Lodestar","Launch to loading zone",1.228,17.630,-44.254,180.05,48.09,-0.012
-"Lodestar","Launch to loading zone",1.250,16.623,-44.602,180.05,48.79,-0.020
-"Lodestar","Launch to loading zone",1.272,15.591,-44.923,180.05,49.41,-0.019
-"Lodestar","Launch to loading zone",1.299,14.345,-45.250,180.06,48.34,-0.019
-"Lodestar","Launch to loading zone",1.320,13.350,-45.469,180.06,48.70,-0.016
-"Lodestar","Launch to loading zone",1.344,12.195,-45.688,180.06,49.17,0.001
-"Lodestar","Launch to loading zone",1.367,11.057,-45.863,180.08,48.29,0.028
-"Lodestar","Launch to loading zone",1.392,9.904,-45.968,180.12,46.77,0.031
-"Lodestar","Launch to loading zone",1.413,8.920,-46.021,180.13,47.25,0.036
-"Lodestar","Launch to loading zone",1.435,7.854,-46.056,180.11,47.27,0.056
-"Lodestar","Launch to loading zone",1.458,6.761,-46.064,180.01,47.85,0.064
-"Lodestar","Launch to loading zone",1.485,5.477,-46.061,179.92,49.05,0.061
-"Lodestar","Launch to loading zone",1.511,4.186,-46.055,179.83,50.19,0.055
-"Lodestar","Launch to loading zone",1.532,3.098,-46.048,179.78,51.03,0.048
-"Lodestar","Launch to loading zone",1.557,1.836,-46.038,179.73,51.96,0.038
-"Lodestar","Launch to loading zone",1.586,0.314,-46.025,179.67,52.98,0.025
-"Lodestar","Launch to loading zone",1.617,-1.371,-46.009,179.62,53.97,0.009
-"Lodestar","Launch to loading zone",1.638,-2.484,-45.998,179.59,54.55,-0.002
-"Lodestar","Launch to loading zone",1.663,-3.853,-45.985,179.58,54.98,-0.015
-"Lodestar","Launch to loading zone",1.684,-5.033,-45.973,179.59,54.90,-0.027
-"Lodestar","Launch to loading zone",1.711,-6.522,-45.965,179.62,55.27,-0.035
-"Lodestar","Launch to loading zone",1.736,-7.869,-45.962,179.65,54.56,-0.038
-"Lodestar","Launch to loading zone",1.758,-9.072,-45.981,179.68,53.00,-0.019
-"Lodestar","Launch to loading zone",1.782,-10.310,-46.009,179.76,52.08,0.009
-"Lodestar","Launch to loading zone",1.808,-11.658,-46.029,179.91,48.82,0.029
-"Lodestar","Launch to loading zone",1.834,-12.855,-46.053,180.06,43.25,0.053
-"Lodestar","Launch to loading zone",1.859,-13.853,-46.067,180.18,38.69,0.067
-"Lodestar","Launch to loading zone",1.882,-14.715,-46.078,180.33,34.56,0.078
-"Lodestar","Launch to loading zone",1.904,-15.434,-46.087,180.50,31.44,0.087
-"Lodestar","Launch to loading zone",1.928,-16.152,-46.097,180.75,28.88,0.097
-"Lodestar","Launch to loading zone",1.950,-16.778,-46.103,181.16,28.11,0.099
-"Lodestar","Launch to loading zone",1.975,-17.461,-46.109,181.95,26.92,0.092
-"Lodestar","Launch to loading zone",1.997,-18.036,-46.128,182.90,26.44,0.095
-"Lodestar","Launch to loading zone",2.017,-18.571,-46.160,184.10,26.02,0.106
-"Lodestar","Launch to loading zone",2.038,-19.105,-46.198,185.53,26.21,0.118
-"Lodestar","Launch to loading zone",2.063,-19.758,-46.240,187.54,26.09,0.120
-"Lodestar","Launch to loading zone",2.083,-20.291,-46.274,189.43,26.01,0.115
-"Lodestar","Launch to loading zone",2.109,-20.965,-46.328,192.06,26.12,0.111
-"Lodestar","Launch to loading zone",2.132,-21.552,-46.385,194.49,26.29,0.107
-"Lodestar","Launch to loading zone",2.157,-22.207,-46.461,197.34,26.49,0.106
-"Lodestar","Launch to loading zone",2.183,-22.896,-46.559,200.40,27.11,0.110
-"Lodestar","Launch to loading zone",2.205,-23.500,-46.667,203.08,27.39,0.123
-"Lodestar","Launch to loading zone",2.237,-24.353,-46.840,206.93,27.76,0.142
-"Lodestar","Launch to loading zone",2.257,-24.895,-46.959,209.43,27.79,0.150
-"Lodestar","Launch to loading zone",2.278,-25.464,-47.089,212.10,27.79,0.150
-"Lodestar","Launch to loading zone",2.303,-26.138,-47.257,215.35,27.83,0.146
-"Lodestar","Launch to loading zone",2.326,-26.756,-47.434,218.37,28.08,0.147
-"Lodestar","Launch to loading zone",2.350,-27.402,-47.641,221.53,28.44,0.147
-"Lodestar","Launch to loading zone",2.376,-28.089,-47.884,224.84,28.75,0.141
-"Lodestar","Launch to loading zone",2.397,-28.654,-48.103,227.55,28.92,0.132
-"Lodestar","Launch to loading zone",2.420,-29.281,-48.370,230.60,29.07,0.116
-"Lodestar","Launch to loading zone",2.442,-29.856,-48.645,233.49,28.83,0.101
-"Lodestar","Launch to loading zone",2.465,-30.439,-48.963,236.53,28.86,0.086
-"Lodestar","Launch to loading zone",2.487,-30.974,-49.294,239.39,27.94,0.074
-"Lodestar","Launch to loading zone",2.513,-31.540,-49.704,242.56,27.15,0.070
-"Lodestar","Launch to loading zone",2.535,-32.004,-50.097,245.36,26.88,0.073
-"Lodestar","Launch to loading zone",2.558,-32.425,-50.519,248.11,25.36,0.090
-"Lodestar","Launch to loading zone",2.581,-32.810,-50.959,250.82,25.46,0.106
-"Lodestar","Launch to loading zone",2.604,-33.156,-51.405,253.39,24.37,0.116
-"Lodestar","Launch to loading zone",2.630,-33.494,-51.920,256.08,22.87,0.133
-"Lodestar","Launch to loading zone",2.652,-33.742,-52.355,258.20,22.49,0.144
-"Lodestar","Launch to loading zone",2.674,-33.964,-52.795,260.24,21.71,0.150
-"Lodestar","Launch to loading zone",2.696,-34.157,-53.222,262.04,21.18,0.148
-"Lodestar","Launch to loading zone",2.720,-34.345,-53.700,263.82,21.55,0.140
-"Lodestar","Launch to loading zone",2.743,-34.495,-54.148,265.24,20.28,0.131
-"Lodestar","Launch to loading zone",2.766,-34.609,-54.581,266.38,18.71,0.129
-"Lodestar","Launch to loading zone",2.789,-34.696,-54.994,267.28,17.69,0.127
-"Lodestar","Launch to loading zone",2.815,-34.770,-55.426,268.06,16.40,0.124
-"Lodestar","Launch to loading zone",2.840,-34.826,-55.813,268.62,13.79,0.115
-"Lodestar","Launch to loading zone",2.863,-34.872,-56.103,268.96,11.32,0.095
-"Lodestar","Launch to loading zone",2.887,-34.915,-56.352,269.19,10.10,0.068
-"Lodestar","Launch to loading zone",2.912,-34.944,-56.564,269.37,7.08,0.048
-"Lodestar","Launch to loading zone",2.937,-34.957,-56.726,269.49,6.21,0.040
-"Lodestar","Launch to loading zone",2.959,-34.965,-56.845,269.59,4.76,0.034
-"Lodestar","Launch to loading zone",2.982,-34.974,-56.939,269.67,3.60,0.026
-"Lodestar","Launch to loading zone",3.006,-34.988,-57.016,269.76,2.84,0.012
-"Lodestar","Launch to loading zone",3.028,-34.996,-57.068,269.90,1.81,0.004
-"Lodestar","Launch to loading zone",3.052,-35.000,-57.099,270.02,1.00,-0.000
-"Lodestar","Launch to loading zone",3.074,-35.002,-57.116,270.09,0.62,-0.002
-"Lodestar","Launch to loading zone",3.105,-35.002,-57.130,270.14,0.28,-0.002
-"Lodestar","Launch to loading zone",3.128,-35.002,-57.134,270.16,0.10,-0.002
-"Lodestar","Launch to loading zone",3.151,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.174,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.199,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.219,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.243,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.265,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.287,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.312,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.333,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.356,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.379,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.403,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.427,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.448,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.472,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.495,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.515,-35.002,-57.135,270.16,0.00,-0.002
-"Lodestar","Launch to loading zone",3.536,-35.002,-57.135,270.16,0.00,-0.002
+"Lodestar","Launch to loading zone",0.038,43.986,-12.795,179.99,3.41,0.004
+"Lodestar","Launch to loading zone",0.063,43.942,-12.917,179.98,6.70,0.011
+"Lodestar","Launch to loading zone",0.083,43.885,-13.067,179.97,9.25,0.018
+"Lodestar","Launch to loading zone",0.108,43.788,-13.313,179.96,12.26,0.025
+"Lodestar","Launch to loading zone",0.128,43.690,-13.563,179.94,14.49,0.032
+"Lodestar","Launch to loading zone",0.154,43.532,-13.944,179.92,17.20,0.039
+"Lodestar","Launch to loading zone",0.178,43.360,-14.350,179.90,19.48,0.042
+"Lodestar","Launch to loading zone",0.198,43.200,-14.726,179.89,21.30,0.047
+"Lodestar","Launch to loading zone",0.220,43.003,-15.186,179.89,23.15,0.054
+"Lodestar","Launch to loading zone",0.253,42.688,-15.916,179.88,25.64,0.067
+"Lodestar","Launch to loading zone",0.278,42.419,-16.521,179.89,27.30,0.074
+"Lodestar","Launch to loading zone",0.302,42.136,-17.131,179.90,28.68,0.075
+"Lodestar","Launch to loading zone",0.324,41.856,-17.710,179.91,29.77,0.069
+"Lodestar","Launch to loading zone",0.349,41.513,-18.390,179.94,31.05,0.055
+"Lodestar","Launch to loading zone",0.372,41.175,-19.033,179.96,32.09,0.034
+"Lodestar","Launch to loading zone",0.394,40.820,-19.693,179.97,33.09,0.011
+"Lodestar","Launch to loading zone",0.416,40.475,-20.328,179.98,34.11,-0.009
+"Lodestar","Launch to loading zone",0.438,40.119,-21.001,179.99,35.06,-0.016
+"Lodestar","Launch to loading zone",0.459,39.769,-21.680,179.99,36.01,-0.009
+"Lodestar","Launch to loading zone",0.484,39.359,-22.496,180.00,36.96,0.018
+"Lodestar","Launch to loading zone",0.517,38.811,-23.584,180.00,37.91,0.067
+"Lodestar","Launch to loading zone",0.541,38.387,-24.396,179.99,38.44,0.102
+"Lodestar","Launch to loading zone",0.564,37.947,-25.189,179.96,38.74,0.125
+"Lodestar","Launch to loading zone",0.587,37.491,-25.959,179.96,39.04,0.131
+"Lodestar","Launch to loading zone",0.620,36.799,-27.057,179.95,39.61,0.123
+"Lodestar","Launch to loading zone",0.645,36.261,-27.871,179.94,39.93,0.111
+"Lodestar","Launch to loading zone",0.676,35.541,-28.911,179.94,40.44,0.090
+"Lodestar","Launch to loading zone",0.697,35.058,-29.589,179.94,40.70,0.078
+"Lodestar","Launch to loading zone",0.721,34.467,-30.398,179.95,41.03,0.065
+"Lodestar","Launch to loading zone",0.745,33.871,-31.185,179.95,41.27,0.052
+"Lodestar","Launch to loading zone",0.768,33.281,-31.932,179.94,41.52,0.036
+"Lodestar","Launch to loading zone",0.791,32.693,-32.662,179.93,41.75,0.026
+"Lodestar","Launch to loading zone",0.816,32.006,-33.479,179.91,41.98,0.014
+"Lodestar","Launch to loading zone",0.842,31.299,-34.287,179.89,42.22,0.002
+"Lodestar","Launch to loading zone",0.867,30.591,-35.073,179.88,42.42,-0.003
+"Lodestar","Launch to loading zone",0.891,29.892,-35.816,179.87,42.62,-0.006
+"Lodestar","Launch to loading zone",0.917,29.114,-36.610,179.89,42.84,-0.006
+"Lodestar","Launch to loading zone",0.939,28.441,-37.272,179.91,43.01,-0.001
+"Lodestar","Launch to loading zone",0.959,27.799,-37.879,179.94,43.15,0.005
+"Lodestar","Launch to loading zone",0.985,26.965,-38.633,179.98,43.36,0.017
+"Lodestar","Launch to loading zone",1.008,26.207,-39.284,180.01,43.55,0.030
+"Lodestar","Launch to loading zone",1.031,25.426,-39.916,180.03,43.77,0.041
+"Lodestar","Launch to loading zone",1.055,24.586,-40.553,180.05,44.06,0.051
+"Lodestar","Launch to loading zone",1.078,23.755,-41.138,180.07,44.35,0.056
+"Lodestar","Launch to loading zone",1.101,22.899,-41.702,180.07,44.72,0.060
+"Lodestar","Launch to loading zone",1.126,21.957,-42.272,180.07,45.15,0.061
+"Lodestar","Launch to loading zone",1.152,20.924,-42.844,180.06,45.75,0.059
+"Lodestar","Launch to loading zone",1.182,19.658,-43.460,180.06,46.63,0.046
+"Lodestar","Launch to loading zone",1.206,18.618,-43.900,180.05,47.42,0.026
+"Lodestar","Launch to loading zone",1.228,17.634,-44.271,180.04,48.18,0.005
+"Lodestar","Launch to loading zone",1.250,16.623,-44.613,180.03,48.82,-0.010
+"Lodestar","Launch to loading zone",1.272,15.588,-44.926,180.02,49.43,-0.017
+"Lodestar","Launch to loading zone",1.299,14.317,-45.265,180.01,49.82,-0.011
+"Lodestar","Launch to loading zone",1.320,13.299,-45.498,180.01,49.18,0.002
+"Lodestar","Launch to loading zone",1.344,12.139,-45.712,180.01,49.16,0.017
+"Lodestar","Launch to loading zone",1.367,11.014,-45.866,180.03,47.93,0.026
+"Lodestar","Launch to loading zone",1.392,9.849,-45.974,180.04,47.07,0.033
+"Lodestar","Launch to loading zone",1.413,8.865,-46.018,180.05,47.02,0.031
+"Lodestar","Launch to loading zone",1.435,7.803,-46.041,180.06,47.47,0.041
+"Lodestar","Launch to loading zone",1.458,6.699,-46.051,180.05,48.51,0.051
+"Lodestar","Launch to loading zone",1.485,5.397,-46.059,180.04,49.71,0.059
+"Lodestar","Launch to loading zone",1.511,4.090,-46.065,180.03,50.80,0.065
+"Lodestar","Launch to loading zone",1.532,2.989,-46.068,180.02,51.64,0.068
+"Lodestar","Launch to loading zone",1.557,1.712,-46.071,180.01,52.53,0.071
+"Lodestar","Launch to loading zone",1.586,0.175,-46.071,179.99,53.48,0.071
+"Lodestar","Launch to loading zone",1.617,-1.525,-46.069,179.97,54.44,0.069
+"Lodestar","Launch to loading zone",1.638,-2.648,-46.067,179.95,55.01,0.067
+"Lodestar","Launch to loading zone",1.663,-4.030,-46.062,179.94,55.45,0.062
+"Lodestar","Launch to loading zone",1.684,-5.209,-46.048,179.85,54.54,0.048
+"Lodestar","Launch to loading zone",1.711,-6.680,-46.024,179.74,54.24,0.024
+"Lodestar","Launch to loading zone",1.736,-7.991,-45.994,179.79,53.10,-0.006
+"Lodestar","Launch to loading zone",1.758,-9.175,-45.982,179.95,52.56,-0.018
+"Lodestar","Launch to loading zone",1.782,-10.410,-45.985,180.11,52.31,-0.015
+"Lodestar","Launch to loading zone",1.808,-11.767,-46.009,180.22,49.93,0.009
+"Lodestar","Launch to loading zone",1.834,-13.001,-46.044,180.27,44.69,0.044
+"Lodestar","Launch to loading zone",1.859,-14.026,-46.074,180.30,39.22,0.074
+"Lodestar","Launch to loading zone",1.882,-14.887,-46.103,180.37,34.26,0.103
+"Lodestar","Launch to loading zone",1.904,-15.596,-46.130,180.47,30.58,0.130
+"Lodestar","Launch to loading zone",1.928,-16.281,-46.165,180.71,27.08,0.164
+"Lodestar","Launch to loading zone",1.950,-16.862,-46.185,181.14,25.90,0.179
+"Lodestar","Launch to loading zone",1.975,-17.494,-46.187,181.96,25.10,0.169
+"Lodestar","Launch to loading zone",1.997,-18.034,-46.188,182.93,25.18,0.154
+"Lodestar","Launch to loading zone",2.017,-18.552,-46.193,184.09,25.50,0.139
+"Lodestar","Launch to loading zone",2.038,-19.079,-46.206,185.45,25.89,0.127
+"Lodestar","Launch to loading zone",2.063,-19.726,-46.232,187.38,25.89,0.114
+"Lodestar","Launch to loading zone",2.083,-20.258,-46.260,189.19,26.00,0.103
+"Lodestar","Launch to loading zone",2.109,-20.930,-46.303,191.75,25.97,0.088
+"Lodestar","Launch to loading zone",2.132,-21.513,-46.350,194.15,26.00,0.076
+"Lodestar","Launch to loading zone",2.157,-22.162,-46.417,196.99,26.19,0.068
+"Lodestar","Launch to loading zone",2.183,-22.842,-46.511,200.04,26.68,0.070
+"Lodestar","Launch to loading zone",2.205,-23.436,-46.616,202.74,26.97,0.083
+"Lodestar","Launch to loading zone",2.237,-24.278,-46.793,206.58,27.54,0.110
+"Lodestar","Launch to loading zone",2.257,-24.816,-46.921,209.06,27.72,0.128
+"Lodestar","Launch to loading zone",2.278,-25.381,-47.059,211.70,27.74,0.140
+"Lodestar","Launch to loading zone",2.303,-26.052,-47.233,214.92,27.66,0.145
+"Lodestar","Launch to loading zone",2.326,-26.666,-47.399,217.93,27.72,0.139
+"Lodestar","Launch to loading zone",2.350,-27.307,-47.587,221.10,27.90,0.125
+"Lodestar","Launch to loading zone",2.376,-27.989,-47.806,224.45,28.36,0.104
+"Lodestar","Launch to loading zone",2.397,-28.551,-48.013,227.16,28.69,0.090
+"Lodestar","Launch to loading zone",2.420,-29.178,-48.274,230.15,29.07,0.073
+"Lodestar","Launch to loading zone",2.442,-29.759,-48.544,232.96,29.19,0.057
+"Lodestar","Launch to loading zone",2.465,-30.354,-48.858,235.90,29.19,0.040
+"Lodestar","Launch to loading zone",2.487,-30.901,-49.187,238.74,28.90,0.027
+"Lodestar","Launch to loading zone",2.513,-31.489,-49.603,241.99,27.28,0.021
+"Lodestar","Launch to loading zone",2.535,-31.947,-49.996,244.73,26.54,0.035
+"Lodestar","Launch to loading zone",2.558,-32.369,-50.420,247.53,25.20,0.059
+"Lodestar","Launch to loading zone",2.581,-32.741,-50.860,250.22,24.93,0.092
+"Lodestar","Launch to loading zone",2.604,-33.069,-51.303,252.81,23.85,0.123
+"Lodestar","Launch to loading zone",2.630,-33.402,-51.815,255.59,23.26,0.153
+"Lodestar","Launch to loading zone",2.652,-33.661,-52.251,257.82,22.37,0.163
+"Lodestar","Launch to loading zone",2.674,-33.896,-52.690,259.92,22.11,0.165
+"Lodestar","Launch to loading zone",2.696,-34.104,-53.119,261.77,21.56,0.156
+"Lodestar","Launch to loading zone",2.720,-34.314,-53.595,263.59,21.57,0.135
+"Lodestar","Launch to loading zone",2.743,-34.487,-54.036,265.00,20.42,0.108
+"Lodestar","Launch to loading zone",2.766,-34.629,-54.479,266.19,19.87,0.086
+"Lodestar","Launch to loading zone",2.789,-34.742,-54.915,267.17,19.01,0.068
+"Lodestar","Launch to loading zone",2.815,-34.827,-55.373,267.99,16.92,0.060
+"Lodestar","Launch to loading zone",2.840,-34.879,-55.771,268.56,14.38,0.058
+"Lodestar","Launch to loading zone",2.863,-34.911,-56.081,268.94,12.16,0.054
+"Lodestar","Launch to loading zone",2.887,-34.940,-56.351,269.19,10.49,0.043
+"Lodestar","Launch to loading zone",2.912,-34.965,-56.569,269.37,7.70,0.028
+"Lodestar","Launch to loading zone",2.937,-34.984,-56.749,269.52,6.65,0.014
+"Lodestar","Launch to loading zone",2.959,-34.992,-56.871,269.63,4.70,0.007
+"Lodestar","Launch to loading zone",2.982,-34.996,-56.962,269.73,3.58,0.004
+"Lodestar","Launch to loading zone",3.006,-35.001,-57.034,269.82,2.59,-0.001
+"Lodestar","Launch to loading zone",3.028,-35.004,-57.082,269.89,1.80,-0.004
+"Lodestar","Launch to loading zone",3.052,-35.006,-57.116,269.95,1.12,-0.006
+"Lodestar","Launch to loading zone",3.074,-35.008,-57.135,269.99,0.65,-0.008
+"Lodestar","Launch to loading zone",3.105,-35.009,-57.148,270.03,0.24,-0.009
+"Lodestar","Launch to loading zone",3.128,-35.009,-57.151,270.04,0.06,-0.009
+"Lodestar","Launch to loading zone",3.151,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.174,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.199,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.219,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.243,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.265,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.287,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.312,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.333,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.356,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.379,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.403,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.427,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.448,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.472,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.495,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.515,-35.009,-57.152,270.04,0.00,-0.009
+"Lodestar","Launch to loading zone",3.536,-35.009,-57.152,270.04,0.00,-0.009
 "Pedro, best settings","Launch to loading zone",0.012,44.000,-12.751,180.00,0.33,0.000
 "Pedro, best settings","Launch to loading zone",0.038,43.980,-12.802,179.99,3.93,0.002
 "Pedro, best settings","Launch to loading zone",0.063,43.923,-12.935,180.00,7.27,0.001
@@ -401,97 +401,95 @@ library,route,seconds,x,y,heading_deg,speed,off_in
 "Pedro, best settings","Launch to loading zone",3.427,-35.129,-57.093,269.89,0.18,-0.129
 "Pedro, best settings","Launch to loading zone",3.448,-35.126,-57.091,269.89,0.18,-0.126
 "Lodestar","Loading zone to launch",0.012,-35.000,-57.000,-90.00,0.27,-0.000
-"Lodestar","Loading zone to launch",0.038,-35.014,-56.955,-89.99,3.40,-0.005
-"Lodestar","Loading zone to launch",0.063,-35.056,-56.833,-89.98,6.68,-0.015
-"Lodestar","Loading zone to launch",0.083,-35.107,-56.681,-89.95,9.24,-0.026
-"Lodestar","Loading zone to launch",0.108,-35.197,-56.433,-89.92,12.24,-0.040
-"Lodestar","Loading zone to launch",0.128,-35.288,-56.180,-89.88,14.59,-0.055
-"Lodestar","Loading zone to launch",0.154,-35.432,-55.790,-89.78,17.31,-0.072
-"Lodestar","Loading zone to launch",0.178,-35.588,-55.374,-89.65,19.65,-0.087
-"Lodestar","Loading zone to launch",0.198,-35.732,-54.986,-89.51,21.59,-0.101
-"Lodestar","Loading zone to launch",0.220,-35.907,-54.511,-89.30,23.35,-0.116
-"Lodestar","Loading zone to launch",0.253,-36.187,-53.766,-88.83,25.46,-0.131
-"Lodestar","Loading zone to launch",0.278,-36.420,-53.156,-88.29,26.69,-0.135
-"Lodestar","Loading zone to launch",0.302,-36.662,-52.555,-87.58,27.41,-0.124
-"Lodestar","Loading zone to launch",0.324,-36.894,-51.990,-86.75,28.02,-0.106
-"Lodestar","Loading zone to launch",0.349,-37.166,-51.334,-85.61,28.73,-0.079
-"Lodestar","Loading zone to launch",0.372,-37.422,-50.720,-84.35,29.19,-0.048
-"Lodestar","Loading zone to launch",0.394,-37.678,-50.091,-82.94,29.88,-0.017
-"Lodestar","Loading zone to launch",0.416,-37.912,-49.486,-81.50,30.25,0.005
-"Lodestar","Loading zone to launch",0.438,-38.139,-48.852,-79.94,31.01,0.013
-"Lodestar","Loading zone to launch",0.459,-38.359,-48.213,-78.37,31.83,0.019
-"Lodestar","Loading zone to launch",0.484,-38.617,-47.449,-76.48,32.62,0.026
-"Lodestar","Loading zone to launch",0.517,-38.954,-46.427,-73.92,33.56,0.036
-"Lodestar","Loading zone to launch",0.541,-39.205,-45.654,-71.97,34.06,0.047
-"Lodestar","Loading zone to launch",0.564,-39.450,-44.887,-70.03,34.49,0.060
-"Lodestar","Loading zone to launch",0.587,-39.689,-44.127,-68.10,34.73,0.075
-"Lodestar","Loading zone to launch",0.620,-40.018,-43.030,-65.25,34.82,0.092
-"Lodestar","Loading zone to launch",0.645,-40.254,-42.209,-63.11,34.87,0.103
-"Lodestar","Loading zone to launch",0.676,-40.546,-41.151,-60.35,34.85,0.114
-"Lodestar","Loading zone to launch",0.697,-40.728,-40.460,-58.56,34.81,0.119
-"Lodestar","Loading zone to launch",0.721,-40.916,-39.638,-56.45,34.20,0.104
-"Lodestar","Loading zone to launch",0.745,-41.079,-38.836,-54.36,34.12,0.075
-"Lodestar","Loading zone to launch",0.768,-41.235,-38.065,-52.34,34.30,0.052
-"Lodestar","Loading zone to launch",0.791,-41.387,-37.306,-50.39,34.44,0.033
-"Lodestar","Loading zone to launch",0.816,-41.556,-36.442,-48.20,34.62,0.015
-"Lodestar","Loading zone to launch",0.842,-41.729,-35.575,-46.01,34.65,0.007
-"Lodestar","Loading zone to launch",0.867,-41.890,-34.724,-43.85,34.66,-0.002
-"Lodestar","Loading zone to launch",0.891,-42.040,-33.905,-41.79,34.72,-0.010
-"Lodestar","Loading zone to launch",0.917,-42.197,-33.015,-39.56,34.80,-0.017
-"Lodestar","Loading zone to launch",0.939,-42.326,-32.260,-37.68,34.87,-0.022
-"Lodestar","Loading zone to launch",0.959,-42.447,-31.554,-35.93,34.95,-0.020
-"Lodestar","Loading zone to launch",0.985,-42.600,-30.658,-33.71,35.01,-0.013
-"Lodestar","Loading zone to launch",1.008,-42.728,-29.863,-31.76,35.02,-0.008
-"Lodestar","Loading zone to launch",1.031,-42.855,-29.067,-29.79,35.07,0.003
-"Lodestar","Loading zone to launch",1.055,-42.985,-28.234,-27.75,35.20,0.017
-"Lodestar","Loading zone to launch",1.078,-43.105,-27.433,-25.80,35.32,0.031
-"Lodestar","Loading zone to launch",1.101,-43.210,-26.625,-23.84,35.48,0.035
-"Lodestar","Loading zone to launch",1.126,-43.318,-25.761,-21.75,35.63,0.042
-"Lodestar","Loading zone to launch",1.152,-43.425,-24.838,-19.52,35.82,0.049
-"Lodestar","Loading zone to launch",1.182,-43.544,-23.748,-16.88,36.00,0.059
-"Lodestar","Loading zone to launch",1.206,-43.628,-22.889,-14.78,35.89,0.065
-"Lodestar","Loading zone to launch",1.228,-43.688,-22.113,-12.86,34.70,0.060
-"Lodestar","Loading zone to launch",1.250,-43.728,-21.353,-11.02,34.62,0.042
-"Lodestar","Loading zone to launch",1.272,-43.765,-20.590,-9.24,34.66,0.025
-"Lodestar","Loading zone to launch",1.299,-43.810,-19.689,-7.27,32.85,0.014
-"Lodestar","Loading zone to launch",1.320,-43.843,-19.010,-5.97,31.73,0.008
-"Lodestar","Loading zone to launch",1.344,-43.860,-18.268,-4.63,30.19,-0.011
-"Lodestar","Loading zone to launch",1.367,-43.864,-17.565,-3.47,29.69,-0.038
-"Lodestar","Loading zone to launch",1.392,-43.872,-16.864,-2.56,27.74,-0.057
-"Lodestar","Loading zone to launch",1.413,-43.875,-16.303,-2.02,25.51,-0.072
-"Lodestar","Loading zone to launch",1.435,-43.854,-15.754,-1.62,23.65,-0.108
-"Lodestar","Loading zone to launch",1.458,-43.836,-15.221,-1.32,22.70,-0.138
-"Lodestar","Loading zone to launch",1.485,-43.839,-14.650,-0.99,20.24,-0.146
-"Lodestar","Loading zone to launch",1.511,-43.840,-14.159,-0.76,17.29,-0.151
-"Lodestar","Loading zone to launch",1.532,-43.853,-13.815,-0.56,14.55,-0.143
-"Lodestar","Loading zone to launch",1.557,-43.868,-13.492,-0.41,12.21,-0.129
-"Lodestar","Loading zone to launch",1.586,-43.889,-13.189,-0.33,8.65,-0.110
-"Lodestar","Loading zone to launch",1.617,-43.900,-12.975,-0.24,5.23,-0.100
-"Lodestar","Loading zone to launch",1.638,-43.905,-12.874,-0.19,4.68,-0.095
-"Lodestar","Loading zone to launch",1.663,-43.918,-12.780,-0.15,3.08,-0.082
-"Lodestar","Loading zone to launch",1.684,-43.936,-12.733,-0.13,2.04,-0.064
-"Lodestar","Loading zone to launch",1.711,-43.959,-12.687,-0.11,1.74,-0.041
-"Lodestar","Loading zone to launch",1.736,-43.971,-12.651,-0.09,1.29,-0.029
-"Lodestar","Loading zone to launch",1.758,-43.979,-12.629,-0.08,0.78,-0.021
-"Lodestar","Loading zone to launch",1.782,-43.985,-12.617,-0.07,0.40,-0.015
-"Lodestar","Loading zone to launch",1.808,-43.988,-12.611,-0.07,0.13,-0.012
-"Lodestar","Loading zone to launch",1.834,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",1.859,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",1.882,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",1.904,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",1.928,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",1.950,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",1.975,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",1.997,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",2.017,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",2.038,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",2.063,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",2.083,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",2.109,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",2.132,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",2.157,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",2.183,-43.989,-12.611,-0.07,0.00,-0.011
-"Lodestar","Loading zone to launch",2.205,-43.989,-12.611,-0.07,0.00,-0.011
+"Lodestar","Loading zone to launch",0.038,-35.014,-56.955,-89.99,3.39,-0.005
+"Lodestar","Loading zone to launch",0.063,-35.056,-56.833,-89.98,6.66,-0.014
+"Lodestar","Loading zone to launch",0.083,-35.110,-56.683,-89.96,9.19,-0.023
+"Lodestar","Loading zone to launch",0.108,-35.203,-56.437,-89.92,12.23,-0.034
+"Lodestar","Loading zone to launch",0.128,-35.296,-56.185,-89.88,14.54,-0.046
+"Lodestar","Loading zone to launch",0.154,-35.442,-55.798,-89.78,17.26,-0.060
+"Lodestar","Loading zone to launch",0.178,-35.600,-55.385,-89.64,19.53,-0.071
+"Lodestar","Loading zone to launch",0.198,-35.746,-55.002,-89.49,21.37,-0.082
+"Lodestar","Loading zone to launch",0.220,-35.924,-54.533,-89.26,23.13,-0.092
+"Lodestar","Loading zone to launch",0.253,-36.205,-53.795,-88.76,25.31,-0.103
+"Lodestar","Loading zone to launch",0.278,-36.440,-53.189,-88.22,26.57,-0.104
+"Lodestar","Loading zone to launch",0.302,-36.684,-52.590,-87.51,27.38,-0.091
+"Lodestar","Loading zone to launch",0.324,-36.918,-52.028,-86.69,27.94,-0.070
+"Lodestar","Loading zone to launch",0.349,-37.195,-51.377,-85.55,28.58,-0.036
+"Lodestar","Loading zone to launch",0.372,-37.456,-50.767,-84.30,29.14,0.001
+"Lodestar","Loading zone to launch",0.394,-37.716,-50.141,-82.89,29.78,0.036
+"Lodestar","Loading zone to launch",0.416,-37.953,-49.541,-81.45,30.02,0.061
+"Lodestar","Loading zone to launch",0.438,-38.181,-48.913,-79.88,30.71,0.073
+"Lodestar","Loading zone to launch",0.459,-38.396,-48.282,-78.30,31.28,0.076
+"Lodestar","Loading zone to launch",0.484,-38.631,-47.532,-76.39,31.76,0.064
+"Lodestar","Loading zone to launch",0.517,-38.927,-46.524,-73.88,32.81,0.039
+"Lodestar","Loading zone to launch",0.541,-39.147,-45.759,-71.97,33.44,0.023
+"Lodestar","Loading zone to launch",0.564,-39.366,-44.996,-70.07,33.98,0.011
+"Lodestar","Loading zone to launch",0.587,-39.583,-44.241,-68.17,34.36,0.005
+"Lodestar","Loading zone to launch",0.620,-39.895,-43.144,-65.38,34.78,0.004
+"Lodestar","Loading zone to launch",0.645,-40.124,-42.324,-63.26,34.83,0.008
+"Lodestar","Loading zone to launch",0.676,-40.416,-41.265,-60.51,34.90,0.017
+"Lodestar","Loading zone to launch",0.697,-40.601,-40.573,-58.72,34.94,0.023
+"Lodestar","Loading zone to launch",0.721,-40.805,-39.747,-56.59,34.40,0.021
+"Lodestar","Loading zone to launch",0.745,-40.977,-38.943,-54.55,34.24,-0.000
+"Lodestar","Loading zone to launch",0.768,-41.137,-38.172,-52.56,34.26,-0.020
+"Lodestar","Loading zone to launch",0.791,-41.290,-37.415,-50.61,34.34,-0.037
+"Lodestar","Loading zone to launch",0.816,-41.466,-36.555,-48.41,34.54,-0.050
+"Lodestar","Loading zone to launch",0.842,-41.648,-35.691,-46.22,34.66,-0.050
+"Lodestar","Loading zone to launch",0.867,-41.823,-34.841,-44.07,34.77,-0.045
+"Lodestar","Loading zone to launch",0.891,-41.990,-34.023,-42.02,34.78,-0.037
+"Lodestar","Loading zone to launch",0.917,-42.164,-33.135,-39.79,34.84,-0.028
+"Lodestar","Loading zone to launch",0.939,-42.306,-32.381,-37.91,34.90,-0.021
+"Lodestar","Loading zone to launch",0.959,-42.434,-31.676,-36.16,34.97,-0.013
+"Lodestar","Loading zone to launch",0.985,-42.593,-30.780,-33.93,35.05,-0.001
+"Lodestar","Loading zone to launch",1.008,-42.726,-29.984,-31.98,35.06,0.008
+"Lodestar","Loading zone to launch",1.031,-42.857,-29.189,-30.02,35.09,0.022
+"Lodestar","Loading zone to launch",1.055,-42.989,-28.357,-27.95,35.13,0.036
+"Lodestar","Loading zone to launch",1.078,-43.107,-27.556,-25.97,35.28,0.049
+"Lodestar","Loading zone to launch",1.101,-43.209,-26.748,-24.00,35.52,0.048
+"Lodestar","Loading zone to launch",1.126,-43.303,-25.880,-21.92,35.82,0.041
+"Lodestar","Loading zone to launch",1.152,-43.388,-24.950,-19.71,35.99,0.024
+"Lodestar","Loading zone to launch",1.182,-43.482,-23.852,-17.07,36.20,0.008
+"Lodestar","Loading zone to launch",1.206,-43.555,-22.983,-14.96,36.50,0.000
+"Lodestar","Loading zone to launch",1.228,-43.615,-22.179,-13.01,36.79,-0.007
+"Lodestar","Loading zone to launch",1.250,-43.669,-21.367,-11.07,37.22,-0.016
+"Lodestar","Loading zone to launch",1.272,-43.717,-20.546,-9.16,37.35,-0.026
+"Lodestar","Loading zone to launch",1.299,-43.767,-19.567,-7.00,36.22,-0.037
+"Lodestar","Loading zone to launch",1.320,-43.794,-18.812,-5.49,35.78,-0.051
+"Lodestar","Loading zone to launch",1.344,-43.817,-17.974,-3.99,34.09,-0.068
+"Lodestar","Loading zone to launch",1.367,-43.827,-17.202,-2.82,31.77,-0.090
+"Lodestar","Loading zone to launch",1.392,-43.833,-16.442,-1.90,29.95,-0.110
+"Lodestar","Loading zone to launch",1.413,-43.833,-15.842,-1.42,27.13,-0.127
+"Lodestar","Loading zone to launch",1.435,-43.826,-15.267,-1.12,24.33,-0.147
+"Lodestar","Loading zone to launch",1.458,-43.819,-14.739,-0.90,21.77,-0.164
+"Lodestar","Loading zone to launch",1.485,-43.821,-14.201,-0.73,18.74,-0.170
+"Lodestar","Loading zone to launch",1.511,-43.841,-13.749,-0.58,15.70,-0.154
+"Lodestar","Loading zone to launch",1.532,-43.870,-13.445,-0.45,12.64,-0.128
+"Lodestar","Loading zone to launch",1.557,-43.905,-13.168,-0.28,10.30,-0.095
+"Lodestar","Loading zone to launch",1.586,-43.943,-12.923,-0.15,6.96,-0.057
+"Lodestar","Loading zone to launch",1.617,-43.965,-12.763,-0.08,3.33,-0.035
+"Lodestar","Loading zone to launch",1.638,-43.972,-12.699,-0.06,2.68,-0.028
+"Lodestar","Loading zone to launch",1.663,-43.976,-12.658,-0.05,0.82,-0.024
+"Lodestar","Loading zone to launch",1.684,-43.979,-12.646,-0.05,0.43,-0.021
+"Lodestar","Loading zone to launch",1.711,-43.982,-12.639,-0.05,0.11,-0.018
+"Lodestar","Loading zone to launch",1.736,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",1.758,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",1.782,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",1.808,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",1.834,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",1.859,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",1.882,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",1.904,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",1.928,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",1.950,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",1.975,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",1.997,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",2.017,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",2.038,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",2.063,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",2.083,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",2.109,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",2.132,-43.982,-12.639,-0.05,0.00,-0.018
+"Lodestar","Loading zone to launch",2.157,-43.982,-12.639,-0.05,0.00,-0.018
 "Pedro, best settings","Loading zone to launch",0.012,-35.000,-56.999,-90.00,0.33,-0.000
 "Pedro, best settings","Loading zone to launch",0.038,-35.020,-56.948,-90.00,3.90,-0.002
 "Pedro, best settings","Loading zone to launch",0.063,-35.076,-56.817,-89.97,7.17,-0.002
@@ -583,95 +581,94 @@ library,route,seconds,x,y,heading_deg,speed,off_in
 "Pedro, best settings","Loading zone to launch",2.132,-43.938,-12.648,-0.31,0.00,-0.062
 "Pedro, best settings","Loading zone to launch",2.157,-43.938,-12.648,-0.31,0.00,-0.062
 "Lodestar","Launch to park",0.012,-44.000,-12.751,0.00,0.34,0.000
-"Lodestar","Launch to park",0.038,-43.999,-12.810,0.00,4.34,0.001
-"Lodestar","Launch to park",0.063,-43.995,-12.975,0.01,8.53,0.005
-"Lodestar","Launch to park",0.083,-43.991,-13.178,0.01,11.65,0.008
-"Lodestar","Launch to park",0.108,-43.985,-13.509,0.01,15.25,0.012
-"Lodestar","Launch to park",0.128,-43.979,-13.842,-0.01,17.91,0.016
-"Lodestar","Launch to park",0.154,-43.966,-14.350,-0.09,21.13,0.023
-"Lodestar","Launch to park",0.178,-43.949,-14.891,-0.21,23.91,0.032
-"Lodestar","Launch to park",0.198,-43.935,-15.390,-0.37,25.83,0.036
-"Lodestar","Launch to park",0.220,-43.921,-15.991,-0.66,27.55,0.035
-"Lodestar","Launch to park",0.253,-43.901,-16.918,-1.39,29.33,0.026
-"Lodestar","Launch to park",0.278,-43.883,-17.661,-2.24,29.97,0.015
-"Lodestar","Launch to park",0.302,-43.862,-18.389,-3.32,30.66,0.004
-"Lodestar","Launch to park",0.324,-43.843,-19.067,-4.51,30.83,-0.012
-"Lodestar","Launch to park",0.349,-43.811,-19.838,-6.08,30.91,-0.023
-"Lodestar","Launch to park",0.372,-43.770,-20.549,-7.68,31.02,-0.028
-"Lodestar","Launch to park",0.394,-43.721,-21.261,-9.40,31.07,-0.028
-"Lodestar","Launch to park",0.416,-43.671,-21.930,-11.08,31.38,-0.028
-"Lodestar","Launch to park",0.438,-43.626,-22.624,-12.86,31.82,-0.040
-"Lodestar","Launch to park",0.459,-43.589,-23.311,-14.64,32.18,-0.063
-"Lodestar","Launch to park",0.484,-43.543,-24.117,-16.75,32.32,-0.093
-"Lodestar","Launch to park",0.517,-43.460,-25.167,-19.52,32.50,-0.118
-"Lodestar","Launch to park",0.541,-43.382,-25.945,-21.57,32.65,-0.127
-"Lodestar","Launch to park",0.564,-43.293,-26.709,-23.56,32.86,-0.128
-"Lodestar","Launch to park",0.587,-43.195,-27.461,-25.50,33.09,-0.123
-"Lodestar","Launch to park",0.620,-43.029,-28.545,-28.21,33.37,-0.102
-"Lodestar","Launch to park",0.645,-42.898,-29.355,-30.19,33.63,-0.086
-"Lodestar","Launch to park",0.676,-42.719,-30.404,-32.73,33.87,-0.065
-"Lodestar","Launch to park",0.697,-42.601,-31.090,-34.39,34.03,-0.057
-"Lodestar","Launch to park",0.721,-42.456,-31.911,-36.41,34.09,-0.047
-"Lodestar","Launch to park",0.745,-42.312,-32.719,-38.42,34.26,-0.043
-"Lodestar","Launch to park",0.768,-42.170,-33.496,-40.32,34.43,-0.042
-"Lodestar","Launch to park",0.791,-42.037,-34.260,-42.20,34.44,-0.053
-"Lodestar","Launch to park",0.816,-41.889,-35.127,-44.37,34.63,-0.074
-"Lodestar","Launch to park",0.842,-41.727,-36.000,-46.51,34.96,-0.090
-"Lodestar","Launch to park",0.867,-41.551,-36.860,-48.61,35.25,-0.098
-"Lodestar","Launch to park",0.891,-41.369,-37.690,-50.63,35.60,-0.100
-"Lodestar","Launch to park",0.917,-41.153,-38.594,-52.85,35.90,-0.091
-"Lodestar","Launch to park",0.939,-40.962,-39.364,-54.75,36.22,-0.083
-"Lodestar","Launch to park",0.959,-40.777,-40.087,-56.54,36.50,-0.076
-"Lodestar","Launch to park",0.985,-40.530,-41.009,-58.84,36.90,-0.063
-"Lodestar","Launch to park",1.008,-40.301,-41.830,-60.88,37.29,-0.050
-"Lodestar","Launch to park",1.031,-40.061,-42.658,-62.91,37.63,-0.035
-"Lodestar","Launch to park",1.055,-39.808,-43.529,-65.05,37.88,-0.025
-"Lodestar","Launch to park",1.078,-39.561,-44.365,-67.16,37.78,-0.019
-"Lodestar","Launch to park",1.101,-39.309,-45.198,-69.33,37.96,-0.014
-"Lodestar","Launch to park",1.126,-39.039,-46.092,-71.63,38.25,-0.017
-"Lodestar","Launch to park",1.152,-38.753,-47.049,-74.09,38.58,-0.033
-"Lodestar","Launch to park",1.182,-38.416,-48.176,-76.94,38.44,-0.062
-"Lodestar","Launch to park",1.206,-38.135,-49.029,-79.10,36.31,-0.067
-"Lodestar","Launch to park",1.228,-37.860,-49.766,-80.97,35.25,-0.048
-"Lodestar","Launch to park",1.250,-37.588,-50.475,-82.65,34.07,-0.026
-"Lodestar","Launch to park",1.272,-37.321,-51.167,-84.16,33.42,-0.010
-"Lodestar","Launch to park",1.299,-37.012,-51.969,-85.69,31.80,0.003
-"Lodestar","Launch to park",1.320,-36.776,-52.572,-86.63,30.07,0.011
-"Lodestar","Launch to park",1.344,-36.510,-53.228,-87.48,28.50,0.025
-"Lodestar","Launch to park",1.367,-36.265,-53.818,-88.04,25.88,0.039
-"Lodestar","Launch to park",1.392,-36.031,-54.380,-88.45,23.42,0.049
-"Lodestar","Launch to park",1.413,-35.843,-54.793,-88.73,19.85,0.070
-"Lodestar","Launch to park",1.435,-35.659,-55.168,-88.98,17.79,0.099
-"Lodestar","Launch to park",1.458,-35.483,-55.534,-89.20,17.46,0.123
-"Lodestar","Launch to park",1.485,-35.308,-55.922,-89.43,14.25,0.136
-"Lodestar","Launch to park",1.511,-35.186,-56.218,-89.58,10.79,0.134
-"Lodestar","Launch to park",1.532,-35.115,-56.419,-89.66,9.06,0.122
-"Lodestar","Launch to park",1.557,-35.053,-56.607,-89.75,7.01,0.106
-"Lodestar","Launch to park",1.586,-35.015,-56.772,-89.83,4.48,0.076
-"Lodestar","Launch to park",1.617,-34.991,-56.873,-89.87,2.54,0.058
-"Lodestar","Launch to park",1.638,-34.975,-56.919,-89.89,2.23,0.055
-"Lodestar","Launch to park",1.663,-34.957,-56.969,-89.92,1.99,0.052
-"Lodestar","Launch to park",1.684,-34.944,-56.999,-89.94,0.94,0.052
-"Lodestar","Launch to park",1.711,-34.936,-57.014,-89.95,0.44,0.053
-"Lodestar","Launch to park",1.736,-34.931,-57.020,-89.96,0.17,0.055
-"Lodestar","Launch to park",1.758,-34.930,-57.021,-89.96,0.02,0.056
-"Lodestar","Launch to park",1.782,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",1.808,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",1.834,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",1.859,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",1.882,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",1.904,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",1.928,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",1.950,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",1.975,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",1.997,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",2.017,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",2.038,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",2.063,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",2.083,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",2.109,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",2.132,-34.930,-57.021,-89.96,0.00,0.056
-"Lodestar","Launch to park",2.157,-34.930,-57.021,-89.96,0.00,0.056
+"Lodestar","Launch to park",0.038,-43.999,-12.810,0.00,4.36,0.001
+"Lodestar","Launch to park",0.063,-43.995,-12.976,0.01,8.56,0.005
+"Lodestar","Launch to park",0.083,-43.991,-13.180,0.01,11.68,0.008
+"Lodestar","Launch to park",0.108,-43.986,-13.511,0.01,15.25,0.011
+"Lodestar","Launch to park",0.128,-43.981,-13.844,-0.01,17.92,0.014
+"Lodestar","Launch to park",0.154,-43.969,-14.353,-0.09,21.17,0.021
+"Lodestar","Launch to park",0.178,-43.953,-14.894,-0.23,23.85,0.027
+"Lodestar","Launch to park",0.198,-43.939,-15.390,-0.42,25.71,0.031
+"Lodestar","Launch to park",0.220,-43.925,-15.988,-0.76,27.38,0.031
+"Lodestar","Launch to park",0.253,-43.907,-16.908,-1.55,29.09,0.020
+"Lodestar","Launch to park",0.278,-43.895,-17.647,-2.44,29.94,0.004
+"Lodestar","Launch to park",0.302,-43.879,-18.371,-3.55,30.36,-0.012
+"Lodestar","Launch to park",0.324,-43.858,-19.039,-4.79,30.45,-0.025
+"Lodestar","Launch to park",0.349,-43.824,-19.803,-6.38,30.61,-0.034
+"Lodestar","Launch to park",0.372,-43.781,-20.507,-7.99,30.77,-0.036
+"Lodestar","Launch to park",0.394,-43.728,-21.215,-9.69,30.94,-0.031
+"Lodestar","Launch to park",0.416,-43.671,-21.881,-11.33,31.21,-0.024
+"Lodestar","Launch to park",0.438,-43.614,-22.570,-13.06,31.66,-0.023
+"Lodestar","Launch to park",0.459,-43.561,-23.252,-14.77,32.05,-0.030
+"Lodestar","Launch to park",0.484,-43.502,-24.055,-16.81,32.26,-0.047
+"Lodestar","Launch to park",0.517,-43.418,-25.106,-19.52,32.58,-0.070
+"Lodestar","Launch to park",0.541,-43.346,-25.887,-21.53,32.78,-0.084
+"Lodestar","Launch to park",0.564,-43.263,-26.655,-23.50,32.96,-0.091
+"Lodestar","Launch to park",0.587,-43.166,-27.409,-25.39,33.10,-0.088
+"Lodestar","Launch to park",0.620,-43.001,-28.494,-28.05,33.45,-0.068
+"Lodestar","Launch to park",0.645,-42.870,-29.306,-30.02,33.68,-0.052
+"Lodestar","Launch to park",0.676,-42.692,-30.356,-32.54,33.95,-0.031
+"Lodestar","Launch to park",0.697,-42.572,-31.044,-34.18,34.12,-0.020
+"Lodestar","Launch to park",0.721,-42.426,-31.868,-36.17,34.19,-0.011
+"Lodestar","Launch to park",0.745,-42.285,-32.678,-38.15,34.31,-0.010
+"Lodestar","Launch to park",0.768,-42.151,-33.456,-40.07,34.39,-0.017
+"Lodestar","Launch to park",0.791,-42.023,-34.219,-41.99,34.43,-0.032
+"Lodestar","Launch to park",0.816,-41.874,-35.087,-44.17,34.59,-0.052
+"Lodestar","Launch to park",0.842,-41.716,-35.958,-46.36,34.81,-0.072
+"Lodestar","Launch to park",0.867,-41.545,-36.815,-48.50,35.18,-0.083
+"Lodestar","Launch to park",0.891,-41.361,-37.644,-50.53,35.61,-0.081
+"Lodestar","Launch to park",0.917,-41.136,-38.548,-52.75,36.02,-0.064
+"Lodestar","Launch to park",0.939,-40.932,-39.318,-54.65,36.36,-0.043
+"Lodestar","Launch to park",0.959,-40.734,-40.040,-56.45,36.60,-0.023
+"Lodestar","Launch to park",0.985,-40.474,-40.960,-58.76,36.95,0.004
+"Lodestar","Launch to park",1.008,-40.236,-41.780,-60.83,37.26,0.026
+"Lodestar","Launch to park",1.031,-39.993,-42.605,-62.91,37.51,0.045
+"Lodestar","Launch to park",1.055,-39.737,-43.472,-65.11,37.80,0.059
+"Lodestar","Launch to park",1.078,-39.490,-44.309,-67.23,38.01,0.064
+"Lodestar","Launch to park",1.101,-39.244,-45.150,-69.38,38.17,0.062
+"Lodestar","Launch to park",1.126,-38.983,-46.049,-71.71,38.27,0.049
+"Lodestar","Launch to park",1.152,-38.708,-47.008,-74.21,38.43,0.023
+"Lodestar","Launch to park",1.182,-38.380,-48.129,-77.17,38.23,-0.012
+"Lodestar","Launch to park",1.206,-38.112,-48.998,-79.44,37.16,-0.035
+"Lodestar","Launch to park",1.228,-37.849,-49.757,-81.30,36.00,-0.033
+"Lodestar","Launch to park",1.250,-37.578,-50.470,-82.92,33.66,-0.016
+"Lodestar","Launch to park",1.272,-37.299,-51.146,-84.33,32.80,0.017
+"Lodestar","Launch to park",1.299,-36.969,-51.930,-85.78,31.78,0.056
+"Lodestar","Launch to park",1.320,-36.710,-52.538,-86.75,31.20,0.085
+"Lodestar","Launch to park",1.344,-36.432,-53.216,-87.67,29.86,0.102
+"Lodestar","Launch to park",1.367,-36.189,-53.838,-88.37,27.31,0.102
+"Lodestar","Launch to park",1.392,-35.959,-54.442,-88.89,25.08,0.094
+"Lodestar","Launch to park",1.413,-35.784,-54.900,-89.22,21.65,0.084
+"Lodestar","Launch to park",1.435,-35.623,-55.315,-89.45,17.99,0.077
+"Lodestar","Launch to park",1.458,-35.483,-55.668,-89.59,15.16,0.072
+"Lodestar","Launch to park",1.485,-35.343,-56.004,-89.71,12.49,0.072
+"Lodestar","Launch to park",1.511,-35.231,-56.281,-89.77,10.79,0.068
+"Lodestar","Launch to park",1.532,-35.152,-56.485,-89.82,9.32,0.062
+"Lodestar","Launch to park",1.557,-35.085,-56.677,-89.88,7.21,0.049
+"Lodestar","Launch to park",1.586,-35.035,-56.844,-89.93,4.64,0.029
+"Lodestar","Launch to park",1.617,-35.010,-56.938,-89.96,2.16,0.015
+"Lodestar","Launch to park",1.638,-34.996,-56.973,-89.96,1.51,0.014
+"Lodestar","Launch to park",1.663,-34.983,-57.000,-89.97,0.91,0.015
+"Lodestar","Launch to park",1.684,-34.975,-57.012,-89.98,0.54,0.018
+"Lodestar","Launch to park",1.711,-34.969,-57.020,-89.98,0.22,0.021
+"Lodestar","Launch to park",1.736,-34.967,-57.022,-89.98,0.03,0.022
+"Lodestar","Launch to park",1.758,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",1.782,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",1.808,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",1.834,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",1.859,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",1.882,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",1.904,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",1.928,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",1.950,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",1.975,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",1.997,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",2.017,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",2.038,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",2.063,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",2.083,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",2.109,-34.967,-57.022,-89.98,0.00,0.022
+"Lodestar","Launch to park",2.132,-34.967,-57.022,-89.98,0.00,0.022
 "Pedro, best settings","Launch to park",0.012,-44.000,-12.751,0.00,0.43,0.000
 "Pedro, best settings","Launch to park",0.038,-43.999,-12.821,0.00,4.97,0.001
 "Pedro, best settings","Launch to park",0.063,-43.994,-13.001,-0.01,8.96,0.006
@@ -763,81 +760,80 @@ library,route,seconds,x,y,heading_deg,speed,off_in
 "Pedro, best settings","Launch to park",2.132,-34.834,-57.102,-89.74,0.18,0.113
 "Lodestar","Straight",0.012,-23.999,-0.000,-0.00,0.34,-0.000
 "Lodestar","Straight",0.038,-23.940,-0.002,-0.01,4.39,-0.002
-"Lodestar","Straight",0.063,-23.772,-0.006,-0.03,8.63,-0.006
-"Lodestar","Straight",0.083,-23.567,-0.012,-0.05,11.79,-0.012
-"Lodestar","Straight",0.108,-23.232,-0.021,-0.08,15.42,-0.021
-"Lodestar","Straight",0.128,-22.896,-0.028,-0.13,18.07,-0.028
-"Lodestar","Straight",0.154,-22.381,-0.032,-0.17,21.43,-0.032
-"Lodestar","Straight",0.178,-21.830,-0.032,-0.18,24.38,-0.032
-"Lodestar","Straight",0.198,-21.320,-0.029,-0.18,26.61,-0.029
-"Lodestar","Straight",0.220,-20.692,-0.026,-0.18,29.09,-0.026
-"Lodestar","Straight",0.253,-19.691,-0.025,-0.17,32.41,-0.025
-"Lodestar","Straight",0.278,-18.851,-0.026,-0.17,34.66,-0.026
-"Lodestar","Straight",0.302,-17.994,-0.028,-0.17,36.72,-0.028
-"Lodestar","Straight",0.324,-17.166,-0.031,-0.17,38.51,-0.031
-"Lodestar","Straight",0.349,-16.179,-0.037,-0.18,40.40,-0.037
-"Lodestar","Straight",0.372,-15.230,-0.043,-0.19,42.01,-0.043
-"Lodestar","Straight",0.394,-14.248,-0.049,-0.19,43.40,-0.049
-"Lodestar","Straight",0.416,-13.302,-0.053,-0.20,44.42,-0.053
-"Lodestar","Straight",0.438,-12.312,-0.051,-0.19,45.60,-0.051
-"Lodestar","Straight",0.459,-11.319,-0.050,-0.19,46.77,-0.050
-"Lodestar","Straight",0.484,-10.133,-0.050,-0.19,48.04,-0.050
-"Lodestar","Straight",0.517,-8.547,-0.053,-0.20,49.55,-0.053
-"Lodestar","Straight",0.541,-7.345,-0.057,-0.21,50.49,-0.057
-"Lodestar","Straight",0.564,-6.148,-0.059,-0.21,51.40,-0.059
-"Lodestar","Straight",0.587,-4.956,-0.063,-0.22,52.26,-0.063
-"Lodestar","Straight",0.620,-3.214,-0.068,-0.23,53.24,-0.068
-"Lodestar","Straight",0.645,-1.900,-0.071,-0.24,54.01,-0.071
-"Lodestar","Straight",0.676,-0.184,-0.076,-0.25,54.91,-0.076
-"Lodestar","Straight",0.697,0.947,-0.081,-0.26,55.46,-0.081
-"Lodestar","Straight",0.721,2.310,-0.084,-0.27,55.80,-0.084
-"Lodestar","Straight",0.745,3.656,-0.083,-0.27,56.32,-0.083
-"Lodestar","Straight",0.768,4.957,-0.083,-0.27,56.82,-0.083
-"Lodestar","Straight",0.791,6.235,-0.080,-0.27,56.68,-0.080
-"Lodestar","Straight",0.816,7.680,-0.072,-0.28,56.84,-0.072
-"Lodestar","Straight",0.842,9.135,-0.066,-0.28,57.20,-0.066
-"Lodestar","Straight",0.867,10.563,-0.056,-0.27,57.23,-0.056
-"Lodestar","Straight",0.891,11.941,-0.048,-0.26,57.41,-0.048
-"Lodestar","Straight",0.917,13.383,-0.036,-0.24,54.38,-0.036
-"Lodestar","Straight",0.939,14.561,-0.024,-0.21,51.80,-0.024
-"Lodestar","Straight",0.959,15.593,-0.015,-0.17,48.88,-0.015
-"Lodestar","Straight",0.985,16.812,-0.008,-0.07,44.55,-0.008
-"Lodestar","Straight",1.008,17.798,0.009,0.04,41.44,0.009
-"Lodestar","Straight",1.031,18.736,0.024,0.05,39.72,0.024
-"Lodestar","Straight",1.055,19.646,0.042,0.11,35.81,0.042
-"Lodestar","Straight",1.078,20.417,0.058,0.19,31.42,0.058
-"Lodestar","Straight",1.101,21.093,0.071,0.22,27.66,0.071
-"Lodestar","Straight",1.126,21.718,0.071,0.16,23.15,0.071
-"Lodestar","Straight",1.152,22.265,0.060,0.10,19.39,0.060
-"Lodestar","Straight",1.182,22.776,0.032,0.02,14.58,0.032
-"Lodestar","Straight",1.206,23.070,0.009,-0.03,10.34,0.009
-"Lodestar","Straight",1.228,23.282,0.003,-0.06,9.27,0.003
-"Lodestar","Straight",1.250,23.465,0.006,-0.09,7.53,0.006
-"Lodestar","Straight",1.272,23.611,0.009,-0.10,5.80,0.009
-"Lodestar","Straight",1.299,23.743,0.007,-0.10,4.38,0.007
-"Lodestar","Straight",1.320,23.822,0.005,-0.09,2.91,0.005
-"Lodestar","Straight",1.344,23.890,0.001,-0.06,2.21,0.001
-"Lodestar","Straight",1.367,23.936,-0.000,-0.03,1.62,-0.000
-"Lodestar","Straight",1.392,23.968,-0.004,-0.01,0.82,-0.004
-"Lodestar","Straight",1.413,23.981,-0.006,0.01,0.44,-0.006
-"Lodestar","Straight",1.435,23.987,-0.008,0.02,0.16,-0.008
-"Lodestar","Straight",1.458,23.988,-0.008,0.03,0.01,-0.008
-"Lodestar","Straight",1.485,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.511,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.532,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.557,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.586,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.617,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.638,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.663,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.684,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.711,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.736,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.758,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.782,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.808,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.834,23.988,-0.008,0.03,0.00,-0.008
-"Lodestar","Straight",1.859,23.988,-0.008,0.03,0.00,-0.008
+"Lodestar","Straight",0.063,-23.772,-0.007,-0.03,8.66,-0.007
+"Lodestar","Straight",0.083,-23.566,-0.013,-0.05,11.82,-0.013
+"Lodestar","Straight",0.108,-23.231,-0.023,-0.09,15.34,-0.023
+"Lodestar","Straight",0.128,-22.898,-0.027,-0.13,17.97,-0.027
+"Lodestar","Straight",0.154,-22.386,-0.026,-0.16,21.19,-0.026
+"Lodestar","Straight",0.178,-21.842,-0.017,-0.16,24.09,-0.017
+"Lodestar","Straight",0.198,-21.339,-0.005,-0.15,26.21,-0.005
+"Lodestar","Straight",0.220,-20.721,0.010,-0.13,28.69,0.010
+"Lodestar","Straight",0.253,-19.732,0.027,-0.11,32.05,0.027
+"Lodestar","Straight",0.278,-18.900,0.036,-0.10,34.41,0.036
+"Lodestar","Straight",0.302,-18.050,0.039,-0.09,36.42,0.039
+"Lodestar","Straight",0.324,-17.228,0.039,-0.09,38.20,0.039
+"Lodestar","Straight",0.349,-16.249,0.036,-0.09,40.09,0.036
+"Lodestar","Straight",0.372,-15.308,0.030,-0.09,41.67,0.030
+"Lodestar","Straight",0.394,-14.332,0.023,-0.09,43.20,0.023
+"Lodestar","Straight",0.416,-13.389,0.016,-0.10,44.35,0.016
+"Lodestar","Straight",0.438,-12.400,0.013,-0.10,45.58,0.013
+"Lodestar","Straight",0.459,-11.408,0.010,-0.11,46.69,0.010
+"Lodestar","Straight",0.484,-10.224,0.006,-0.11,47.95,0.006
+"Lodestar","Straight",0.517,-8.641,-0.001,-0.12,49.47,-0.001
+"Lodestar","Straight",0.541,-7.441,-0.007,-0.13,50.50,-0.007
+"Lodestar","Straight",0.564,-6.243,-0.015,-0.14,51.43,-0.015
+"Lodestar","Straight",0.587,-5.050,-0.022,-0.16,52.28,-0.022
+"Lodestar","Straight",0.620,-3.307,-0.033,-0.17,53.29,-0.033
+"Lodestar","Straight",0.645,-1.993,-0.039,-0.18,53.98,-0.039
+"Lodestar","Straight",0.676,-0.278,-0.046,-0.19,54.88,-0.046
+"Lodestar","Straight",0.697,0.853,-0.052,-0.19,55.42,-0.052
+"Lodestar","Straight",0.721,2.216,-0.055,-0.19,55.86,-0.055
+"Lodestar","Straight",0.745,3.562,-0.057,-0.18,56.35,-0.057
+"Lodestar","Straight",0.768,4.864,-0.059,-0.18,56.86,-0.059
+"Lodestar","Straight",0.791,6.148,-0.060,-0.17,57.24,-0.060
+"Lodestar","Straight",0.816,7.611,-0.059,-0.17,57.50,-0.059
+"Lodestar","Straight",0.842,9.074,-0.058,-0.17,57.16,-0.058
+"Lodestar","Straight",0.867,10.498,-0.055,-0.18,57.04,-0.055
+"Lodestar","Straight",0.891,11.872,-0.052,-0.18,57.37,-0.052
+"Lodestar","Straight",0.917,13.358,-0.045,-0.16,56.77,-0.045
+"Lodestar","Straight",0.939,14.563,-0.034,-0.14,53.57,-0.034
+"Lodestar","Straight",0.959,15.646,-0.021,-0.11,51.33,-0.021
+"Lodestar","Straight",0.985,16.927,-0.005,-0.07,46.74,-0.005
+"Lodestar","Straight",1.008,17.938,0.010,-0.00,41.52,0.010
+"Lodestar","Straight",1.031,18.850,0.017,0.02,37.81,0.017
+"Lodestar","Straight",1.055,19.703,0.028,0.10,33.42,0.028
+"Lodestar","Straight",1.078,20.437,0.032,0.10,30.58,0.032
+"Lodestar","Straight",1.101,21.106,0.039,0.09,27.41,0.039
+"Lodestar","Straight",1.126,21.732,0.047,0.08,23.42,0.047
+"Lodestar","Straight",1.152,22.296,0.054,0.03,20.01,0.054
+"Lodestar","Straight",1.182,22.832,0.043,-0.00,15.42,0.043
+"Lodestar","Straight",1.206,23.150,0.018,-0.02,11.58,0.018
+"Lodestar","Straight",1.228,23.383,-0.010,-0.00,9.86,-0.010
+"Lodestar","Straight",1.250,23.568,-0.032,0.02,7.56,-0.032
+"Lodestar","Straight",1.272,23.715,-0.043,0.03,5.87,-0.043
+"Lodestar","Straight",1.299,23.846,-0.043,0.01,4.10,-0.043
+"Lodestar","Straight",1.320,23.910,-0.038,-0.00,2.40,-0.038
+"Lodestar","Straight",1.344,23.956,-0.022,-0.00,1.73,-0.022
+"Lodestar","Straight",1.367,23.983,-0.001,-0.00,1.14,-0.001
+"Lodestar","Straight",1.392,23.999,0.014,-0.00,0.69,0.014
+"Lodestar","Straight",1.413,24.006,0.022,-0.00,0.40,0.022
+"Lodestar","Straight",1.435,24.011,0.026,-0.00,0.17,0.026
+"Lodestar","Straight",1.458,24.012,0.027,-0.00,0.01,0.027
+"Lodestar","Straight",1.485,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.511,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.532,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.557,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.586,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.617,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.638,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.663,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.684,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.711,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.736,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.758,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.782,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.808,24.012,0.027,-0.00,0.00,0.027
+"Lodestar","Straight",1.834,24.012,0.027,-0.00,0.00,0.027
 "Pedro, best settings","Straight",0.012,-23.999,-0.000,-0.00,0.43,-0.000
 "Pedro, best settings","Straight",0.038,-23.929,-0.002,-0.01,5.01,-0.002
 "Pedro, best settings","Straight",0.063,-23.745,-0.007,-0.03,9.23,-0.007
@@ -915,82 +911,82 @@ library,route,seconds,x,y,heading_deg,speed,off_in
 "Pedro, best settings","Straight",1.808,23.921,-0.020,-0.00,0.00,-0.020
 "Pedro, best settings","Straight",1.834,23.921,-0.020,-0.00,0.00,-0.020
 "Lodestar","Sideways",0.012,-0.000,-23.999,-0.00,0.34,0.000
-"Lodestar","Sideways",0.038,-0.002,-23.940,-0.01,4.39,0.002
-"Lodestar","Sideways",0.063,-0.006,-23.772,-0.03,8.65,0.006
-"Lodestar","Sideways",0.083,-0.013,-23.566,-0.06,11.82,0.013
-"Lodestar","Sideways",0.108,-0.023,-23.231,-0.10,15.49,0.023
-"Lodestar","Sideways",0.128,-0.032,-22.892,-0.13,18.32,0.032
-"Lodestar","Sideways",0.154,-0.043,-22.371,-0.16,21.71,0.043
-"Lodestar","Sideways",0.178,-0.052,-21.812,-0.19,24.74,0.052
-"Lodestar","Sideways",0.198,-0.060,-21.293,-0.23,27.12,0.060
-"Lodestar","Sideways",0.220,-0.068,-20.654,-0.27,29.55,0.068
-"Lodestar","Sideways",0.253,-0.080,-19.639,-0.33,32.79,0.080
-"Lodestar","Sideways",0.278,-0.087,-18.791,-0.36,35.00,0.087
-"Lodestar","Sideways",0.302,-0.091,-17.927,-0.38,36.98,0.091
-"Lodestar","Sideways",0.324,-0.093,-17.095,-0.40,38.51,0.093
-"Lodestar","Sideways",0.349,-0.089,-16.110,-0.41,40.20,0.089
-"Lodestar","Sideways",0.372,-0.080,-15.169,-0.40,41.65,0.080
-"Lodestar","Sideways",0.394,-0.068,-14.195,-0.39,43.01,0.068
-"Lodestar","Sideways",0.416,-0.056,-13.256,-0.37,44.33,0.056
-"Lodestar","Sideways",0.438,-0.046,-12.266,-0.36,45.60,0.046
-"Lodestar","Sideways",0.459,-0.037,-11.273,-0.36,46.75,0.037
-"Lodestar","Sideways",0.484,-0.030,-10.089,-0.34,47.97,0.030
-"Lodestar","Sideways",0.517,-0.023,-8.504,-0.34,49.49,0.023
-"Lodestar","Sideways",0.541,-0.019,-7.304,-0.34,50.51,0.019
-"Lodestar","Sideways",0.564,-0.016,-6.105,-0.35,51.45,0.016
-"Lodestar","Sideways",0.587,-0.014,-4.912,-0.36,52.24,0.014
-"Lodestar","Sideways",0.620,-0.008,-3.169,-0.38,53.36,0.008
-"Lodestar","Sideways",0.645,-0.005,-1.852,-0.39,54.12,0.005
-"Lodestar","Sideways",0.676,-0.001,-0.133,-0.41,55.02,0.001
-"Lodestar","Sideways",0.697,0.001,1.001,-0.43,55.56,-0.001
-"Lodestar","Sideways",0.721,0.004,2.369,-0.45,56.16,-0.004
-"Lodestar","Sideways",0.745,0.007,3.724,-0.47,56.70,-0.007
-"Lodestar","Sideways",0.768,0.010,5.034,-0.49,57.18,-0.010
-"Lodestar","Sideways",0.791,0.012,6.325,-0.50,57.53,-0.012
-"Lodestar","Sideways",0.816,0.011,7.795,-0.50,57.75,-0.011
-"Lodestar","Sideways",0.842,0.011,9.265,-0.48,57.70,-0.011
-"Lodestar","Sideways",0.867,0.011,10.707,-0.43,57.73,-0.011
-"Lodestar","Sideways",0.891,0.010,12.095,-0.38,57.74,-0.010
-"Lodestar","Sideways",0.917,0.023,13.553,-0.22,55.08,-0.023
-"Lodestar","Sideways",0.939,0.029,14.746,-0.13,53.36,-0.029
-"Lodestar","Sideways",0.959,0.034,15.806,-0.05,50.56,-0.034
-"Lodestar","Sideways",0.985,0.036,17.070,0.02,47.17,-0.036
-"Lodestar","Sideways",1.008,0.035,18.105,0.09,43.10,-0.035
-"Lodestar","Sideways",1.031,0.034,19.058,0.15,39.80,-0.034
-"Lodestar","Sideways",1.055,0.029,19.955,0.23,35.10,-0.029
-"Lodestar","Sideways",1.078,0.027,20.722,0.17,31.44,-0.027
-"Lodestar","Sideways",1.101,0.018,21.402,0.14,27.58,-0.018
-"Lodestar","Sideways",1.126,0.003,22.018,0.11,22.88,-0.003
-"Lodestar","Sideways",1.152,-0.018,22.548,0.09,18.03,0.018
-"Lodestar","Sideways",1.182,-0.043,23.009,0.05,12.30,0.043
-"Lodestar","Sideways",1.206,-0.056,23.258,0.00,9.02,0.056
-"Lodestar","Sideways",1.228,-0.056,23.446,-0.03,8.22,0.056
-"Lodestar","Sideways",1.250,-0.051,23.621,-0.05,7.37,0.051
-"Lodestar","Sideways",1.272,-0.050,23.769,-0.05,5.77,0.050
-"Lodestar","Sideways",1.299,-0.056,23.893,-0.05,3.20,0.056
-"Lodestar","Sideways",1.320,-0.060,23.955,-0.04,2.38,0.060
-"Lodestar","Sideways",1.344,-0.059,24.011,-0.02,2.10,0.059
-"Lodestar","Sideways",1.367,-0.047,24.052,-0.01,1.59,0.047
-"Lodestar","Sideways",1.392,-0.028,24.075,-0.00,0.81,0.028
-"Lodestar","Sideways",1.413,-0.019,24.085,-0.00,0.49,0.019
-"Lodestar","Sideways",1.435,-0.014,24.090,-0.00,0.23,0.014
-"Lodestar","Sideways",1.458,-0.011,24.093,-0.00,0.05,0.011
-"Lodestar","Sideways",1.485,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.511,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.532,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.557,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.586,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.617,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.638,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.663,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.684,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.711,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.736,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.758,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.782,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.808,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.834,-0.011,24.093,-0.00,0.00,0.011
-"Lodestar","Sideways",1.859,-0.011,24.093,-0.00,0.00,0.011
+"Lodestar","Sideways",0.038,-0.002,-23.939,-0.01,4.40,0.002
+"Lodestar","Sideways",0.063,-0.007,-23.771,-0.03,8.68,0.007
+"Lodestar","Sideways",0.083,-0.013,-23.565,-0.06,11.85,0.013
+"Lodestar","Sideways",0.108,-0.024,-23.228,-0.10,15.52,0.024
+"Lodestar","Sideways",0.128,-0.034,-22.889,-0.13,18.35,0.034
+"Lodestar","Sideways",0.154,-0.046,-22.366,-0.17,21.77,0.046
+"Lodestar","Sideways",0.178,-0.054,-21.808,-0.19,24.67,0.054
+"Lodestar","Sideways",0.198,-0.059,-21.292,-0.21,26.95,0.059
+"Lodestar","Sideways",0.220,-0.063,-20.657,-0.23,29.33,0.063
+"Lodestar","Sideways",0.253,-0.066,-19.649,-0.25,32.57,0.066
+"Lodestar","Sideways",0.278,-0.067,-18.806,-0.25,34.80,0.067
+"Lodestar","Sideways",0.302,-0.066,-17.947,-0.25,36.75,0.066
+"Lodestar","Sideways",0.324,-0.063,-17.121,-0.24,38.25,0.063
+"Lodestar","Sideways",0.349,-0.053,-16.142,-0.23,39.99,0.053
+"Lodestar","Sideways",0.372,-0.040,-15.205,-0.22,41.44,0.040
+"Lodestar","Sideways",0.394,-0.024,-14.236,-0.20,42.79,0.024
+"Lodestar","Sideways",0.416,-0.008,-13.302,-0.18,44.12,0.008
+"Lodestar","Sideways",0.438,0.006,-12.317,-0.17,45.41,-0.006
+"Lodestar","Sideways",0.459,0.017,-11.328,-0.16,46.52,-0.017
+"Lodestar","Sideways",0.484,0.023,-10.151,-0.15,47.64,-0.023
+"Lodestar","Sideways",0.517,0.021,-8.581,-0.13,49.02,-0.021
+"Lodestar","Sideways",0.541,0.016,-7.391,-0.12,50.06,-0.016
+"Lodestar","Sideways",0.564,0.011,-6.203,-0.12,51.02,-0.011
+"Lodestar","Sideways",0.587,0.006,-5.020,-0.12,51.83,-0.006
+"Lodestar","Sideways",0.620,0.001,-3.290,-0.13,52.98,-0.001
+"Lodestar","Sideways",0.645,-0.003,-1.982,-0.15,53.74,0.003
+"Lodestar","Sideways",0.676,-0.008,-0.274,-0.16,54.67,0.008
+"Lodestar","Sideways",0.697,-0.011,0.852,-0.17,55.23,0.011
+"Lodestar","Sideways",0.721,-0.016,2.213,-0.18,55.86,0.016
+"Lodestar","Sideways",0.745,-0.019,3.560,-0.19,56.38,0.019
+"Lodestar","Sideways",0.768,-0.020,4.862,-0.20,56.80,0.020
+"Lodestar","Sideways",0.791,-0.020,6.145,-0.21,57.27,0.020
+"Lodestar","Sideways",0.816,-0.019,7.610,-0.22,57.54,0.019
+"Lodestar","Sideways",0.842,-0.016,9.072,-0.22,57.22,0.016
+"Lodestar","Sideways",0.867,-0.012,10.498,-0.21,57.06,0.012
+"Lodestar","Sideways",0.891,-0.007,11.871,-0.19,57.28,0.007
+"Lodestar","Sideways",0.917,0.003,13.356,-0.16,56.86,-0.003
+"Lodestar","Sideways",0.939,0.012,14.565,-0.12,53.90,-0.012
+"Lodestar","Sideways",0.959,0.015,15.661,-0.07,52.58,-0.015
+"Lodestar","Sideways",0.985,0.010,16.968,-0.02,47.57,-0.010
+"Lodestar","Sideways",1.008,-0.003,18.013,0.08,43.38,0.003
+"Lodestar","Sideways",1.031,-0.010,18.964,0.10,39.10,0.010
+"Lodestar","Sideways",1.055,-0.014,19.843,0.10,34.45,0.014
+"Lodestar","Sideways",1.078,-0.015,20.604,0.11,31.36,0.015
+"Lodestar","Sideways",1.101,-0.009,21.280,0.11,27.82,0.009
+"Lodestar","Sideways",1.126,0.004,21.914,0.06,24.04,-0.004
+"Lodestar","Sideways",1.152,-0.001,22.487,0.06,19.93,0.001
+"Lodestar","Sideways",1.182,-0.017,23.008,0.07,14.14,0.017
+"Lodestar","Sideways",1.206,-0.033,23.296,0.08,10.24,0.033
+"Lodestar","Sideways",1.228,-0.042,23.496,0.08,8.21,0.042
+"Lodestar","Sideways",1.250,-0.045,23.659,0.06,6.66,0.045
+"Lodestar","Sideways",1.272,-0.046,23.796,0.03,5.37,0.046
+"Lodestar","Sideways",1.299,-0.044,23.921,0.01,3.65,0.044
+"Lodestar","Sideways",1.320,-0.043,23.993,-0.01,2.96,0.043
+"Lodestar","Sideways",1.344,-0.035,24.052,-0.01,2.05,0.035
+"Lodestar","Sideways",1.367,-0.027,24.090,-0.00,1.34,0.027
+"Lodestar","Sideways",1.392,-0.020,24.114,0.00,0.78,0.020
+"Lodestar","Sideways",1.413,-0.016,24.126,0.01,0.43,0.016
+"Lodestar","Sideways",1.435,-0.013,24.132,0.01,0.17,0.013
+"Lodestar","Sideways",1.458,-0.012,24.133,0.01,0.01,0.012
+"Lodestar","Sideways",1.485,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.511,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.532,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.557,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.586,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.617,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.638,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.663,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.684,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.711,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.736,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.758,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.782,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.808,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.834,-0.012,24.133,0.01,0.00,0.012
+"Lodestar","Sideways",1.859,-0.012,24.133,0.01,0.00,0.012
 "Pedro, best settings","Sideways",0.012,-0.000,-23.999,-0.00,0.43,0.000
 "Pedro, best settings","Sideways",0.038,-0.002,-23.929,-0.01,5.00,0.002
 "Pedro, best settings","Sideways",0.063,-0.007,-23.745,-0.03,9.22,0.007
@@ -1068,129 +1064,129 @@ library,route,seconds,x,y,heading_deg,speed,off_in
 "Pedro, best settings","Sideways",1.808,-0.002,23.952,0.02,0.00,0.002
 "Lodestar","S-curve",0.012,-39.999,-20.000,-0.00,0.34,-0.000
 "Lodestar","S-curve",0.038,-39.940,-20.002,-0.01,4.39,-0.002
-"Lodestar","S-curve",0.063,-39.772,-20.006,-0.03,8.62,-0.007
-"Lodestar","S-curve",0.083,-39.567,-20.011,-0.05,11.77,-0.013
-"Lodestar","S-curve",0.108,-39.233,-20.019,-0.09,15.33,-0.024
-"Lodestar","S-curve",0.128,-38.901,-20.022,-0.14,17.77,-0.032
-"Lodestar","S-curve",0.154,-38.397,-20.012,-0.18,20.86,-0.033
-"Lodestar","S-curve",0.178,-37.863,-19.990,-0.18,23.67,-0.029
-"Lodestar","S-curve",0.198,-37.369,-19.965,-0.17,25.70,-0.025
-"Lodestar","S-curve",0.220,-36.766,-19.932,-0.16,27.94,-0.022
-"Lodestar","S-curve",0.253,-35.812,-19.873,-0.14,30.76,-0.026
-"Lodestar","S-curve",0.278,-35.020,-19.816,-0.13,32.62,-0.034
-"Lodestar","S-curve",0.302,-34.215,-19.754,-0.11,34.50,-0.051
-"Lodestar","S-curve",0.324,-33.444,-19.687,-0.11,35.80,-0.073
-"Lodestar","S-curve",0.349,-32.538,-19.596,-0.10,36.97,-0.101
-"Lodestar","S-curve",0.372,-31.682,-19.493,-0.09,37.94,-0.126
-"Lodestar","S-curve",0.394,-30.811,-19.370,-0.10,38.57,-0.151
-"Lodestar","S-curve",0.416,-29.990,-19.229,-0.10,38.60,-0.164
-"Lodestar","S-curve",0.438,-29.159,-19.048,-0.09,38.73,-0.156
-"Lodestar","S-curve",0.459,-28.346,-18.845,-0.04,39.23,-0.138
-"Lodestar","S-curve",0.484,-27.392,-18.587,0.00,39.77,-0.119
-"Lodestar","S-curve",0.517,-26.149,-18.209,-0.05,40.31,-0.088
-"Lodestar","S-curve",0.541,-25.224,-17.908,-0.09,40.76,-0.072
-"Lodestar","S-curve",0.564,-24.313,-17.596,-0.13,41.18,-0.063
-"Lodestar","S-curve",0.587,-23.418,-17.273,-0.16,41.54,-0.061
-"Lodestar","S-curve",0.620,-22.135,-16.778,-0.17,41.73,-0.064
-"Lodestar","S-curve",0.645,-21.199,-16.371,-0.15,41.73,-0.054
-"Lodestar","S-curve",0.676,-20.003,-15.815,-0.13,41.89,-0.045
-"Lodestar","S-curve",0.697,-19.232,-15.432,-0.13,42.12,-0.038
-"Lodestar","S-curve",0.721,-18.315,-14.956,-0.13,42.12,-0.035
-"Lodestar","S-curve",0.745,-17.433,-14.460,-0.09,42.25,-0.021
-"Lodestar","S-curve",0.768,-16.589,-13.972,-0.07,42.48,-0.017
-"Lodestar","S-curve",0.791,-15.774,-13.474,-0.07,42.47,-0.012
-"Lodestar","S-curve",0.816,-14.865,-12.884,-0.09,42.61,0.002
-"Lodestar","S-curve",0.842,-13.955,-12.283,-0.12,42.83,-0.000
-"Lodestar","S-curve",0.867,-13.070,-11.679,-0.12,42.95,-0.008
-"Lodestar","S-curve",0.891,-12.227,-11.083,-0.13,43.06,-0.020
-"Lodestar","S-curve",0.917,-11.328,-10.415,-0.14,43.11,-0.027
-"Lodestar","S-curve",0.939,-10.581,-9.829,-0.13,43.18,-0.025
-"Lodestar","S-curve",0.959,-9.894,-9.269,-0.11,43.27,-0.019
-"Lodestar","S-curve",0.985,-9.036,-8.540,-0.10,43.39,-0.005
-"Lodestar","S-curve",1.008,-8.285,-7.881,-0.08,43.51,0.009
-"Lodestar","S-curve",1.031,-7.535,-7.215,-0.07,43.62,0.016
-"Lodestar","S-curve",1.055,-6.762,-6.508,-0.05,43.74,0.027
-"Lodestar","S-curve",1.078,-6.025,-5.820,-0.04,43.85,0.036
-"Lodestar","S-curve",1.101,-5.295,-5.123,-0.03,43.95,0.047
-"Lodestar","S-curve",1.126,-4.517,-4.376,-0.02,44.06,0.054
-"Lodestar","S-curve",1.152,-3.698,-3.574,-0.01,44.16,0.062
-"Lodestar","S-curve",1.182,-2.734,-2.630,0.00,44.28,0.063
-"Lodestar","S-curve",1.206,-1.975,-1.885,0.00,44.36,0.059
-"Lodestar","S-curve",1.228,-1.283,-1.196,-0.00,44.43,0.061
-"Lodestar","S-curve",1.250,-0.591,-0.504,-0.00,44.50,0.061
-"Lodestar","S-curve",1.272,0.101,0.190,-0.01,44.56,0.063
-"Lodestar","S-curve",1.299,0.936,1.026,-0.01,44.63,0.065
-"Lodestar","S-curve",1.320,1.599,1.689,-0.01,44.68,0.066
-"Lodestar","S-curve",1.344,2.362,2.444,0.00,44.74,0.065
-"Lodestar","S-curve",1.367,3.111,3.182,0.01,44.79,0.067
-"Lodestar","S-curve",1.392,3.896,3.949,0.01,44.83,0.069
-"Lodestar","S-curve",1.413,4.574,4.603,0.01,44.87,0.071
-"Lodestar","S-curve",1.435,5.305,5.301,-0.00,44.91,0.075
-"Lodestar","S-curve",1.458,6.064,6.002,-0.02,44.96,0.071
-"Lodestar","S-curve",1.485,6.954,6.795,-0.04,45.00,0.058
-"Lodestar","S-curve",1.511,7.835,7.566,-0.05,45.06,0.049
-"Lodestar","S-curve",1.532,8.575,8.193,-0.05,45.13,0.038
-"Lodestar","S-curve",1.557,9.429,8.896,-0.06,45.18,0.026
-"Lodestar","S-curve",1.586,10.451,9.718,-0.07,45.28,0.019
-"Lodestar","S-curve",1.617,11.583,10.589,-0.07,45.42,0.011
-"Lodestar","S-curve",1.638,12.334,11.141,-0.07,45.53,0.004
-"Lodestar","S-curve",1.663,13.266,11.798,-0.06,45.72,-0.007
-"Lodestar","S-curve",1.684,14.086,12.344,-0.06,45.86,-0.022
-"Lodestar","S-curve",1.711,15.129,13.015,-0.05,46.02,-0.034
-"Lodestar","S-curve",1.736,16.089,13.611,-0.05,46.24,-0.036
-"Lodestar","S-curve",1.758,16.986,14.143,-0.04,46.44,-0.034
-"Lodestar","S-curve",1.782,17.940,14.680,-0.04,46.75,-0.031
-"Lodestar","S-curve",1.808,19.038,15.261,-0.02,47.04,-0.027
-"Lodestar","S-curve",1.834,20.139,15.807,-0.00,47.51,-0.021
-"Lodestar","S-curve",1.859,21.203,16.294,0.02,47.93,-0.018
-"Lodestar","S-curve",1.882,22.242,16.741,0.03,48.41,-0.011
-"Lodestar","S-curve",1.904,23.240,17.132,0.04,49.00,-0.010
-"Lodestar","S-curve",1.928,24.355,17.529,0.04,49.66,-0.015
-"Lodestar","S-curve",1.950,25.402,17.866,0.04,50.33,-0.023
-"Lodestar","S-curve",1.975,26.616,18.219,0.05,50.83,-0.032
-"Lodestar","S-curve",1.997,27.677,18.501,0.05,51.15,-0.036
-"Lodestar","S-curve",2.017,28.686,18.752,0.07,49.77,-0.029
-"Lodestar","S-curve",2.038,29.670,18.969,0.08,48.99,-0.028
-"Lodestar","S-curve",2.063,30.865,19.193,0.09,47.48,-0.033
-"Lodestar","S-curve",2.083,31.800,19.326,0.12,45.05,-0.057
-"Lodestar","S-curve",2.109,32.930,19.472,0.16,41.79,-0.075
-"Lodestar","S-curve",2.132,33.835,19.579,0.12,39.50,-0.080
-"Lodestar","S-curve",2.157,34.776,19.682,0.11,36.39,-0.076
-"Lodestar","S-curve",2.183,35.671,19.778,0.15,33.79,-0.058
-"Lodestar","S-curve",2.205,36.402,19.852,0.10,31.07,-0.036
-"Lodestar","S-curve",2.237,37.311,19.937,0.06,26.49,-0.001
-"Lodestar","S-curve",2.257,37.805,19.976,0.07,23.43,0.017
-"Lodestar","S-curve",2.278,38.259,19.994,0.07,19.84,0.020
-"Lodestar","S-curve",2.303,38.691,20.003,0.10,15.01,0.017
-"Lodestar","S-curve",2.326,38.990,20.005,0.14,11.17,0.013
-"Lodestar","S-curve",2.350,39.235,20.007,0.11,9.31,0.012
-"Lodestar","S-curve",2.376,39.467,20.008,0.08,8.88,0.010
-"Lodestar","S-curve",2.397,39.636,20.007,0.06,7.41,0.008
-"Lodestar","S-curve",2.420,39.783,20.007,0.05,4.94,0.007
-"Lodestar","S-curve",2.442,39.857,20.007,0.05,2.26,0.008
-"Lodestar","S-curve",2.465,39.909,20.007,0.05,2.16,0.007
-"Lodestar","S-curve",2.487,39.951,20.012,0.05,1.76,0.012
-"Lodestar","S-curve",2.513,39.987,20.027,0.04,1.40,0.027
-"Lodestar","S-curve",2.535,40.003,20.048,0.03,0.99,0.048
-"Lodestar","S-curve",2.558,40.014,20.062,0.03,0.59,0.062
-"Lodestar","S-curve",2.581,40.021,20.070,0.03,0.30,0.070
-"Lodestar","S-curve",2.604,40.024,20.073,0.03,0.10,0.073
-"Lodestar","S-curve",2.630,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.652,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.674,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.696,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.720,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.743,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.766,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.789,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.815,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.840,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.863,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.887,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.912,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.937,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.959,40.025,20.073,0.03,0.00,0.073
-"Lodestar","S-curve",2.982,40.025,20.073,0.03,0.00,0.073
+"Lodestar","S-curve",0.063,-39.772,-20.007,-0.03,8.64,-0.007
+"Lodestar","S-curve",0.083,-39.566,-20.013,-0.05,11.81,-0.014
+"Lodestar","S-curve",0.108,-39.233,-20.021,-0.09,15.21,-0.026
+"Lodestar","S-curve",0.128,-38.904,-20.020,-0.14,17.70,-0.030
+"Lodestar","S-curve",0.154,-38.402,-20.007,-0.17,20.71,-0.028
+"Lodestar","S-curve",0.178,-37.872,-19.979,-0.16,23.39,-0.017
+"Lodestar","S-curve",0.198,-37.387,-19.944,-0.15,25.32,-0.003
+"Lodestar","S-curve",0.220,-36.793,-19.899,-0.11,27.55,0.012
+"Lodestar","S-curve",0.253,-35.853,-19.823,-0.07,30.46,0.027
+"Lodestar","S-curve",0.278,-35.067,-19.758,-0.04,32.44,0.027
+"Lodestar","S-curve",0.302,-34.267,-19.690,-0.02,34.32,0.018
+"Lodestar","S-curve",0.324,-33.498,-19.621,-0.01,35.86,-0.000
+"Lodestar","S-curve",0.349,-32.589,-19.532,-0.01,37.16,-0.031
+"Lodestar","S-curve",0.372,-31.726,-19.437,-0.01,38.23,-0.064
+"Lodestar","S-curve",0.394,-30.846,-19.322,-0.02,38.86,-0.096
+"Lodestar","S-curve",0.416,-30.019,-19.188,-0.04,38.84,-0.118
+"Lodestar","S-curve",0.438,-29.179,-19.015,-0.05,39.17,-0.120
+"Lodestar","S-curve",0.459,-28.361,-18.818,-0.03,39.11,-0.109
+"Lodestar","S-curve",0.484,-27.418,-18.550,-0.03,39.30,-0.077
+"Lodestar","S-curve",0.517,-26.192,-18.156,0.00,39.86,-0.025
+"Lodestar","S-curve",0.541,-25.281,-17.840,-0.03,40.45,0.010
+"Lodestar","S-curve",0.564,-24.378,-17.520,-0.06,41.03,0.030
+"Lodestar","S-curve",0.587,-23.486,-17.195,-0.08,41.51,0.036
+"Lodestar","S-curve",0.620,-22.198,-16.706,-0.11,41.98,0.026
+"Lodestar","S-curve",0.645,-21.245,-16.317,-0.08,42.14,0.013
+"Lodestar","S-curve",0.676,-20.026,-15.786,-0.06,42.20,-0.008
+"Lodestar","S-curve",0.697,-19.246,-15.412,-0.06,42.16,-0.014
+"Lodestar","S-curve",0.721,-18.329,-14.936,-0.08,42.15,-0.010
+"Lodestar","S-curve",0.745,-17.446,-14.442,-0.08,42.19,0.001
+"Lodestar","S-curve",0.768,-16.607,-13.950,-0.07,42.38,0.011
+"Lodestar","S-curve",0.791,-15.796,-13.449,-0.07,42.46,0.021
+"Lodestar","S-curve",0.816,-14.880,-12.865,-0.08,42.68,0.026
+"Lodestar","S-curve",0.842,-13.968,-12.268,-0.10,42.78,0.020
+"Lodestar","S-curve",0.867,-13.085,-11.662,-0.12,42.95,0.014
+"Lodestar","S-curve",0.891,-12.241,-11.067,-0.13,43.06,0.001
+"Lodestar","S-curve",0.917,-11.338,-10.403,-0.12,43.13,-0.011
+"Lodestar","S-curve",0.939,-10.588,-9.820,-0.09,43.19,-0.014
+"Lodestar","S-curve",0.959,-9.899,-9.262,-0.06,43.25,-0.010
+"Lodestar","S-curve",0.985,-9.043,-8.531,-0.03,43.36,0.007
+"Lodestar","S-curve",1.008,-8.297,-7.867,-0.01,43.48,0.027
+"Lodestar","S-curve",1.031,-7.554,-7.196,0.00,43.61,0.043
+"Lodestar","S-curve",1.055,-6.781,-6.488,0.02,43.74,0.054
+"Lodestar","S-curve",1.078,-6.041,-5.804,0.03,43.84,0.059
+"Lodestar","S-curve",1.101,-5.306,-5.112,0.03,43.95,0.064
+"Lodestar","S-curve",1.126,-4.527,-4.367,0.02,44.05,0.067
+"Lodestar","S-curve",1.152,-3.707,-3.565,0.01,44.16,0.075
+"Lodestar","S-curve",1.182,-2.743,-2.623,0.00,44.27,0.075
+"Lodestar","S-curve",1.206,-1.983,-1.878,-0.01,44.35,0.070
+"Lodestar","S-curve",1.228,-1.286,-1.195,-0.01,44.42,0.063
+"Lodestar","S-curve",1.250,-0.591,-0.506,-0.02,44.49,0.060
+"Lodestar","S-curve",1.272,0.103,0.185,-0.02,44.55,0.058
+"Lodestar","S-curve",1.299,0.938,1.020,-0.02,44.62,0.059
+"Lodestar","S-curve",1.320,1.602,1.682,-0.02,44.67,0.059
+"Lodestar","S-curve",1.344,2.367,2.435,-0.01,44.73,0.055
+"Lodestar","S-curve",1.367,3.121,3.168,0.01,44.77,0.049
+"Lodestar","S-curve",1.392,3.915,3.926,0.03,44.82,0.039
+"Lodestar","S-curve",1.413,4.596,4.576,0.03,44.85,0.037
+"Lodestar","S-curve",1.435,5.326,5.273,0.02,44.89,0.040
+"Lodestar","S-curve",1.458,6.079,5.980,0.00,44.93,0.045
+"Lodestar","S-curve",1.485,6.956,6.787,-0.02,44.98,0.050
+"Lodestar","S-curve",1.511,7.828,7.567,-0.05,45.04,0.054
+"Lodestar","S-curve",1.532,8.563,8.198,-0.06,45.10,0.050
+"Lodestar","S-curve",1.557,9.413,8.906,-0.07,45.16,0.044
+"Lodestar","S-curve",1.586,10.435,9.727,-0.08,45.27,0.035
+"Lodestar","S-curve",1.617,11.569,10.596,-0.08,45.41,0.025
+"Lodestar","S-curve",1.638,12.320,11.148,-0.07,45.52,0.017
+"Lodestar","S-curve",1.663,13.253,11.803,-0.06,45.71,0.005
+"Lodestar","S-curve",1.684,14.071,12.350,-0.05,45.85,-0.009
+"Lodestar","S-curve",1.711,15.116,13.020,-0.04,46.03,-0.024
+"Lodestar","S-curve",1.736,16.079,13.612,-0.03,46.25,-0.030
+"Lodestar","S-curve",1.758,16.975,14.144,-0.02,46.43,-0.028
+"Lodestar","S-curve",1.782,17.927,14.684,-0.01,46.68,-0.022
+"Lodestar","S-curve",1.808,19.019,15.272,0.00,46.96,-0.009
+"Lodestar","S-curve",1.834,20.115,15.824,0.02,47.41,0.005
+"Lodestar","S-curve",1.859,21.172,16.318,0.04,47.83,0.017
+"Lodestar","S-curve",1.882,22.207,16.769,0.06,48.35,0.029
+"Lodestar","S-curve",1.904,23.202,17.163,0.07,48.92,0.033
+"Lodestar","S-curve",1.928,24.314,17.563,0.08,49.62,0.031
+"Lodestar","S-curve",1.950,25.360,17.901,0.08,50.31,0.024
+"Lodestar","S-curve",1.975,26.578,18.254,0.07,51.08,0.012
+"Lodestar","S-curve",1.997,27.647,18.532,0.07,51.53,0.002
+"Lodestar","S-curve",2.017,28.668,18.775,0.08,50.38,-0.003
+"Lodestar","S-curve",2.038,29.670,18.983,0.09,49.74,-0.014
+"Lodestar","S-curve",2.063,30.878,19.206,0.10,47.83,-0.022
+"Lodestar","S-curve",2.083,31.823,19.351,0.06,45.58,-0.036
+"Lodestar","S-curve",2.109,32.955,19.495,-0.02,42.63,-0.056
+"Lodestar","S-curve",2.132,33.871,19.598,0.02,39.70,-0.065
+"Lodestar","S-curve",2.157,34.816,19.688,0.07,36.13,-0.074
+"Lodestar","S-curve",2.183,35.720,19.790,0.15,34.08,-0.049
+"Lodestar","S-curve",2.205,36.441,19.881,0.16,30.92,-0.009
+"Lodestar","S-curve",2.237,37.357,19.994,0.05,27.37,0.054
+"Lodestar","S-curve",2.257,37.872,20.048,-0.01,24.63,0.087
+"Lodestar","S-curve",2.278,38.349,20.084,-0.04,21.06,0.107
+"Lodestar","S-curve",2.303,38.812,20.100,-0.04,16.27,0.111
+"Lodestar","S-curve",2.326,39.136,20.092,-0.05,11.88,0.098
+"Lodestar","S-curve",2.350,39.378,20.066,-0.04,8.72,0.069
+"Lodestar","S-curve",2.376,39.576,20.033,0.01,7.30,0.035
+"Lodestar","S-curve",2.397,39.713,20.011,0.03,6.24,0.012
+"Lodestar","S-curve",2.420,39.844,19.997,0.05,4.89,-0.002
+"Lodestar","S-curve",2.442,39.927,19.996,0.06,3.08,-0.004
+"Lodestar","S-curve",2.465,39.988,20.005,0.05,2.19,0.005
+"Lodestar","S-curve",2.487,40.019,20.028,0.05,1.50,0.028
+"Lodestar","S-curve",2.513,40.041,20.050,0.04,0.94,0.050
+"Lodestar","S-curve",2.535,40.053,20.061,0.04,0.56,0.061
+"Lodestar","S-curve",2.558,40.060,20.068,0.04,0.28,0.068
+"Lodestar","S-curve",2.581,40.063,20.071,0.04,0.08,0.071
+"Lodestar","S-curve",2.604,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.630,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.652,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.674,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.696,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.720,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.743,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.766,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.789,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.815,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.840,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.863,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.887,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.912,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.937,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.959,40.063,20.072,0.04,0.00,0.072
+"Lodestar","S-curve",2.982,40.063,20.072,0.04,0.00,0.072
 "Pedro, best settings","S-curve",0.012,-39.999,-20.000,-0.00,0.43,-0.000
 "Pedro, best settings","S-curve",0.038,-39.929,-20.002,-0.01,5.01,-0.002
 "Pedro, best settings","S-curve",0.063,-39.745,-20.007,-0.03,9.21,-0.008
@@ -1318,95 +1314,94 @@ library,route,seconds,x,y,heading_deg,speed,off_in
 "Pedro, best settings","S-curve",2.982,39.935,20.062,0.05,0.00,0.062
 "Lodestar","Tight curve",0.012,-29.999,-0.000,-0.00,0.34,-0.000
 "Lodestar","Tight curve",0.038,-29.940,-0.002,-0.01,4.39,-0.002
-"Lodestar","Tight curve",0.063,-29.772,-0.006,-0.03,8.62,-0.007
-"Lodestar","Tight curve",0.083,-29.567,-0.011,-0.05,11.78,-0.012
-"Lodestar","Tight curve",0.108,-29.233,-0.020,-0.09,15.37,-0.023
-"Lodestar","Tight curve",0.128,-28.899,-0.024,-0.13,17.91,-0.030
-"Lodestar","Tight curve",0.154,-28.390,-0.021,-0.17,21.10,-0.033
-"Lodestar","Tight curve",0.178,-27.849,-0.007,-0.18,23.95,-0.030
-"Lodestar","Tight curve",0.198,-27.349,0.009,-0.18,26.05,-0.026
-"Lodestar","Tight curve",0.220,-26.736,0.030,-0.17,28.40,-0.022
-"Lodestar","Tight curve",0.253,-25.762,0.065,-0.15,31.45,-0.024
-"Lodestar","Tight curve",0.278,-24.949,0.097,-0.13,33.46,-0.030
-"Lodestar","Tight curve",0.302,-24.122,0.133,-0.12,35.47,-0.042
-"Lodestar","Tight curve",0.324,-23.325,0.169,-0.11,37.00,-0.060
-"Lodestar","Tight curve",0.349,-22.382,0.217,-0.10,38.46,-0.085
-"Lodestar","Tight curve",0.372,-21.484,0.271,-0.10,39.73,-0.111
-"Lodestar","Tight curve",0.394,-20.564,0.339,-0.09,40.43,-0.135
-"Lodestar","Tight curve",0.416,-19.693,0.423,-0.07,40.73,-0.150
-"Lodestar","Tight curve",0.438,-18.807,0.544,-0.06,40.84,-0.142
-"Lodestar","Tight curve",0.459,-17.933,0.680,-0.06,41.51,-0.129
-"Lodestar","Tight curve",0.484,-16.900,0.852,-0.07,42.18,-0.118
-"Lodestar","Tight curve",0.517,-15.538,1.102,-0.07,42.99,-0.108
-"Lodestar","Tight curve",0.541,-14.522,1.306,-0.08,43.36,-0.105
-"Lodestar","Tight curve",0.564,-13.521,1.523,-0.09,43.71,-0.105
-"Lodestar","Tight curve",0.587,-12.539,1.753,-0.11,44.00,-0.109
-"Lodestar","Tight curve",0.620,-11.135,2.121,-0.10,43.82,-0.112
-"Lodestar","Tight curve",0.645,-10.105,2.428,-0.13,43.97,-0.108
-"Lodestar","Tight curve",0.676,-8.793,2.863,-0.09,43.79,-0.100
-"Lodestar","Tight curve",0.697,-7.953,3.174,-0.06,43.69,-0.088
-"Lodestar","Tight curve",0.721,-6.962,3.573,-0.04,43.49,-0.071
-"Lodestar","Tight curve",0.745,-6.009,3.995,-0.04,43.48,-0.050
-"Lodestar","Tight curve",0.768,-5.101,4.416,-0.04,43.48,-0.040
-"Lodestar","Tight curve",0.791,-4.229,4.854,-0.05,43.27,-0.028
-"Lodestar","Tight curve",0.816,-3.265,5.388,-0.08,43.22,-0.008
-"Lodestar","Tight curve",0.842,-2.312,5.942,-0.11,43.18,-0.004
-"Lodestar","Tight curve",0.867,-1.402,6.520,-0.11,43.11,0.002
-"Lodestar","Tight curve",0.891,-0.545,7.100,-0.13,43.11,-0.002
-"Lodestar","Tight curve",0.917,0.352,7.765,-0.15,42.81,-0.003
-"Lodestar","Tight curve",0.939,1.071,8.363,-0.15,42.32,0.011
-"Lodestar","Tight curve",0.959,1.712,8.942,-0.14,41.91,0.028
-"Lodestar","Tight curve",0.985,2.488,9.706,-0.12,41.86,0.052
-"Lodestar","Tight curve",1.008,3.149,10.404,-0.09,41.87,0.067
-"Lodestar","Tight curve",1.031,3.794,11.124,-0.06,42.15,0.068
-"Lodestar","Tight curve",1.055,4.437,11.910,-0.03,42.46,0.070
-"Lodestar","Tight curve",1.078,5.024,12.695,-0.02,42.84,0.073
-"Lodestar","Tight curve",1.101,5.581,13.514,-0.01,43.32,0.079
-"Lodestar","Tight curve",1.126,6.141,14.424,-0.01,43.90,0.085
-"Lodestar","Tight curve",1.152,6.693,15.433,-0.01,44.61,0.096
-"Lodestar","Tight curve",1.182,7.290,16.672,-0.01,45.53,0.108
-"Lodestar","Tight curve",1.206,7.719,17.684,-0.02,46.15,0.114
-"Lodestar","Tight curve",1.228,8.080,18.643,-0.02,46.92,0.120
-"Lodestar","Tight curve",1.250,8.415,19.629,-0.03,47.75,0.119
-"Lodestar","Tight curve",1.272,8.716,20.635,-0.05,47.05,0.115
-"Lodestar","Tight curve",1.299,9.005,21.818,-0.07,44.58,0.125
-"Lodestar","Tight curve",1.320,9.185,22.720,-0.06,42.87,0.138
-"Lodestar","Tight curve",1.344,9.355,23.711,-0.03,40.62,0.150
-"Lodestar","Tight curve",1.367,9.498,24.627,-0.06,38.06,0.147
-"Lodestar","Tight curve",1.392,9.607,25.499,-0.02,33.77,0.149
-"Lodestar","Tight curve",1.413,9.674,26.175,0.03,31.42,0.152
-"Lodestar","Tight curve",1.435,9.731,26.842,0.10,28.37,0.151
-"Lodestar","Tight curve",1.458,9.777,27.465,0.10,25.55,0.148
-"Lodestar","Tight curve",1.485,9.825,28.095,0.09,21.79,0.133
-"Lodestar","Tight curve",1.511,9.857,28.606,0.04,17.25,0.121
-"Lodestar","Tight curve",1.532,9.877,28.936,0.01,13.89,0.110
-"Lodestar","Tight curve",1.557,9.895,29.233,-0.01,10.96,0.098
-"Lodestar","Tight curve",1.586,9.901,29.495,-0.03,7.61,0.096
-"Lodestar","Tight curve",1.617,9.910,29.702,-0.03,5.67,0.089
-"Lodestar","Tight curve",1.638,9.920,29.804,-0.02,4.26,0.079
-"Lodestar","Tight curve",1.663,9.931,29.882,-0.02,2.38,0.069
-"Lodestar","Tight curve",1.684,9.942,29.919,-0.03,1.85,0.058
-"Lodestar","Tight curve",1.711,9.953,29.962,-0.04,1.58,0.047
-"Lodestar","Tight curve",1.736,9.964,29.998,-0.05,1.45,0.036
-"Lodestar","Tight curve",1.758,9.972,30.023,-0.05,0.92,0.028
-"Lodestar","Tight curve",1.782,9.979,30.038,-0.06,0.50,0.021
-"Lodestar","Tight curve",1.808,9.984,30.045,-0.06,0.19,0.016
-"Lodestar","Tight curve",1.834,9.986,30.047,-0.06,0.01,0.014
-"Lodestar","Tight curve",1.859,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",1.882,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",1.904,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",1.928,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",1.950,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",1.975,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",1.997,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",2.017,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",2.038,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",2.063,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",2.083,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",2.109,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",2.132,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",2.157,9.986,30.047,-0.06,0.00,0.014
-"Lodestar","Tight curve",2.183,9.986,30.047,-0.06,0.00,0.014
+"Lodestar","Tight curve",0.063,-29.772,-0.007,-0.03,8.65,-0.007
+"Lodestar","Tight curve",0.083,-29.566,-0.013,-0.05,11.81,-0.014
+"Lodestar","Tight curve",0.108,-29.232,-0.022,-0.09,15.27,-0.024
+"Lodestar","Tight curve",0.128,-28.901,-0.023,-0.13,17.81,-0.029
+"Lodestar","Tight curve",0.154,-28.396,-0.015,-0.17,20.88,-0.027
+"Lodestar","Tight curve",0.178,-27.860,0.006,-0.16,23.67,-0.016
+"Lodestar","Tight curve",0.198,-27.368,0.031,-0.14,25.69,-0.002
+"Lodestar","Tight curve",0.220,-26.764,0.064,-0.11,28.02,0.013
+"Lodestar","Tight curve",0.253,-25.802,0.115,-0.06,31.16,0.028
+"Lodestar","Tight curve",0.278,-24.995,0.155,-0.04,33.32,0.029
+"Lodestar","Tight curve",0.302,-24.171,0.195,-0.02,35.36,0.023
+"Lodestar","Tight curve",0.324,-23.374,0.231,-0.01,37.09,0.007
+"Lodestar","Tight curve",0.349,-22.427,0.275,-0.00,38.71,-0.023
+"Lodestar","Tight curve",0.372,-21.522,0.322,-0.01,39.99,-0.056
+"Lodestar","Tight curve",0.394,-20.595,0.382,-0.02,40.79,-0.089
+"Lodestar","Tight curve",0.416,-19.717,0.460,-0.03,40.75,-0.111
+"Lodestar","Tight curve",0.438,-18.824,0.572,-0.04,41.19,-0.112
+"Lodestar","Tight curve",0.459,-17.943,0.701,-0.05,41.60,-0.107
+"Lodestar","Tight curve",0.484,-16.912,0.875,-0.07,42.04,-0.093
+"Lodestar","Tight curve",0.517,-15.560,1.136,-0.09,42.66,-0.071
+"Lodestar","Tight curve",0.541,-14.556,1.353,-0.09,42.73,-0.052
+"Lodestar","Tight curve",0.564,-13.575,1.590,-0.02,43.17,-0.028
+"Lodestar","Tight curve",0.587,-12.608,1.835,0.02,43.61,-0.013
+"Lodestar","Tight curve",0.620,-11.210,2.210,0.05,44.08,-0.007
+"Lodestar","Tight curve",0.645,-10.175,2.513,-0.02,44.11,-0.006
+"Lodestar","Tight curve",0.676,-8.847,2.931,-0.10,44.18,-0.018
+"Lodestar","Tight curve",0.697,-7.991,3.226,-0.10,43.98,-0.026
+"Lodestar","Tight curve",0.721,-6.988,3.612,-0.12,43.65,-0.026
+"Lodestar","Tight curve",0.745,-6.027,4.025,-0.14,43.43,-0.014
+"Lodestar","Tight curve",0.768,-5.123,4.449,-0.14,43.38,-0.000
+"Lodestar","Tight curve",0.791,-4.257,4.893,-0.13,43.20,0.018
+"Lodestar","Tight curve",0.816,-3.290,5.422,-0.14,43.23,0.034
+"Lodestar","Tight curve",0.842,-2.336,5.975,-0.13,43.19,0.037
+"Lodestar","Tight curve",0.867,-1.420,6.547,-0.15,43.19,0.035
+"Lodestar","Tight curve",0.891,-0.555,7.118,-0.15,43.18,0.019
+"Lodestar","Tight curve",0.917,0.353,7.776,-0.13,43.05,0.005
+"Lodestar","Tight curve",0.939,1.092,8.368,-0.11,43.01,0.001
+"Lodestar","Tight curve",0.959,1.751,8.949,-0.08,42.71,0.007
+"Lodestar","Tight curve",0.985,2.539,9.723,-0.05,42.25,0.029
+"Lodestar","Tight curve",1.008,3.199,10.431,-0.01,42.06,0.048
+"Lodestar","Tight curve",1.031,3.836,11.163,0.02,42.32,0.061
+"Lodestar","Tight curve",1.055,4.473,11.959,0.05,42.65,0.072
+"Lodestar","Tight curve",1.078,5.061,12.749,0.06,43.03,0.075
+"Lodestar","Tight curve",1.101,5.619,13.573,0.07,43.50,0.079
+"Lodestar","Tight curve",1.126,6.177,14.489,0.07,44.10,0.087
+"Lodestar","Tight curve",1.152,6.724,15.508,0.06,44.83,0.104
+"Lodestar","Tight curve",1.182,7.311,16.759,0.04,45.78,0.124
+"Lodestar","Tight curve",1.206,7.735,17.784,0.02,46.64,0.138
+"Lodestar","Tight curve",1.228,8.093,18.754,0.00,47.39,0.146
+"Lodestar","Tight curve",1.250,8.425,19.752,-0.01,48.19,0.146
+"Lodestar","Tight curve",1.272,8.725,20.769,-0.04,47.48,0.142
+"Lodestar","Tight curve",1.299,9.022,21.974,-0.06,46.42,0.143
+"Lodestar","Tight curve",1.320,9.215,22.901,-0.06,43.71,0.144
+"Lodestar","Tight curve",1.344,9.388,23.907,-0.04,41.10,0.150
+"Lodestar","Tight curve",1.367,9.531,24.819,0.06,37.65,0.141
+"Lodestar","Tight curve",1.392,9.652,25.692,0.07,34.29,0.125
+"Lodestar","Tight curve",1.413,9.733,26.372,0.14,30.91,0.111
+"Lodestar","Tight curve",1.435,9.796,27.024,0.17,27.69,0.100
+"Lodestar","Tight curve",1.458,9.849,27.626,0.18,24.65,0.086
+"Lodestar","Tight curve",1.485,9.888,28.231,0.15,21.02,0.076
+"Lodestar","Tight curve",1.511,9.916,28.735,0.01,17.28,0.066
+"Lodestar","Tight curve",1.532,9.933,29.071,-0.07,14.18,0.058
+"Lodestar","Tight curve",1.557,9.941,29.372,-0.12,10.92,0.054
+"Lodestar","Tight curve",1.586,9.937,29.631,-0.14,7.48,0.061
+"Lodestar","Tight curve",1.617,9.932,29.820,-0.12,4.58,0.067
+"Lodestar","Tight curve",1.638,9.931,29.900,-0.11,3.12,0.069
+"Lodestar","Tight curve",1.663,9.937,29.959,-0.09,1.76,0.062
+"Lodestar","Tight curve",1.684,9.948,29.988,-0.08,1.17,0.052
+"Lodestar","Tight curve",1.711,9.957,30.010,-0.07,0.62,0.043
+"Lodestar","Tight curve",1.736,9.963,30.019,-0.06,0.29,0.037
+"Lodestar","Tight curve",1.758,9.966,30.022,-0.06,0.09,0.034
+"Lodestar","Tight curve",1.782,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",1.808,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",1.834,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",1.859,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",1.882,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",1.904,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",1.928,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",1.950,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",1.975,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",1.997,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",2.017,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",2.038,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",2.063,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",2.083,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",2.109,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",2.132,9.966,30.022,-0.06,0.00,0.034
+"Lodestar","Tight curve",2.157,9.966,30.022,-0.06,0.00,0.034
 "Pedro, best settings","Tight curve",0.012,-29.999,-0.000,-0.00,0.43,-0.000
 "Pedro, best settings","Tight curve",0.038,-29.929,-0.002,-0.01,5.01,-0.002
 "Pedro, best settings","Tight curve",0.063,-29.745,-0.007,-0.03,9.22,-0.008
@@ -1497,147 +1492,144 @@ library,route,seconds,x,y,heading_deg,speed,off_in
 "Pedro, best settings","Tight curve",2.109,10.070,30.180,0.12,0.15,-0.070
 "Pedro, best settings","Tight curve",2.132,10.068,30.178,0.12,0.12,-0.068
 "Lodestar","S-curve, turning",0.012,-39.999,-20.000,-0.00,0.34,-0.000
-"Lodestar","S-curve, turning",0.038,-39.940,-20.002,-0.01,4.39,-0.002
-"Lodestar","S-curve, turning",0.063,-39.772,-20.006,-0.03,8.61,-0.007
-"Lodestar","S-curve, turning",0.083,-39.567,-20.011,-0.05,11.76,-0.013
-"Lodestar","S-curve, turning",0.108,-39.234,-20.019,-0.08,15.32,-0.024
-"Lodestar","S-curve, turning",0.128,-38.902,-20.021,-0.12,17.74,-0.031
-"Lodestar","S-curve, turning",0.154,-38.399,-20.009,-0.13,20.81,-0.030
-"Lodestar","S-curve, turning",0.178,-37.867,-19.984,-0.10,23.58,-0.023
-"Lodestar","S-curve, turning",0.198,-37.376,-19.956,-0.05,25.57,-0.015
-"Lodestar","S-curve, turning",0.220,-36.776,-19.917,0.04,27.77,-0.007
-"Lodestar","S-curve, turning",0.253,-35.831,-19.848,0.24,30.38,0.000
-"Lodestar","S-curve, turning",0.278,-35.053,-19.781,0.49,31.97,0.003
-"Lodestar","S-curve, turning",0.302,-34.269,-19.708,0.81,33.39,-0.001
-"Lodestar","S-curve, turning",0.324,-33.528,-19.634,1.23,34.35,-0.009
-"Lodestar","S-curve, turning",0.349,-32.665,-19.537,1.84,35.06,-0.025
-"Lodestar","S-curve, turning",0.372,-31.863,-19.429,2.58,35.43,-0.034
-"Lodestar","S-curve, turning",0.394,-31.055,-19.303,3.45,35.52,-0.042
-"Lodestar","S-curve, turning",0.416,-30.304,-19.164,4.40,35.35,-0.040
-"Lodestar","S-curve, turning",0.438,-29.548,-18.996,5.53,35.21,-0.023
-"Lodestar","S-curve, turning",0.459,-28.813,-18.815,6.76,35.27,-0.004
-"Lodestar","S-curve, turning",0.484,-27.960,-18.590,8.36,35.40,0.018
-"Lodestar","S-curve, turning",0.517,-26.844,-18.277,10.59,35.89,0.038
-"Lodestar","S-curve, turning",0.541,-26.016,-18.032,12.35,36.10,0.044
-"Lodestar","S-curve, turning",0.564,-25.206,-17.776,14.16,36.13,0.049
-"Lodestar","S-curve, turning",0.587,-24.416,-17.509,16.03,36.36,0.053
-"Lodestar","S-curve, turning",0.620,-23.283,-17.102,18.81,36.54,0.053
-"Lodestar","S-curve, turning",0.645,-22.450,-16.778,20.97,36.63,0.054
-"Lodestar","S-curve, turning",0.676,-21.377,-16.333,23.80,37.08,0.052
-"Lodestar","S-curve, turning",0.697,-20.677,-16.027,25.65,37.44,0.048
-"Lodestar","S-curve, turning",0.721,-19.842,-15.639,27.85,37.72,0.044
-"Lodestar","S-curve, turning",0.745,-19.026,-15.236,30.01,38.07,0.044
-"Lodestar","S-curve, turning",0.768,-18.244,-14.834,32.07,38.38,0.040
-"Lodestar","S-curve, turning",0.791,-17.483,-14.423,34.11,38.50,0.036
-"Lodestar","S-curve, turning",0.816,-16.628,-13.935,36.45,38.72,0.034
-"Lodestar","S-curve, turning",0.842,-15.777,-13.431,38.80,38.89,0.027
-"Lodestar","S-curve, turning",0.867,-14.952,-12.913,41.12,39.04,0.024
-"Lodestar","S-curve, turning",0.891,-14.167,-12.397,43.35,39.22,0.023
-"Lodestar","S-curve, turning",0.917,-13.326,-11.820,45.80,39.27,0.024
-"Lodestar","S-curve, turning",0.939,-12.626,-11.314,47.90,39.22,0.029
-"Lodestar","S-curve, turning",0.959,-11.984,-10.835,49.89,39.10,0.034
-"Lodestar","S-curve, turning",0.985,-11.181,-10.211,52.42,39.11,0.045
-"Lodestar","S-curve, turning",1.008,-10.483,-9.642,54.66,39.11,0.061
-"Lodestar","S-curve, turning",1.031,-9.794,-9.065,56.88,39.00,0.076
-"Lodestar","S-curve, turning",1.055,-9.088,-8.454,59.21,38.86,0.095
-"Lodestar","S-curve, turning",1.078,-8.420,-7.865,61.44,38.63,0.109
-"Lodestar","S-curve, turning",1.101,-7.759,-7.274,63.69,38.38,0.120
-"Lodestar","S-curve, turning",1.126,-7.062,-6.650,66.09,38.09,0.122
-"Lodestar","S-curve, turning",1.152,-6.329,-5.988,68.62,37.84,0.119
-"Lodestar","S-curve, turning",1.182,-5.478,-5.214,71.55,37.58,0.107
-"Lodestar","S-curve, turning",1.206,-4.826,-4.616,73.73,36.38,0.093
-"Lodestar","S-curve, turning",1.228,-4.240,-4.071,75.64,36.34,0.081
-"Lodestar","S-curve, turning",1.250,-3.655,-3.526,77.53,36.31,0.066
-"Lodestar","S-curve, turning",1.272,-3.074,-2.980,79.42,36.21,0.052
-"Lodestar","S-curve, turning",1.299,-2.381,-2.318,81.73,36.11,0.038
-"Lodestar","S-curve, turning",1.320,-1.836,-1.792,83.57,36.01,0.028
-"Lodestar","S-curve, turning",1.344,-1.215,-1.191,85.67,36.01,0.016
-"Lodestar","S-curve, turning",1.367,-0.611,-0.599,87.72,35.93,0.008
-"Lodestar","S-curve, turning",1.392,0.011,0.023,89.87,35.88,0.008
-"Lodestar","S-curve, turning",1.413,0.538,0.562,91.69,36.00,0.017
-"Lodestar","S-curve, turning",1.435,1.099,1.148,93.62,36.06,0.035
-"Lodestar","S-curve, turning",1.458,1.674,1.744,95.58,36.00,0.052
-"Lodestar","S-curve, turning",1.485,2.343,2.425,97.85,35.99,0.066
-"Lodestar","S-curve, turning",1.511,2.997,3.093,100.10,35.95,0.083
-"Lodestar","S-curve, turning",1.532,3.548,3.637,101.96,36.12,0.087
-"Lodestar","S-curve, turning",1.557,4.186,4.252,104.08,36.19,0.086
-"Lodestar","S-curve, turning",1.586,4.946,4.977,106.63,36.30,0.086
-"Lodestar","S-curve, turning",1.617,5.788,5.760,109.41,36.72,0.081
-"Lodestar","S-curve, turning",1.638,6.351,6.265,111.22,37.00,0.071
-"Lodestar","S-curve, turning",1.663,7.051,6.876,113.44,37.38,0.053
-"Lodestar","S-curve, turning",1.684,7.667,7.397,115.34,37.65,0.033
-"Lodestar","S-curve, turning",1.711,8.453,8.050,117.73,38.03,0.009
-"Lodestar","S-curve, turning",1.736,9.175,8.644,119.92,38.29,-0.005
-"Lodestar","S-curve, turning",1.758,9.844,9.188,121.96,38.18,-0.013
-"Lodestar","S-curve, turning",1.782,10.547,9.747,124.13,38.25,-0.018
-"Lodestar","S-curve, turning",1.808,11.345,10.377,126.58,38.46,-0.013
-"Lodestar","S-curve, turning",1.834,12.130,10.984,129.03,37.95,-0.001
-"Lodestar","S-curve, turning",1.859,12.871,11.545,131.34,37.96,0.016
-"Lodestar","S-curve, turning",1.882,13.585,12.079,133.53,37.75,0.041
-"Lodestar","S-curve, turning",1.904,14.254,12.548,135.53,36.80,0.053
-"Lodestar","S-curve, turning",1.928,14.987,13.033,137.70,36.45,0.057
-"Lodestar","S-curve, turning",1.950,15.661,13.458,139.70,35.79,0.057
-"Lodestar","S-curve, turning",1.975,16.429,13.903,141.93,35.31,0.039
-"Lodestar","S-curve, turning",1.997,17.094,14.259,143.77,34.96,0.013
-"Lodestar","S-curve, turning",2.017,17.728,14.591,145.53,34.92,-0.008
-"Lodestar","S-curve, turning",2.038,18.364,14.918,147.31,34.80,-0.022
-"Lodestar","S-curve, turning",2.063,19.144,15.296,149.49,34.50,-0.044
-"Lodestar","S-curve, turning",2.083,19.789,15.584,151.25,34.48,-0.071
-"Lodestar","S-curve, turning",2.109,20.613,15.940,153.47,34.55,-0.100
-"Lodestar","S-curve, turning",2.132,21.331,16.240,155.39,34.65,-0.119
-"Lodestar","S-curve, turning",2.157,22.134,16.569,157.52,34.78,-0.129
-"Lodestar","S-curve, turning",2.183,22.977,16.905,159.65,34.99,-0.128
-"Lodestar","S-curve, turning",2.205,23.707,17.204,161.47,35.17,-0.105
-"Lodestar","S-curve, turning",2.237,24.747,17.606,163.96,35.63,-0.068
-"Lodestar","S-curve, turning",2.257,25.423,17.842,165.49,35.98,-0.051
-"Lodestar","S-curve, turning",2.278,26.149,18.071,167.04,36.53,-0.044
-"Lodestar","S-curve, turning",2.303,27.037,18.320,168.82,37.27,-0.047
-"Lodestar","S-curve, turning",2.326,27.877,18.531,170.38,38.10,-0.056
-"Lodestar","S-curve, turning",2.350,28.782,18.731,171.90,39.20,-0.072
-"Lodestar","S-curve, turning",2.376,29.782,18.918,173.35,40.52,-0.100
-"Lodestar","S-curve, turning",2.397,30.632,19.057,174.44,41.46,-0.126
-"Lodestar","S-curve, turning",2.420,31.598,19.198,175.53,41.07,-0.152
-"Lodestar","S-curve, turning",2.442,32.481,19.308,176.38,39.56,-0.177
-"Lodestar","S-curve, turning",2.465,33.380,19.398,177.16,39.07,-0.206
-"Lodestar","S-curve, turning",2.487,34.213,19.477,177.70,37.34,-0.224
-"Lodestar","S-curve, turning",2.513,35.126,19.538,178.19,34.26,-0.252
-"Lodestar","S-curve, turning",2.535,35.861,19.577,178.50,31.58,-0.273
-"Lodestar","S-curve, turning",2.558,36.549,19.615,178.74,28.41,-0.281
-"Lodestar","S-curve, turning",2.581,37.178,19.643,178.93,26.00,-0.288
-"Lodestar","S-curve, turning",2.604,37.727,19.665,179.12,22.75,-0.291
-"Lodestar","S-curve, turning",2.630,38.260,19.690,179.31,18.72,-0.284
-"Lodestar","S-curve, turning",2.652,38.643,19.719,179.44,15.55,-0.265
-"Lodestar","S-curve, turning",2.674,38.953,19.742,179.53,12.60,-0.249
-"Lodestar","S-curve, turning",2.696,39.200,19.758,179.59,10.39,-0.237
-"Lodestar","S-curve, turning",2.720,39.416,19.779,179.65,8.29,-0.218
-"Lodestar","S-curve, turning",2.743,39.582,19.798,179.68,6.57,-0.201
-"Lodestar","S-curve, turning",2.766,39.713,19.809,179.71,4.73,-0.190
-"Lodestar","S-curve, turning",2.789,39.799,19.820,179.72,2.61,-0.180
-"Lodestar","S-curve, turning",2.815,39.873,19.823,179.73,2.80,-0.177
-"Lodestar","S-curve, turning",2.840,39.941,19.821,179.74,2.43,-0.179
-"Lodestar","S-curve, turning",2.863,39.993,19.815,179.74,2.07,-0.185
-"Lodestar","S-curve, turning",2.887,40.031,19.808,179.73,1.22,-0.192
-"Lodestar","S-curve, turning",2.912,40.053,19.803,179.73,0.69,-0.197
-"Lodestar","S-curve, turning",2.937,40.064,19.799,179.73,0.30,-0.201
-"Lodestar","S-curve, turning",2.959,40.068,19.797,179.73,0.09,-0.203
-"Lodestar","S-curve, turning",2.982,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.006,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.028,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.052,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.074,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.105,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.128,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.151,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.174,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.199,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.219,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.243,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.265,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.287,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.312,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.333,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.356,40.068,19.797,179.73,0.00,-0.203
-"Lodestar","S-curve, turning",3.379,40.068,19.797,179.73,0.00,-0.203
+"Lodestar","S-curve, turning",0.038,-39.940,-20.002,-0.01,4.38,-0.002
+"Lodestar","S-curve, turning",0.063,-39.772,-20.007,-0.03,8.65,-0.007
+"Lodestar","S-curve, turning",0.083,-39.566,-20.013,-0.04,11.81,-0.014
+"Lodestar","S-curve, turning",0.108,-39.233,-20.021,-0.08,15.23,-0.026
+"Lodestar","S-curve, turning",0.128,-38.903,-20.021,-0.12,17.70,-0.031
+"Lodestar","S-curve, turning",0.154,-38.402,-20.006,-0.12,20.68,-0.028
+"Lodestar","S-curve, turning",0.178,-37.874,-19.976,-0.07,23.32,-0.015
+"Lodestar","S-curve, turning",0.198,-37.390,-19.939,-0.00,25.21,0.002
+"Lodestar","S-curve, turning",0.220,-36.801,-19.889,0.11,27.34,0.022
+"Lodestar","S-curve, turning",0.253,-35.870,-19.805,0.36,30.06,0.046
+"Lodestar","S-curve, turning",0.278,-35.098,-19.733,0.64,31.78,0.055
+"Lodestar","S-curve, turning",0.302,-34.319,-19.658,0.99,33.28,0.055
+"Lodestar","S-curve, turning",0.324,-33.577,-19.584,1.41,34.47,0.045
+"Lodestar","S-curve, turning",0.349,-32.708,-19.494,2.03,35.33,0.024
+"Lodestar","S-curve, turning",0.372,-31.893,-19.402,2.75,35.96,-0.003
+"Lodestar","S-curve, turning",0.394,-31.073,-19.292,3.62,36.07,-0.028
+"Lodestar","S-curve, turning",0.416,-30.310,-19.169,4.57,35.70,-0.043
+"Lodestar","S-curve, turning",0.438,-29.541,-19.016,5.70,35.53,-0.045
+"Lodestar","S-curve, turning",0.459,-28.802,-18.842,6.92,35.10,-0.032
+"Lodestar","S-curve, turning",0.484,-27.961,-18.611,8.51,34.80,-0.002
+"Lodestar","S-curve, turning",0.517,-26.874,-18.280,10.78,35.06,0.043
+"Lodestar","S-curve, turning",0.541,-26.068,-18.020,12.57,35.53,0.070
+"Lodestar","S-curve, turning",0.564,-25.269,-17.756,14.38,36.04,0.086
+"Lodestar","S-curve, turning",0.587,-24.479,-17.490,16.21,36.49,0.092
+"Lodestar","S-curve, turning",0.620,-23.336,-17.088,18.93,36.87,0.085
+"Lodestar","S-curve, turning",0.645,-22.487,-16.772,21.02,37.12,0.073
+"Lodestar","S-curve, turning",0.676,-21.398,-16.340,23.78,37.15,0.054
+"Lodestar","S-curve, turning",0.697,-20.695,-16.039,25.63,37.42,0.044
+"Lodestar","S-curve, turning",0.721,-19.858,-15.660,27.85,37.64,0.033
+"Lodestar","S-curve, turning",0.745,-19.041,-15.265,30.03,37.99,0.025
+"Lodestar","S-curve, turning",0.768,-18.258,-14.867,32.12,38.28,0.017
+"Lodestar","S-curve, turning",0.791,-17.498,-14.458,34.18,38.49,0.012
+"Lodestar","S-curve, turning",0.816,-16.641,-13.973,36.51,38.73,0.008
+"Lodestar","S-curve, turning",0.842,-15.790,-13.468,38.87,38.85,0.002
+"Lodestar","S-curve, turning",0.867,-14.966,-12.952,41.21,38.97,-0.000
+"Lodestar","S-curve, turning",0.891,-14.182,-12.438,43.47,39.11,-0.002
+"Lodestar","S-curve, turning",0.917,-13.343,-11.861,45.94,39.22,-0.000
+"Lodestar","S-curve, turning",0.939,-12.644,-11.357,48.05,39.23,0.005
+"Lodestar","S-curve, turning",0.959,-12.000,-10.876,50.03,39.21,0.011
+"Lodestar","S-curve, turning",0.985,-11.197,-10.249,52.55,39.12,0.024
+"Lodestar","S-curve, turning",1.008,-10.501,-9.680,54.80,39.05,0.042
+"Lodestar","S-curve, turning",1.031,-9.814,-9.103,57.04,38.98,0.059
+"Lodestar","S-curve, turning",1.055,-9.108,-8.492,59.37,38.77,0.078
+"Lodestar","S-curve, turning",1.078,-8.440,-7.908,61.60,38.53,0.090
+"Lodestar","S-curve, turning",1.101,-7.778,-7.322,63.84,38.27,0.097
+"Lodestar","S-curve, turning",1.126,-7.080,-6.700,66.22,38.09,0.097
+"Lodestar","S-curve, turning",1.152,-6.348,-6.038,68.72,37.86,0.095
+"Lodestar","S-curve, turning",1.182,-5.498,-5.265,71.59,37.12,0.083
+"Lodestar","S-curve, turning",1.206,-4.850,-4.670,73.71,36.49,0.071
+"Lodestar","S-curve, turning",1.228,-4.258,-4.128,75.62,36.46,0.054
+"Lodestar","S-curve, turning",1.250,-3.668,-3.585,77.50,36.45,0.034
+"Lodestar","S-curve, turning",1.272,-3.081,-3.039,79.39,36.41,0.015
+"Lodestar","S-curve, turning",1.299,-2.382,-2.375,81.65,36.33,-0.002
+"Lodestar","S-curve, turning",1.320,-1.834,-1.846,83.45,36.21,-0.012
+"Lodestar","S-curve, turning",1.344,-1.212,-1.241,85.54,36.11,-0.021
+"Lodestar","S-curve, turning",1.367,-0.611,-0.644,87.59,35.97,-0.024
+"Lodestar","S-curve, turning",1.392,0.009,-0.019,89.75,35.93,-0.020
+"Lodestar","S-curve, turning",1.413,0.534,0.524,91.59,35.97,-0.007
+"Lodestar","S-curve, turning",1.435,1.089,1.113,93.56,35.97,0.018
+"Lodestar","S-curve, turning",1.458,1.653,1.718,95.55,35.97,0.049
+"Lodestar","S-curve, turning",1.485,2.306,2.413,97.84,35.97,0.083
+"Lodestar","S-curve, turning",1.511,2.954,3.087,100.09,36.02,0.108
+"Lodestar","S-curve, turning",1.532,3.506,3.632,101.95,36.16,0.113
+"Lodestar","S-curve, turning",1.557,4.148,4.245,104.09,36.23,0.107
+"Lodestar","S-curve, turning",1.586,4.921,4.961,106.65,36.48,0.091
+"Lodestar","S-curve, turning",1.617,5.783,5.729,109.46,36.87,0.062
+"Lodestar","S-curve, turning",1.638,6.356,6.227,111.30,37.11,0.039
+"Lodestar","S-curve, turning",1.663,7.068,6.830,113.54,37.54,0.007
+"Lodestar","S-curve, turning",1.684,7.692,7.345,115.46,37.80,-0.023
+"Lodestar","S-curve, turning",1.711,8.487,7.992,117.89,38.08,-0.057
+"Lodestar","S-curve, turning",1.736,9.215,8.580,120.12,38.32,-0.079
+"Lodestar","S-curve, turning",1.758,9.887,9.124,122.18,38.52,-0.090
+"Lodestar","S-curve, turning",1.782,10.593,9.690,124.38,38.31,-0.092
+"Lodestar","S-curve, turning",1.808,11.391,10.323,126.89,38.55,-0.084
+"Lodestar","S-curve, turning",1.834,12.175,10.942,129.37,38.28,-0.063
+"Lodestar","S-curve, turning",1.859,12.917,11.516,131.70,38.25,-0.035
+"Lodestar","S-curve, turning",1.882,13.630,12.056,133.93,37.89,-0.003
+"Lodestar","S-curve, turning",1.904,14.300,12.542,136.01,37.22,0.023
+"Lodestar","S-curve, turning",1.928,15.035,13.037,138.19,36.73,0.034
+"Lodestar","S-curve, turning",1.950,15.714,13.458,140.14,35.96,0.029
+"Lodestar","S-curve, turning",1.975,16.489,13.893,142.31,35.31,0.000
+"Lodestar","S-curve, turning",1.997,17.158,14.247,144.18,35.15,-0.029
+"Lodestar","S-curve, turning",2.017,17.797,14.578,145.97,35.05,-0.053
+"Lodestar","S-curve, turning",2.038,18.438,14.901,147.77,34.99,-0.072
+"Lodestar","S-curve, turning",2.063,19.223,15.283,149.94,34.75,-0.091
+"Lodestar","S-curve, turning",2.083,19.870,15.580,151.69,34.75,-0.110
+"Lodestar","S-curve, turning",2.109,20.696,15.947,153.91,34.80,-0.128
+"Lodestar","S-curve, turning",2.132,21.418,16.254,155.81,34.90,-0.141
+"Lodestar","S-curve, turning",2.157,22.228,16.581,157.87,35.04,-0.153
+"Lodestar","S-curve, turning",2.183,23.075,16.925,159.99,35.24,-0.145
+"Lodestar","S-curve, turning",2.205,23.809,17.228,161.80,35.41,-0.117
+"Lodestar","S-curve, turning",2.237,24.852,17.640,164.27,35.79,-0.069
+"Lodestar","S-curve, turning",2.257,25.526,17.889,165.80,36.13,-0.037
+"Lodestar","S-curve, turning",2.278,26.252,18.128,167.34,36.70,-0.019
+"Lodestar","S-curve, turning",2.303,27.144,18.381,169.10,37.45,-0.017
+"Lodestar","S-curve, turning",2.326,27.992,18.583,170.62,38.35,-0.032
+"Lodestar","S-curve, turning",2.350,28.906,18.767,172.09,39.42,-0.064
+"Lodestar","S-curve, turning",2.376,29.914,18.936,173.51,40.67,-0.109
+"Lodestar","S-curve, turning",2.397,30.770,19.059,174.58,41.74,-0.148
+"Lodestar","S-curve, turning",2.420,31.744,19.180,175.67,41.11,-0.193
+"Lodestar","S-curve, turning",2.442,32.641,19.272,176.58,40.86,-0.234
+"Lodestar","S-curve, turning",2.465,33.569,19.362,177.42,39.81,-0.265
+"Lodestar","S-curve, turning",2.487,34.412,19.435,177.96,37.41,-0.286
+"Lodestar","S-curve, turning",2.513,35.319,19.504,178.41,33.86,-0.302
+"Lodestar","S-curve, turning",2.535,36.055,19.559,178.73,31.55,-0.305
+"Lodestar","S-curve, turning",2.558,36.734,19.604,178.99,27.72,-0.304
+"Lodestar","S-curve, turning",2.581,37.342,19.644,179.20,25.17,-0.295
+"Lodestar","S-curve, turning",2.604,37.867,19.683,179.38,21.77,-0.278
+"Lodestar","S-curve, turning",2.630,38.387,19.723,179.53,18.61,-0.255
+"Lodestar","S-curve, turning",2.652,38.762,19.755,179.58,15.30,-0.232
+"Lodestar","S-curve, turning",2.674,39.075,19.784,179.66,13.00,-0.209
+"Lodestar","S-curve, turning",2.696,39.323,19.807,179.76,10.21,-0.189
+"Lodestar","S-curve, turning",2.720,39.530,19.829,179.83,7.91,-0.169
+"Lodestar","S-curve, turning",2.743,39.685,19.845,179.85,6.14,-0.154
+"Lodestar","S-curve, turning",2.766,39.805,19.855,179.85,4.22,-0.145
+"Lodestar","S-curve, turning",2.789,39.883,19.862,179.82,2.43,-0.138
+"Lodestar","S-curve, turning",2.815,39.944,19.859,179.78,1.83,-0.141
+"Lodestar","S-curve, turning",2.840,39.980,19.853,179.74,1.10,-0.147
+"Lodestar","S-curve, turning",2.863,40.000,19.850,179.71,0.63,-0.150
+"Lodestar","S-curve, turning",2.887,40.010,19.847,179.69,0.28,-0.153
+"Lodestar","S-curve, turning",2.912,40.013,19.846,179.68,0.06,-0.154
+"Lodestar","S-curve, turning",2.937,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",2.959,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",2.982,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.006,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.028,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.052,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.074,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.105,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.128,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.151,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.174,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.199,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.219,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.243,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.265,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.287,40.014,19.846,179.67,0.00,-0.154
+"Lodestar","S-curve, turning",3.312,40.014,19.846,179.67,0.00,-0.154
 "Pedro, best settings","S-curve, turning",0.012,-39.999,-20.000,-0.00,0.43,-0.000
 "Pedro, best settings","S-curve, turning",0.038,-39.929,-20.002,-0.01,5.01,-0.002
 "Pedro, best settings","S-curve, turning",0.063,-39.746,-20.008,-0.02,9.07,-0.008

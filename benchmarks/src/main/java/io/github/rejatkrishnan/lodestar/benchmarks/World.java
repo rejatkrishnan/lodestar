@@ -16,7 +16,9 @@ final class World {
         /** A match day on which another robot shoves this one sideways part way along. */
         PUSHED,
         /** A tired battery, a much heavier robot, a slippery floor and slow loops. */
-        ROUGH_DAY
+        ROUGH_DAY,
+        /** A match day for a tall robot, which rocks on its wheels when it is pushed. */
+        TALL_ROBOT
     }
 
     final SimConfig config = new SimConfig();
@@ -27,8 +29,18 @@ final class World {
     private final Random random;
     private double loop = 0.010, jitter = 0;
 
+    /** A new robot on the day it is tuned. */
+    static World workshop(boolean tall) {
+        return new World(Kind.AS_TUNED, tall, 1);
+    }
+
     World(Kind kind, long day) {
+        this(kind, kind == Kind.TALL_ROBOT, day);
+    }
+
+    private World(Kind kind, boolean tall, long day) {
         random = new Random(day * 7919 + 13);
+        if (tall) makeTall();
         pushed = kind == Kind.PUSHED;
         if (kind != Kind.AS_TUNED) {
             boolean rough = kind == Kind.ROUGH_DAY;
@@ -42,12 +54,24 @@ final class World {
             for (int i = 0; i < 4; i++) config.motorStrength[i] *= between(0.95, 1.05);
             loop = rough ? between(0.020, 0.040) : between(0.008, 0.020);
             jitter = 0.4;
+            if (tall) {
+                config.rockFrequency *= between(0.9, 1.1);
+                config.rockShare *= between(0.85, 1.15);
+            }
         }
         hardware = new SimHardware(config, day);
         boolean asTuned = kind == Kind.AS_TUNED;
         hardware.pods.scaleError = asTuned ? 0 : between(-0.002, 0.002);
         hardware.pods.gyroScale = asTuned ? 0 : between(-0.001, 0.001);
         hardware.pods.gyroDrift = asTuned ? 0 : between(-0.0001, 0.0001);
+    }
+
+    /** Its weight is higher up and it rocks on its wheels, about as much as the first real robot that Lodestar drove. */
+    private void makeTall() {
+        config.comHeight = 0.17;
+        config.commandDelay = 0.020;
+        config.rockFrequency = 10.5;
+        config.rockShare = 1.4;
     }
 
     private double between(double low, double high) {

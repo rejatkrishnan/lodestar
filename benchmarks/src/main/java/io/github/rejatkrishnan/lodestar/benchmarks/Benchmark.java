@@ -15,8 +15,7 @@ public final class Benchmark {
     private static final int DAYS = 40;
 
     private final List<Route> routes = Route.all();
-    private final LodestarDriver lodestar;
-    private final PedroDriver pedro;
+    private final Rivals usual, tall;
 
     public static void main(String[] args) throws IOException {
         Locale.setDefault(Locale.US);
@@ -26,11 +25,30 @@ public final class Benchmark {
     }
 
     private Benchmark() {
-        // Each library tunes the same new robot with its own procedure.
-        lodestar = new LodestarDriver(new World(World.Kind.AS_TUNED, 1));
-        System.out.printf("Lodestar's auto-tuner took %.0f s of robot time.%n", lodestar.tuningSeconds);
-        pedro = new PedroDriver(new World(World.Kind.AS_TUNED, 1), lodestar.calibration);
-        System.out.printf("Pedro Pathing's Foresight Tuner took %.0f s of robot time: %s%n", pedro.tuningSeconds, pedro.tuned);
+        System.out.println("A new robot:");
+        usual = new Rivals(false);
+        System.out.println("A tall new robot that rocks on its wheels:");
+        tall = new Rivals(true);
+    }
+
+    /** Both libraries on one robot. Each tunes it with its own procedure while it is new. */
+    private final class Rivals {
+        final LodestarDriver lodestar;
+        final PedroDriver pedro;
+        final PedroDriver.Settings best;
+
+        Rivals(boolean tall) {
+            lodestar = new LodestarDriver(World.workshop(tall));
+            System.out.printf("Lodestar's auto-tuner took %.0f s of robot time.%n", lodestar.tuningSeconds);
+            pedro = new PedroDriver(World.workshop(tall), lodestar.calibration);
+            System.out.printf("Pedro Pathing's Foresight Tuner took %.0f s of robot time: %s%n", pedro.tuningSeconds, pedro.tuned);
+            best = improvePedro(pedro, tall ? World.Kind.TALL_ROBOT : World.Kind.MATCH_DAY);
+            System.out.println("Best settings found for Pedro Pathing: " + best);
+        }
+    }
+
+    private Rivals on(World.Kind kind) {
+        return kind == World.Kind.TALL_ROBOT ? tall : usual;
     }
 
     /** All the runs in one kind of conditions, for the two libraries that go in the charts. */
@@ -47,7 +65,7 @@ public final class Benchmark {
     }
 
     /** Tries settings Pedro Pathing's tuner leaves to the team, and keeps the ones that suit it best. */
-    private PedroDriver.Settings improvePedro() {
+    private PedroDriver.Settings improvePedro(PedroDriver pedro, World.Kind kind) {
         PedroDriver.Settings best = null;
         double bestScore = Double.MAX_VALUE;
         for (double power : new double[] {0.2, 0.3, 0.45, 0.7, 1.0}) {
@@ -57,19 +75,17 @@ public final class Benchmark {
                 s.brakeAggression = aggression;
                 pedro.settings = s;
                 double score = 0;
-                for (Route r : routes) for (Run run : race(pedro::drive, r, World.Kind.MATCH_DAY, 6)) score += run.time;
+                for (Route r : routes) for (Run run : race(pedro::drive, r, kind, 6)) score += run.time;
                 if (score < bestScore) {
                     bestScore = score;
                     best = s;
                 }
             }
         }
-        System.out.println("Best settings found for Pedro Pathing: " + best);
         return best;
     }
 
     private void go(File out) throws IOException {
-        PedroDriver.Settings best = improvePedro();
         try (PrintWriter csv = new PrintWriter(new File(out, "runs.csv"), "UTF-8")) {
             csv.println("conditions,library,route,day,arrived,seconds,furthest_off_in,typical_off_in,overshoot_in,"
                     + "end_error_in,end_error_deg,loop_micros,start_micros");
@@ -79,6 +95,8 @@ public final class Benchmark {
                 System.out.println(kind);
                 System.out.printf("%-24s %-20s %8s %8s %8s %8s %8s %8s %8s %8s%n",
                         "route", "library", "arrived", "seconds", "furthest", "typical", "past end", "end err", "us/loop", "us/start");
+                LodestarDriver lodestar = on(kind).lodestar;
+                PedroDriver pedro = on(kind).pedro;
                 double grip = lodestar.grip;
                 List<Run> ours = table(csv, kind, "Lodestar", lodestar::drive, days);
                 lodestar.grip = 0.8;
@@ -86,7 +104,7 @@ public final class Benchmark {
                 lodestar.grip = grip;
                 pedro.settings = new PedroDriver.Settings();
                 table(csv, kind, "Pedro, as tuned", pedro::drive, days);
-                pedro.settings = best;
+                pedro.settings = on(kind).best;
                 List<Run> theirs = table(csv, kind, "Pedro, best settings", pedro::drive, days);
                 kept.put(kind, Arrays.asList(ours, theirs));
             }
@@ -95,8 +113,8 @@ public final class Benchmark {
         try (PrintWriter csv = new PrintWriter(new File(out, "traces.csv"), "UTF-8")) {
             csv.println("library,route,seconds,x,y,heading_deg,speed,off_in");
             for (Route r : routes) {
-                traced.get(0).add(lodestar.drive(r, new World(World.Kind.MATCH_DAY, 100)));
-                traced.get(1).add(pedro.drive(r, new World(World.Kind.MATCH_DAY, 100)));
+                traced.get(0).add(usual.lodestar.drive(r, new World(World.Kind.MATCH_DAY, 100)));
+                traced.get(1).add(usual.pedro.drive(r, new World(World.Kind.MATCH_DAY, 100)));
                 trace(csv, NAMES[0], r, traced.get(0).get(traced.get(0).size() - 1));
                 trace(csv, NAMES[1], r, traced.get(1).get(traced.get(1).size() - 1));
             }
@@ -107,7 +125,9 @@ public final class Benchmark {
     private static final String[] NAMES = {"Lodestar", "Pedro, best settings"};
     private static final String[] SHOWN = {"Lodestar", "Pedro Pathing 3.0.2, best settings we found"};
     private static final String[] COLORS = {Charts.LODESTAR, Charts.PEDRO};
-    private static final String[] DAYS_SHOWN = {"As it was tuned", "Normal match day", "Shoved on the way", "Rough day"};
+    private static final String[] DAYS_SHOWN = {
+        "As it was tuned", "Normal match day", "Shoved on the way", "Rough day", "Tall robot that rocks"
+    };
 
     private interface Number {
         double of(Run r);
@@ -195,8 +215,8 @@ public final class Benchmark {
         c.map("biobuzz-routes.svg", "The four BIOBUZZ routes, seen from above",
                 "Dashed: the path. Lines: where the middle of each robot really went. Simulation, one normal match day.", plan, map);
 
-        Charts.Line without = new Charts.Line("Lodestar, odometry only", Charts.OTHER, CameraTrial.average(lodestar.calibration, false, 20));
-        Charts.Line with = new Charts.Line("Lodestar with a webcam", Charts.LODESTAR, CameraTrial.average(lodestar.calibration, true, 20));
+        Charts.Line without = new Charts.Line("Lodestar, odometry only", Charts.OTHER, CameraTrial.average(usual.lodestar.calibration, false, 20));
+        Charts.Line with = new Charts.Line("Lodestar with a webcam", Charts.LODESTAR, CameraTrial.average(usual.lodestar.calibration, true, 20));
         c.lines("camera.svg", "What the camera is for: finding itself again after a hit",
                 "Position error. At 15 s the robot is moved 3.7 in unnoticed. At 20 s the HIVE tips. Simulation, average of 20.",
                 "seconds", "inches between where it is and where it thinks it is", CameraTrial.SECONDS, 5, with, without);

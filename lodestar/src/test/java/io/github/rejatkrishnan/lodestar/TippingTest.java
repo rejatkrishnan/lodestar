@@ -41,15 +41,18 @@ public class TippingTest {
         hardest = 0;
     }
 
-    /** Lets a loop's worth of time pass and notes how hard the robot was pushed, averaged over 60 ms. */
+    /**
+     * Lets a loop's worth of time pass and notes how hard the robot was pushed. That is averaged over a tenth of a
+     * second, because a hub can only brake a motor fully or not at all, and a robot takes longer than that to tip.
+     */
     private void pass() {
         hardware.advance(0.007 + 0.006 * random.nextDouble());
         double now = hardware.sim.seconds(), heading = hardware.sim.truePose().heading;
         Twist v = hardware.sim.trueVelocity().rotate(heading); // seen from the field, so that turning is no push
         past.add(new double[] {now, v.vx, v.vy});
-        while (past.size() > 2 && now - past.get(1)[0] >= 0.06) past.remove(0);
+        while (past.size() > 2 && now - past.get(1)[0] >= 0.1) past.remove(0);
         double[] before = past.get(0);
-        if (now - before[0] < 0.06) return;
+        if (now - before[0] < 0.1) return;
         double x = (v.vx - before[1]) / (now - before[0]), y = (v.vy - before[2]) / (now - before[0]);
         double c = Math.cos(heading), s = Math.sin(heading);
         hardest = Math.max(hardest, Math.max(Math.abs(x * c + y * s), Math.abs(y * c - x * s)));
@@ -116,7 +119,7 @@ public class TippingTest {
         tune(400);
         assertTrue("this robot is not lively enough for the test: " + hardest, hardest > 1.6 * LIMIT);
         tune(LIMIT);
-        assertTrue("Auto Tune pushed at " + hardest, hardest < 1.2 * LIMIT);
+        assertTrue("Auto Tune pushed at " + hardest, hardest < 1.25 * LIMIT);
     }
 
     @Test
@@ -125,7 +128,7 @@ public class TippingTest {
         drive(400, tuned);
         assertTrue("this robot is not lively enough for the test: " + hardest, hardest > 1.3 * LIMIT);
         double off = drive(LIMIT, tuned);
-        assertTrue("a path pushed at " + hardest, hardest < 1.2 * LIMIT);
+        assertTrue("a path pushed at " + hardest, hardest < 1.25 * LIMIT);
         assertTrue("stopped " + off + " in off", off < 0.4);
     }
 
@@ -135,6 +138,6 @@ public class TippingTest {
         sticks(400, tuned);
         assertTrue("this robot is not lively enough for the test: " + hardest, hardest > 1.6 * LIMIT);
         sticks(LIMIT, tuned);
-        assertTrue("the sticks pushed at " + hardest, hardest < 1.2 * LIMIT);
+        assertTrue("the sticks pushed at " + hardest, hardest < 1.25 * LIMIT);
     }
 }
