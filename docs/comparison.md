@@ -18,7 +18,7 @@ Each bar is the furthest point of a drive, averaged over all drives. On a normal
 
 ![Share of drives that stayed this close to the path](../benchmarks/results/every-drive.svg)
 
-The furthest any Lodestar drive strayed on a match day was 0.35 inches. For Pedro it was 1.54 inches.
+The furthest any Lodestar drive strayed on a match day was 0.33 inches. For Pedro it was 1.54 inches.
 
 ![One BIOBUZZ drive](../benchmarks/results/along-one-route.svg)
 
@@ -63,7 +63,7 @@ The Pedro column describes the source code of version 3.0.2 and its Quickstart, 
 
 - **It is proven.** Teams have won matches with it. Lodestar is new.
 - **Speed on a normal day** is the same within 1%.
-- **After a shove**, its best settings stray 1.74 inches and Lodestar 1.77. On the longest BIOBUZZ route Pedro strays 1.8 and
+- **After a shove**, its best settings stray 1.74 inches and Lodestar 1.76. On the longest BIOBUZZ route Pedro strays 1.8 and
   Lodestar 2.8, because Lodestar was already using most of its grip for the bend. The worst single drive was 2.4 inches for
   Pedro and 3.4 for Lodestar.
 - **Heading at the end** is a little closer: 0.06 to 0.08 degrees, and 0.06 to 0.12 for Lodestar. Neither would be noticed on a field.
@@ -81,36 +81,36 @@ Averages over nine routes. "Best settings" are the best of 25 combinations we tr
 | **As it was tuned** | | | |
 | Seconds to arrive | 1.76 | 1.79 | 1.78 |
 | Furthest from the path, in | 0.09 | 0.57 | 0.57 |
-| Past the end, in | 0.02 | 0.03 | 0.02 |
+| Past the end, in | 0.03 | 0.02 | 0.02 |
 | Stops this far from the end, in | 0.05 | 0.15 | 0.16 |
 | **Normal match day** | | | |
 | Seconds to arrive | 1.79 | 1.82 | 1.81 |
 | Furthest from the path, in | 0.12 | 0.56 | 0.56 |
-| Past the end, in | 0.05 | 0.06 | 0.12 |
+| Past the end, in | 0.05 | 0.06 | 0.11 |
 | Stops this far from the end, in | 0.09 | 0.18 | 0.18 |
 | **Shoved on the way** | | | |
 | Seconds to arrive | 1.85 | 1.88 | 1.86 |
-| Furthest from the path, in | 1.77 | 1.94 | 1.74 |
-| Past the end, in | 0.07 | 0.07 | 0.11 |
+| Furthest from the path, in | 1.76 | 1.94 | 1.74 |
+| Past the end, in | 0.08 | 0.07 | 0.12 |
 | Stops this far from the end, in | 0.10 | 0.19 | 0.18 |
 | **Rough day** | | | |
 | Seconds to arrive | 1.96 | 2.12 | 2.07 |
 | Furthest from the path, in | 0.15 | 0.52 | 0.51 |
-| Past the end, in | 0.11 | 0.84 | 0.82 |
+| Past the end, in | 0.13 | 0.84 | 0.82 |
 | Stops this far from the end, in | 0.11 | 0.29 | 0.30 |
 
 On a normal match day, route by route:
 
 | Route | Seconds: Lodestar | Pedro, best | Furthest off, in: Lodestar | Pedro, best |
 |---|---|---|---|---|
-| BIOBUZZ: start to launching spot | 0.74 | 0.75 | 0.08 | 0.13 |
+| BIOBUZZ: start to launching spot | 0.74 | 0.75 | 0.08 | 0.14 |
 | BIOBUZZ: launching spot to LOADING ZONE | 2.86 | 2.86 | 0.13 | 1.29 |
 | BIOBUZZ: LOADING ZONE to far launching spot | 1.64 | 1.65 | 0.13 | 0.42 |
 | BIOBUZZ: launching spot to parking | 1.61 | 1.61 | 0.14 | 0.41 |
 | 48 inches straight | 1.28 | 1.29 | 0.11 | 0.22 |
 | 48 inches sideways | 1.28 | 1.31 | 0.09 | 0.21 |
 | S-curve | 2.35 | 2.38 | 0.11 | 0.81 |
-| Tight curve | 1.59 | 1.60 | 0.13 | 1.09 |
+| Tight curve | 1.59 | 1.60 | 0.12 | 1.09 |
 | S-curve while turning half way around | 2.80 | 2.80 | 0.19 | 0.45 |
 
 Every drive, 1,125 for each of the three columns, is in [`runs.csv`](../benchmarks/results/runs.csv).

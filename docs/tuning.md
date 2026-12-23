@@ -32,6 +32,9 @@ It finds, in this order:
 
 **It is good when** the last line says it strayed less than 1 inch.
 
+One of the automatic tests runs it on 60 different simulated robots: 15 to 42 pounds, 223 to 537 RPM motors, on grippy and
+slippery floors, and wired in every way.
+
 ### Correct the distance
 
 Odometry wheels are made very precisely, so most teams can skip this. Run **Lodestar 2: Test Drive** and push the robot

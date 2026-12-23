@@ -8,29 +8,29 @@
 <text x="139.6" y="76.5" font-size="13" fill="#191919" text-anchor="start">Pedro Pathing 3.0.2, best settings we found</text>
 <line x1="168.0" y1="94" x2="168.0" y2="318.0" stroke="#b8b8b8"/>
 <text x="168.0" y="335.0" font-size="12" fill="#666666" text-anchor="middle">0</text>
-<line x1="413.5" y1="94" x2="413.5" y2="318.0" stroke="#e8e8e8"/>
-<text x="413.5" y="335.0" font-size="12" fill="#666666" text-anchor="middle">1</text>
-<line x1="659.1" y1="94" x2="659.1" y2="318.0" stroke="#e8e8e8"/>
-<text x="659.1" y="335.0" font-size="12" fill="#666666" text-anchor="middle">2</text>
+<line x1="413.3" y1="94" x2="413.3" y2="318.0" stroke="#e8e8e8"/>
+<text x="413.3" y="335.0" font-size="12" fill="#666666" text-anchor="middle">1</text>
+<line x1="658.6" y1="94" x2="658.6" y2="318.0" stroke="#e8e8e8"/>
+<text x="658.6" y="335.0" font-size="12" fill="#666666" text-anchor="middle">2</text>
 <text x="740.0" y="335.0" font-size="12" fill="#666666" text-anchor="end">seconds</text>
 <text x="156.0" y="125.0" font-size="13" fill="#191919" text-anchor="end">As it was tuned</text>
-<path d="M168 104.0h428.1a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-428.1z" fill="#257de0"/>
-<text x="607.1" y="116.0" font-size="12" fill="#191919" text-anchor="start">1.76</text>
-<path d="M168 121.0h433.4a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-433.4z" fill="#f47230"/>
-<text x="612.4" y="133.0" font-size="12" fill="#191919" text-anchor="start">1.78</text>
+<path d="M168 104.0h427.0a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-427.0z" fill="#257de0"/>
+<text x="606.0" y="116.0" font-size="12" fill="#191919" text-anchor="start">1.76</text>
+<path d="M168 121.0h432.9a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-432.9z" fill="#f47230"/>
+<text x="611.9" y="133.0" font-size="12" fill="#191919" text-anchor="start">1.78</text>
 <text x="156.0" y="181.0" font-size="13" fill="#191919" text-anchor="end">Normal match day</text>
-<path d="M168 160.0h436.7a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-436.7z" fill="#257de0"/>
-<text x="615.7" y="172.0" font-size="12" fill="#191919" text-anchor="start">1.79</text>
-<path d="M168 177.0h439.4a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-439.4z" fill="#f47230"/>
-<text x="618.4" y="189.0" font-size="12" fill="#191919" text-anchor="start">1.81</text>
+<path d="M168 160.0h435.9a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-435.9z" fill="#257de0"/>
+<text x="614.9" y="172.0" font-size="12" fill="#191919" text-anchor="start">1.79</text>
+<path d="M168 177.0h439.1a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-439.1z" fill="#f47230"/>
+<text x="618.1" y="189.0" font-size="12" fill="#191919" text-anchor="start">1.81</text>
 <text x="156.0" y="237.0" font-size="13" fill="#191919" text-anchor="end">Shoved on the way</text>
-<path d="M168 216.0h449.9a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-449.9z" fill="#257de0"/>
-<text x="628.9" y="228.0" font-size="12" fill="#191919" text-anchor="start">1.85</text>
-<path d="M168 233.0h452.3a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-452.3z" fill="#f47230"/>
-<text x="631.3" y="245.0" font-size="12" fill="#191919" text-anchor="start">1.86</text>
+<path d="M168 216.0h449.3a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-449.3z" fill="#257de0"/>
+<text x="628.3" y="228.0" font-size="12" fill="#191919" text-anchor="start">1.85</text>
+<path d="M168 233.0h451.8a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-451.8z" fill="#f47230"/>
+<text x="630.8" y="245.0" font-size="12" fill="#191919" text-anchor="start">1.86</text>
 <text x="156.0" y="293.0" font-size="13" fill="#191919" text-anchor="end">Rough day</text>
-<path d="M168 272.0h477.0a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-477.0z" fill="#257de0"/>
-<text x="656.0" y="284.0" font-size="12" fill="#191919" text-anchor="start">1.96</text>
+<path d="M168 272.0h476.2a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-476.2z" fill="#257de0"/>
+<text x="655.2" y="284.0" font-size="12" fill="#191919" text-anchor="start">1.96</text>
 <path d="M168 289.0h504.0a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-504.0z" fill="#f47230"/>
 <text x="683.0" y="301.0" font-size="12" fill="#191919" text-anchor="start">2.07</text>
 </svg>
