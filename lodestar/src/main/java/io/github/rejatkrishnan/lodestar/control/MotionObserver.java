@@ -9,7 +9,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Twist;
  * <p>It does two jobs. First, it blends measured velocity with what the motor model expects, which
  * gives a clean velocity and also the leftover push that the model cannot explain: a dragging wheel, a
  * heavier robot, a tilted field. The follower cancels that push. Whenever the robot takes off, it also
- * finds out how much grip the floor has. Second, it plays the commands already
+ * finds out how much grip the floor has and where the robot pulls to by itself. Second, it plays the commands already
  * sent to the motors forward in time, so the follower steers the robot from where it is about to be
  * and not from where it was when the sensors were read.
  *
@@ -29,6 +29,10 @@ public final class MotionObserver {
     private double dx, dy, dw;
     private final AxisFilter fx = new AxisFilter(1), fy = new AxisFilter(1), fw = new AxisFilter(0.1);
     private final RockFinder finder = new RockFinder();
+
+    /** What the robot does by itself when it is pushed in another direction. */
+    final PullFinder pulls;
+
     private double lastTime = Double.NaN;
     private final double[] accel = new double[3];
 
@@ -74,6 +78,7 @@ public final class MotionObserver {
 
     public MotionObserver(DriveModel model) {
         this.model = model;
+        pulls = new PullFinder(model);
     }
 
     public void reset() {
@@ -112,6 +117,7 @@ public final class MotionObserver {
             fy.reset(vy);
             fw.reset(w);
             finder.reset(vx, vy);
+            pulls.reset(vx, vy, w);
             lastTime = time;
             return;
         }
@@ -127,11 +133,17 @@ public final class MotionObserver {
         finder.listen(measuredX, measuredY, accel, c, s, dt);
         fx.rocks = finder.rate(0);
         fy.rocks = finder.rate(1);
+        pulls.listen(measuredX, measuredY, measured.omega, accel, c, s, dt, fx.rocks, fy.rocks, driven && blockedFor == 0);
         fx.speed = rx;
         fy.speed = ry;
+        double motorsX = accel[0], motorsY = accel[1], motorsW = accel[2];
+        pulls.addTo(accel);
         fx.update(measuredX, accel[0], dt);
         fy.update(measuredY, accel[1], dt);
         fw.update(measured.omega, accel[2], dt);
+        accel[0] = motorsX;
+        accel[1] = motorsY;
+        accel[2] = motorsW;
         feelTheFloor(use, c, s, dt);
         fx.push = driven ? limit(fx.push, 0.35 * model.maxAccelX) : 0;
         fy.push = driven ? limit(fy.push, 0.35 * model.maxAccelY) : 0;
@@ -195,6 +207,11 @@ public final class MotionObserver {
         return floor;
     }
 
+    /** What it has learned about where the robot pulls to, see {@link DriveModel#pulls}. */
+    public double[][] pulls() {
+        return pulls.pulls();
+    }
+
     /** Plays the commands in flight forward from {@code from} to {@code to}. */
     public void predict(Pose pose, double from, double to) {
         predict(pose, from, to, to);
@@ -218,6 +235,7 @@ public final class MotionObserver {
             boolean driven = slot >= 0;
             WheelSolver.accelerationFrom(
                     model, driven ? powers[slot] : ZERO, driven ? volts[slot] : 12, pvx, pvy, pw, floor, accel);
+            pulls.addTo(accel);
             double mvx = pvx + (accel[0] + dx + pw * pvy) * dt / 2;
             double mvy = pvy + (accel[1] + dy - pw * pvx) * dt / 2;
             double mw = pw + (accel[2] + dw) * dt / 2;

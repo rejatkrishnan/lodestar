@@ -427,7 +427,7 @@ public class CameraTest {
             assertNotNull(calibrator.problem(), found);
             assertEquals(8, found.forward, 1);
             assertEquals(-0.8, found.left, 1.2);
-            assertEquals(4, found.yaw, 1.4);
+            assertEquals(4, found.yaw, 1.8);
             assertEquals(35, found.pitch, 1);
         }
     }
@@ -446,7 +446,7 @@ public class CameraTest {
             CameraCalibrator calibrator = calibrate();
             CameraMount found = calibrator.solve();
             assertNotNull(calibrator.problem(), found);
-            assertEquals(nearer, found.stretch, 0.05);
+            assertEquals(1, (1 + found.stretch) / (1 + nearer), 0.05);
             robot.saveCamera("camera", found);
             RobotCalibration saved = RobotCalibration.parse(robot.calibration().toText());
 

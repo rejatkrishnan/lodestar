@@ -12,6 +12,12 @@ public class SimConfig {
     public double comHeight = 0.13;
 
     /**
+     * How unevenly the four wheels stand on the floor, because the frame is a little twisted. With 0.3 the front left and
+     * back right wheels carry 30% less than their share, and the other two 30% more. With -0.3 it is the other way round.
+     */
+    public double twistedFrame = 0;
+
+    /**
      * How a robot rocks on its wheels when it is pushed: how often per second, how quickly that dies out (1 is at
      * once), and how much of a sudden push goes into rocking, compared with moving the whole robot. A tall robot
      * rocks more. The odometry wheels feel it, because they touch the floor.

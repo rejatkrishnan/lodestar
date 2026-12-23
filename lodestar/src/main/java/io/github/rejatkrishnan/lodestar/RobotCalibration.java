@@ -151,6 +151,14 @@ public final class RobotCalibration {
 
     // ---- Saving --------------------------------------------------------------------------------
 
+    /** What the robot does by itself when it is pushed, by the way it is pushed. A robot tuned before 0.6.0 has none of these. */
+    private static final String[] PULLS = {
+        "drive.pull.forward.turn", "drive.pull.backward.turn", "drive.pull.left.turn", "drive.pull.right.turn",
+        "drive.pull.forward.strafe", "drive.pull.backward.strafe", "drive.pull.left.forward", "drive.pull.right.forward"};
+
+    /** Where each of them is in {@link DriveModel#pulls}. */
+    private static final int[] PULLS_AXIS = {2, 2, 2, 2, 1, 1, 0, 0}, PULLS_PUSH = {0, 1, 2, 3, 0, 1, 2, 3};
+
     public Properties toProperties() {
         Properties p = new Properties();
         p.setProperty("version", outdated ? "1" : "2");
@@ -179,6 +187,11 @@ public final class RobotCalibration {
         put(p, "drive.maxBrake.forward", model.maxBrakeX);
         put(p, "drive.maxBrake.strafe", model.maxBrakeY);
         put(p, "drive.latency", model.latency);
+        double[][] pulls = model.pulls();
+        for (int i = 0; i < PULLS.length; i++) {
+            double pull = pulls[PULLS_AXIS[i]][PULLS_PUSH[i]];
+            if (pull != 0) put(p, PULLS[i], pull);
+        }
         if (hardestPush < Double.POSITIVE_INFINITY) put(p, "drive.maxPush", hardestPush);
         if (headingScale != 1) put(p, "heading.scale", headingScale);
         int i = 0;
@@ -212,6 +225,11 @@ public final class RobotCalibration {
                 number(p, "drive.maxAccel.forward"), number(p, "drive.maxAccel.strafe"),
                 number(p, "drive.maxAccel.turn"), number(p, "drive.maxBrake.forward"),
                 number(p, "drive.maxBrake.strafe"), number(p, "drive.latency"));
+        double[][] pulls = new double[3][4];
+        for (int i = 0; i < PULLS.length; i++) {
+            if (p.getProperty(PULLS[i]) != null) pulls[PULLS_AXIS[i]][PULLS_PUSH[i]] = number(p, PULLS[i]);
+        }
+        model = model.withPulls(pulls);
         if (!model.isPlausible()) throw new IllegalArgumentException("the drive numbers make no sense");
         Map<String, CameraMount> cameras = new LinkedHashMap<>(), camerasInCode = new LinkedHashMap<>();
         for (int i = 0; p.getProperty("camera." + i + ".name") != null; i++) {

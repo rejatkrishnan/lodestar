@@ -36,6 +36,7 @@ public class BeforeStartTest {
     /** Drives across the field and back twice, with a stop at each end. */
     private static final class Auto extends LodestarAuto {
         final LodestarRobot robot;
+        double stops = 2.5; // seconds
         boolean ownCodeTooEarly;
         Runnable ownCode = () -> {};
 
@@ -55,7 +56,7 @@ public class BeforeStartTest {
             Command[] all = new Command[8];
             for (int i = 0; i < 4; i++) {
                 all[2 * i] = robot.drive.follow(i % 2 == 0 ? out : back);
-                all[2 * i + 1] = waitSeconds(2.5);
+                all[2 * i + 1] = waitSeconds(stops);
             }
             return sequence(all);
         }
@@ -169,6 +170,20 @@ public class BeforeStartTest {
         hardware.spoilGyro(0.3); // 5 degrees by the end
         drive(auto);
         endsWhereItShould(0.8, 0.6);
+    }
+
+    /** The worse it is, the sooner the robot has to know. Most programs only stop for a moment. */
+    @Test
+    public void noticesAVeryWrongGyroAtAShortStop() {
+        for (double wrong : new double[] {0.8, -0.8}) {
+            Auto auto = new Auto(0);
+            auto.stops = 0.7;
+            init(auto, 0);
+            assertTrue(ready(auto, 2) > 0.4);
+            hardware.spoilGyro(wrong); // 10 degrees by the end
+            drive(auto);
+            endsWhereItShould(1, 1);
+        }
     }
 
     /** What a camera or the program has put right must not be put right a second time. */

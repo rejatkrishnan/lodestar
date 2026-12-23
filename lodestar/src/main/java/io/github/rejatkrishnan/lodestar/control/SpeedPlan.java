@@ -93,7 +93,7 @@ public final class SpeedPlan {
         solver.load(ux * v, uy * v, p.headingRate * v,
                 ux * v, uy * v, p.headingRate * v,
                 -uy * across, ux * across, p.headingAccel * v * v,
-                ux, uy, p.headingRate,
+                ux, uy, p.headingRate, 0,
                 0, 0, 0);
     }
 

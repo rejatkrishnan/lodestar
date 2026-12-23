@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.dashboard;
 
+import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -116,6 +117,7 @@ final class RunCheck {
         hits();
         wheels();
         floor();
+        frame();
         shaking();
         driving();
         beginnings();
@@ -423,6 +425,20 @@ final class RunCheck {
         add(Kind.LOOK, start, last, say("This floor is slippery. It has only %.0f%% of the grip of the floor where the robot was"
                 + " tuned", 100 * usualGrip), "Lodestar noticed and drives slower on it. If it is the same floor, clean the rollers of"
                 + " the wheels and the tiles. If you compete on this one, run Auto Tune here.");
+    }
+
+    /** Wheels that carry little weight slip first. The robot notices how that turns it. */
+    private void frame() {
+        float[] twist = table.column("twist");
+        if (twist == null || lame || usualGrip < SLIPPERY) return;
+        // Auto Tune looks at it closely. Without its word for it, a run has to show it more clearly.
+        double least = (twist[0] == 0 ? 1.75 : 1) * DriveModel.TWISTED;
+        if (Math.abs(twist[last]) < least) return;
+        String which = twist[last] > 0 ? "front left and back right" : "front right and back left";
+        add(Kind.LOOK, start, last, "The " + which + " wheels carry less of the robot's weight than the other two. So it turns a little"
+                + " by itself whenever it speeds up or brakes hard", "Lodestar steers against that, but it drives more exactly if you"
+                + " mend it. Put the robot on a flat floor and slide a sheet of paper under each wheel. If it slides easily under these"
+                + " two, the frame is twisted: loosen its screws, press all four wheels down, and tighten them again.");
     }
 
     // ---- Shaking -----------------------------------------------------------------------------------------

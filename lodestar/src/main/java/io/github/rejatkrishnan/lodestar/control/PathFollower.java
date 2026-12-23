@@ -89,7 +89,7 @@ public final class PathFollower {
         this.model = model;
         this.tuning = tuning;
         this.observer = new MotionObserver(model);
-        this.solver = new WheelSolver(model);
+        this.solver = new WheelSolver(model, observer.pulls);
     }
 
     /** Speed plans for one path. */
@@ -374,7 +374,7 @@ public final class PathFollower {
             solver.load(observer.pvx, observer.pvy, observer.pw,
                     ux * aim + wx * wantAcross, uy * aim + wy * wantAcross, wantTurn,
                     wx * a, wy * a, turnWithPath + fixTurn * scale,
-                    ux, uy, turnPerAlong,
+                    ux, uy, turnPerAlong, wantAccel,
                     observer.disturbanceX(), observer.disturbanceY(), observer.disturbanceTurn());
             // When the robot must brake and correct at once, both get the same share of the grip.
             boolean fits = solver.range(volts, SpeedPlan.LAUNCH * path.grip(), 1.0) && solver.lo <= mustBrake * scale;
@@ -464,6 +464,11 @@ public final class PathFollower {
     /** Grip of this floor compared with the one the robot was tuned on. 1 means the same. */
     public double floorGrip() {
         return observer.floor();
+    }
+
+    /** Whether the robot stands unevenly on its wheels, as far as it has noticed by now, see {@link DriveModel#twist}. */
+    public double twist() {
+        return DriveModel.twist(observer.pulls());
     }
 
     /** How close to its place a robot rests, in inches and radians, and how far off it goes back to work. */
@@ -569,7 +574,7 @@ public final class PathFollower {
             solver.load(observer.pvx, observer.pvy, observer.pw,
                     wantVx * c + wantVy * sn, -wantVx * sn + wantVy * c, wantW,
                     rx * scale, ry * scale, aw * scale,
-                    0, 0, 0,
+                    0, 0, 0, 0,
                     observer.disturbanceX(), observer.disturbanceY(), observer.disturbanceTurn());
             if (solver.range(volts, 2, 1.01)) break; // the grip is taken care of above, so this is about the battery
             scale *= 0.75;

@@ -6,10 +6,12 @@ import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
+import io.github.rejatkrishnan.lodestar.control.MotionObserver;
 import io.github.rejatkrishnan.lodestar.control.MotorDriver;
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.hardware.Csv;
 import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
@@ -82,6 +84,7 @@ public final class AutoTuner {
 
     // Latest readings, with the pod directions found so far applied.
     private double now, dt, volts, f, r, l, h;
+    private double[] toWheels = new double[4]; // the powers sent last, as if none of the wheels were reversed
     private boolean twoForward;
     private double headingGoal;
     private double lean; // in degrees
@@ -173,13 +176,16 @@ public final class AutoTuner {
     /** The raw measurements, for anyone who wants to look at them later. */
     private void writeTo(Appendable out) throws IOException {
         String[] names = {"forward", "left", "turn"};
-        StringBuilder b = new StringBuilder("test,run,seconds,power,volts,position,lean,Lodestar " + Lodestar.VERSION + "\n");
+        StringBuilder b = new StringBuilder("test,run,seconds,power,volts,position,lean,forwardSpeed,leftSpeed,turnSpeed,"
+                + "frontLeft,frontRight,backLeft,backRight,Lodestar " + Lodestar.VERSION + "\n");
         for (int a = 0; a < 3; a++) {
             Log d = logs[a];
             for (int run = 0; run < d.starts.size(); run++) {
                 for (int i = d.starts.get(run); i < d.end(run); i++) {
                     b.append(names[a]).append(',').append(run);
-                    for (double v : new double[] {d.t[i] - logs[0].t[0], d.u[i], d.v[i], d.x[i], d.lean[i]}) {
+                    for (double v : new double[] {d.t[i] - logs[0].t[0], d.u[i], d.v[i], d.x[i], d.lean[i], d.speed[0][i],
+                            d.speed[1][i], Math.toDegrees(d.speed[2][i]), d.wheels[0][i], d.wheels[1][i], d.wheels[2][i],
+                            d.wheels[3][i]}) {
                         b.append(',');
                         Csv.number(b, v);
                     }
@@ -240,8 +246,8 @@ public final class AutoTuner {
         double[] p = {forward - left - turn, forward + left + turn, forward + left - turn, forward - left + turn};
         double max = 1;
         for (double v : p) max = Math.max(max, Math.abs(v));
-        for (int i = 0; i < 4; i++) p[i] *= (motorReversed[i] ? -1 : 1) / max;
-        wheels.setPowers(p[0], p[1], p[2], p[3]);
+        for (int i = 0; i < 4; i++) p[i] /= max;
+        send(p);
     }
 
     private void fail(String message) {
@@ -560,6 +566,7 @@ public final class AutoTuner {
         double[] p = new double[4];
         for (int i = 0; i < 4; i++) p[i] = motorReversed[i] ? -w[i] : w[i];
         wheels.setPowers(p[0], p[1], p[2], p[3]);
+        toWheels = w;
     }
 
     /**
@@ -693,10 +700,9 @@ public final class AutoTuner {
                 if (sent == 0) hold = 0;
             }
             lastSent = sent;
+            drive(axis == 0 ? sent : 0, axis == 1 ? sent : 0, sent == 0 ? 0 : axis == 2 ? sent : hold);
             // A motor that rolls freely feels only its own volts, and those are a guess.
-            logs[axis].add(now, felt, volts, x, lean, Math.abs(felt - sent) > 0.02);
-            if (sent == 0) wheels.setPowers(0, 0, 0, 0);
-            else drive(axis == 0 ? sent : 0, axis == 1 ? sent : 0, axis == 2 ? sent : hold);
+            logs[axis].add(now, felt, volts, x, lean, Math.abs(felt - sent) > 0.02, tracker.velocity(), toWheels);
             if (!braking && elapsed() > 0.8 && Math.abs(x) < (axis == 2 ? 0.2 : 1) && Math.abs(power) > 0.5) {
                 fail("The robot did not move. Check the battery and that nothing is in the way.");
                 return true;
@@ -715,7 +721,7 @@ public final class AutoTuner {
                     : MotorDriver.gently(-Math.signum(moving) * volts, moving, rough[0], rough[1], little);
             double sent = driver.power(wanted, back, volts);
             drive(axis == 0 ? sent : 0, axis == 1 ? sent : 0, 0);
-            logs[axis].add(now, sent, volts, x, lean, true);
+            logs[axis].add(now, sent, volts, x, lean, true, tracker.velocity(), toWheels);
             landed = lean < DOWN || now - liftedAt > 1;
             lastLean = lean;
             brakeAt = now;
@@ -790,6 +796,7 @@ public final class AutoTuner {
         double[] t = new double[4096], u = new double[4096], v = new double[4096], x = new double[4096];
         double[] lean = new double[4096];
         boolean[] guess = new boolean[4096]; // the motors rolled freely, so nobody knows which volts they felt
+        double[][] speed = new double[3][4096], wheels = new double[4][4096]; // ahead, left and turning, and the power of each wheel
         int n;
         final List<Integer> starts = new ArrayList<>();
         final List<Integer> spoiled = new ArrayList<>(); // runs in which the wheels lifted
@@ -815,7 +822,8 @@ public final class AutoTuner {
             return Math.abs(after - before) / ((t[to] - t[from]) / 2);
         }
 
-        void add(double time, double power, double volts, double position, double leaning, boolean guessed) {
+        void add(double time, double power, double volts, double position, double leaning, boolean guessed, Twist moves,
+                double[] powers) {
             if (n == t.length) {
                 t = Arrays.copyOf(t, n * 2);
                 u = Arrays.copyOf(u, n * 2);
@@ -823,6 +831,8 @@ public final class AutoTuner {
                 x = Arrays.copyOf(x, n * 2);
                 lean = Arrays.copyOf(lean, n * 2);
                 guess = Arrays.copyOf(guess, n * 2);
+                for (int k = 0; k < 3; k++) speed[k] = Arrays.copyOf(speed[k], n * 2);
+                for (int k = 0; k < 4; k++) wheels[k] = Arrays.copyOf(wheels[k], n * 2);
             }
             t[n] = time;
             u[n] = power;
@@ -830,6 +840,10 @@ public final class AutoTuner {
             x[n] = position;
             lean[n] = leaning;
             guess[n] = guessed;
+            speed[0][n] = moves.vx;
+            speed[1][n] = moves.vy;
+            speed[2][n] = moves.omega;
+            for (int k = 0; k < 4; k++) wheels[k][n] = powers[k];
             n++;
         }
 
@@ -1035,9 +1049,29 @@ public final class AutoTuner {
             fail("The measurements do not add up. Check that every wheel turns freely, then tune again.");
             return;
         }
+        model = model.withPulls(pulls());
         result = robot.calibration().withDrive(motorReversed, pods(), model).withOdometry(robot.odometryKind())
                 .withHardestPush(staysDownUpTo());
         robot.tuning().staysDownUpTo(staysDownUpTo());
+    }
+
+    /**
+     * Plays the test runs to the part of Lodestar that watches the robot while it drives. That finds out what the robot does by
+     * itself when it is pushed, see {@link DriveModel#pulls}.
+     */
+    private double[][] pulls() {
+        MotionObserver observer = new MotionObserver(model);
+        for (Log d : logs) {
+            for (int run = 0; run < d.starts.size(); run++) {
+                if (d.spoiled.contains(run)) continue;
+                observer.reset();
+                for (int i = d.starts.get(run); i < d.end(run); i++) {
+                    observer.measure(d.t[i], new Twist(d.speed[0][i], d.speed[1][i], d.speed[2][i]));
+                    observer.sent(d.t[i], new double[] {d.wheels[0][i], d.wheels[1][i], d.wheels[2][i], d.wheels[3][i]}, d.v[i]);
+                }
+            }
+        }
+        return observer.pulls();
     }
 
     /**
@@ -1194,6 +1228,11 @@ public final class AutoTuner {
                     staysDownUpTo()));
         }
         out.add(String.format(Locale.US, "Reaction time: %.0f ms", model.latency * 1000));
+        if (Math.abs(model.twist()) > DriveModel.TWISTED) {
+            out.add("The " + (model.twist() > 0 ? "front left and back right" : "front right and back left") + " wheels carry less"
+                    + " weight than the other two. Lodestar makes up for that, but look if the frame is twisted: slide a sheet of"
+                    + " paper under each wheel.");
+        }
         out.add(String.format(Locale.US, "Test path: strayed %.2f in at most, stopped %.2f in from the end",
                 testError, testEnd));
         out.addAll(notes);

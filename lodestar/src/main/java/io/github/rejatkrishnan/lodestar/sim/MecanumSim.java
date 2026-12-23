@@ -113,10 +113,13 @@ public final class MecanumSim implements Drivetrain, Clock {
         double weight = c.mass * GRAVITY;
         double front = pitch.step(ax, c.comHeight, c.halfWheelbase, c.comForward);
         double left = roll.step(ay, c.comHeight, c.halfTrack, c.comLeft);
+        // A twisted frame stands on two wheels more than on the others, until one of those carries nothing at all.
+        double twisted = c.twistedFrame == 0 ? 0
+                : Math.max(Math.abs(front - left) - 1, Math.min(1 - Math.abs(front + left), c.twistedFrame));
 
         for (int i = 0; i < 4; i++) {
             double px = FRONT[i] * c.halfWheelbase, py = SIDE[i] * c.halfTrack;
-            double load = Math.max(0, weight / 4 * (1 + FRONT[i] * front + SIDE[i] * left));
+            double load = Math.max(0, weight / 4 * (1 + FRONT[i] * front + SIDE[i] * left - FRONT[i] * SIDE[i] * twisted));
 
             double back = voltsPerSpeed * wheel[i], given = power[i] * volts;
             double amps = (given - back) / resistance;

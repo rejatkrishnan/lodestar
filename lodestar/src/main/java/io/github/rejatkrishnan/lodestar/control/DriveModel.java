@@ -33,6 +33,8 @@ public final class DriveModel {
      */
     public final double pivotForward, pivotLeft;
 
+    private final double[][] pulls;
+
     public DriveModel(
             double kSx, double kSy, double kSw,
             double kVx, double kVy, double kVw,
@@ -41,7 +43,7 @@ public final class DriveModel {
             double maxBrakeX, double maxBrakeY,
             double latency) {
         this(kSx, kSy, kSw, kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW, maxBrakeX, maxBrakeY,
-                latency, 0, 0);
+                latency, 0, 0, new double[3][4]);
     }
 
     private DriveModel(
@@ -50,7 +52,7 @@ public final class DriveModel {
             double kAx, double kAy, double kAw,
             double maxAccelX, double maxAccelY, double maxAccelW,
             double maxBrakeX, double maxBrakeY,
-            double latency, double pivotForward, double pivotLeft) {
+            double latency, double pivotForward, double pivotLeft, double[][] pulls) {
         this.kSx = kSx;
         this.kSy = kSy;
         this.kSw = kSw;
@@ -68,12 +70,48 @@ public final class DriveModel {
         this.latency = latency;
         this.pivotForward = pivotForward;
         this.pivotLeft = pivotLeft;
+        this.pulls = pulls;
     }
 
     /** The same robot, when it turns around a point this far in front of and left of its position. */
     public DriveModel withPivot(double forward, double left) {
         return new DriveModel(kSx, kSy, kSw, kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW,
-                maxBrakeX, maxBrakeY, latency, forward, left);
+                maxBrakeX, maxBrakeY, latency, forward, left, pulls);
+    }
+
+    /** The same robot, when it pulls to the side like this, see {@link #pulls}. */
+    public DriveModel withPulls(double[][] pulls) {
+        double[][] copy = {pulls[0].clone(), pulls[1].clone(), pulls[2].clone()};
+        return new DriveModel(kSx, kSy, kSw, kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW,
+                maxBrakeX, maxBrakeY, latency, pivotForward, pivotLeft, copy);
+    }
+
+    /**
+     * What the robot does by itself when it is pushed in another direction, for example because one of its wheels stands on the
+     * floor more lightly than the others. The first row is about moving ahead, the second about moving to the left and the third
+     * about turning to the left. In each row are the volts for each volt of the hardest push forward, backward, to the left and to
+     * the right. With 0.2 in the third row, first number, a robot that takes off forward as hard as it can also turns to the left,
+     * as if a fifth of the push went into turning. With a gentle push it does not.
+     */
+    public double[][] pulls() {
+        return new double[][] {pulls[0].clone(), pulls[1].clone(), pulls[2].clone()};
+    }
+
+    /** A {@link #twist} of this much, one way or the other, is worth mending. */
+    public static final double TWISTED = 0.04;
+
+    /**
+     * Whether the robot stands unevenly on its four wheels, judged by how it turns when it is pushed. Near 0 it stands well. Above
+     * 0 the front left and back right wheels carry less of its weight than the other two, and below 0 they carry more.
+     */
+    public double twist() {
+        return twist(pulls);
+    }
+
+    /** Wheels that carry little slip first. So the robot turns one way when it is pushed ahead or back, and the other way sideways. */
+    static double twist(double[][] pulls) {
+        double[] turns = pulls[2];
+        return (turns[0] - turns[1] - turns[2] + turns[3]) / 4;
     }
 
     /**
@@ -115,6 +153,7 @@ public final class DriveModel {
         for (double v : nonNegative) {
             if (!(v >= 0) || Double.isInfinite(v)) return false;
         }
+        for (double[] row : pulls) for (double pull : row) if (!(Math.abs(pull) <= PullFinder.MOST)) return false;
         return latency < 0.25 && kSx < 6 && kSy < 8 && kSw < 8;
     }
 }

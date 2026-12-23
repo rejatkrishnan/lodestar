@@ -46,7 +46,12 @@ final class AxisFilter {
 
     /** @param scale how large numbers are in this direction, compared with inches */
     AxisFilter(double scale) {
-        this(scale, 160000, 7200, 1.44);
+        this(scale, 160000);
+    }
+
+    /** @param pushing how much a push changes by itself in a second */
+    AxisFilter(double scale, double pushing) {
+        this(scale, pushing, 7200, 1.44);
     }
 
     /**
@@ -111,6 +116,34 @@ final class AxisFilter {
         rock += gain[3] * off;
         for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) next[i][j] = p[i][j] - gain[i] * (p[0][j] + p[2][j]);
         for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) p[i][j] = (next[i][j] + next[j][i]) / 2;
+    }
+
+    /**
+     * Keeps track of what this filter would say if there had been another push all the time, 1 time as large or 5 times. It is
+     * enough to know that for 1, because all of it grows evenly. Call it after {@link #update}.
+     *
+     * @param trace a column of four numbers for each such push: what it would have added to speed, push, rockSpeed and rock
+     * @param k which column
+     * @param accel the push now
+     * @return how much of the last surprise it would explain
+     */
+    double trace(double[][] trace, int k, double accel, double dt) {
+        double speed = trace[0][k] + (trace[1][k] + accel) * dt, push = trace[1][k];
+        double swings = f[2][2] * trace[2][k] + f[2][3] * trace[3][k], swung = f[3][2] * trace[2][k] + f[3][3] * trace[3][k];
+        double seen = speed + swings;
+        trace[0][k] = speed - gain[0] * seen;
+        trace[1][k] = push - gain[1] * seen;
+        trace[2][k] = swings - gain[2] * seen;
+        trace[3][k] = swung - gain[3] * seen;
+        return seen;
+    }
+
+    /** There really was such a push, so many times as large. */
+    void follow(double[][] trace, int k, double times) {
+        speed += times * trace[0][k];
+        push += times * trace[1][k];
+        rockSpeed += times * trace[2][k];
+        rock += times * trace[3][k];
     }
 
     /** out = a b, or a b' when flipped. */

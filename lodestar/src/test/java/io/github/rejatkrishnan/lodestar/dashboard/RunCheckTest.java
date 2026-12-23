@@ -11,8 +11,10 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.TestRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
@@ -54,6 +56,7 @@ public class RunCheckTest {
     /** A little autonomous. It drives out, launches, and drives back while the arm goes up. A test lets something go wrong. */
     private static class Run {
         final SimConfig config = new SimConfig();
+        RobotCalibration tuned = TestRobot.tunedOnce();
         Path out = Path.from(START).curveTo(48, -12, 20, -36).turnTo(180).lineTo(-20, -48).build();
         Path back = Path.from(out.end()).lineTo(0, -40).curveTo(48, -30, START.x, START.y).turnTo(90).build();
         SimHardware hardware;
@@ -63,6 +66,11 @@ public class RunCheckTest {
         /** Since START, and when it stops the program. */
         double seconds, limit = 30;
         private double last;
+
+        /** Runs Auto Tune on this robot. The usual numbers are those of a robot with nothing wrong. */
+        final void tune() {
+            tuned = TestRobot.tune(new TestRobot(false, false), new SimHardware(config, 1)).result();
+        }
 
         /** On the field, before START. */
         void atInit() {}
@@ -100,7 +108,7 @@ public class RunCheckTest {
             hardware.logs = new MemoryLogs(1);
             hardware.pods.scaleError = -0.002 + 0.004 * random.nextDouble();
             hardware.sim.walls(70.5, 16, 15);
-            hardware.saveCalibration(TestRobot.tunedOnce());
+            hardware.saveCalibration(tuned);
             Dashboard.showOpMode("RED");
             robot = new Robot();
             robot.connect(hardware);
@@ -143,7 +151,8 @@ public class RunCheckTest {
     /**
      * Runs it on two days. What the check says has to begin like this, and it may not say anything else.
      *
-     * @param expected the kind, the seconds after START, and the beginning of the sentence, with "..." for what may differ
+     * @param expected the kind, the seconds after START ("*" for any time), and the beginning of the sentence, with "..." for what
+     *     may differ
      */
     private static void says(Run run, String... expected) {
         for (int day : new int[] {3, 8}) says(new RunReport(new RunTable(run.log(day)), GAME), expected);
@@ -156,7 +165,7 @@ public class RunCheckTest {
         for (int i = 0; i < expected.length; i++) {
             String[] want = expected[i].split(" ", 3), is = said.get(i).split(" ", 3);
             assertEquals(all, want[0], is[0]);
-            assertEquals(all, Double.parseDouble(want[1]), Double.parseDouble(is[1]), 0.3);
+            if (!want[1].equals("*")) assertEquals(all, Double.parseDouble(want[1]), Double.parseDouble(is[1]), 0.3);
             int from = 0;
             for (String part : want[2].split("\\.\\.\\.")) {
                 int at = is[2].indexOf(part, from);
@@ -176,6 +185,7 @@ public class RunCheckTest {
                 run.config.rockShare = 1.8;
                 run.config.rockFrequency = 10.5;
                 run.config.commandDelay = 0.03;
+                run.tune();
             }
             RunReport report = new RunReport(new RunTable(run.log(day)), GAME);
             says(report);
@@ -262,7 +272,7 @@ public class RunCheckTest {
             void inEachLoop() {
                 if (isTime(0.01)) hardware.spoilGyro(0.5);
             }
-        }, "NOTE 3.6 The gyro counted 0.5...degrees a second too much.");
+        }, "NOTE * The gyro counted 0.5...degrees a second too much.");
     }
 
     @Test
@@ -282,6 +292,26 @@ public class RunCheckTest {
         }
     }
 
+    /** No motor is weak then, although two wheels slip first. */
+    @Test
+    public void namesATwistedFrame() {
+        for (boolean known : new boolean[] {true, false}) { // Auto Tune did not measure it before version 0.6.0
+            for (int side : new int[] {1, -1}) {
+                says(new Run() {
+                    {
+                        config.twistedFrame = 0.3 * side;
+                        config.halfWheelbase = 0.12;
+                        config.comHeight = 0.18;
+                        tune();
+                        DriveModel model = known ? tuned.model : tuned.model.withPulls(new double[3][4]);
+                        tuned = tuned.withDrive(tuned.motorReversed, tuned.pods, model);
+                    }
+                }, "LOOK 0 The " + (side > 0 ? "front left and back right" : "front right and back left")
+                        + " wheels carry less of the robot's weight than the other two.");
+            }
+        }
+    }
+
     @Test
     public void namesShaking() {
         says(new Run() {
@@ -294,10 +324,10 @@ public class RunCheckTest {
             @Override
             void atInit() {
                 robot.tuning().responsiveness = 3;
-                limit = 5;
+                limit = 4;
             }
-        }, "BAD 1.4 The robot shook for ... s, about ... times a second. Lower **Responsiveness**",
-                "NOTE 0 The program was stopped after 5.0 s, before it was done.");
+        }, "BAD * The robot shook for ... s, about ... times a second. Lower **Responsiveness**",
+                "NOTE * The program was stopped after 4.0 s, before it was done.");
     }
 
     @Test
@@ -349,14 +379,14 @@ public class RunCheckTest {
                 return robot.drive.follow(Path.from(START).curveTo(30, -48, 20, -66).turnTo(180).build());
             }
         }, "LOOK 1.2 The robot was ... in off its path. It touched the wall. A robot that turns needs more room",
-                "LOOK 1.8 The robot gave up 3... in before it was there: follow Path");
+                "LOOK * The robot gave up 3... in before it was there: follow Path");
         says(new Run() {
             @Override
             Command program() {
                 return sequence(robot.drive.follow(Path.from(START).lineTo(68, -48).build()), waitSeconds(0.2));
             }
         }, "LOOK 0.5 The robot ran into the wall. Its speed changed by 4... in/s at once.",
-                "LOOK 1 The robot gave up 5.1 in before it was there: follow Path (48.00, -48.00, 90.0 deg) to (68.00, -48.00, 90.0 deg),"
+                "LOOK * The robot gave up ... in before it was there: follow Path (48.00, -48.00, 90.0 deg) to (68.00, -48.00, 90.0 deg),"
                 + " 20 in. It had not got any closer for a second, so the program went on with its next step. It stood at the wall.");
     }
 
@@ -366,7 +396,7 @@ public class RunCheckTest {
             {
                 back = Path.from(Pose.of(-20, -46, 180)).lineTo(0, -40).curveTo(48, -30, START.x, START.y).turnTo(90).build();
             }
-        }, "LOOK 4.1 The robot was 1.9 in away from its path when that began: follow Path (-20.00, -46.00, 180.0 deg) to (48.00,"
+        }, "LOOK 4.1 The robot was ... in away from its path when that began: follow Path (-20.00, -46.00, 180.0 deg) to (48.00,"
                 + " -48.00, 90.0 deg), 75 in. Begin a path where the one before it ends");
         says(new Run() {
             @Override

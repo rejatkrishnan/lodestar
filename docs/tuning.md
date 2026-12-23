@@ -28,12 +28,24 @@ It finds, in this order:
 3. where the odometry wheels are, by spinning on the spot
 4. how the robot answers to power in all three directions: friction, speed, weight, reaction time
 5. how hard the tires can push and brake before they slip, or before a tall robot lifts its wheels
-6. how well it all works, by driving a short path
+6. where the robot pulls to by itself when it speeds up or brakes, so that it can steer against that in advance
+7. how well it all works, by driving a short path
 
 **It is good when** the last line says it strayed less than 1 inch.
 
 One of the automatic tests runs it on 60 different simulated robots: 15 to 42 pounds, 223 to 537 RPM motors, on grippy and
 slippery floors, and wired in every way.
+
+### If it says that two wheels carry less weight
+
+Four wheels only share the weight evenly while the frame is flat. If it is twisted by the thickness of a coin, the robot stands
+mostly on two wheels, one in front and one at the back on the other side. The other two slip first, so the robot turns a little
+each time it speeds up. Lodestar measures that and steers against it, but a flat robot still drives more exactly.
+
+1. Put the robot on a flat, hard floor and slide a sheet of paper under each wheel. Where it slides easily, there is too little
+   weight.
+2. Loosen the screws that hold the frame together, press all four wheels down, and tighten the screws again.
+3. Run Auto Tune again. The sentence should be gone.
 
 ### Correct the distance
 

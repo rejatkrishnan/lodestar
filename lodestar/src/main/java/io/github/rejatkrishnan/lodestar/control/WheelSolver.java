@@ -14,13 +14,26 @@ public final class WheelSolver {
 
     private static final double[] SW = {-1, 1, -1, 1};
 
+    /** Which wheels are in front, and which on the left. */
+    private static final double[] FRONT = {1, 1, -1, -1}, SIDE = {1, -1, 1, -1};
+
     /**
      * How much more than the battery has one wheel may be asked for. That wheel then runs at full power while
      * the other three push on, instead of all four holding back for the one that has to work hardest.
      */
     private static final double OVER = 1.2;
 
+    /**
+     * A robot that takes off leans back, and then its back wheels carry more of its weight. With this number they do as in a robot
+     * whose weight sits 0.8 times as high as it is from the middle to the wheels. That suits most robots, tall ones as well.
+     */
+    private static final double LEANS = 0.8;
+
+    /** Acceleration of a falling stone, in in/s^2. */
+    private static final double GRAVITY = 386;
+
     private final DriveModel m;
+    private final PullFinder pulls; // or null
 
     /** Results of {@link #range}. */
     public double lo, hi;
@@ -28,7 +41,7 @@ public final class WheelSolver {
     private double most = 1e6;
     private double pushX, morePushX, pushY, morePushY; // on the robot, and per unit of along-path acceleration
 
-    private final double[] back = new double[4];
+    private final double[] back = new double[4], rubs = new double[4];
     private final double[] c0 = new double[4];
     private final double[] c1 = new double[4];
     private final double[] t0 = new double[4];
@@ -37,7 +50,13 @@ public final class WheelSolver {
     private final double[] b1 = new double[4];
 
     public WheelSolver(DriveModel model) {
+        this(model, null);
+    }
+
+    /** @param pulls what the robot does by itself when it is pushed, so that the wheels can make up for it */
+    WheelSolver(DriveModel model, PullFinder pulls) {
         this.m = model;
+        this.pulls = pulls;
     }
 
     /** Sets the hardest push the robot may get in any direction, in in/s^2, so that it does not tip over. */
@@ -52,13 +71,14 @@ public final class WheelSolver {
      * @param fx the velocity we want, used to choose which way friction must be overcome
      * @param ax the acceleration that must happen no matter what (steering and corrections)
      * @param ux the extra acceleration per unit of along-path acceleration
+     * @param likely about how large the along-path acceleration will be
      * @param dx measured disturbance acceleration to cancel, at the point the robot turns around
      */
     public void load(
             double vx, double vy, double w,
             double fx, double fy, double fw,
             double ax, double ay, double aw,
-            double ux, double uy, double uw,
+            double ux, double uy, double uw, double likely,
             double dx, double dy, double dw) {
         if (m.pivotForward != 0 || m.pivotLeft != 0) {
             // The model knows how the wheels move the point the robot turns around, so ask for that point's motion.
@@ -72,6 +92,21 @@ public final class WheelSolver {
             ux -= uw * py;
             uy += uw * px;
         }
+        if (pulls != null) {
+            // Ask the motors for less of what the robot does by itself anyway.
+            double ahead = ax + ux * likely, left = ay + uy * likely;
+            double turnsX = pulls.pull(PullFinder.TURN, PullFinder.AHEAD, ahead);
+            double turnsY = pulls.pull(PullFinder.TURN, PullFinder.LEFT, left);
+            double slides = pulls.pull(PullFinder.LEFT, PullFinder.AHEAD, ahead);
+            double drives = pulls.pull(PullFinder.AHEAD, PullFinder.LEFT, left);
+            aw -= turnsX * ax + turnsY * ay;
+            uw -= turnsX * ux + turnsY * uy;
+            double onlyX = ax, moreX = ux;
+            ax -= drives * ay;
+            ux -= drives * uy;
+            ay -= slides * onlyX;
+            uy -= slides * moreX;
+        }
         pushX = ax;
         pushY = ay;
         morePushX = ux;
@@ -82,7 +117,7 @@ public final class WheelSolver {
         for (int i = 0; i < 4; i++) {
             back[i] = m.kVx * vx + SY[i] * m.kVy * vy + SW[i] * m.kVw * w;
             double wanted = m.kVx * fx + SY[i] * m.kVy * fy + SW[i] * m.kVw * fw;
-            double friction = ks * smoothSign(wanted / 0.3);
+            double friction = rubs[i] = ks * smoothSign(wanted / 0.3);
             c0[i] = back[i] + friction
                     + m.kAx * (ax - dx) + SY[i] * m.kAy * (ay - dy) + SW[i] * m.kAw * (aw - dw);
             c1[i] = m.kAx * ux + SY[i] * m.kAy * uy + SW[i] * m.kAw * uw;
@@ -144,10 +179,35 @@ public final class WheelSolver {
 
     /** Wheel powers for a chosen along-path acceleration. */
     public void powers(double alongAccel, double volts, MotorDriver[] drivers, double[] out) {
+        double front = moreInFront(alongAccel, volts);
         for (int i = 0; i < 4; i++) {
-            double wanted = c0[i] + c1[i] * alongAccel;
+            double wanted = c0[i] + c1[i] * alongAccel + FRONT[i] * front;
             out[i] = drivers[i].power(Math.max(-volts, Math.min(volts, wanted)), back[i], volts);
         }
+    }
+
+    /**
+     * Four wheels can share a push in many ways, because the front wheels can always push a little more and the back wheels as much
+     * less without moving the robot any differently. The best way is that each wheel pushes as hard as it is pressed on the floor.
+     * Otherwise the wheels that carry little slip, and mostly not both at once, so that the robot turns.
+     *
+     * @return the volts that the front wheels get on top, and the back wheels less
+     */
+    private double moreInFront(double alongAccel, double volts) {
+        double leansBack = LEANS * (pushX + morePushX * alongAccel) / GRAVITY;
+        double leansRight = LEANS * (pushY + morePushY * alongAccel) / GRAVITY;
+        double uneven = 0, sum = 0, most = 1e9, least = -1e9;
+        for (int i = 0; i < 4; i++) {
+            double carries = Math.max(0.15, 1 - FRONT[i] * leansBack - SIDE[i] * leansRight);
+            double wanted = c0[i] + c1[i] * alongAccel;
+            uneven += FRONT[i] * (wanted - back[i] - rubs[i]) / carries;
+            sum += 1 / carries;
+            // No wheel may need more than the battery has because of this.
+            double up = Math.max(0, volts - wanted), down = Math.max(0, volts + wanted);
+            most = Math.min(most, FRONT[i] > 0 ? up : down);
+            least = Math.max(least, FRONT[i] > 0 ? -down : -up);
+        }
+        return Math.max(least, Math.min(most, -uneven / sum));
     }
 
     /** What the motors take from the battery with these powers, for {@link BatteryModel}. */

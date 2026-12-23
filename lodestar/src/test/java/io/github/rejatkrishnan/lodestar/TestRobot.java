@@ -46,7 +46,7 @@ public class TestRobot extends LodestarRobot {
     }
 
     /** Runs the auto-tuner on simulated hardware. */
-    static AutoTuner tune(LodestarRobot robot, SimHardware hardware) {
+    public static AutoTuner tune(LodestarRobot robot, SimHardware hardware) {
         robot.connect(hardware);
         AutoTuner tuner = new AutoTuner(robot);
         while (!tuner.step()) hardware.advance(0.010);

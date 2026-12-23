@@ -87,7 +87,8 @@ public class LostReadingTest {
             for (int run = 0; run < 4; run++) {
                 begin(wheels);
                 double jump = drive(new Random(run), 6);
-                assertTrue(wheels + " wheels: the power jumped by " + jump, jump < 1.2);
+                // A robot that brakes leans on its front wheels, so those get much more power than the others.
+                assertTrue(wheels + " wheels: the power jumped by " + jump, jump < 1.6);
                 assertFalse(robot.drive.follower().gaveUp());
             }
         }

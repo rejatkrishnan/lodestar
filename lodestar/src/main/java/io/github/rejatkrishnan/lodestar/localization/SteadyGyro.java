@@ -22,10 +22,13 @@ public final class SteadyGyro implements Odometry {
     private static final double STILL = 0.005;
 
     /** They have to stand still for this long first. The heading is then looked at in parts this long, in seconds. */
-    private static final double SETTLE = 0.15, PART = 0.25;
+    private static final double SETTLE = 0.15, PART = 0.125;
 
-    /** So many parts show how quickly the heading creeps. */
-    private static final int ENOUGH = 3;
+    /** So many parts show how quickly the heading creeps. A few are enough if it creeps so quickly that there is no doubt. */
+    private static final int ENOUGH = 6, FEW = 3;
+
+    /** So many times as much as the heading may be off by chance leaves no doubt. */
+    private static final double CLEARLY = 4;
 
     /** How far off the heading in the middle of a part is at least. */
     private static final double ROUGH = 0.01 * DEGREE;
@@ -58,6 +61,9 @@ public final class SteadyGyro implements Odometry {
 
     /** False until the gyro has shown for the first time since it calibrated how quickly it creeps. */
     private boolean checked;
+
+    /** True once it has shown it at this stop. */
+    private boolean seen;
 
     // How far one more radian per second would have turned and moved the robot since somebody last knew where it was, and
     // how much of that turn was at this stop.
@@ -94,7 +100,7 @@ public final class SteadyGyro implements Odometry {
 
     private void startAgain(double newDoubt) {
         doubt = newDoubt;
-        parts = 0;
+        seen = false;
         startWatching();
         placed();
         checked = false;
@@ -175,11 +181,12 @@ public final class SteadyGyro implements Odometry {
 
     /** Starts to look at the heading once the wheels stand still from here on. */
     private void startWatching() {
-        if (parts >= ENOUGH) {
+        if (seen) {
             putRight(error - errorBefore);
             placed(); // as well as anybody can know it
             checked = true;
         }
+        seen = false;
         still = time = turned = awayAtRest = 0;
         partTime = partTurn = partTimes = partTurns = 0;
         parts = sumT = sumA = sumTT = sumTA = sumAA = 0;
@@ -219,23 +226,25 @@ public final class SteadyGyro implements Odometry {
         sumTA += t * a;
         sumAA += a * a;
         partTime = partTurn = partTimes = partTurns = 0;
-        if (parts >= ENOUGH) learn();
+        if (parts >= FEW) learn();
     }
 
     /** Works out again what the gyro counts too much, now that more of the time without turning has been seen. */
     private void learn() {
         // The line that fits best, and how far the parts are from it.
         double tt = sumTT - sumT * sumT / parts, ta = sumTA - sumT * sumA / parts, aa = sumAA - sumA * sumA / parts;
-        double seen = ta / tt;
-        double spread = Math.max(ROUGH * ROUGH, (aa - seen * ta) / (parts - 2)) / tt;
+        double creeps = ta / tt;
+        double spread = Math.max(ROUGH * ROUGH, (aa - creeps * ta) / (parts - 2)) / tt;
         // The wheels do not notice a very small turn.
         double hidden = 0.5 * STILL / Math.max(0.5, Math.hypot(forwardLeft, strafeForward)) / time;
         double unsure = hidden * hidden + spread + BEST * BEST, before = doubtBefore * doubtBefore;
-        double surprise = seen - errorBefore;
+        double surprise = creeps - errorBefore;
+        seen |= parts >= ENOUGH || surprise * surprise > CLEARLY * CLEARLY * unsure;
+        if (!seen) return;
         // So far off that something must have disturbed the calibration after all.
         if (surprise * surprise > 16 * (unsure + before)) before = UNSURE * UNSURE;
         double weight = 1 / unsure, weightBefore = 1 / before;
-        double better = (errorBefore * weightBefore + seen * weight) / (weightBefore + weight);
+        double better = (errorBefore * weightBefore + creeps * weight) / (weightBefore + weight);
         // It has crept like that since the wheels stopped.
         double crept = resting ? 0 : (better - error) * awayAtRest;
         move(-forwardLeft * crept, strafeForward * crept, -crept);
