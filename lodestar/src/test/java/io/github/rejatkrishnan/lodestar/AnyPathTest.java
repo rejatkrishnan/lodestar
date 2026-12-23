@@ -139,6 +139,43 @@ public class AnyPathTest {
         }
     }
 
+    /** The robot goes on facing exactly the way a piece says, also when hardly anything of that piece is straight. */
+    @Test
+    public void keepsTheHeadingItTurnedTo() {
+        place(Pose.of(0, 0, 0), 3);
+        Path path = Path.from(0, 0, 0).lineTo(20, 0).lineTo(20, 6).turnTo(90).lineTo(-10, 6).build();
+        assertEquals(1, path.legs().size());
+        assertEquals(90, path.poseAt(0.75).headingDegrees(), 1e-6);
+        assertEquals(90, path.end().headingDegrees(), 1e-6);
+        assertTrue(drive(path) < 0.5);
+        assertEquals(26.565, Path.from(0, 0, 0).lineTo(20, 0).lineTo(24, 2).faceForward().lineTo(50, 0).keepHeading()
+                .build().end().headingDegrees(), 1e-3);
+        // Some of these have a hairpin, where the robot stops in the middle of its turn.
+        Random r = new Random(1);
+        for (int i = 0; i < 2000; i++) {
+            PathBuilder random = Path.from(0, 0, 15 * r.nextInt(24));
+            int asked = 15 * r.nextInt(24) - 180, pieces = 1 + r.nextInt(4), turn = r.nextInt(pieces);
+            for (int k = 0; k < pieces; k++) {
+                double far = r.nextBoolean() ? 6 : 50, x = between(r, -far, far), y = between(r, -far, far);
+                if (r.nextBoolean()) random.lineTo(x, y);
+                else random.curveTo(between(r, -far, far), between(r, -far, far), x, y);
+                if (k == turn) random.turnTo(asked);
+            }
+            assertEquals(0, random.build().end().headingErrorDegrees(Pose.of(0, 0, asked)), 1e-6);
+        }
+    }
+
+    /** What stands behind a move to where the robot already is must not change the move before it. */
+    @Test
+    public void aMoveToTheSamePlaceChangesNothing() {
+        Path path = Path.from(0, 0, 0).lineTo(30, 0).turnTo(90).lineTo(30, 0).keepHeading().maxSpeed(10).lineTo(30, 30).build();
+        assertEquals(60, path.length(), 9);
+        assertEquals(90, path.end().headingDegrees(), 1e-6);
+        place(path.start(), 3);
+        drive(path);
+        assertTrue("took " + seconds, seconds > 3.5 && seconds < 5); // 30 in at 10 in/s, and the first 30 in fast
+    }
+
     /** Corners, curves, hairpins, short moves and turns in any order. */
     @Test
     public void drivesAnyPathToItsEnd() {

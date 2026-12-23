@@ -31,7 +31,7 @@ Then say how the robot faces. Without any of these it keeps its heading.
 
 | Heading | What it does |
 |---|---|
-| `turnTo(degrees)` | Turns steadily and arrives at this heading |
+| `turnTo(degrees)` | Turns steadily and arrives at this heading. On a short piece in the middle of a path, a big turn goes on for a few inches behind it. If the robot has to face exactly this way at a point, end the path there. |
 | `faceForward()`, `faceBackward()` | The front, or the back, points along the path |
 | `facePoint(x, y)` | The front stays aimed at a point |
 | `keepHeading()` | Stops turning |

@@ -36,6 +36,7 @@ public final class PathBuilder {
         double straightFrom, straightAt; // where the turn at its start is over: distance and parameter
         double first = 0, last = 1; // the parameters it begins and ends with
         Piece whole; // for a part of a curve with a hairpin: that curve
+        double driven; // the length of all its parts
         double turnsFrom; // the heading at its start
     }
 
@@ -292,7 +293,7 @@ public final class PathBuilder {
     private PathBuilder face(Facing facing, Vec2 point) {
         defaultFacing = facing;
         defaultPoint = point;
-        if (!pieces.isEmpty()) {
+        if (!pieces.isEmpty() && !empty) {
             Piece last = pieces.get(pieces.size() - 1);
             last.facing = facing;
             last.point = point;
@@ -306,7 +307,7 @@ public final class PathBuilder {
     public PathBuilder maxSpeed(double inchesPerSecond) {
         if (!(inchesPerSecond > 0)) throw new IllegalArgumentException("maxSpeed must be above 0");
         defaultSpeed = inchesPerSecond;
-        if (!pieces.isEmpty()) pieces.get(pieces.size() - 1).maxSpeed = inchesPerSecond;
+        if (!pieces.isEmpty() && !empty) pieces.get(pieces.size() - 1).maxSpeed = inchesPerSecond;
         return this;
     }
 
@@ -385,7 +386,10 @@ public final class PathBuilder {
         double total = 0;
         for (Piece p : route) {
             p.globalStart = total;
-            if (p.whole != null && p.from == p.whole.from) p.whole.globalStart = total;
+            if (p.whole != null) {
+                if (p.from == p.whole.from) p.whole.globalStart = total;
+                p.whole.driven = total + p.to - p.from - p.whole.globalStart;
+            }
             total += p.to - p.from;
         }
         List<PathEvent> placed = new ArrayList<>();
@@ -569,9 +573,8 @@ public final class PathBuilder {
                 if (p.from == p.whole.from) p.whole.turnsFrom = current;
                 from = p.whole.turnsFrom;
                 begin = p.whole.globalStart;
-                end = begin + p.whole.to - p.whole.from;
+                end = begin + p.whole.driven;
             }
-            // A turn may also use the rounded corners on either side of its piece.
             boolean last = r + 1 == route.size();
             for (; i < n && (last || start + i * step < end - 1e-9); i++) {
                 double s = start + i * step;
@@ -585,26 +588,33 @@ public final class PathBuilder {
                     if (follow) target = after.facing == Facing.FORWARD ? angle : angle + Math.PI;
                     else target = current;
                 } else {
-                    switch (p.facing) {
-                        case TURN:
-                            target = from + Angles.wrap(p.turnTo - from) * easeInAndOut(f);
-                            break;
-                        case FORWARD:
-                            target = angle;
-                            break;
-                        case BACKWARD:
-                            target = angle + Math.PI;
-                            break;
-                        case POINT:
-                            target = Math.atan2(p.point.y - y[i], p.point.x - x[i]);
-                            break;
-                        default:
-                            target = from;
-                    }
+                    target = facing(p, from, f, x[i], y[i], angle);
                 }
                 out[i] = i == 0 && first ? target : Angles.unwrap(target, i == 0 ? heading : out[i - 1]);
                 current = out[i];
             }
+            // The next piece goes on with the heading at the very end of this one. The last point before
+            // that can be half an inch away, and on a short piece much of the turn is still to come there.
+            if (!last && p.facing != null) {
+                Vec2 at = p.curve.at(parameterAt(p, p.to)), along = direction(p, p.to);
+                current = Angles.unwrap(facing(p, from, 1, at.x, at.y, Math.atan2(along.y, along.x)), current);
+            }
+        }
+    }
+
+    /** The heading on a piece, a fraction f of the way through its turn, where the path points at an angle. */
+    private static double facing(Piece p, double from, double f, double x, double y, double angle) {
+        switch (p.facing) {
+            case TURN:
+                return from + Angles.wrap(p.turnTo - from) * easeInAndOut(f);
+            case FORWARD:
+                return angle;
+            case BACKWARD:
+                return angle + Math.PI;
+            case POINT:
+                return Math.atan2(p.point.y - y, p.point.x - x);
+            default:
+                return from;
         }
     }
 

@@ -3,6 +3,18 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.4.1, December 23, 2026
+
+Update if one of your paths turns on a short piece in the middle.
+
+- **The robot keeps the heading that you wrote.** On a short piece, less than about a foot, a part of the turn could get lost. The
+  robot then drove on facing the wrong way. After `.lineTo(20, 0).lineTo(20, 6).turnTo(90)` it was 50 degrees instead of 90, for
+  example. A turn on the last piece of a path was always right.
+- **The path maker loses nothing when you are faster than its answers,** for example on slow Wi-Fi. A speed limit typed right after
+  another change could end up in the wrong place in the code.
+- **New path** also works when the last path ends in a corner of the field.
+- The code scrolls sideways to the numbers that you change.
+
 ## 0.4.0, December 23, 2026
 
 Paths are easier to make now, and some that the robot gave up on before now work.

@@ -121,7 +121,7 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
       <div class="row between"><h2 id="fieldname">Field</h2>
         <span class="row"><button id="flip" class="small">Blue at the bottom</button></span></div>
       <div id="fieldbox"><canvas id="field"></canvas><div id="tip"></div><div id="here"></div></div>
-      <div id="time"><button id="play" class="main">Play</button><canvas id="speed" height="64" aria-label="Speed along the path. Drag to move the robot."></canvas></div>
+      <div id="time"><button id="play" class="main" style="min-width: 66px">Play</button><canvas id="speed" height="64" aria-label="Speed along the path. Drag to move the robot."></canvas></div>
       <div id="now"></div>
       <div class="note" id="hint">Drag a dot to move it, the knob in front of the robot to turn it, and the small ring in the middle of a line to bend it. Hold <kbd>Shift</kbd> for fine steps.
         Hold <kbd>Alt</kbd> to move only one of two points in the same place.</div>
@@ -161,7 +161,7 @@ const HALF = 72, RAD = Math.PI / 180;
 let text = '', seen = { text: null, paths: [] };
 let file = '', disk = null; // the open file, and what is in it on the disk
 let picked = { path: 0, piece: null, part: null, bend: 0, label: '' }; // part: 'start', 'end', 'bend', 'aim' or 'action'
-let drag = null, adding = null, hover = null, flipped = false, clock = 0, playing = false, lastFrame = 0, dirty = true;
+let drag = null, late = null, adding = null, hover = null, flipped = false, clock = 0, playing = false, lastFrame = 0, dirty = true;
 
 // ---- Theme -----------------------------------------------------------------
 const prefers = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -190,10 +190,10 @@ async function look() {
   asking = true;
   while (seen.text !== text) {
     const mine = text, answer = await ask('look', { file, code: mine });
-    if (answer === null) { if (text === mine) break; continue; }
+    if (answer === null) { if (text === mine) { waiting.length = 0; break; } continue; }
     const next = JSON.parse(answer);
     next.text = mine;
-    if (!drag || drag.base.text !== mine) arrived(next);
+    arrived(next);
   }
   asking = false;
 }
@@ -206,10 +206,10 @@ function arrived(next) {
   const p = path();
   if (p && picked.piece !== null && picked.piece >= p.pieces.length) picked.piece = picked.part = null;
   if (p && clock > p.seconds) clock = p.seconds;
-  show();
-  while (waiting.length && seen.text === text && !drag) waiting.shift()();
+  show(); goOn();
 }
 const waiting = []; // what needs an answer about the newest text
+function goOn() { while (waiting.length && seen.text === text && !drag) waiting.shift()(); }
 const path = () => { const p = seen.paths[picked.path]; return p && !p.problem ? p : null; };
 
 // ---- Changing the code -----------------------------------------------------------
@@ -249,6 +249,10 @@ function step(from, to) {
   to.push(text); lastTag = '';
   write(from.pop());
 }
+/** Does this as soon as the last answer is about this very text: one change after the other. */
+function soon(change) { if (seen.text === text) change(); else { waiting.push(() => soon(change)); look(); } }
+/** Changes a piece of a path. It is looked up only then, because its numbers may have moved in the text in the meantime. */
+function onPiece(i, n, change) { soon(() => { const p = seen.paths[i], k = p && !p.problem && p.pieces[n]; if (k) change(p, k); }); }
 let steps = null;
 /**
  * Changes something step by step, while somebody types a number or holds an arrow key. Every step counts from how the code was before
@@ -256,7 +260,7 @@ let steps = null;
  */
 function stepwise(id, change) {
   if (!steps || steps.id !== id || steps.text !== text) {
-    if (seen.text !== text) { waiting.push(() => stepwise(id, change)); return; }
+    if (seen.text !== text) { soon(() => stepwise(id, change)); return; }
     steps = { id, base: seen, text, x: 0, y: 0 };
   }
   const edits = change(steps.base, steps); if (!edits.length) return;
@@ -562,17 +566,16 @@ function start(e) {
   if (e.button) return false;
   const p = path();
   if (adding && p) {
-    if (seen.text !== text) return true;
-    const [x, y] = tidy({ x: backX(e.offsetX), y: backY(e.offsetY), fine: e.shiftKey }, p.end.x[0], p.end.y[0]);
-    picked = { ...picked, piece: p.pieces.length, part: 'end', bend: 0 };
-    edit(added(seen, p, adding, x, y)); return true;
+    const [x, y] = tidy({ x: backX(e.offsetX), y: backY(e.offsetY), fine: e.shiftKey }, p.end.x[0], p.end.y[0]), kind = adding;
+    soon(() => { const p = path(); if (p && edit(added(seen, p, kind, x, y))) picked = { ...picked, piece: p.pieces.length, part: 'end', bend: 0 }; }); return true;
   }
   const h = grab(e);
   if (!h) { const i = pathAt(e); if (i >= 0) pick(i); return false; }
   playing = false;
   if (h.part !== 'middle') pick(h.path, h.piece, h.part, h.bend || 0);
-  if (seen.text !== text) return true; // the answer for the last change is still on its way
-  drag = { h, base: seen, x: e.offsetX, y: e.offsetY, moved: false, alone: e.altKey, before: text };
+  const take = h => { drag = { h, base: seen, x: e.offsetX, y: e.offsetY, moved: false, alone: e.altKey, before: text }; };
+  if (seen.text === text) take(h);
+  else { const mine = late = {}; soon(() => { const now = late === mine && handles().find(q => q.path === h.path && q.piece === h.piece && q.part === h.part && q.bend === h.bend && !q.knob === !h.knob); if (now) take(now); }); }
   return true;
 }
 function move(e) {
@@ -612,10 +615,10 @@ function move(e) {
   $('field').style.cursor = 'grabbing'; tip(e, null, words);
 }
 function finish() {
-  if (!drag) return;
+  late = null; if (!drag) return;
   const was = drag; drag = null; $('tip').style.display = 'none';
   if (was.moved && was.h.part === 'middle') picked = { ...picked, piece: was.h.piece, part: 'bend', bend: 0 };
-  look(); show();
+  look(); show(); goOn();
 }
 function tip(e, h, words) {
   if (h) {
@@ -627,7 +630,7 @@ function tip(e, h, words) {
   t.textContent = words; t.style.left = Math.max(0, Math.min(view.w - t.offsetWidth - 4, e.offsetX + 14)) + 'px'; t.style.top = Math.max(0, e.offsetY - 30) + 'px';
 }
 const field = $('field');
-field.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !grab(e) && !adding) { const i = pathAt(e); if (i >= 0) pick(i); return; } if (start(e)) { field.setPointerCapture(e.pointerId); if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); e.preventDefault(); } });
+field.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !grab(e) && !adding) { const i = pathAt(e); if (i >= 0) pick(i); return; } if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); if (start(e)) { field.setPointerCapture(e.pointerId); e.preventDefault(); } });
 field.addEventListener('pointermove', move);
 field.addEventListener('pointerup', finish);
 field.addEventListener('pointercancel', finish);
@@ -735,25 +738,27 @@ function details(p) {
 }
 /** What can be done with the picked point. */
 function point(p) {
-  const box = $('point'), k = picked.piece === null ? null : p.pieces[picked.piece], n = picked.piece;
+  const box = $('point'), i = picked.path, n = picked.piece, k = n === null ? null : p.pieces[n];
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
   if (!k || picked.part === 'start') { box.replaceChildren(...(p.after ? [make('span', { className: 'note', textContent: 'This path starts where ' + p.after + ' ends.' })] : [])); return; }
   if (picked.part === 'action') {
     const a = k.actions[picked.bend]; if (!a) { box.replaceChildren(); return; }
     box.replaceChildren(make('div', { className: 'note' }, 'This happens ' + Math.round(a.fraction[0] * 100) + '% of the way along piece ' + (n + 1) + '. Drag its black dot to move it.')); return;
   }
+  const its = change => onPiece(i, n, change); // this box stays as it is while somebody types in it, but the code may change
   const way = make('select', { id: 'way', onchange: () => {
-    const v = way.value, here = facingAt(p, n);
-    edit(faces(seen, p, n, v, v === 'turnTo' ? [digits(Math.round(like(here, 0)))] : v === 'facePoint' ? ['0', '0'] : []));
+    const v = way.value; its(p => edit(faces(seen, p, n, v, v === 'turnTo' ? [digits(Math.round(like(facingAt(p, n), 0)))] : v === 'facePoint' ? ['0', '0'] : [])));
   } }, ...[['keepHeading', 'keeps facing the same way'], ['turnTo', 'turns on the way'], ['faceForward', 'drives forward'], ['faceBackward', 'drives backward'], ['facePoint', 'keeps looking at a point']].map(o => new Option(o[1], o[0], false, o[0] === k.facing)));
   const limit = make('input', { id: 'limit', type: 'number', step: 5, min: 1, placeholder: 'none', value: k.speed ? digits(k.limit[0]) : '', onchange: () => {
     const v = parseFloat(limit.value); limit.blur();
-    if (k.speed) { if (v > 0 && open(k.limit)) edit([set(k.limit, v)]); else if (!(v > 0)) edit([{ from: k.speed.dot, to: after(k.speed), text: '' }]); }
-    else if (v > 0) edit([{ from: k.to, to: k.to, text: '.maxSpeed(' + digits(v) + ')' }]);
+    its((p, k) => {
+      if (k.speed) { if (v > 0 && open(k.limit)) edit([set(k.limit, v)]); else if (!(v > 0)) edit([{ from: k.speed.dot, to: after(k.speed), text: '' }]); }
+      else if (v > 0) edit([{ from: k.to, to: k.to, text: '.maxSpeed(' + digits(v) + ')' }]);
+    });
   } });
   if (k.speed && !open(k.limit)) { limit.disabled = true; limit.title = why(k.limit); }
-  const bends = k.kind === 'lineTo' ? make('button', { className: 'small', textContent: 'Make it a curve', onclick: () => { const from = n ? p.pieces[n - 1].end : p.start, m = aside(from.x[0], from.y[0], k.end.x[0], k.end.y[0]); if (edit(bent(seen, p, n, m[0], m[1]))) picked = { ...picked, piece: n, part: 'bend', bend: 0 }; } })
-    : k.kind === 'curveTo' ? make('button', { className: 'small', textContent: 'Make it straight', onclick: () => { if (edit(straight(seen, p, n))) picked = { ...picked, piece: n, part: 'end', bend: 0 }; } }) : '';
+  const bends = k.kind === 'lineTo' ? make('button', { className: 'small', textContent: 'Make it a curve', onclick: () => its((p, k) => { const from = n ? p.pieces[n - 1].end : p.start, m = aside(from.x[0], from.y[0], k.end.x[0], k.end.y[0]); if (k.kind === 'lineTo' && edit(bent(seen, p, n, m[0], m[1]))) picked = { ...picked, piece: n, part: 'bend', bend: 0 }; }) })
+    : k.kind === 'curveTo' ? make('button', { className: 'small', textContent: 'Make it straight', onclick: () => its((p, k) => { if (k.kind === 'curveTo' && edit(straight(seen, p, n))) picked = { ...picked, piece: n, part: 'end', bend: 0 }; }) }) : '';
   const gone = make('button', { className: 'small', textContent: 'Delete', disabled: p.pieces.length < 2, title: p.pieces.length < 2 ? 'A path needs at least one piece' : '', onclick: () => erase() });
   box.replaceChildren(
     make('label', { className: 'row' }, make('span', { textContent: 'On piece ' + (n + 1) + ' the robot' }), way),
@@ -761,26 +766,28 @@ function point(p) {
     make('div', { className: 'row' }, bends, gone));
 }
 function erase() {
-  const p = path(), n = picked.piece; if (!p || n === null || p.pieces.length < 2 || picked.part === 'action') return;
-  const lost = p.pieces[n].actions.length;
-  if (edit(remove(seen, p, n))) { picked = { ...picked, piece: Math.max(0, n - 1), part: 'end', bend: 0 }; if (lost) say('What was to happen on the way is gone with it. Undo brings it back.'); }
+  const n = picked.piece; if (n === null || picked.part === 'action') return;
+  onPiece(picked.path, n, (p, k) => {
+    if (p.pieces.length < 2 || !edit(remove(seen, p, n))) return;
+    picked = { ...picked, piece: Math.max(0, n - 1), part: 'end', bend: 0 }; if (k.actions.length) say('What was to happen on the way is gone with it. Undo brings it back.');
+  });
 }
 $('addline').onclick = () => { adding = adding === 'line' ? null : 'line'; show(); };
 $('addcurve').onclick = () => { adding = adding === 'curve' ? null : 'curve'; show(); };
 /** Writes a new path behind the picked one, that starts where that one ends. */
-$('fresh').onclick = () => {
-  if (seen.text !== text) return;
+$('fresh').onclick = () => soon(() => {
   const p = path() && path().statement ? path() : seen.paths.filter(q => q.statement && !q.problem).pop(); if (!p) return;
   const [from, to, name] = p.statement, t = seen.text; let word = 'nextPath';
   for (let i = 2; new RegExp('\\b' + word + '\\b').test(t); i++) word = 'nextPath' + i;
   const e = p.end, heading = facingAt(p, p.pieces.length - 1), first = e.name && e.heading ? e.name : [e.x[0], e.y[0], like(heading, 0)].map(v => digits(v)).join(', ');
   // About a tile toward the middle of its half of the field, where there is room to drag it from.
-  const goal = [[-24, 0], [24, 0], [0, 24], [0, -24]].map(d => [e.x[0] + d[0], e.y[0] + d[1]]).filter(q => Math.abs(q[0]) < 60 && Math.abs(q[1]) < 60).sort((a, b) => Math.abs(Math.abs(a[1]) - 42) - Math.abs(Math.abs(b[1]) - 42))[0];
+  const goal = [[-24, 0], [24, 0], [0, 24], [0, -24]].map(d => [e.x[0] + d[0], e.y[0] + d[1]]).filter(q => Math.abs(q[0]) < 60 && Math.abs(q[1]) < 60).sort((a, b) => Math.abs(Math.abs(a[1]) - 42) - Math.abs(Math.abs(b[1]) - 42))[0]
+    || [e.x[0] - 24 * Math.sign(e.x[0]), e.y[0] - 24 * Math.sign(e.y[0])]; // out of a corner
   const start = t.lastIndexOf('\n', from - 1) + 1, before = /^[ \t]*$/.test(t.slice(start, from)) ? t.slice(start, from) : '', call = indent(seen, p) || '\n' + before + '        ';
   const code = '\n\n' + before + t.slice(from, name) + word + ' = ' + t.slice(t.indexOf('=', name) + 1, p.from).trimStart() + 'Path.from(' + first + ')' + call + '.lineTo(' + digits(Math.round(goal[0])) + ', ' + digits(Math.round(goal[1])) + ')' + call + '.build()' + t.slice(p.to, to);
   const index = seen.paths.indexOf(p) + 1;
   if (edit([{ from: to, to, text: code }])) { picked = { path: index, piece: 0, part: 'end', bend: 0, label: word }; clock = 0; say('Added ' + word + '. Give it a better name in the code.'); }
-};
+});
 
 // ---- The code ------------------------------------------------------------------------------
 /** Shows which part of the code belongs to the picked path and point. */
@@ -805,11 +812,14 @@ function marks() {
 }
 function follow() { $('marks').scrollTop = $('lines').scrollTop = $('code').scrollTop; $('marks').scrollLeft = $('code').scrollLeft; }
 $('code').addEventListener('scroll', follow);
-/** Scrolls the code to the picked path. */
+/** Scrolls the code to the picked path and its numbers. */
 function reveal() {
   const p = seen.paths[picked.path]; if (!p || document.activeElement === $('code')) return;
-  const h = p.problem ? null : places(seen).find(isPicked), at = h && open(h.x) ? h.x[1] : p.from, line = text.slice(0, at).split('\n').length;
+  const h = p.problem ? null : places(seen).find(isPicked), n = h && [h.heading, h.y, h.x].find(open), at = n ? n[2] : p.statement ? p.statement[0] : p.from, line = text.slice(0, at).split('\n').length;
   const high = 18.75, c = $('code'), top = (line - 1) * high; if (top < c.scrollTop + 20 || top > c.scrollTop + c.clientHeight - 80) c.scrollTop = Math.max(0, top - c.clientHeight / 3);
+  const words = text.slice(text.lastIndexOf('\n', at - 1) + 1, at).replace(/\t/g, '    '), g = $('speed').getContext('2d'); g.font = getComputedStyle(c).font;
+  const wide = g.measureText('0').width, before = 50, end = before + words.length * wide; // the numbers of the lines are in front
+  if (end > c.scrollLeft + c.clientWidth - 24 || end < c.scrollLeft + before + 24) c.scrollLeft = Math.max(0, Math.min((words.search(/\S|$/) - 1) * wide, end - before - 24));
 }
 let typed;
 $('code').addEventListener('input', () => {

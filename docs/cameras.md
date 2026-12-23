@@ -21,10 +21,10 @@ inches from its goal the robot stopped.
 
 | | Half of all stops | 95 of 100 stops | Worst of 3,600 |
 |---|---|---|---|
-| With the webcam | within 0.4 in | within 1.0 in | 2.5 in |
-| Without a camera | within 0.7 in | within 2.0 in | 4.1 in |
-| With the webcam, and hit by another robot every 25 seconds | within 0.5 in | within 1.4 in | 5.8 in |
-| Without a camera, and hit | within 4.4 in | within 11.4 in | 21 in |
+| With the webcam | within 0.4 in | within 1.0 in | 2.2 in |
+| Without a camera | within 0.7 in | within 1.9 in | 3.7 in |
+| With the webcam, and hit by another robot every 25 seconds | within 0.5 in | within 1.4 in | 5.6 in |
+| Without a camera, and hit | within 4.4 in | within 10.4 in | 21 in |
 
 A Limelight does as well as the webcam. `./gradlew -p benchmarks cameraMatches` repeats all of this in under a minute.
 
