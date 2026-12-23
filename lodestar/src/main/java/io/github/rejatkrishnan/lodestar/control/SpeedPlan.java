@@ -20,6 +20,9 @@ public final class SpeedPlan {
     /** How much of the measured grip to use for speeding up, where slipping a little does no harm. */
     static final double LAUNCH = 1.25;
 
+    /** How much of the hardest allowed push to plan with. The rest is kept for corrections. */
+    static final double SPARE = 0.7;
+
     private SpeedPlan(double[] limit, double step, double length) {
         this.limit = limit;
         this.step = step;
@@ -28,13 +31,16 @@ public final class SpeedPlan {
 
     /**
      * @param grip fraction of the tire grip to plan with; the rest is kept for corrections
+     * @param most the hardest push the robot may get, in in/s^2
      * @param settle how quickly the last inch is closed, in 1/seconds
      */
-    public static SpeedPlan compute(Path path, DriveModel model, double volts, double grip, double settle) {
+    public static SpeedPlan compute(
+            Path path, DriveModel model, double volts, double grip, double most, double settle) {
         int n = path.size();
         double step = path.step();
         double[] v = new double[n];
         WheelSolver solver = new WheelSolver(model);
+        solver.limitPush(SPARE * most);
         PathSample p = new PathSample();
         double fastest = Math.max(model.topSpeedForward(volts), model.topSpeedStrafe(volts)) * 1.05;
         double use = grip * path.grip();
@@ -111,8 +117,10 @@ public final class SpeedPlan {
     }
 
     /** Estimated time to drive the whole path from a standstill, in seconds. */
-    public static double estimateSeconds(Path path, SpeedPlan plan, DriveModel model, double volts, double grip) {
+    public static double estimateSeconds(
+            Path path, SpeedPlan plan, DriveModel model, double volts, double grip, double most) {
         WheelSolver solver = new WheelSolver(model);
+        solver.limitPush(most);
         PathSample p = new PathSample();
         double v = 3, time = 0, step = path.step();
         for (int i = 0; i + 1 < path.size(); i++) {

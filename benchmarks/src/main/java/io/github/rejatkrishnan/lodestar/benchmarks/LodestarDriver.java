@@ -3,10 +3,11 @@ package io.github.rejatkrishnan.lodestar.benchmarks;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
 
-/** Lodestar, tuned by its own auto-tuner and otherwise left alone. */
+/** Lodestar, tuned by its own auto-tuner. */
 final class LodestarDriver {
     private static final class Robot extends LodestarRobot {
         Robot() {
@@ -18,6 +19,9 @@ final class LodestarDriver {
 
     final RobotCalibration calibration;
     double tuningSeconds;
+
+    /** The setting for how hard to brake. The default is what teams get when they change nothing. */
+    double grip = new Tuning().grip;
 
     LodestarDriver(World workshop) {
         Robot robot = new Robot();
@@ -35,6 +39,7 @@ final class LodestarDriver {
         world.hardware.place(route.lodestar.start());
         Robot robot = new Robot();
         robot.connect(world.hardware);
+        robot.tuning().grip = grip;
         robot.drive.setPose(route.lodestar.start());
         for (int i = 0; i < 10; i++) {
             robot.loop();

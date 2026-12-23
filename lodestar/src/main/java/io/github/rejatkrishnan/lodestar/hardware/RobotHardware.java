@@ -49,6 +49,9 @@ public interface RobotHardware extends Devices {
     /** Shows a warning to the drivers. */
     default void warn(String message) {}
 
+    /** Takes back every {@link #warn}. */
+    default void clearWarnings() {}
+
     /** Keeps what happened during a run, as a table. The text is only asked for if it will be kept. */
     default void saveLog(String kind, Supplier<String> table) {}
 

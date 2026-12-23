@@ -5,6 +5,7 @@ import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
+import io.github.rejatkrishnan.lodestar.control.MotorDriver;
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
@@ -63,6 +64,7 @@ public final class AutoTuner {
     private DriveModel model;
     private RobotCalibration result;
     private double fitError, testError, testEnd;
+    private boolean held; // the limit on acceleration kept a test run from going all out
     private final List<String> notes = new ArrayList<>();
 
     // Latest readings, with the pod directions found so far applied.
@@ -511,8 +513,10 @@ public final class AutoTuner {
         final int axis;
         final double power;
         double startF, startL, startH;
+        final MotorDriver driver = new MotorDriver();
         boolean aimed, braking;
         double brakeAt, lastX;
+        double[] rough;
 
         Run(int axis, double power) {
             super(new String[] {"Driving forward and back", "Sliding left and right", "Turning both ways"}[axis]
@@ -526,6 +530,24 @@ public final class AutoTuner {
             aimed = false;
             braking = false;
             headingGoal = h - tracker.pose().heading; // the way the robot faced when tuning began
+            if (limited()) rough = roughly();
+        }
+
+        private boolean limited() {
+            return axis != 2 && robot.tuning().limitsAcceleration();
+        }
+
+        /** kS, kV and kA from the runs so far in this direction. Good enough to go easy on a robot that tips. */
+        private double[] roughly() {
+            DriveModel typical = DriveModel.untuned();
+            double[] found = null;
+            if (logs[axis].starts.size() > 1) {
+                logs[axis].close(0.6);
+                logs[axis].look();
+                found = fit(logs[axis], 0.03, 1000, 1);
+            }
+            return found != null ? found : axis == 0 ? new double[] {typical.kSx, typical.kVx, typical.kAx}
+                    : new double[] {typical.kSy, typical.kVy, typical.kAy};
         }
 
         /** Hard braking can twist the robot. Turn it back first, or the next run goes off to the side. */
@@ -578,8 +600,18 @@ public final class AutoTuner {
                 hold = Math.max(-0.15, Math.min(0.15, 1.5 * (headingGoal - h)));
                 sent *= 1 - Math.max(0, Math.abs(sent) + Math.abs(hold) - 1); // leave room for the turning
             }
-            logs[axis].add(now, sent, volts, x);
-            if (braking && !hard) wheels.setPowers(0, 0, 0, 0);
+            double felt = sent;
+            if (limited()) {
+                double moving = axis == 0 ? tracker.velocity().vx : tracker.velocity().vy, back = rough[1] * moving;
+                double wanted = MotorDriver.gently(
+                        sent * volts, moving, rough[0], rough[1], rough[2] * robot.tuning().maxAcceleration);
+                held |= Math.abs(wanted - sent * volts) > 0.5;
+                sent = driver.power(wanted, back, volts);
+                felt = (back + MotorDriver.push(sent, volts, back)) / volts; // a coasting motor feels its own volts
+                if (sent == 0) hold = 0;
+            }
+            logs[axis].add(now, felt, volts, x);
+            if (sent == 0) wheels.setPowers(0, 0, 0, 0);
             else drive(axis == 0 ? sent : 0, axis == 1 ? sent : 0, axis == 2 ? sent : hold);
             if (!braking && elapsed() > 0.8 && Math.abs(x) < (axis == 2 ? 0.2 : 1) && Math.abs(power) > 0.5) {
                 fail("The robot did not move. Check the battery and that nothing is in the way.");
@@ -711,6 +743,7 @@ public final class AutoTuner {
 
         /** Finds the acceleration in every short stretch of time. Call it after {@link #close}. */
         void look() {
+            windows.clear();
             travel = new double[n];
             voltTravel = new double[n];
             for (int run = 0; run < starts.size(); run++) {
@@ -816,6 +849,11 @@ public final class AutoTuner {
             logs[a].look();
             grip[a] = hardest(logs[a], false);
             brake[a] = Math.max(grip[a], hardest(logs[a], true));
+            if (held && a != 2) {
+                // The tires never slipped. They hold more than the robot may use, and how much more does not matter.
+                grip[a] = Math.max(grip[a], 1.3 * robot.tuning().maxAcceleration);
+                brake[a] = Math.max(brake[a], grip[a]);
+            }
         }
         // The delay is the same for all three, so choose the one that explains all of them best.
         double bestDelay = 0.03, bestScore = Double.MAX_VALUE;

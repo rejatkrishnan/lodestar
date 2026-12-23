@@ -1,0 +1,137 @@
+package io.github.rejatkrishnan.lodestar;
+
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.sim.SimConfig;
+import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import org.junit.Test;
+
+/** A tall robot lifts its wheels long before its tires slip, so it must never be pushed too hard. */
+public class TippingTest {
+    private static final double LIMIT = 150;
+
+    private final Random random = new Random(7);
+    private SimHardware hardware;
+    private TestRobot robot;
+    private final List<double[]> past = new ArrayList<>();
+    private double hardest;
+
+    private void begin(double limit, RobotCalibration tuned, Pose at) {
+        SimConfig light = new SimConfig();
+        light.mass = 11;
+        light.wheelInertia = 0.001;
+        hardware = new SimHardware(light, 5);
+        if (tuned != null) hardware.saveCalibration(tuned);
+        hardware.place(at);
+        robot = new TestRobot(false, false);
+        robot.tuning().maxAcceleration = limit;
+        robot.connect(hardware);
+        robot.drive.setPose(at);
+        past.clear();
+        hardest = 0;
+    }
+
+    /** Lets a loop's worth of time pass and notes how hard the robot was pushed, averaged over 60 ms. */
+    private void pass() {
+        hardware.advance(0.007 + 0.006 * random.nextDouble());
+        double now = hardware.sim.seconds(), heading = hardware.sim.truePose().heading;
+        Twist v = hardware.sim.trueVelocity().rotate(heading); // seen from the field, so that turning is no push
+        past.add(new double[] {now, v.vx, v.vy});
+        while (past.size() > 2 && now - past.get(1)[0] >= 0.06) past.remove(0);
+        double[] before = past.get(0);
+        if (now - before[0] < 0.06) return;
+        double x = (v.vx - before[1]) / (now - before[0]), y = (v.vy - before[2]) / (now - before[0]);
+        double c = Math.cos(heading), s = Math.sin(heading);
+        hardest = Math.max(hardest, Math.max(Math.abs(x * c + y * s), Math.abs(y * c - x * s)));
+    }
+
+    private RobotCalibration tune(double limit) {
+        begin(limit, null, Pose.of(0, 0, 0));
+        AutoTuner tuner = new AutoTuner(robot);
+        while (!tuner.step()) pass();
+        assertNotNull(tuner.problem(), tuner.result());
+        return tuner.result();
+    }
+
+    private double drive(double limit, RobotCalibration tuned) {
+        Pose start = Pose.of(-24, -30, 90);
+        begin(limit, tuned, start);
+        Path out = Path.from(start).curveTo(-24, 0, 0, 0).lineTo(24, 0).turnTo(180).build();
+        Path back = Path.from(out.end()).lineTo(0, 0).curveTo(-24, 0, -24, -30).turnTo(90).build();
+        Path straight = Path.from(start).lineTo(-24, 24).build();
+        Path backward = Path.from(straight.end()).lineTo(-24, -30).build();
+        double furthest = 0;
+        for (Path path : new Path[] {out, back, straight, backward}) {
+            follow(robot.drive.follow(path));
+            furthest = Math.max(furthest, hardware.sim.truePose().distanceTo(path.end()));
+        }
+        follow(robot.drive.goTo(20, 20, 0));
+        follow(robot.drive.goTo(-24, -30, 90));
+        return furthest;
+    }
+
+    private void follow(Command command) {
+        robot.run(command);
+        double began = hardware.sim.seconds();
+        while (robot.scheduler().isRunning(command) || hardware.sim.seconds() < began + 0.1) {
+            robot.loop();
+            pass();
+            assertTrue("took too long", hardware.sim.seconds() - began < 6);
+        }
+        for (int i = 0; i < 40; i++) {
+            robot.loop();
+            pass();
+        }
+    }
+
+    /** Full speed on the sticks one way, then the other way, then suddenly nothing. */
+    private void sticks(double limit, RobotCalibration tuned) {
+        begin(limit, tuned, Pose.of(0, -40, 90));
+        double[] stick = {0};
+        robot.run(robot.drive.sticks(() -> stick[0], () -> 0, () -> 0).robotCentric());
+        for (double[] part : new double[][] {{1, 0.8}, {-1, 0.9}, {0, 0.8}}) {
+            stick[0] = part[0];
+            for (double end = hardware.sim.seconds() + part[1]; hardware.sim.seconds() < end;) {
+                robot.loop();
+                pass();
+            }
+        }
+        assertTrue("still rolling", hardware.sim.trueVelocity().speed() < 3);
+    }
+
+    @Test
+    public void autoTuneGoesEasy() {
+        tune(400);
+        assertTrue("this robot is not lively enough for the test: " + hardest, hardest > 1.6 * LIMIT);
+        tune(LIMIT);
+        assertTrue("Auto Tune pushed at " + hardest, hardest < 1.2 * LIMIT);
+    }
+
+    @Test
+    public void pathsGoEasy() {
+        RobotCalibration tuned = tune(400);
+        drive(400, tuned);
+        assertTrue("this robot is not lively enough for the test: " + hardest, hardest > 1.3 * LIMIT);
+        double off = drive(LIMIT, tuned);
+        assertTrue("a path pushed at " + hardest, hardest < 1.2 * LIMIT);
+        assertTrue("stopped " + off + " in off", off < 0.4);
+    }
+
+    @Test
+    public void sticksGoEasy() {
+        RobotCalibration tuned = tune(400);
+        sticks(400, tuned);
+        assertTrue("this robot is not lively enough for the test: " + hardest, hardest > 1.6 * LIMIT);
+        sticks(LIMIT, tuned);
+        assertTrue("the sticks pushed at " + hardest, hardest < 1.2 * LIMIT);
+    }
+}

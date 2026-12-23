@@ -40,6 +40,7 @@ public final class SimHardware implements RobotHardware {
     private final Map<String, SimMotor> motors = new HashMap<>();
     private final List<SimCamera> cameras = new ArrayList<>();
     private SimPinpoint pinpoint;
+    private double battery = Double.NaN, batteryReadAt, batteryInterval = 0.06;
     private RobotCalibration calibration;
     private Properties values;
     private final Random random;
@@ -114,7 +115,7 @@ public final class SimHardware implements RobotHardware {
 
             @Override
             public double voltage() {
-                return sim.voltage();
+                return SimHardware.this.voltage();
             }
         };
     }
@@ -208,8 +209,19 @@ public final class SimHardware implements RobotHardware {
         return power -> {};
     }
 
+    /** Reading the battery takes time on a hub, so just like there it is read only now and then. */
     @Override
     public double voltage() {
-        return sim.voltage();
+        double now = sim.seconds();
+        if (Double.isNaN(battery) || now - batteryReadAt >= batteryInterval) {
+            battery = sim.voltage();
+            batteryReadAt = now;
+        }
+        return battery;
+    }
+
+    @Override
+    public void readVoltageOften(boolean often) {
+        batteryInterval = often ? 0 : 0.06;
     }
 }

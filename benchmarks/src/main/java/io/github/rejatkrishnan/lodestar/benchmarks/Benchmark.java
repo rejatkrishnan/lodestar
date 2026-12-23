@@ -79,7 +79,11 @@ public final class Benchmark {
                 System.out.println(kind);
                 System.out.printf("%-24s %-20s %8s %8s %8s %8s %8s %8s %8s %8s%n",
                         "route", "library", "arrived", "seconds", "furthest", "typical", "past end", "end err", "us/loop", "us/start");
+                double grip = lodestar.grip;
                 List<Run> ours = table(csv, kind, "Lodestar", lodestar::drive, days);
+                lodestar.grip = 0.8;
+                table(csv, kind, "Lodestar, grip 0.8", lodestar::drive, days);
+                lodestar.grip = grip;
                 pedro.settings = new PedroDriver.Settings();
                 table(csv, kind, "Pedro, as tuned", pedro::drive, days);
                 pedro.settings = best;

@@ -64,6 +64,7 @@ public final class TuningOpModes {
             LodestarRobot robot = newRobot();
             try {
                 robot.connect(new FtcHardware(hardwareMap));
+                robot.hardware().clearWarnings(); // they are about the old tuning
                 robot.drive.useCameras(false);
                 telemetry.addLine("AUTO TUNE");
                 telemetry.addLine();

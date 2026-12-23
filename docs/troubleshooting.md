@@ -38,6 +38,7 @@
 |---|---|
 | shakes or buzzes on the path or at the end | Run Auto Tune again, then `tuning().responsiveness = 0.8`. Check for a loose odometry wheel. |
 | slides past the end | Run Auto Tune again, then `tuning().grip = 0.5`. Clean the mecanum rollers. |
+| lifts its front or back wheels | Add `tuning().maxAcceleration = 160;` to `Robot.java`, and lower the number until all wheels stay down. It works for Auto Tune, paths and the sticks. Moving heavy parts lower helps even more. |
 | does not move in an autonomous or in Test Path | Read the first line on the Driver Station. The robot has not been tuned, or its odometry has changed since. |
 | stops in the right place on the dashboard but the wrong place on the floor | [Correct the distance](tuning.md#correct-the-distance). Check that the odometry wheels keep touching the floor. |
 | ends every path turned a little | An odometry wheel is loose, or the robot was not still during INIT. |

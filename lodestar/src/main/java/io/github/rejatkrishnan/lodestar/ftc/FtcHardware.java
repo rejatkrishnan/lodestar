@@ -260,6 +260,11 @@ public final class FtcHardware implements RobotHardware {
         RobotLog.addGlobalWarningMessage("Lodestar: " + message);
     }
 
+    @Override
+    public void clearWarnings() {
+        RobotLog.clearGlobalWarningMsg();
+    }
+
     /** Writes it in the background, because the Driver Station does not wait long for a program to end. */
     @Override
     public void saveLog(String kind, Supplier<String> table) {

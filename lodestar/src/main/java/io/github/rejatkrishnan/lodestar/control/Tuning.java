@@ -17,6 +17,20 @@ public final class Tuning {
      */
     public double grip = 0.65;
 
+    /**
+     * The hardest push the robot may get, forward, backward or sideways, in inches per second squared. A tall
+     * robot lifts its wheels before its tires slip, and this keeps them on the floor. The default is more than
+     * tires can do, so it limits nothing.
+     */
+    public double maxAcceleration = NO_LIMIT;
+
+    static final double NO_LIMIT = 400;
+
+    /** True when {@link #maxAcceleration} is low enough to matter. */
+    public boolean limitsAcceleration() {
+        return maxAcceleration < NO_LIMIT;
+    }
+
     /** A path counts as finished when the robot is this close, in inches. */
     public double positionTolerance = 0.5;
 

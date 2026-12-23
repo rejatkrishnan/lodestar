@@ -32,6 +32,19 @@ public final class MotorDriver {
         return Math.abs(power) > COAST ? power : Math.signum(back) * COAST;
     }
 
+    /**
+     * The volts closest to {@code wanted} that push the robot no harder than it can take without tipping over.
+     *
+     * @param speed how fast the robot moves in this direction now
+     * @param most the hardest push allowed, in volts: kA times the acceleration
+     */
+    public static double gently(double wanted, double speed, double kS, double kV, double most) {
+        // Friction helps to slow down. Near a standstill it is on whichever side leaves more room.
+        double up = kV * speed + kS * WheelSolver.smoothSign(speed / 2 + 1) + most;
+        double down = kV * speed + kS * WheelSolver.smoothSign(speed / 2 - 1) - most;
+        return Math.max(down, Math.min(up, wanted));
+    }
+
     /** The volts that push the motor when it gets this power: what is left after its own. */
     public static double push(double power, double battery, double back) {
         double given = power * battery;

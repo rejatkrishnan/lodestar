@@ -4,6 +4,7 @@ import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
+import io.github.rejatkrishnan.lodestar.control.MotorDriver;
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
@@ -47,6 +48,7 @@ public final class Drive {
     private final PoseEstimator estimator = new PoseEstimator();
     private final List<TagSighting> sightings = new ArrayList<>();
     private final double[] sent = {9, 9, 9, 9};
+    private final MotorDriver[] drivers = {new MotorDriver(), new MotorDriver(), new MotorDriver(), new MotorDriver()};
 
     private double sensedAt, volts;
     private final List<Path> planned = new ArrayList<>();
@@ -457,7 +459,12 @@ public final class Drive {
             t = v / Math.max(8, volts);
         }
         t = Math.max(-1, Math.min(1, t));
-        double f = handForward, l = handLeft;
+        double f = handForward, l = handLeft, v = Math.max(8, volts), most = tuning.maxAcceleration;
+        Twist now = velocity();
+        if (tuning.limitsAcceleration()) {
+            f = MotorDriver.gently(f * v, now.vx, model.kSx, model.kVx, model.kAx * most) / v;
+            l = MotorDriver.gently(l * v, now.vy, model.kSy, model.kVy, model.kAy * most) / v;
+        }
         p[0] = f - l - t;
         p[1] = f + l + t;
         p[2] = f + l - t;
@@ -465,6 +472,12 @@ public final class Drive {
         double max = 1;
         for (int i = 0; i < 4; i++) max = Math.max(max, Math.abs(p[i]));
         for (int i = 0; i < 4; i++) p[i] /= max;
+        if (!tuning.limitsAcceleration()) return;
+        double bx = model.kVx * now.vx, by = model.kVy * now.vy, bw = model.kVw * now.omega;
+        p[0] = drivers[0].power(p[0] * v, bx - by - bw, v);
+        p[1] = drivers[1].power(p[1] * v, bx + by + bw, v);
+        p[2] = drivers[2].power(p[2] * v, bx + by - bw, v);
+        p[3] = drivers[3].power(p[3] * v, bx - by + bw, v);
     }
 
     /** Stops the wheels and cameras. Called when the OpMode ends. */

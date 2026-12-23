@@ -14,6 +14,12 @@ public final class WheelSolver {
 
     private static final double[] SW = {-1, 1, -1, 1};
 
+    /**
+     * How much more than the battery has one wheel may be asked for. That wheel then runs at full power while
+     * the other three push on, instead of all four holding back for the one that has to work hardest.
+     */
+    private static final double OVER = 1.2;
+
     private final DriveModel m;
 
     /** Results of {@link #range}. */
@@ -21,6 +27,9 @@ public final class WheelSolver {
 
     /** True when tire grip, and not the battery, is what limits {@link #hi}. */
     public boolean gripLimited;
+
+    private double most = Tuning.NO_LIMIT;
+    private double pushX, morePushX, pushY, morePushY; // on the robot, and per unit of along-path acceleration
 
     private final double[] back = new double[4];
     private final double[] c0 = new double[4];
@@ -32,6 +41,11 @@ public final class WheelSolver {
 
     public WheelSolver(DriveModel model) {
         this.m = model;
+    }
+
+    /** Sets the hardest push the robot may get in any direction, in in/s^2, so that it does not tip over. */
+    public void limitPush(double acceleration) {
+        most = acceleration;
     }
 
     /**
@@ -61,6 +75,10 @@ public final class WheelSolver {
             ux -= uw * py;
             uy += uw * px;
         }
+        pushX = ax;
+        pushY = ay;
+        morePushX = ux;
+        morePushY = uy;
         double ex = Math.abs(fx) * m.kVx, ey = Math.abs(fy) * m.kVy, ew = Math.abs(fw) * m.kVw;
         double sum = ex + ey + ew;
         double ks = sum < 1e-6 ? m.kSx : (ex * m.kSx + ey * m.kSy + ew * m.kSw) / sum;
@@ -79,8 +97,8 @@ public final class WheelSolver {
     }
 
     /**
-     * Finds every along-path acceleration that all four wheels can deliver and stores it in {@link #lo}
-     * and {@link #hi}.
+     * Finds every along-path acceleration that the wheels can deliver and stores it in {@link #lo} and
+     * {@link #hi}.
      *
      * @param volts voltage available to the motors
      * @param push fraction of the grip to use for speeding up. A little over 1 is fine, because wheels
@@ -89,9 +107,8 @@ public final class WheelSolver {
      * @return false when even the required part does not fit
      */
     public boolean range(double volts, double push, double brake) {
-        lo = -1e9;
-        hi = 1e9;
-        for (int i = 0; i < 4; i++) if (!clip(c0[i], c1[i], volts)) return false;
+        if (!steady()) return false;
+        for (int i = 0; i < 4; i++) if (!clip(c0[i], c1[i], OVER * volts)) return false;
         double low = lo, high = hi;
         for (int i = 0; i < 4; i++) if (!clip(t0[i], t1[i], push)) return false;
         double speedUp = hi;
@@ -101,6 +118,18 @@ public final class WheelSolver {
         for (int i = 0; i < 4; i++) if (!clip(b0[i], b1[i], brake)) return false;
         hi = speedUp;
         return lo <= hi;
+    }
+
+    /** Starts {@link #lo} and {@link #hi} with what the robot can take without tipping over. */
+    private boolean steady() {
+        lo = -1e9;
+        hi = 1e9;
+        return clip(pushX, morePushX, most) && clip(pushY, morePushY, most);
+    }
+
+    /** The along-path acceleration closest to this one that does not tip the robot over. */
+    public double steady(double accel) {
+        return steady() ? Math.max(lo, Math.min(hi, accel)) : 0;
     }
 
     private boolean clip(double offset, double slope, double limit) {
@@ -117,14 +146,12 @@ public final class WheelSolver {
         return lo <= hi;
     }
 
-    /** Wheel powers for a chosen along-path acceleration, scaled together if any would pass 1. */
+    /** Wheel powers for a chosen along-path acceleration. */
     public void powers(double alongAccel, double volts, MotorDriver[] drivers, double[] out) {
-        double max = volts;
         for (int i = 0; i < 4; i++) {
-            out[i] = c0[i] + c1[i] * alongAccel;
-            max = Math.max(max, Math.abs(out[i]));
+            double wanted = c0[i] + c1[i] * alongAccel;
+            out[i] = drivers[i].power(Math.max(-volts, Math.min(volts, wanted)), back[i], volts);
         }
-        for (int i = 0; i < 4; i++) out[i] = drivers[i].power(out[i] * volts / max, back[i], volts);
     }
 
     /** What the motors take from the battery with these powers, for {@link BatteryModel}. */
