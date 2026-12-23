@@ -8,14 +8,6 @@ plugins {
 
 apply from: '../lodestar/ftc-sdk.gradle'
 
-sourceSets {
-    main {
-        java {
-            srcDir '../TeamCode/src/main/java'
-        }
-    }
-}
-
 tasks.withType(JavaCompile).configureEach {
     options.release = 8
     options.encoding = 'UTF-8'
@@ -28,11 +20,27 @@ dependencies {
     implementation androidClasses
 }
 
+// The robot code is compiled by a task of its own instead of being a source folder of this module. Android
+// Studio lets a folder belong to one module only, and it has to be TeamCode.
+def robotClasses = layout.buildDirectory.dir('robot-code')
+
+def compileRobotCode = tasks.register('compileRobotCode', JavaCompile) {
+    description = 'Compiles the code in TeamCode for the simulator.'
+    source = fileTree('../TeamCode/src/main/java') {
+        include '**/*.java'
+        // Leave out code that needs another library, such as:
+        // exclude 'org/firstinspires/ftc/teamcode/lastseason/**'
+    }
+    classpath = sourceSets.main.compileClasspath
+    destinationDirectory = robotClasses
+}
+
 application {
     mainClass = 'io.github.rejatkrishnan.lodestar.simulator.Simulator'
 }
 
 tasks.named('run') {
     standardInput = System.in
-    args sourceSets.main.output.classesDirs.files
+    classpath += files(compileRobotCode.flatMap { it.destinationDirectory })
+    args robotClasses.get().asFile.path
 }

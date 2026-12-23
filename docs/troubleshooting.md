@@ -66,4 +66,12 @@
 - Turn off mobile data on a phone.
 - `noDashboard()` must not be in `Robot.java`.
 
+## The simulator does not start
+
+| You see | Do this |
+|---|---|
+| "package ... does not exist" | Some code in TeamCode uses another library. Add that library to `simulator/build.gradle` too, or leave the code out with the `exclude` line there. |
+| "Is the simulator already running in another window?" | Stop the other one first. |
+| Your OpMode is not in the list | Only OpModes that extend `LodestarAuto` or `LodestarTeleOp` can be simulated. |
+
 Still stuck? [Open an issue](https://github.com/rejatkrishnan/lodestar/issues) with the message and your `Robot.java`.
