@@ -88,7 +88,8 @@ They get Lodestar from this repository's `maven` folder. To put a new version th
    [setup](setup.md#add-lodestar-to-a-project-you-already-have) and in the README. Say what is new in
    [`CHANGELOG.md`](../CHANGELOG.md).
 2. In the terminal, run `./gradlew lodestar:test lodestar:publishToRepository`.
-3. Commit everything, with the `maven` folder, and push.
+3. Commit everything, with the `maven` folder, and push. GitHub then runs all tests and every autonomous again. The badge at the
+   top of the README shows the result.
 
 Never change a version that is already on GitHub. Android Studio downloads each version only once, so teams that have it would
 not get the change.

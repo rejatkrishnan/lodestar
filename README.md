@@ -1,5 +1,7 @@
 # Lodestar
 
+[![Tests](https://github.com/rejatkrishnan/lodestar/actions/workflows/tests.yml/badge.svg)](https://github.com/rejatkrishnan/lodestar/actions/workflows/tests.yml)
+
 **Precise path following, camera relocalization and robot commands for FIRST Tech Challenge.**
 
 Describe your robot in one short file. Press one button. It tunes itself in about a minute, and then it
