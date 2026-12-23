@@ -19,12 +19,14 @@ tag's height gives away which one it is. A tag that fits neither, because its HI
 **What to expect.** These are 80 simulated matches with an ordinary webcam, measured with a ruler. The numbers say how many
 inches from its goal the robot stopped.
 
-| | Half of all stops | 95 of 100 stops |
-|---|---|---|
-| With the webcam | within 0.4 in | within 1.0 in |
-| Without a camera | within 0.7 in | within 2.0 in |
-| With the webcam, and hit by another robot every 25 seconds | within 0.5 in | within 1.8 in |
-| Without a camera, and hit | within 4.6 in | within 11.6 in |
+| | Half of all stops | 95 of 100 stops | Worst of 3,600 |
+|---|---|---|---|
+| With the webcam | within 0.4 in | within 1.0 in | 2.5 in |
+| Without a camera | within 0.7 in | within 2.0 in | 4.1 in |
+| With the webcam, and hit by another robot every 25 seconds | within 0.5 in | within 1.4 in | 5.8 in |
+| Without a camera, and hit | within 4.4 in | within 11.4 in | 21 in |
+
+A Limelight does as well as the webcam. `./gradlew -p benchmarks cameraMatches` repeats all of this in under a minute.
 
 No camera has seen a real BIOBUZZ field with Lodestar yet, so check it on yours before you rely on it. Your odometry works
 without a camera too.

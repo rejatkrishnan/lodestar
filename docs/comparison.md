@@ -163,7 +163,7 @@ cd lodestar
 ./gradlew -p benchmarks run
 ```
 
-On Windows, write `.\gradlew` instead. It takes about half a minute and needs Java 17 or newer. It writes the charts and tables on this page to `benchmarks/results`.
+On Windows, write `.\gradlew` instead. It takes about a minute and needs Java 17 or newer. It writes the charts and tables on this page to `benchmarks/results`.
 
 The numbers here were measured just before version 0.2.0. Versions 0.2.0 and 0.3.0 drive the same: no average changed by more than
 0.02 inches or 0.02 seconds.

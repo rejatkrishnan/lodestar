@@ -28,3 +28,12 @@ application {
 run {
     args = ["$projectDir/results"]
 }
+
+// Whole matches in which the robot drives by its camera. How far from its goal does it stop?
+//   ./gradlew -p benchmarks cameraMatches
+tasks.register('cameraMatches', JavaExec) {
+    group = 'application'
+    description = 'Drives whole matches with and without a camera, and says how far from its goal the robot stops.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.github.rejatkrishnan.lodestar.benchmarks.CameraMatches'
+}

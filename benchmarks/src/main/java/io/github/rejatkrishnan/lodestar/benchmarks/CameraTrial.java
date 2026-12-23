@@ -19,8 +19,9 @@ import java.util.Random;
  * loading zone and the launching spot. After 15 seconds it is lifted {@link #MISSED} inches to the side, which its
  * wheels do not notice, and after 20 seconds the red HIVE tips over and takes its AprilTags with it.
  *
- * <p>Nobody has calibrated the camera. Its place comes from a ruler, its angles are off by two degrees, its lens bends and its
- * pictures are stamped late. The HIVEs do not hang exactly where the drawing says.
+ * <p>Somebody puts the robot down by hand, a quarter of an inch and half a degree off. Nobody has calibrated the camera. Its place
+ * comes from a ruler, its angles are off by two degrees, its lens bends and its pictures are stamped late. The HIVEs do not hang
+ * exactly where the drawing says.
  */
 final class CameraTrial {
     static final double MISSED = 3.7, HIT_AT = 15, TIPS_AT = 20, SECONDS = 32;
@@ -59,18 +60,20 @@ final class CameraTrial {
         h.saveCalibration(calibration);
         Path there = Path.from(-44, -12.75, 0).curveTo(-44, -36, -35, -57).turnTo(-90).build();
         Path back = Path.from(there.end()).curveTo(-44, -36, -44, -12.75).turnTo(0).build();
-        h.place(there.start());
+        Random random = new Random(day);
+        Pose start = there.start();
+        h.place(new Pose(start.x + 0.25 * random.nextGaussian(), start.y + 0.25 * random.nextGaussian(),
+                start.heading + Math.toRadians(0.5) * random.nextGaussian()));
         Robot robot = new Robot(camera);
         robot.connect(h);
         for (SimCamera c : h.cameras()) c.falseRate = 0.01;
         if (h.field != null) {
             Biobuzz.lean(h.field, false, false);
-            Random random = new Random(day);
             for (String cell : new String[] {"RED SCORING", "RED AUDIENCE", "BLUE SCORING", "BLUE AUDIENCE"}) {
                 h.field.shift(cell, 0.5 * random.nextGaussian(), 0.5 * random.nextGaussian(), 0.5 * random.nextGaussian());
             }
         }
-        robot.drive.setPose(there.start());
+        robot.drive.setPose(start);
         double[] error = new double[(int) (SECONDS * 10)];
         boolean hit = false, tipped = false, out = false;
         double nextPath = 0;
