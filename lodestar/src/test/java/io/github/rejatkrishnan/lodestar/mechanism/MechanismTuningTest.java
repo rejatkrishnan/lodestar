@@ -11,6 +11,7 @@ import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.sim.SimMotor;
 import java.util.Map;
+import java.util.Random;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -19,6 +20,7 @@ public class MechanismTuningTest {
     private static final class Robot extends LodestarRobot {
         final PositionMotor lift = add(PositionMotor.lift("lift", "lift2"));
         final PositionMotor arm = add(PositionMotor.arm("arm"));
+        final PositionMotor turret = add(PositionMotor.turret("turret"));
         final Flywheel wheel = add(new Flywheel("wheel", "wheel2"));
 
         Robot() {
@@ -149,5 +151,83 @@ public class MechanismTuningTest {
         } catch (TuningConsole.Problem e) {
             assertTrue(e.getMessage(), e.getMessage().contains("\"lift\""));
         }
+    }
+
+    @Test
+    public void namesTheMotorThatDoesNotHelp() {
+        hardware = new SimHardware(new SimConfig(), 1);
+        robot = new Robot();
+        robot.connect(hardware);
+        SimMotor lift = hardware.simMotor("lift"); // and "lift2" turns nothing
+        lift.lowestTicks = 0;
+        lift.highestTicks = 2700;
+        lift.pull = 0.12;
+        try {
+            robot.lift.doTune(new Person(lift, 0, 2640, 0));
+            fail("it should have stopped");
+        } catch (TuningConsole.Problem e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("\"lift2\""));
+        }
+    }
+
+    /** Light and heavy, quick and sluggish, smooth and stiff, wired every way around. */
+    @Test
+    public void tunesManyDifferentMechanisms() {
+        Random random = new Random(1);
+        for (int i = 0; i < 40; i++) { // with four mechanisms each
+            hardware = new SimHardware(new SimConfig(), i);
+            robot = new Robot();
+            robot.connect(hardware);
+            SimMotor lift = any("lift", random, 0.03, 0.15, 0.12);
+            lift.pull = between(random, 0.03, 0.32);
+            lift.lowestTicks = 0;
+            lift.highestTicks = between(random, 900, 5000);
+            hardware.simMotor("lift2").joinShaft(lift, random.nextBoolean());
+            SimMotor arm = any("arm", random, 0.05, 0.22, 0.10);
+            double perDegree = between(random, 4, 16) * (random.nextBoolean() ? 1 : -1);
+            arm.turnsLikeAnArm(perDegree, 0);
+            arm.pull = Math.signum(perDegree) * between(random, 0.05, 0.32);
+            arm.lowestTicks = Math.min(-26 * perDegree, 111 * perDegree);
+            arm.highestTicks = Math.max(-26 * perDegree, 111 * perDegree);
+            SimMotor turret = any("turret", random, 0.04, 0.2, 0.14);
+            turret.lowestTicks = -between(random, 900, 2500);
+            turret.highestTicks = between(random, 900, 2500);
+            SimMotor wheel = any("wheel", random, 0.25, 1.4, 0.08);
+            wheel.freeSpeed = 2800;
+            hardware.simMotor("wheel2").joinShaft(wheel, random.nextBoolean());
+
+            String which = "robot " + i;
+            double top = lift.highestTicks;
+            robot.lift.doTune(new Person(lift, 0, top, 0));
+            robot.arm.doTune(new Person(arm, 0, 90 * perDegree, -25 * perDegree, 110 * perDegree, -25 * perDegree));
+            robot.turret.doTune(new Person(turret, 0, 720, turret.lowestTicks, turret.highestTicks, 0));
+            robot.wheel.doTune(new Person(wheel));
+            robot.lift.aim(15);
+            robot.arm.aim(60);
+            robot.turret.aim(45);
+            robot.wheel.set(3000);
+            for (int k = 0; k < 600; k++) {
+                robot.loop();
+                hardware.advance(0.012);
+            }
+            assertEquals(which, 15, lift.truePosition() / top * 20, 0.5);
+            assertEquals(which, 60, arm.truePosition() / perDegree, 2);
+            assertEquals(which, 45, turret.truePosition() / 8, 1.5);
+            assertEquals(which, 3000, Math.abs(wheel.ticksPerSecond()) / 28 * 60, 60);
+        }
+    }
+
+    private SimMotor any(String name, Random random, double quickest, double slowest, double stiffest) {
+        SimMotor motor = hardware.simMotor(name);
+        motor.mountedBackward = random.nextBoolean();
+        motor.freeSpeed = between(random, 1400, 2800);
+        motor.timeConstant = between(random, quickest, slowest);
+        motor.friction = between(random, 0.02, stiffest);
+        motor.delay = between(random, 0.004, 0.03);
+        return motor;
+    }
+
+    private static double between(Random random, double low, double high) {
+        return low + (high - low) * random.nextDouble();
     }
 }

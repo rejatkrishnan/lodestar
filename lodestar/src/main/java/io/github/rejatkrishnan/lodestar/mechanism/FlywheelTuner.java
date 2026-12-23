@@ -8,7 +8,7 @@ final class FlywheelTuner {
     private final Flywheel m;
     private final TuningConsole c;
     private final String title;
-    private final MotorFit fit = new MotorFit();
+    private final MotorFit fit = new MotorFit(0.3);
 
     FlywheelTuner(Flywheel wheel, TuningConsole console) {
         m = wheel;

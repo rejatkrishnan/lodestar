@@ -52,6 +52,7 @@ public final class PositionMotor extends Mechanism {
     private double goal, planned, plannedSpeed;
     private double manual;
     private boolean holding, byHand;
+    private double extra; // volts learned at rest, for friction or weight that the measurements missed
 
     private boolean tuningNow;
     private double testVolts = Double.NaN;
@@ -192,7 +193,7 @@ public final class PositionMotor extends Mechanism {
         }
         zeroTicks = motors[0].ticks() - start * unit();
         position = goal = planned = start;
-        plannedSpeed = 0;
+        plannedSpeed = extra = 0;
         holding = byHand = false;
         if (kP < 0 && isSetUp()) kP = 6 / topSpeed;
     }
@@ -359,13 +360,26 @@ public final class PositionMotor extends Mechanism {
             double error = planned - soon;
             double friction = plannedSpeed != 0 ? Math.signum(plannedSpeed)
                     : Math.max(-1, Math.min(1, error / (0.2 * tolerance)));
+            learnExtra(spring, dt);
             volts = spring * error + damper * (plannedSpeed - speed)
-                    + kV * plannedSpeed + kA * pushing + 0.9 * kS * friction + hold;
+                    + kV * plannedSpeed + kA * pushing + 0.9 * kS * friction + hold + extra;
         } else {
             volts = 12 * (kP * (planned - position) + 0.12 * kP * (plannedSpeed - speed)
                     + 0.5 * plannedSpeed / topSpeed) + hold;
         }
         send(volts / battery);
+    }
+
+    /** Stuck just short of the goal? Then push a little harder, bit by bit, until it gets there. */
+    private void learnExtra(double spring, double dt) {
+        double missing = goal - position;
+        if (planned != goal) {
+            extra *= Math.exp(-5 * dt);
+        } else if (missing * extra < 0) {
+            extra = 0; // it went past, so that was too much
+        } else if (Math.abs(missing) > 0.5 * tolerance && Math.abs(speed) < tolerance) {
+            extra = Math.max(-2, Math.min(2, extra + 3 * spring * missing * dt));
+        }
     }
 
     /** Moves the planned position toward the goal at a speed it can follow and stop from. */
@@ -474,6 +488,12 @@ public final class PositionMotor extends Mechanism {
     void useLimits(double fastest, double acceleration) {
         topSpeed = fastest;
         accel = acceleration;
+    }
+
+    /** Starts and stops more softly, for a mechanism that swings past its goal. */
+    void gentler() {
+        topSpeed *= 0.9;
+        accel *= 0.7;
     }
 
     /** How quickly errors fade, per second. */

@@ -73,7 +73,7 @@ The defaults suit almost every robot. These are the only numbers to think about.
    ```
 
    Two motors on one mechanism? List both: `PositionMotor.lift("liftLeft", "liftRight")`. It does not matter if they face
-   opposite ways.
+   opposite ways, or if the lift is so heavy that it needs both. If one of them does not help, the screen names it.
 2. Press Run. Put the robot on blocks, or hold it.
 3. Run **Lodestar 5: Tune Mechanisms**. Choose with the D-pad and press **A**.
 
@@ -115,6 +115,9 @@ The same, in degrees. **0 is straight ahead and left is positive.** Point it str
 then as far right and left as it may go, then where it starts.
 
 **A lift, arm or turret is good when** the last screen says it stopped within about half an inch or 2 degrees.
+
+If it swings past its goal in the test, it makes itself gentler and tries again. The automatic tests tune 160 different
+simulated lifts, arms, turrets and flywheels, from light to heavy and from smooth to stiff.
 
 ### Claw and other servos
 

@@ -16,9 +16,15 @@ final class MotorFit {
     }
 
     private final List<Sample> samples = new ArrayList<>();
+    private final double half;
     private boolean fresh = true;
 
     double kS, kG, kV, kA, delay, error;
+
+    /** @param window seconds to average over; longer is less noisy, but needs longer recordings */
+    MotorFit(double window) {
+        half = window / 2;
+    }
 
     void add(double time, double position, double volts, double gravity) {
         Sample s = new Sample();
@@ -66,7 +72,6 @@ final class MotorFit {
     }
 
     private double[] solve(boolean withGravity, double slow, double lag) {
-        final double half = 0.04;
         double[][] a = new double[4][5];
         double sumSquares = 0;
         int used = 0;

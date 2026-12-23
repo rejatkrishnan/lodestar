@@ -10,7 +10,7 @@ import java.util.Map;
 final class PositionMotorTuner {
     private final PositionMotor m;
     private final TuningConsole c;
-    private final MotorFit fit = new MotorFit();
+    private final MotorFit fit = new MotorFit(0.08);
     private final String title;
     private double low, high, range;
 
@@ -109,41 +109,74 @@ final class PositionMotorTuner {
     private TuningConsole.Keys keys;
 
     private void findDirections() {
+        int weak = -1;
         for (int i = 0; i < m.motorCount(); i++) {
-            int way = push(i);
-            if (way == 0) {
-                throw new TuningConsole.Problem("Motor \"" + m.motorName(i) + "\" did not move it. Check its power cable, "
-                        + "and that nothing is stuck.");
-            }
-            if (way < 0) m.flipPower(i);
+            m.testOnly(i);
+            double moved = 0;
+            for (double volts = 2; volts <= 11 && moved == 0; volts += 1.5) moved = push(volts);
+            if (moved < 0) m.flipPower(i);
+            if (moved == 0 && weak < 0) weak = i;
         }
         m.testOnly(-1);
-    }
-
-    /** Pushes both ways, a little harder each time, until it is clear which way is forward. */
-    private int push(int motor) {
-        m.testOnly(motor);
-        for (double volts = 1.5; volts <= 9; volts += 0.75) {
-            double forward = nudge(volts), back = nudge(-volts);
-            if (Math.abs(forward - back) > Math.max(0.012 * range, m.oneTick() * 6)) return forward > back ? 1 : -1;
+        if (weak >= 0 && !pushTogether()) {
+            throw new TuningConsole.Problem("Motor \"" + m.motorName(weak) + "\" did not move it. Check its power cable, "
+                    + "and that nothing is stuck.");
         }
-        return 0;
     }
 
-    private double nudge(double volts) {
-        double from = m.position();
-        run(volts, 0.12);
-        double moved = m.position() - from;
-        run(0, 0.12);
-        return moved;
+    /**
+     * A heavy lift can need all its motors at once. So this tries each way they can face one another, and keeps
+     * the one that moves. If two of them move it equally well, one of the motors is not helping at all.
+     */
+    private boolean pushTogether() {
+        int ways = 1 << (m.motorCount() - 1);
+        for (double volts = 3.5; volts <= 11 && ways > 1; volts += 1.5) {
+            int moving = 0, best = 0;
+            double moved = 0;
+            for (int way = 0; way < ways; way++) {
+                turnAround(way);
+                double now = push(volts);
+                turnAround(way);
+                if (now == 0) continue;
+                moving++;
+                moved = now;
+                best = way;
+            }
+            if (moving > 1) return false;
+            if (moving == 1) {
+                turnAround(moved > 0 ? best : ~best);
+                return true;
+            }
+        }
+        return false;
     }
 
-    private void run(double volts, double seconds) {
-        double until = c.seconds() + seconds;
-        while (c.seconds() < until) {
+    /** Turns around every motor whose bit is set. */
+    private void turnAround(int bits) {
+        for (int i = 0; i < m.motorCount(); i++) if ((bits >> i & 1) == 1) m.flipPower(i);
+    }
+
+    /** Pushes both ways. Returns which way it went more for a forward push, or 0 if that is not clear. */
+    private double push(double volts) {
+        double enough = Math.max(0.012 * range, m.oneTick() * 6);
+        double forward = nudge(volts, enough), back = nudge(-volts, enough);
+        return Math.abs(forward - back) > enough ? Math.signum(forward - back) : 0;
+    }
+
+    /** Pushes until it has clearly moved, or half a second, and then lets it come to rest. */
+    private double nudge(double volts, double enough) {
+        double from = m.position(), began = c.seconds();
+        while (c.seconds() - began < 0.5 && Math.abs(m.position() - from) < enough) {
             m.testVolts(volts);
             status("Finding which way each motor turns");
         }
+        double moved = m.position() - from;
+        m.testVolts(0);
+        began = c.seconds();
+        while (c.seconds() - began < 0.1 || c.seconds() - began < 0.6 && Math.abs(m.speed()) > 0.02 * range) {
+            status("Finding which way each motor turns");
+        }
+        return moved;
     }
 
     private double fraction() {
@@ -229,7 +262,7 @@ final class PositionMotorTuner {
         for (int attempt = 0; attempt < 5; attempt++) {
             overshoot = off = time = 0;
             double shake = 0;
-            for (double place : new double[] {0.2, 0.8, 0.35, 0.65}) {
+            for (double place : new double[] {0.1, 0.9, 0.3, 0.7}) {
                 double goal = low + place * range, from = m.position(), way = Math.signum(goal - from);
                 m.aim(goal);
                 double began = c.seconds(), arrived = -1, lastSpeed = 0;
@@ -248,8 +281,10 @@ final class PositionMotorTuner {
                 off = Math.max(off, Math.abs(m.position() - goal));
                 shake = Math.max(shake, turns);
             }
-            if (overshoot < 0.03 * range && shake < 6) break;
-            m.useStiffness(m.stiffnessRate() * 0.7);
+            boolean swings = overshoot > Math.max(0.02 * range, m.closeEnough());
+            if (!swings && shake < 6) break;
+            if (swings) m.gentler();
+            m.useStiffness(m.stiffnessRate() * (shake < 6 ? 0.85 : 0.7));
         }
         Map<String, Double> result = m.measured();
         c.waitForYes(title + ": DONE", "",

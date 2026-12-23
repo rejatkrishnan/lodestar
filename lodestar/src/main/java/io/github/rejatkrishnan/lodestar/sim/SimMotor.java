@@ -92,7 +92,8 @@ public final class SimMotor implements MotorIO {
     }
 
     void advance(double dt, double volts) {
-        for (double t = 0; t < dt - 1e-9; t += STEP) {
+        int steps = (int) Math.max(1, Math.round(dt / STEP)); // the same rounding as the clock in MecanumSim
+        for (int i = 0; i < steps; i++) {
             time += STEP;
             while (oldest < newest && time - sentAt[oldest % 64] >= delay) power = sentPower[oldest++ % 64];
             if (shaft != null) continue;
