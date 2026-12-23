@@ -37,7 +37,8 @@ A small observer also estimates pushes the model does not explain, such as a slo
 **Tall robots rock.** A robot that is pushed leans, and swings back and forth about ten times a second until that dies out.
 The odometry wheels are on the floor, so they feel every swing. Correcting that as if the robot drove wrong comes half a swing
 too late, and keeps the robot shaking. So the observer splits the measured speed in two, with a Kalman filter in each direction.
-What swings that quickly is rocking and is left alone. The rest is driving.
+What swings that quickly is rocking and is left alone. The rest is driving. How quickly a robot rocks depends on its weight and
+height, so six filters listen while it drives, each for another rate, and the one that foretells the readings best decides.
 
 ## What must each wheel do?
 
@@ -99,7 +100,7 @@ coarse steps.
 | `control/PathFollower.java` | The loop above |
 | `control/WheelSolver.java` | The exact interval |
 | `control/SpeedPlan.java` | The backward pass |
-| `control/MotionObserver.java`, `AxisFilter.java` | Prediction, disturbances and rocking |
+| `control/MotionObserver.java`, `AxisFilter.java`, `RockFinder.java` | Prediction, disturbances and rocking |
 | `control/MotorDriver.java`, `BatteryModel.java` | What a hub motor and the battery really do |
 | `localization/PoseEstimator.java` | The Kalman filter for the position |
 | `localization/SafeOdometry.java`, `JumpCheck.java` | Failed readings |

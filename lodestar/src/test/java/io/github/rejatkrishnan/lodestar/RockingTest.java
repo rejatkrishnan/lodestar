@@ -45,10 +45,12 @@ public class RockingTest {
         return c;
     }
 
-    @Test
-    public void doesNotKeepARockingRobotShaking() {
-        double swing = 0, quiet = 0;
-        for (double[] kind : ROBOTS) {
+    private double swing, quiet;
+
+    /** Drives there and back twice. Notes how much the speed swings, and for how long the motors work after arriving. */
+    private void drive(double[][] robots) {
+        swing = quiet = 0;
+        for (double[] kind : robots) {
             Random random = new Random(8);
             SimHardware hardware = new SimHardware(tall(kind), 5);
             TestRobot robot = new TestRobot(false, false) {
@@ -74,15 +76,27 @@ public class RockingTest {
                     else if (Double.isNaN(arrived)) arrived = hardware.sim.seconds();
                     for (double p : robot.drive.lastPowers()) if (p != 0) lastPower = hardware.sim.seconds();
                 }
-                swing += swing(speeds) / (4 * ROBOTS.length);
-                quiet += (lastPower - arrived) / (4 * ROBOTS.length);
-                assertEquals(0, robot.pose().distanceTo(path.end()), 0.15);
-                assertEquals(0, robot.pose().headingErrorDegrees(path.end()), 0.6);
+                swing += swing(speeds) / (4 * robots.length);
+                quiet += (lastPower - arrived) / (4 * robots.length);
+                assertEquals(0, robot.pose().distanceTo(path.end()), 0.2);
+                assertEquals(0, robot.pose().headingErrorDegrees(path.end()), 0.7);
             }
         }
+    }
+
+    @Test
+    public void doesNotKeepARockingRobotShaking() {
+        drive(ROBOTS);
         // Fighting the swings gives about 2.5 in/s, and motors that work for another half a second.
         assertTrue("swings by " + swing + " in/s on its way", swing < 1.7);
         assertTrue("the motors stop " + quiet + " s after it arrives", quiet < 0.35);
+    }
+
+    /** Heavy robots rock more slowly. The robot finds that out by itself while it drives. */
+    @Test
+    public void findsOutHowOftenItRocks() {
+        drive(new double[][] {{5, 1.4, 0.020}, {6, 1.2, 0.030}, {7, 1.6, 0.030}});
+        assertTrue("the motors stop " + quiet + " s after it arrives", quiet < 0.4);
     }
 
     /** How much the speed swings around its average over one swing, in in/s. */

@@ -14,11 +14,11 @@ import java.util.Arrays;
  * that, and how quickly robots rock. What swings that quickly is rocking, and everything else is driving.
  */
 final class AxisFilter {
-    /** How often robots rock per second, and how quickly that dies out (1 is at once). */
-    private static final double ROCKS = 11, SETTLES = 0.2;
+    /** How often most robots rock per second, and how quickly that dies out (1 is at once). */
+    static final double USUAL = 11, SETTLES = 0.2;
 
-    /** How much each part changes by itself in a second, and how rough a measurement is. Squares of in/s. */
-    private static final double DRIVING = 8, PUSHING = 160000, ROCKING = 7200, ROUGH = 1.44;
+    /** How much the speed changes by itself in a second. Squares of in/s, like the numbers below. */
+    private static final double DRIVING = 8;
 
     /** Further off than this many times the usual is no noise: something hit the robot. */
     private static final double HIT = 4.5;
@@ -29,14 +29,33 @@ final class AxisFilter {
     /** How far the bottom of the robot has swung out from under it, and how fast it swings. */
     double rock, rockSpeed;
 
+    /** How often the robot rocks per second. */
+    double rocks = USUAL;
+
+    /** How surprising the last reading was: how far off the filter was, compared with how far off it is as a rule. */
+    double off, usual;
+
     private final double scale; // squared
+    private final double pushing, rocking, rough;
     private final double[][] p = new double[4][4], next = new double[4][4]; // how unsure each of the four is
     private final double[][] f = new double[4][4];
     private final double[] gain = new double[4];
 
     /** @param scale how large numbers are in this direction, compared with inches */
     AxisFilter(double scale) {
+        this(scale, 160000, 7200, 1.44);
+    }
+
+    /**
+     * @param pushing how much a push changes by itself in a second
+     * @param rocking how much the rocking does
+     * @param rough how rough a measurement is
+     */
+    AxisFilter(double scale, double pushing, double rocking, double rough) {
         this.scale = scale * scale;
+        this.pushing = pushing;
+        this.rocking = rocking;
+        this.rough = rough;
         f[0][0] = f[1][1] = 1;
         reset(0);
     }
@@ -57,7 +76,7 @@ final class AxisFilter {
      */
     void update(double measured, double accel, double dt) {
         // Drive on, and swing on.
-        double w = 2 * Math.PI * ROCKS, fade = SETTLES * w, swing = w * Math.sqrt(1 - SETTLES * SETTLES);
+        double w = 2 * Math.PI * rocks, fade = SETTLES * w, swing = w * Math.sqrt(1 - SETTLES * SETTLES);
         double e = Math.exp(-fade * dt), c = Math.cos(swing * dt), s = Math.sin(swing * dt) / swing;
         f[0][1] = dt;
         f[2][2] = e * (c - fade * s);
@@ -71,12 +90,12 @@ final class AxisFilter {
         multiply(f, p, next, false);
         multiply(next, f, p, true);
         p[0][0] += DRIVING * scale * dt;
-        p[1][1] += PUSHING * scale * dt;
-        p[2][2] += ROCKING * scale * dt;
+        p[1][1] += pushing * scale * dt;
+        p[2][2] += rocking * scale * dt;
 
         // Share what the sensors say between the four.
-        double off = measured - speed - rockSpeed;
-        double usual = p[0][0] + 2 * p[0][2] + p[2][2] + ROUGH * scale;
+        off = measured - speed - rockSpeed;
+        usual = p[0][0] + 2 * p[0][2] + p[2][2] + rough * scale;
         if (off * off > HIT * HIT * usual) {
             p[0][0] += off * off;
             usual += off * off;

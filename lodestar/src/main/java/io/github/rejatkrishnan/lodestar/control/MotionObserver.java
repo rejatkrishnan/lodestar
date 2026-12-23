@@ -27,6 +27,7 @@ public final class MotionObserver {
     private double vx, vy, w; // of the point the robot turns around
     private double dx, dy, dw;
     private final AxisFilter fx = new AxisFilter(1), fy = new AxisFilter(1), fw = new AxisFilter(0.1);
+    private final RockFinder finder = new RockFinder();
     private double lastTime = Double.NaN;
     private final double[] accel = new double[3];
     private static final double[] ZERO = new double[4];
@@ -73,6 +74,7 @@ public final class MotionObserver {
             fx.reset(vx);
             fy.reset(vy);
             fw.reset(w);
+            finder.reset(vx, vy);
             lastTime = time;
             return;
         }
@@ -85,6 +87,9 @@ public final class MotionObserver {
         double turn = -w * dt;
         double c = Math.cos(turn), s = Math.sin(turn);
         double rx = vx * c - vy * s, ry = vx * s + vy * c;
+        finder.listen(measuredX, measuredY, accel, c, s, dt);
+        fx.rocks = finder.rate(0);
+        fy.rocks = finder.rate(1);
         fx.speed = rx;
         fy.speed = ry;
         fx.update(measuredX, accel[0], dt);
