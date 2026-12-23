@@ -14,30 +14,40 @@ import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit
 
 /** Odometry computed on a goBILDA Pinpoint, which reads its two wheels and its gyro over 1000 times a second. */
 final class PinpointOdometry implements Odometry {
+    /** Its wheels stand still while they roll less than this, in inches, and for this many seconds. */
+    private static final double STILL = 0.01, STILL_FOR = 0.15;
+
     private final GoBildaPinpointDriver pinpoint;
     private final OdometryPod pod;
+    private final Clock clock;
     private final RawPods raw = new RawPods();
+    private PodCalibration calibration;
 
     private Pose pose = Pose.ZERO;
     private Twist velocity = Twist.ZERO;
     private double lastTime = Double.NaN, calibratingSince = Double.NaN;
     private boolean failed;
 
+    // After a power cut
+    private boolean remembers; // false if it cannot say how it is set up
+    private boolean interrupted, startsOver, calibratedAgain, restarted;
+    private int forgot, powerCuts;
+    private double stillForward, stillStrafe, stillSince;
+
     // The Pinpoint reports velocity along its own fixed axes. Firmware could differ, so check that
     // against how the position changes and use whichever reading of it fits.
     private double fixedMiss, robotMiss;
 
-    PinpointOdometry(GoBildaPinpointDriver pinpoint, OdometryPod pod, PodCalibration calibration) {
+    PinpointOdometry(GoBildaPinpointDriver pinpoint, OdometryPod pod, PodCalibration calibration, Clock clock) {
         this.pinpoint = pinpoint;
         this.pod = pod;
-        pinpoint.setEncoderResolution(pod.ticksPerInch, DistanceUnit.INCH);
-        configure(calibration);
-        pinpoint.resetPosAndIMU();
-        waitUntilReady();
-        update();
+        this.clock = clock;
+        calibrate(calibration);
     }
 
-    private void configure(PodCalibration c) {
+    private void setUp() {
+        PodCalibration c = calibration;
+        pinpoint.setEncoderResolution(pod.ticksPerInch, DistanceUnit.INCH);
         pinpoint.setOffsets(c.forwardLeft, c.strafeForward, DistanceUnit.INCH);
         pinpoint.setEncoderDirections(
                 c.forwardReversed ? EncoderDirection.REVERSED : EncoderDirection.FORWARD,
@@ -46,7 +56,7 @@ final class PinpointOdometry implements Odometry {
 
     /** The gyro calibrates for about a quarter of a second. This only happens during INIT. */
     private void waitUntilReady() {
-        double start = Clock.SYSTEM.seconds();
+        double start = Clock.SYSTEM.seconds(); // the real time, also in tests
         try {
             Thread.sleep(300);
             while (Clock.SYSTEM.seconds() - start < 1.5) {
@@ -88,6 +98,17 @@ final class PinpointOdometry implements Odometry {
     }
 
     @Override
+    public boolean restarted() {
+        return restarted;
+    }
+
+    @Override
+    public String problem() {
+        return powerCuts == 0 ? null : "The Pinpoint lost its power for a moment, so the robot may be a few inches off from now"
+                + " on. Check the Pinpoint's cable.";
+    }
+
+    @Override
     public boolean canCalibrateGyro() {
         return true;
     }
@@ -95,7 +116,7 @@ final class PinpointOdometry implements Odometry {
     @Override
     public void calibrateGyro() {
         pinpoint.recalibrateIMU();
-        calibratingSince = Clock.SYSTEM.seconds();
+        calibratingSince = clock.seconds();
     }
 
     @Override
@@ -104,19 +125,61 @@ final class PinpointOdometry implements Odometry {
     }
 
     @Override
-    public void calibrate(PodCalibration calibration) {
-        configure(calibration);
+    public void calibrate(PodCalibration newCalibration) {
+        calibration = newCalibration;
+        setUp();
         pinpoint.resetPosAndIMU();
         waitUntilReady();
         calibratingSince = Double.NaN;
         lastTime = Double.NaN;
+        interrupted = startsOver = false;
+        remembers = !hasForgotten();
         update();
+    }
+
+    /** True if it is not set up as it was. When it loses its power, it forgets everything. */
+    private boolean hasForgotten() {
+        return Math.abs(pinpoint.getXOffset(DistanceUnit.INCH) - calibration.forwardLeft) > 0.01
+                || Math.abs(pinpoint.getYOffset(DistanceUnit.INCH) - calibration.strafeForward) > 0.01;
+    }
+
+    /**
+     * It answers again after it did not. If it was without power, it now counts from zero, perhaps with a wheel the wrong
+     * way round, and its gyro calibrated while the robot moved. Then it has to be set up again.
+     */
+    private void lookForPowerCut() {
+        if (!hasForgotten()) {
+            interrupted = false;
+        } else if (++forgot >= 2) { // this could have been a failed read as well
+            interrupted = false;
+            startsOver = true;
+            calibratedAgain = false;
+            stillSince = Double.NaN;
+            powerCuts++;
+            setUp();
+        }
+    }
+
+    /** True once its gyro has calibrated again. For that, the robot has to stand still for about half a second. */
+    private boolean isReadyAgain(double now) {
+        boolean still = Math.abs(raw.forward - stillForward) < STILL && Math.abs(raw.strafe - stillStrafe) < STILL;
+        if (Double.isNaN(stillSince) || !still) {
+            stillForward = raw.forward;
+            stillStrafe = raw.strafe;
+            stillSince = now;
+            calibratedAgain = false;
+        } else if (!calibratedAgain && now - stillSince > STILL_FOR) {
+            calibrateGyro();
+            calibratedAgain = true;
+        }
+        return calibratedAgain && !isCalibrating();
     }
 
     @Override
     public void update() {
+        restarted = false;
         pinpoint.update();
-        double now = Clock.SYSTEM.seconds();
+        double now = clock.seconds();
         double x = pinpoint.getPosX(DistanceUnit.INCH), y = pinpoint.getPosY(DistanceUnit.INCH);
         double h = pinpoint.getHeading(UnnormalizedAngleUnit.RADIANS);
         double vx = pinpoint.getVelX(DistanceUnit.INCH), vy = pinpoint.getVelY(DistanceUnit.INCH);
@@ -125,10 +188,21 @@ final class PinpointOdometry implements Odometry {
         // It takes about a quarter of a second to calibrate. If it never says that it is done, the match goes on anyway.
         boolean calibrated = !failed && pinpoint.getDeviceStatus() != DeviceStatus.CALIBRATING;
         if (now - calibratingSince > (calibrated ? 0.3 : 1)) calibratingSince = Double.NaN;
-        if (failed) return;
+        if (failed) {
+            interrupted = remembers;
+            forgot = 0;
+            return;
+        }
+        if (interrupted) lookForPowerCut();
         raw.forward = pinpoint.getEncoderX() / pod.ticksPerInch;
         raw.strafe = pinpoint.getEncoderY() / pod.ticksPerInch;
         raw.heading = h;
+        if (startsOver && isReadyAgain(now)) {
+            startsOver = false;
+            restarted = true;
+        }
+        failed = interrupted || startsOver;
+        if (failed) return;
 
         double c = Math.cos(h), s = Math.sin(h);
         double dt = now - lastTime;

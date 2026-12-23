@@ -76,7 +76,7 @@ public abstract class LodestarRobot {
     private String notReady;
     private RunLog log;
     private final List<Object> liveOwners = new ArrayList<>();
-    private boolean started, blindSaid, problemSaid;
+    private boolean started, blindSaid, problemSaid, headingSaid;
 
     private RobotHardware hardware;
     private RobotCalibration calibration;
@@ -236,7 +236,7 @@ public abstract class LodestarRobot {
         readyCheck = new ReadyCheck(gyro);
         heading = new HeadingCorrection(gyro, placed.headingScale);
         drive = new Drive(from.drivetrain(motorNames, placed.motorReversed),
-                heading, cameras, map, placed, tuning, clock);
+                heading, from.gyro(), cameras, map, placed, tuning, clock);
         notReady = whyNotReady();
         drive.trusted = notReady == null;
         if (notReady == null && calibration.outdated && !from.isSimulated()) {
@@ -245,7 +245,7 @@ public abstract class LodestarRobot {
         lastLoop = clock.seconds();
         loops = 0;
         slowest = 0;
-        started = blindSaid = problemSaid = false;
+        started = blindSaid = problemSaid = headingSaid = false;
         log = from.isSimulated() ? null : new RunLog(mechanisms);
         if (liveOwners.isEmpty()) liveOwners.add(this);
         if (dashboardOn) Dashboard.attach(this);
@@ -298,15 +298,7 @@ public abstract class LodestarRobot {
         // The SDK interrupts this thread when the program has to stop. After that it hands over zeros instead of
         // readings, so nothing may act on them.
         if (Thread.currentThread().isInterrupted()) return;
-        if (drive.isBlind() && !blindSaid) {
-            blindSaid = true;
-            hardware.warn("The odometry stopped sending readings. Check its cables.");
-        }
-        String problem = problemSaid ? null : gyro.problem();
-        if (problem != null) {
-            problemSaid = true;
-            hardware.warn(problem);
-        }
+        sayWhatIsWrong();
         double now = clock.seconds();
         double dt = now - lastLoop;
         lastLoop = now;
@@ -324,6 +316,24 @@ public abstract class LodestarRobot {
         partEnds();
         if (log != null) log.add(now, drive, gyro.errorDegrees());
         if (dashboardOn) Dashboard.afterLoop(this);
+    }
+
+    /** Tells the drivers once about each thing that has failed. */
+    private void sayWhatIsWrong() {
+        String problem = gyro.problem();
+        if (problem != null && !problemSaid) {
+            problemSaid = true;
+            hardware.warn(problem);
+        }
+        if (drive.isBlind() && !blindSaid) {
+            blindSaid = true;
+            if (problem == null) hardware.warn("The odometry stopped sending readings. Check its cables.");
+        }
+        if (drive.headingLost && !headingSaid) {
+            headingSaid = true;
+            hardware.warn("Lodestar no longer knows which way the robot faces. \"Forward\" on the stick is now the"
+                    + " robot's own front.");
+        }
     }
 
     private void partEnds() {

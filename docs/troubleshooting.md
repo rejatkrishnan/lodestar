@@ -40,6 +40,10 @@
 |---|---|
 | shakes or buzzes on the path or at the end | Check for a loose odometry wheel and run Auto Tune again. If it still shakes, `tuning().responsiveness = 0.7`. |
 | stops in the middle of a path, and the Driver Station says that the odometry stopped sending readings | A cable came loose. Push in the plugs of the Pinpoint, or of the odometry wheels, and secure them with tape or a zip tie. |
+| stops for a moment, drives on, and the Driver Station says that the Pinpoint lost its power | Its plug is loose. Lodestar has set the Pinpoint up again, but the robot may be a few inches off. Push the plug in, and secure it with tape or a zip tie. |
+| makes the gamepad buzz three times while you drive | The odometry has stopped sending readings. The sticks still work, so finish the match. Then do what the Driver Station says. |
+| drives toward its own front when you push the stick forward, and the Driver Station says that Lodestar no longer knows which way it faces | The odometry and the Control Hub's gyro have both failed. Check the cables, and restart the robot. |
+| does not start a path, and the Driver Station says that the Control Hub's gyro stopped answering | Static electricity from the field tiles can do that. Press INIT again. If that does not help, restart the robot. |
 | drives on, but the Driver Station says that the left or the right odometry wheel did not roll | That wheel jammed, left the floor, or its cable came off. With three wheels Lodestar can go on without it. Check it before the next match. |
 | slides past the end | Run Auto Tune again, then `tuning().grip = 0.5`. Clean the mecanum rollers. |
 | lifts its front or back wheels | Run Auto Tune again. It notices that, and keeps the push low enough from then on. If they still lift, add `tuning().maxAcceleration = 160;` to `Robot.java`, and lower the number until all wheels stay down. Moving heavy parts lower helps even more. |

@@ -36,8 +36,9 @@ public final class SafeOdometry implements Odometry {
             return;
         }
         Pose next = sensor.pose();
-        if (calibrating) {
-            // The robot stands still meanwhile, whatever the sensor says when it is done.
+        restarted = sensor.restarted();
+        if (calibrating || restarted) {
+            // The robot stands still while its gyro calibrates, whatever the sensor says when it is done.
             check.nothing();
             sensed = next;
             readAt = now;
@@ -70,9 +71,14 @@ public final class SafeOdometry implements Odometry {
         return sensor.problem();
     }
 
-    /** True if the last update showed that the sensor has started again from zero. */
-    boolean restarted() {
+    @Override
+    public boolean restarted() {
         return restarted;
+    }
+
+    @Override
+    public boolean needsSteadyGyro() {
+        return sensor.needsSteadyGyro();
     }
 
     @Override

@@ -190,20 +190,20 @@ public final class FtcHardware implements RobotHardware {
     @Override
     public Odometry pinpoint(String name, OdometryPod pod, RobotCalibration calibration) {
         return new PinpointOdometry(find(GoBildaPinpointDriver.class, "goBILDA Pinpoint", name), pod,
-                calibration.pods);
+                calibration.pods, Clock.SYSTEM);
     }
 
     @Override
     public Odometry twoWheels(String forward, String strafe, OdometryPod pod, RobotCalibration calibration) {
         return WheelOdometry.twoWheels(
-                encoder(forward, pod), encoder(strafe, pod), gyro(), calibration.pods, Clock.SYSTEM);
+                encoder(forward, pod), encoder(strafe, pod), gyroNeeded(), calibration.pods, Clock.SYSTEM);
     }
 
     @Override
     public Odometry threeWheels(
             String left, String right, String strafe, OdometryPod pod, RobotCalibration calibration) {
         return WheelOdometry.threeWheels(encoder(left, pod), encoder(right, pod), encoder(strafe, pod),
-                gyro(), calibration.pods, Clock.SYSTEM);
+                gyroNeeded(), calibration.pods, Clock.SYSTEM);
     }
 
     /** Inches rolled. Read through the port, so a drive motor on the same port cannot flip its sign. */
@@ -215,12 +215,18 @@ public final class FtcHardware implements RobotHardware {
         return () -> hub.read(position) / pod.ticksPerInch;
     }
 
-    private DoubleSupplier gyro() {
+    @Override
+    public DoubleSupplier gyro() {
         IMU imu = imu();
-        if (imu == null) {
+        return imu == null ? null : new HubGyro(imu);
+    }
+
+    private DoubleSupplier gyroNeeded() {
+        DoubleSupplier gyro = gyro();
+        if (gyro == null) {
             throw new IllegalStateException("The robot configuration has no IMU. It is on the Control Hub's I2C bus 0.");
         }
-        return new HubGyro(imu);
+        return gyro;
     }
 
     @Override

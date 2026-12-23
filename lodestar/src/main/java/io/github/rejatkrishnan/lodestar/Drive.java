@@ -50,6 +50,8 @@ public final class Drive {
     private final double[] sent = {9, 9, 9, 9};
     private final MotorDriver[] drivers = {new MotorDriver(), new MotorDriver(), new MotorDriver(), new MotorDriver()};
 
+    private final SpareGyro spare;
+
     private double sensedAt, volts;
     private final List<Path> planned = new ArrayList<>();
     private final List<TagSighting> recentSightings = new ArrayList<>();
@@ -62,13 +64,18 @@ public final class Drive {
 
     private boolean byHand;
     private double handForward, handLeft, handTurn;
+
+    /** True while the driver's sticks count from the robot's own front because nothing knows its heading any more. */
+    boolean headingLost;
     private double lockedHeading = Double.NaN;
     private double turnReleasedAt = -1, stickMovedAt = -1;
 
-    Drive(Drivetrain wheels, Odometry odometry, List<TagCamera> cameras, TagMap map,
+    /** @param spareGyro a second gyro for when the odometry fails, or null */
+    Drive(Drivetrain wheels, Odometry odometry, DoubleSupplier spareGyro, List<TagCamera> cameras, TagMap map,
             RobotCalibration calibration, Tuning tuning, Clock clock) {
         this.wheels = wheels;
         this.odometry = odometry;
+        spare = new SpareGyro(spareGyro);
         this.cameras = cameras;
         this.map = map;
         this.model = calibration.model;
@@ -96,6 +103,7 @@ public final class Drive {
     /** Says where the robot is. Use it once at the start of a match. */
     public void setPose(Pose pose) {
         estimator.reset(pose, odometry.pose(), clock.seconds());
+        spare.set(pose.heading);
         lockedHeading = Double.NaN;
     }
 
@@ -376,8 +384,11 @@ public final class Drive {
                 takeOver();
             }
             Pose p = pose();
-            if (fieldCentric) {
-                double a = driverHeading - p.heading;
+            boolean blind = isBlind();
+            double facing = blind ? spare.heading() : p.heading;
+            headingLost = fieldCentric && Double.isNaN(facing);
+            if (fieldCentric && !headingLost) {
+                double a = driverHeading - facing;
                 double c = Math.cos(a), s = Math.sin(a);
                 double rf = f * c - l * s, rl = f * s + l * c;
                 f = rf;
@@ -389,7 +400,7 @@ public final class Drive {
             handTurn = t;
             double now = clock.seconds();
             if (f != 0 || l != 0 || t != 0) stickMovedAt = now;
-            if (!trusted) {
+            if (!trusted || blind) {
                 lockedHeading = Double.NaN;
             } else if (aim != null) {
                 lockedHeading = p.angleTo(aim.get()) - aimOffset;
@@ -408,7 +419,7 @@ public final class Drive {
 
         @Override
         protected void end(boolean interrupted) {
-            byHand = false;
+            byHand = headingLost = false;
         }
 
         private double shape(double v) {
@@ -426,8 +437,11 @@ public final class Drive {
         odometry.update();
         double now = clock.seconds();
         if (!odometry.readFailed()) {
+            double before = sensedAt;
             sensedAt = now;
             estimator.odometry(now, odometry.pose());
+            if (odometry.restarted()) carryOn(before, now);
+            else spare.follow(now, estimator.pose().heading);
         }
         sightings.clear();
         for (int i = 0; i < cameras.size(); i++) cameras.get(i).collect(map, sightings);
@@ -446,6 +460,23 @@ public final class Drive {
         volts = wheels.voltage();
         remembered = estimator.pose();
         rememberedAt = Clock.SYSTEM.seconds();
+    }
+
+    /**
+     * The odometry has started again and says nothing about the time in between. How the robot turned, the hub's gyro has
+     * seen. How far it drove, only its motors can tell, and if a driver kept driving for long, nobody can.
+     */
+    private void carryOn(double before, double now) {
+        double missed = now - before;
+        Pose seen = estimator.pose();
+        boolean guessed = !byHand || missed < PathFollower.BLIND_AFTER;
+        Pose p = guessed ? follower.guess(seen, before, now) : seen;
+        double facing = spare.heading();
+        boolean known = !Double.isNaN(facing);
+        // The less that is certain, the more a camera may correct.
+        estimator.reset(new Pose(p.x, p.y, known ? facing : p.heading), odometry.pose(), now,
+                guessed ? 1 + 0.3 * p.distanceTo(seen) : Math.min(72, 1 + 40 * missed),
+                known ? 0.03 : Math.min(1, 0.03 + missed));
     }
 
     /** True when the odometry has not said anything for a while. The robot then only follows the driver's sticks. */

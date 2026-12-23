@@ -69,7 +69,7 @@ public class Robot extends LodestarRobot {
 |---|---|
 | `motors(fl, fr, bl, br)` | The four drive motors. Their directions are found by Auto Tune. |
 | `pinpoint(name, wheel)` | A goBILDA Pinpoint with two odometry wheels. |
-| `twoWheels(forward, strafe, wheel)` | Two odometry wheels in motor encoder ports. The Control Hub's gyro gives the heading. |
+| `twoWheels(forward, strafe, wheel)` | Two odometry wheels in motor encoder ports. The Control Hub's gyro gives the heading, and Lodestar takes out how much it creeps. |
 | `threeWheels(left, right, strafe, wheel)` | Three odometry wheels in motor encoder ports. The Control Hub's gyro keeps the heading right, and helps out if the left or the right wheel fails. |
 | `odometryWheelsAt(left, inFront)` | Only if the drive wheels are not centered in the frame. See [below](#if-the-drive-wheels-are-not-centered-in-the-frame). |
 | `webcam(name, mount)`, `limelight(name, mount)` | A camera. You can have several. See [Cameras](cameras.md). |

@@ -171,6 +171,11 @@ public final class SimHardware implements RobotHardware {
     }
 
     @Override
+    public DoubleSupplier gyro() {
+        return pods::gyro;
+    }
+
+    @Override
     public TagCamera webcam(String name, CameraMount mount, TagMap map) {
         // The SDK reports tags that belong to a cluster only as the cluster.
         return camera(name, mount, map, !map.clusters().isEmpty());

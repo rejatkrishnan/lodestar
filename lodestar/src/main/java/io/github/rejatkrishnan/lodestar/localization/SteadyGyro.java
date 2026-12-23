@@ -24,35 +24,45 @@ public final class SteadyGyro implements Odometry {
     /** They have to stand still for this long first. The heading is then looked at in parts this long, in seconds. */
     private static final double SETTLE = 0.15, PART = 0.25;
 
+    /** How far off the heading in the middle of a part is at least. */
+    private static final double ROUGH = 0.01 * DEGREE;
+
     /** No gyro creeps faster than this, so then the robot really turns. */
     private static final double FASTEST = 2 * DEGREE;
 
-    /** How much a gyro may creep in a second: when it calibrated undisturbed, when nobody knows, and at the very best. */
-    private static final double SURE = 0.03 * DEGREE, UNSURE = 0.5 * DEGREE, BEST = 0.008 * DEGREE;
+    /**
+     * How much a gyro may creep in a second: when it calibrated undisturbed, when nobody knows, and at the very best. The
+     * one in the hub keeps calibrating by itself.
+     */
+    private static final double SURE = 0.03 * DEGREE, UNSURE = 0.5 * DEGREE, BEST = 0.008 * DEGREE, HUB = 0.05 * DEGREE;
 
     private final SafeOdometry sensor;
     private final Clock clock;
-    private final boolean on;
+    private final boolean on, isPinpoint;
     private double forwardLeft, strafeForward;
 
     private Pose sensed; // what the sensor says
     private Pose pose; // the same movements with a gyro that does not creep
     private double readAt, turn;
+    private double forwardWas, strafeWas; // at the last reading
+    private boolean resting;
 
     /** What the gyro counts too much, in radians per second, and how far off that may be. */
-    private double error, doubt = UNSURE;
+    private double error, doubt;
 
-    // Since the wheels stopped. A gyro that hides its error only shows it while the heading changes.
+    // Since the wheels stopped. A Pinpoint hides its error, and only shows it while the heading changes.
     private double forwardAt, strafeAt, still;
-    private double partTime, partTurn, time, turned, squares;
-    private int parts;
+    private double time, turned; // so far
+    private double partTime, partTurn, partTimes, partTurns; // in the latest part, and their sums to find its middle
+    private double parts, sumT, sumA, sumTT, sumTA, sumAA; // for the line through the middles of all parts
     private double errorBefore, doubtBefore;
 
     /** @param pods where the odometry wheels are */
     public SteadyGyro(SafeOdometry sensor, PodCalibration pods, Clock clock) {
         this.sensor = sensor;
         this.clock = clock;
-        on = sensor.canCalibrateGyro();
+        on = sensor.needsSteadyGyro();
+        isPinpoint = sensor.canCalibrateGyro();
         locate(pods);
     }
 
@@ -66,8 +76,18 @@ public final class SteadyGyro implements Odometry {
 
     private void forget() {
         error = 0;
-        doubt = UNSURE;
+        doubt = isPinpoint ? UNSURE : HUB;
         startWatching();
+    }
+
+    /** True if the heading comes from a gyro alone. Three odometry wheels know it by themselves. */
+    boolean watchesGyro() {
+        return on;
+    }
+
+    /** True unless the gyro hides what it gets wrong right now. */
+    private boolean creeps() {
+        return turn != 0 || !isPinpoint;
     }
 
     @Override
@@ -78,11 +98,12 @@ public final class SteadyGyro implements Odometry {
         readAt = now;
         Pose next = sensor.pose();
         turn = next.heading - sensed.heading;
-        if (error == 0 && pose == sensed) {
+        boolean stands = on && !rolled() && resting;
+        if (error == 0 && pose == sensed && !stands) {
             sensed = pose = next;
         } else {
             // A turn that is not real also moves the position, because the wheels are not in the middle of the robot.
-            double extra = turn == 0 ? 0 : error * dt;
+            double extra = stands ? turn : creeps() ? error * dt : 0;
             double middle = sensed.heading + turn / 2, c = Math.cos(middle), s = Math.sin(middle);
             double dx = next.x - sensed.x, dy = next.y - sensed.y;
             sensed = next;
@@ -93,15 +114,35 @@ public final class SteadyGyro implements Odometry {
         watch(dt);
     }
 
+    /** True if an odometry wheel has rolled since the last reading. */
+    private boolean rolled() {
+        RawPods raw = sensor.raw();
+        boolean same = raw.forward == forwardWas && raw.strafe == strafeWas;
+        forwardWas = raw.forward;
+        strafeWas = raw.strafe;
+        return !same;
+    }
+
     private void move(double ahead, double left, double turn) {
         double middle = pose.heading + turn / 2, c = Math.cos(middle), s = Math.sin(middle);
         pose = new Pose(pose.x + ahead * c - left * s, pose.y + ahead * s + left * c, pose.heading + turn);
     }
 
+    /**
+     * Says before START whether nobody touches the robot. As long as that is so and its wheels stand still, its heading
+     * cannot change, whatever the gyro says. Hands could turn it in the air without its wheels noticing.
+     */
+    void rest(boolean untouched) {
+        // A Pinpoint does not show at rest what it gets wrong.
+        if (!untouched || isPinpoint) startWatching();
+        resting = untouched;
+    }
+
     /** Starts to look at the heading once the wheels stand still from here on. */
-    void startWatching() {
-        still = partTime = partTurn = time = turned = squares = 0;
-        parts = 0;
+    private void startWatching() {
+        still = time = turned = 0;
+        partTime = partTurn = partTimes = partTurns = 0;
+        parts = sumT = sumA = sumTT = sumTA = sumAA = 0;
         errorBefore = error;
         doubtBefore = doubt;
         if (!on) return;
@@ -117,28 +158,37 @@ public final class SteadyGyro implements Odometry {
             return;
         }
         still += dt;
-        if (still < SETTLE || turn == 0) return;
+        if (still < SETTLE || !creeps()) return;
+        time += dt;
+        turned += turn;
         partTime += dt;
         partTurn += turn;
+        partTimes += time * dt;
+        partTurns += turned * dt;
         if (partTime < PART) return;
-        double rate = partTurn / partTime;
-        if (Math.abs(rate) > FASTEST) {
+        if (Math.abs(partTurn / partTime) > FASTEST) {
             startWatching();
             return;
         }
-        time += partTime;
-        turned += partTurn;
-        squares += rate * rate;
-        partTime = partTurn = 0;
-        if (++parts >= 3) learn();
+        double t = partTimes / partTime, a = partTurns / partTime;
+        parts++;
+        sumT += t;
+        sumA += a;
+        sumTT += t * t;
+        sumTA += t * a;
+        sumAA += a * a;
+        partTime = partTurn = partTimes = partTurns = 0;
+        if (parts >= 3) learn();
     }
 
     /** Works out again what the gyro counts too much, now that more of the time without turning has been seen. */
     private void learn() {
-        // The wheels do not notice a very small turn, and a robot that shakes gives a different answer every time.
-        double seen = turned / time;
+        // The line that fits best, and how far the parts are from it.
+        double tt = sumTT - sumT * sumT / parts, ta = sumTA - sumT * sumA / parts, aa = sumAA - sumA * sumA / parts;
+        double seen = ta / tt;
+        double spread = Math.max(ROUGH * ROUGH, (aa - seen * ta) / (parts - 2)) / tt;
+        // The wheels do not notice a very small turn.
         double hidden = 0.5 * STILL / Math.max(0.5, Math.hypot(forwardLeft, strafeForward)) / time;
-        double spread = Math.max(0, squares / parts - seen * seen) / (parts - 1);
         double unsure = hidden * hidden + spread + BEST * BEST, before = doubtBefore * doubtBefore;
         double surprise = seen - errorBefore;
         // So far off that something must have disturbed the calibration after all.
@@ -146,7 +196,7 @@ public final class SteadyGyro implements Odometry {
         double weight = 1 / unsure, weightBefore = 1 / before;
         double better = (errorBefore * weightBefore + seen * weight) / (weightBefore + weight);
         // It has crept like that since the wheels stopped.
-        double crept = (better - error) * time;
+        double crept = resting ? 0 : (better - error) * time;
         move(-forwardLeft * crept, strafeForward * crept, -crept);
         error = better;
         doubt = Math.max(BEST, 1 / Math.sqrt(weightBefore + weight));
@@ -159,7 +209,7 @@ public final class SteadyGyro implements Odometry {
 
     @Override
     public boolean canCalibrateGyro() {
-        return on;
+        return isPinpoint;
     }
 
     @Override
@@ -185,6 +235,11 @@ public final class SteadyGyro implements Odometry {
     }
 
     @Override
+    public boolean restarted() {
+        return sensor.restarted();
+    }
+
+    @Override
     public String problem() {
         return sensor.problem();
     }
@@ -197,7 +252,7 @@ public final class SteadyGyro implements Odometry {
     @Override
     public Twist velocity() {
         Twist v = sensor.velocity();
-        if (error == 0 || turn == 0) return v;
+        if (error == 0 || !creeps()) return v;
         return new Twist(v.vx - forwardLeft * error, v.vy + strafeForward * error, v.omega - error);
     }
 

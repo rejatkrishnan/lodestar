@@ -44,6 +44,8 @@ public abstract class LodestarTeleOp extends LodestarOpMode {
                     Command busy = robot().scheduler().using(drive);
                     if (busy != null && !(busy instanceof Drive.StickDrive)) robot().scheduler().cancel(busy);
                 });
+        // The driver feels it when the odometry fails. The Driver Station says what to do.
+        when(drive::isBlind).onPress(() -> gamepad.rumbleBlips(3));
         return sticks;
     }
 

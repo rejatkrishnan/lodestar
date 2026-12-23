@@ -34,12 +34,12 @@ public final class WheelOdometry implements Odometry {
     private double askedX, askedY; // where the robot was when that was found out
     private double otherX, otherY; // how much further it would be if the other forward wheel were the wrong one
     private int wrongSide, mistakes;
-    private double gyroSaid;
 
     private double lastTime = Double.NaN;
     private Twist velocity = Twist.ZERO;
     private final JumpCheck check = new JumpCheck();
     private boolean failed;
+    private double silentSince = Double.NaN; // since when the gyro of two wheels has not answered
 
     private WheelOdometry(
             DoubleSupplier forward, DoubleSupplier forwardRight, DoubleSupplier strafe,
@@ -86,13 +86,18 @@ public final class WheelOdometry implements Odometry {
     public void update() {
         double now = clock.seconds();
         PodCalibration c = calibration;
-        double f = forward.getAsDouble() * (c.forwardReversed ? -1 : 1);
-        double s = strafe.getAsDouble() * (c.strafeReversed ? -1 : 1);
+        double rolledForward = forward.getAsDouble(), rolledLeft = strafe.getAsDouble();
+        double f = rolledForward * (c.forwardReversed ? -1 : 1);
+        double s = rolledLeft * (c.strafeReversed ? -1 : 1);
         double r = forwardRight == null ? 0 : forwardRight.getAsDouble() * (c.forwardRightReversed ? -1 : 1);
         double h = forwardRight == null ? gyro.getAsDouble() : 0;
+        if (!Double.isNaN(h)) silentSince = Double.NaN;
+        else if (Double.isNaN(silentSince)) silentSince = now;
         if (Double.isNaN(lastTime)) {
             failed = Double.isNaN(f + r + s + h);
-            if (!failed) remember(f, r, s, h, now);
+            if (failed) return;
+            remember(f, r, s, h, now);
+            setRaw(rolledForward, rolledLeft, h);
             return;
         }
         double dt = now - lastTime;
@@ -109,6 +114,7 @@ public final class WheelOdometry implements Odometry {
                 check.judge(now, lastTime, f - lastForward, r - lastRight, s - lastStrafe, h - lastHeading);
         failed = step == JumpCheck.Step.WRONG;
         if (failed) return;
+        setRaw(rolledForward, rolledLeft, h);
         if (step == JumpCheck.Step.RESTARTED) {
             if (filter != null) filter.wheelsMissed();
             remember(f, r, s, h, now);
@@ -217,6 +223,10 @@ public final class WheelOdometry implements Odometry {
 
     @Override
     public String problem() {
+        if (clock.seconds() - silentSince > 0.2) {
+            return "The Control Hub's gyro stopped answering, perhaps because of static electricity. Press INIT again. If"
+                    + " that does not help, restart the robot.";
+        }
         int side = filter == null ? 0 : filter.failedSide();
         return side == 0 ? null : "The " + (side < 0 ? "left" : "right") + " odometry wheel did not roll. Lodestar goes on"
                 + " with the other two and the gyro. Check that wheel and its cable.";
@@ -233,13 +243,23 @@ public final class WheelOdometry implements Odometry {
     }
 
     @Override
+    public boolean needsSteadyGyro() {
+        return forwardRight == null;
+    }
+
+    private void setRaw(double rolledForward, double rolledLeft, double turned) {
+        raw.forward = rolledForward;
+        raw.strafe = rolledLeft;
+        if (!Double.isNaN(turned)) raw.heading = turned;
+    }
+
+    @Override
     public RawPods raw() {
-        raw.forward = forward.getAsDouble();
-        raw.forwardRight = forwardRight == null ? Double.NaN : forwardRight.getAsDouble();
-        raw.strafe = strafe.getAsDouble();
-        double turned = gyro == null ? Double.NaN : gyro.getAsDouble();
-        if (!Double.isNaN(turned)) gyroSaid = turned;
-        raw.heading = gyro == null ? Double.NaN : gyroSaid;
+        // With two wheels the gyro is read on every loop anyway, and asking it again would take time.
+        if (forwardRight == null) return raw;
+        setRaw(forward.getAsDouble(), strafe.getAsDouble(), gyro == null ? 0 : gyro.getAsDouble());
+        raw.forwardRight = forwardRight.getAsDouble();
+        if (gyro == null) raw.heading = Double.NaN;
         return raw;
     }
 }

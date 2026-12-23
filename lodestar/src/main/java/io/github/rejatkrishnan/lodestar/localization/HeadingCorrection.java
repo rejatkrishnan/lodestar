@@ -31,6 +31,11 @@ public final class HeadingCorrection implements Odometry {
     }
 
     @Override
+    public boolean restarted() {
+        return sensor.restarted();
+    }
+
+    @Override
     public String problem() {
         return sensor.problem();
     }

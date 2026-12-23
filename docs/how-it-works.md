@@ -25,7 +25,17 @@ middle case, and 1.5 inches in the worst.
 
 **Failed readings.** A loose cable or a busy hub makes a reading fail, and the FTC SDK then hands over zeros as if they had
 been measured. Lodestar ignores those, and any jump that no robot could make. Meanwhile it goes by its motors. After a
-quarter of a second without a reading it stops, and after a second it gives up the path.
+quarter of a second without a reading it stops, and after two seconds it gives up the path.
+
+A driver can go on without odometry. The hub's own gyro takes over, so "forward" on the stick stays the same direction on the
+field. If that gyro does not answer either, the sticks count from the robot's own front. The gamepad buzzes, and the Driver
+Station says what is wrong.
+
+**A Pinpoint without power.** When its plug loosens for a moment, a Pinpoint forgets which way its wheels count and where they
+sit. It starts again from zero, and it calibrates its gyro while the robot is still moving. Lodestar notices that its settings
+are gone and stops the robot. It sets the Pinpoint up again, takes the heading from the hub's gyro, works out from the motors
+how far the robot rolled in the meantime, and finishes the path. In 21 simulated power cuts the robot ended 1 to 4 inches from
+its place, and lost 1 to 1.5 seconds.
 
 **A gyro that creeps.** A gyro first has to learn what standing still looks like, which takes a quarter of a second. If someone
 touches the robot just then, its heading creeps for the whole match. We have seen a quarter of a degree per second on a real
@@ -33,10 +43,14 @@ robot, which is 8 degrees by the end of an autonomous. A Pinpoint even hides it,
 robot does. Lodestar does two things about that.
 
 - Between INIT and START it watches the odometry wheels and the gyro. Once nobody has touched the robot for 0.6 seconds, the
-  gyro calibrates. If all stays quiet for another half a second, the screen says READY.
+  Pinpoint's gyro calibrates. If all stays quiet for another half a second, the screen says READY. With two wheels and no
+  Pinpoint, Lodestar watches the hub's gyro for a second instead, and learns how quickly it creeps.
 - A robot cannot turn without rolling its odometry wheels. When the heading creeps although they stand still, that is the gyro's
   mistake. Lodestar measures it at every stop, takes back what crept in since the wheels stopped, and leaves it out from then
   on. In the recording of that real robot, it finds the whole error at the first stop.
+
+With two wheels and a hub gyro that creeps by 0.3 degrees per second, the simulated robot ends 0.3 degrees off, just as with a
+perfect gyro. Without all this it would be 5 degrees.
 
 **Cameras.** An extended Kalman filter holds the pose and how unsure it is about x, y and heading.
 
@@ -144,6 +158,8 @@ adds that up while it starts, and so it knows how heavy it is before it gets to 
 | `localization/WheelOdometry.java`, `HeadingFilter.java` | Two or three wheels, and one of them failing |
 | `localization/SafeOdometry.java`, `JumpCheck.java` | Failed readings |
 | `localization/ReadyCheck.java`, `SteadyGyro.java` | A gyro that creeps |
+| `ftc/PinpointOdometry.java` | The Pinpoint, and what happens when it loses its power |
+| `SpareGyro.java` | The hub's gyro, for when the odometry fails |
 | `tuning/AutoTuner.java` | The tuning procedure |
 | `ftc/HubLevel.java` | How far the robot leans |
 | `mechanism/PositionMotorTuner.java`, `MotorFit.java` | Mechanism tuning |

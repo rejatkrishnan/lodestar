@@ -42,8 +42,8 @@ public final class PathFollower {
     /** Shares of the measured grip to plan with. The real plan lies between these two. */
     private static final double SLIPPERY = 0.4, GRIPPY = 1.1;
 
-    /** The robot stops after this many seconds without a reading, and gives up what it was doing after a second. */
-    public static final double BLIND_AFTER = 0.25;
+    /** The robot stops after this many seconds without a reading, and then it gives up what it was doing. */
+    public static final double BLIND_AFTER = 0.25, GIVES_UP_AFTER = 2;
 
     private SpeedPlan slippery, grippy;
     private double floor = 1;
@@ -58,6 +58,7 @@ public final class PathFollower {
     private double workingSince, restingSince, closeAt; // while holding
     private double loop = 0.012, lastTime = Double.NaN;
     private double crossTrack, headingError, targetSpeed;
+    private Pose rolledTo; // where the robot stopped after its odometry failed
 
     public PathFollower(DriveModel model, Tuning tuning) {
         this.model = model;
@@ -165,6 +166,7 @@ public final class PathFollower {
         // The motors still run on the powers of the last loop.
         double load = observer.load(out, volts);
         battery.read(volts, load);
+        if (now - sensed <= BLIND_AFTER) rolledTo = null;
         if (mode == Mode.IDLE) {
             out[0] = out[1] = out[2] = out[3] = 0;
             return out;
@@ -173,7 +175,11 @@ public final class PathFollower {
         if (now - sensed > BLIND_AFTER) {
             out[0] = out[1] = out[2] = out[3] = 0;
             observer.sent(now, out, safeVolts);
-            if (now - sensed > 1 && !finished) {
+            if (rolledTo == null) {
+                observer.predict(pose, sensed, now + 1.5, now);
+                rolledTo = new Pose(observer.px, observer.py, observer.pHeading);
+            }
+            if (now - sensed > GIVES_UP_AFTER && !finished) {
                 idle();
                 timedOut = true;
             }
@@ -185,6 +191,16 @@ public final class PathFollower {
         if (mode == Mode.HOLD) holdTarget(safeVolts, pose, now);
         observer.sent(now, out, battery.under(observer.load(out, safeVolts)));
         return out;
+    }
+
+    /**
+     * Where the robot should be by now, going by what its motors did since it was last seen. If that is long ago, it is
+     * where the robot rolled to before it stopped.
+     */
+    public Pose guess(Pose seen, double sensed, double now) {
+        if (rolledTo != null) return rolledTo;
+        observer.predict(seen, sensed, now);
+        return new Pose(observer.px, observer.py, observer.pHeading);
     }
 
     /** Says what the motors got from someone else, such as a driver, so that the speed stays right. */

@@ -7,8 +7,11 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
  * it any more, its gyro calibrates. It is ready when nobody touched it during that time and just after it either.
  */
 public final class ReadyCheck {
-    /** Seconds without a touch before the gyro calibrates, and before the robot is ready again after a later touch. */
-    private static final double QUIET = 0.6, QUIET_AGAIN = 0.4;
+    /**
+     * Seconds without a touch before the gyro calibrates, or until {@link SteadyGyro} has seen how the one in the hub
+     * creeps, and before the robot is ready again after a later touch.
+     */
+    private static final double QUIET = 0.6, WATCHED = 1, QUIET_AGAIN = 0.4;
 
     /** Seconds from the start of a calibration until it is certain that nobody disturbed it. */
     private static final double CHECKED = 0.8;
@@ -21,6 +24,7 @@ public final class ReadyCheck {
 
     private final SteadyGyro odometry;
     private final boolean calibrates;
+    private final double quietAtFirst;
     private Stage stage = Stage.WAITING;
     private double calibratedAt, quietSince;
     private boolean spoiled; // somebody touched the robot while its gyro calibrated
@@ -32,6 +36,7 @@ public final class ReadyCheck {
     public ReadyCheck(SteadyGyro odometry) {
         this.odometry = odometry;
         calibrates = odometry.canCalibrateGyro();
+        quietAtFirst = odometry.watchesGyro() && !calibrates ? WATCHED : QUIET;
     }
 
     /**
@@ -44,18 +49,18 @@ public final class ReadyCheck {
      * @return true when the robot is ready
      */
     public boolean update(double now, boolean mayMove) {
-        // Hands can turn the robot without its wheels noticing, for example in the air. After START nobody does that.
-        odometry.startWatching();
         if (stage == Stage.CALIBRATING && !odometry.isCalibrating()) {
             turnSpeed = odometry.velocity().omega; // it no longer creeps the way it did
             stage = Stage.CHECKING;
         }
-        if (!isQuiet(now)) quietSince = now;
+        boolean untouched = isQuiet(now);
+        if (!untouched) quietSince = now;
+        odometry.rest(untouched);
         double quiet = now - quietSince;
         if (stage == Stage.WAITING) {
             boolean moved = Math.hypot(forward - startForward, left - startLeft) > 0.5;
             if (moved && !mayMove && !spoiled) stage = Stage.DONE;
-            else if (quiet > QUIET) {
+            else if (quiet > quietAtFirst) {
                 if (calibrates) odometry.calibrateGyro();
                 calibratedAt = now;
                 stage = calibrates ? Stage.CALIBRATING : Stage.DONE;
@@ -78,12 +83,13 @@ public final class ReadyCheck {
 
     /** True if nobody has touched the robot since the last loop. */
     private boolean isQuiet(double now) {
-        double f, l, h = 0, w = 0;
-        if (calibrates) {
+        double f, l, h, w = calibrates ? odometry.velocity().omega : 0;
+        if (odometry.watchesGyro()) {
+            // A gyro that creeps also moves the position, so the wheels themselves have to say if they roll.
             Odometry.RawPods raw = odometry.raw();
             f = raw.forward;
             l = raw.strafe;
-            w = odometry.velocity().omega;
+            h = calibrates ? 0 : raw.heading;
         } else {
             Pose p = odometry.pose();
             f = p.x;
@@ -98,7 +104,7 @@ public final class ReadyCheck {
         double follow = quiet ? Math.min(1, 2 * (now - lookedAt)) : 1;
         forward += follow * (f - forward);
         left += follow * (l - left);
-        heading += follow * (h - heading);
+        heading += Math.min(1, 4 * follow) * (h - heading);
         turnSpeed += follow * (w - turnSpeed);
         if (first) {
             startForward = f;
@@ -115,6 +121,7 @@ public final class ReadyCheck {
      * @param exact false if the robot should rather start at once, and learn what its gyro gets wrong while it drives
      */
     public void started(boolean exact) {
+        odometry.rest(false);
         if (!calibrates || stage == Stage.DONE) return;
         if (exact || spoiled || stage == Stage.CALIBRATING) {
             odometry.calibrateGyro();

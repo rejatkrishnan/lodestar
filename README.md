@@ -13,6 +13,8 @@ drives the paths you write.
 - **A dashboard in your browser**: watch the path and every subsystem, and change numbers while the robot runs
 - **A simulator**: run your real autonomous on your laptop, with no robot
 - **A check before every match**: the screen says READY only once the gyro has calibrated with nobody touching the robot
+- **It copes with trouble**: a Pinpoint that loses power for a moment, an odometry wheel that jams, a gyro that creeps. The
+  Driver Station says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
 > **Status: 0.1.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete

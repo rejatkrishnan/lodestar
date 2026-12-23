@@ -50,7 +50,7 @@ public class PinpointTest {
                     return type == boolean.class ? (Object) false : type == int.class ? (Object) 0 : null;
                 });
         return new PinpointOdometry(
-                new GoBildaPinpointDriver(device, true), OdometryPod.GOBILDA_4_BAR, PodCalibration.none());
+                new GoBildaPinpointDriver(device, true), OdometryPod.GOBILDA_4_BAR, PodCalibration.none(), Clock.SYSTEM);
     }
 
     private void failsWithoutMovingTheRobot() {

@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import java.util.Properties;
+import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
 /** Makes the parts of a robot. One version talks to the real hubs and another to the simulator. */
@@ -29,6 +30,14 @@ public interface RobotHardware extends Devices {
 
     /** Reads the battery on every loop instead of now and then. The auto-tuner needs this. */
     default void readVoltageOften(boolean often) {}
+
+    /**
+     * The hub's own gyro: a heading in radians that counts on past a half turn, or NaN when it does not answer. Null if
+     * there is none.
+     */
+    default DoubleSupplier gyro() {
+        return null;
+    }
 
     /** Watches how far the robot leans, or null if it has no sensor for that. */
     default Level level() {

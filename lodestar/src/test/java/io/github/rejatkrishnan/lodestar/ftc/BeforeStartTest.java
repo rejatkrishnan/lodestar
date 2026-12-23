@@ -94,7 +94,7 @@ public class BeforeStartTest {
         auto.startPressed();
         double began = hardware.sim.seconds(), left = Double.NaN;
         while (Double.isNaN(left) || !auto.isFinished()) {
-            hardware.shake(1);
+            if (!auto.robot.isCalibrating()) hardware.shake(1); // no flywheel starts before that
             auto.tick();
             hardware.advance(LOOP);
             double now = hardware.sim.seconds() - began;
@@ -155,6 +155,28 @@ public class BeforeStartTest {
         Auto auto = init(new Auto(0), 0);
         assertTrue(ready(auto, 2) > 0.4);
         hardware.spoilGyro(0.3); // 5 degrees by the end
+        drive(auto);
+        endsWhereItShould(2.5, 1);
+    }
+
+    /** Two wheels use the hub's gyro. It cannot be told to calibrate again, but it can be watched. */
+    @Test
+    public void learnsHowTheHubsGyroCreeps() {
+        for (double creep : new double[] {0, 0.3, -0.3}) {
+            Auto auto = init(new Auto(2), 2);
+            hardware.pods.gyroDrift = Math.toRadians(creep);
+            assertTrue("never ready", ready(auto, 3) > 0.4);
+            assertEquals(0, auto.robot.pose().headingErrorDegrees(START), 0.1);
+            drive(auto);
+            endsWhereItShould(1, 0.5);
+        }
+    }
+
+    @Test
+    public void noticesWhenTheHubsGyroStartsToCreep() {
+        Auto auto = init(new Auto(2), 2);
+        assertTrue(ready(auto, 2) > 0.4);
+        hardware.pods.gyroDrift = Math.toRadians(0.3);
         drive(auto);
         endsWhereItShould(2.5, 1);
     }

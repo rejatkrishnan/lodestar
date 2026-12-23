@@ -23,6 +23,14 @@ public interface Odometry {
     }
 
     /**
+     * True when the last {@link #update} found that the sensor has started again, for example after a power cut. What it
+     * says from now on has nothing to do with what it said before. The robot then carries on from where it was.
+     */
+    default boolean restarted() {
+        return false;
+    }
+
+    /**
      * What is wrong with a part of the sensor that the rest makes up for, in a sentence or two for the drivers. Null when
      * all is well.
      */
@@ -45,8 +53,16 @@ public interface Odometry {
     default void calibrate(PodCalibration calibration) {}
 
     /**
-     * True if {@link #calibrateGyro} does something, as on a Pinpoint. Its {@link #raw} readings must then be ready at any
-     * time. A gyro that looks after itself, like the one in the hub, says false.
+     * True if the heading comes from a gyro alone. Lodestar then looks at the wheels in {@link #raw}, which must be ready
+     * at any time, to see at every stop how quickly the gyro creeps.
+     */
+    default boolean needsSteadyGyro() {
+        return canCalibrateGyro();
+    }
+
+    /**
+     * True if {@link #calibrateGyro} does something, as on a Pinpoint. A gyro that looks after itself, like the one in
+     * the hub, says false.
      */
     default boolean canCalibrateGyro() {
         return false;

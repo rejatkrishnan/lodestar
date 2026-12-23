@@ -16,7 +16,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Twist;
  * describes. What goes in and comes out is about the point that counts as the robot's position.
  */
 public final class MotionObserver {
-    private static final int HISTORY = 64;
+    private static final int HISTORY = 128;
 
     private final DriveModel model;
     private final double[] times = new double[HISTORY];
@@ -109,6 +109,11 @@ public final class MotionObserver {
 
     /** Plays the commands in flight forward from {@code from} to {@code to}. */
     public void predict(Pose pose, double from, double to) {
+        predict(pose, from, to, to);
+    }
+
+    /** The same, but what pushes the robot besides its motors only does so until some moment. */
+    void predict(Pose pose, double from, double to, double pushedUntil) {
         pHeading = pose.heading;
         double c0 = Math.cos(pHeading), s0 = Math.sin(pHeading);
         px = pose.x + pivotX(pHeading) - fx.rock * c0 + fy.rock * s0;
@@ -117,8 +122,10 @@ public final class MotionObserver {
         pvy = vy;
         pw = w;
         double t = from;
+        double dx = this.dx, dy = this.dy, dw = this.dw;
         while (t < to - 1e-6) {
             double dt = Math.min(0.006, to - t);
+            if (t > pushedUntil) dx = dy = dw = 0;
             int slot = active(t + dt / 2);
             boolean driven = slot >= 0;
             WheelSolver.accelerationFrom(

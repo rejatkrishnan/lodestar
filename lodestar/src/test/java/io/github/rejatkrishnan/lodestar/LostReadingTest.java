@@ -7,18 +7,24 @@ import static org.junit.Assert.assertTrue;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
 import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
+import java.util.function.DoubleSupplier;
 import org.junit.Test;
 
 /** A loose cable, a sensor that restarts and a program that is stopped must never make the robot lurch. */
 public class LostReadingTest {
     private static final Pose START = Pose.of(-40, -20, 0);
 
+    private final List<String> warnings = new ArrayList<>();
     private SimHardware hardware;
     private LodestarRobot robot;
 
@@ -124,7 +130,7 @@ public class LostReadingTest {
             }
             hardware.loseOdometry(60);
             double lost = hardware.sim.seconds();
-            while (hardware.sim.seconds() < lost + 1.2) {
+            while (hardware.sim.seconds() < lost + 2.2) {
                 robot.loop();
                 hardware.advance(0.012);
             }
@@ -146,10 +152,75 @@ public class LostReadingTest {
             while (robot.scheduler().isRunning(back)) {
                 robot.loop();
                 hardware.advance(0.012);
-                assertTrue("took too long", hardware.sim.seconds() < lost + 6);
+                assertTrue("took too long", hardware.sim.seconds() < lost + 7);
             }
             assertFalse(robot.drive.follower().gaveUp());
         }
+    }
+
+    /** Holds the sticks for some seconds. */
+    private void sticks(double[] sticks, double forward, double turn, double seconds) {
+        sticks[0] = forward;
+        sticks[1] = turn;
+        for (double t = 0; t < seconds; t += 0.012) {
+            robot.loop();
+            hardware.advance(0.012);
+        }
+    }
+
+    /** Drives by hand, loses the odometry, and turns. Returns which way the robot goes when the driver pushes ahead. */
+    private double byHand(int wheels, boolean gyroWorks) {
+        begin(wheels);
+        warnings.clear();
+        robot = new Kind(wheels);
+        robot.connect((RobotHardware) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] {RobotHardware.class}, (proxy, method, a) -> {
+                    if (method.getName().equals("warn")) {
+                        warnings.add((String) a[0]);
+                        return null;
+                    }
+                    if (method.getName().equals("gyro") && !gyroWorks) return (DoubleSupplier) () -> Double.NaN;
+                    return method.invoke(hardware, a);
+                }));
+        robot.drive.setPose(START);
+        double[] sticks = new double[2];
+        robot.run(robot.drive.sticks(() -> sticks[0], () -> 0, () -> sticks[1]).driverFacing(90));
+        sticks(sticks, 0.8, 0, 0.5);
+        hardware.loseOdometry(60);
+        sticks(sticks, 0, 0.8, 0.9);
+        sticks(sticks, 0, 0, 0.5);
+        Pose from = hardware.sim.truePose();
+        sticks(sticks, 0.8, 0, 0.7);
+        assertTrue(robot.drive.isBlind());
+        Pose to = hardware.sim.truePose();
+        return Math.toDegrees(Math.atan2(to.y - from.y, to.x - from.x));
+    }
+
+    /** "Forward" stays away from the driver, however the robot turns. The hub has a gyro of its own for that. */
+    @Test
+    public void aDriverCanGoOnWithoutOdometry() {
+        for (int wheels : new int[] {0, 2, 3}) {
+            assertEquals(wheels + " wheels", 90, byHand(wheels, true), 12);
+            assertEquals(warnings.toString(), 1, warnings.size());
+
+            // Once the odometry is back, it knows which way the robot faces.
+            hardware.loseOdometry(0);
+            for (int i = 0; i < 20; i++) {
+                robot.loop();
+                hardware.advance(0.012);
+            }
+            assertFalse(robot.drive.isBlind());
+            assertEquals(wheels + " wheels", 0, robot.pose().headingErrorDegrees(hardware.sim.truePose()), 2);
+        }
+    }
+
+    @Test
+    public void withoutAnyGyroForwardIsTheRobotsOwnFront() {
+        double way = byHand(0, false), front = hardware.sim.truePose().headingDegrees();
+        assertTrue("it did not turn", Math.abs(front) > 60);
+        assertEquals(0, Math.IEEEremainder(way - front, 360), 12);
+        assertEquals(warnings.toString(), 2, warnings.size());
+        assertTrue(warnings.toString(), warnings.get(1).contains("robot's own front"));
     }
 
     /** Two wheels alone cannot tell that the robot turns. If it believed them, it might turn round and round. */
