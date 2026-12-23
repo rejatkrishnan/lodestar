@@ -1,11 +1,13 @@
 package io.github.rejatkrishnan.lodestar;
 
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
+import java.lang.reflect.Proxy;
 
 /** A plain robot for the tests, and a few helpers. */
 public class TestRobot extends LodestarRobot {
@@ -18,6 +20,13 @@ public class TestRobot extends LodestarRobot {
         if (camera) webcam("camera", CameraMount.at(7, 0, 9).pitchUp(35));
         game(new Biobuzz());
         hideDashboard();
+    }
+
+    /** The simulated robot, posing as a real one. What Robot.java says about the real robot's shape then counts. */
+    static RobotHardware notSimulated(SimHardware hardware) {
+        return (RobotHardware) Proxy.newProxyInstance(TestRobot.class.getClassLoader(),
+                new Class<?>[] {RobotHardware.class},
+                (proxy, method, args) -> method.getName().equals("isSimulated") ? false : method.invoke(hardware, args));
     }
 
     /** Runs the auto-tuner on simulated hardware. */

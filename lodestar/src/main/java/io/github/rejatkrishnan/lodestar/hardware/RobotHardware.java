@@ -46,6 +46,9 @@ public interface RobotHardware extends Devices {
     /** Keeps numbers changed on the dashboard for the next time. */
     default void saveValues(Properties values) {}
 
+    /** Shows a warning to the drivers. */
+    default void warn(String message) {}
+
     /** Keeps what happened during a run, as a table. The text is only asked for if it will be kept. */
     default void saveLog(String kind, Supplier<String> table) {}
 

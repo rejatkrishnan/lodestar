@@ -40,7 +40,7 @@ public final class WheelSolver {
      * @param fx the velocity we want, used to choose which way friction must be overcome
      * @param ax the acceleration that must happen no matter what (steering and corrections)
      * @param ux the extra acceleration per unit of along-path acceleration
-     * @param dx measured disturbance acceleration to cancel
+     * @param dx measured disturbance acceleration to cancel, at the point the robot turns around
      */
     public void load(
             double vx, double vy, double w,
@@ -48,6 +48,18 @@ public final class WheelSolver {
             double ax, double ay, double aw,
             double ux, double uy, double uw,
             double dx, double dy, double dw) {
+        if (m.pivotForward != 0 || m.pivotLeft != 0) {
+            // The model knows how the wheels move the point the robot turns around, so ask for that point's motion.
+            double px = m.pivotForward, py = m.pivotLeft;
+            ax -= aw * py + w * w * px;
+            ay += aw * px - w * w * py;
+            vx -= w * py;
+            vy += w * px;
+            fx -= fw * py;
+            fy += fw * px;
+            ux -= uw * py;
+            uy += uw * px;
+        }
         double ex = Math.abs(fx) * m.kVx, ey = Math.abs(fy) * m.kVy, ew = Math.abs(fw) * m.kVw;
         double sum = ex + ey + ew;
         double ks = sum < 1e-6 ? m.kSx : (ex * m.kSx + ey * m.kSy + ew * m.kSw) / sum;

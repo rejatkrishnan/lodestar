@@ -40,6 +40,7 @@
 | slides past the end | `tuning().grip = 0.7`. Clean the mecanum rollers. |
 | stops in the right place on the dashboard but the wrong place on the floor | [Correct the distance](tuning.md#correct-the-distance). Check that the odometry wheels keep touching the floor. |
 | ends every path turned a little | An odometry wheel is loose, or the robot was not still during INIT. |
+| is turned more and more the longer it drives | [Make the heading exact](tuning.md#make-the-heading-exact). |
 | was good last week | Tune again. A new battery, wheel or 5 more pounds changes the numbers. |
 | starts an autonomous by driving the wrong way | The robot is not where `startPose()` says. |
 | drives sideways when the driver pushes the stick forward | Press BACK with the robot facing away from your wall. |

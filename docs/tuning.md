@@ -46,6 +46,18 @@ pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR.corrected(48, 47.4));   // real i
 
 Then run Auto Tune again.
 
+### Make the heading exact
+
+Every gyro counts a little too much or too little. An error of 0.2% is 7 degrees after ten turns. This takes a minute, in
+**Lodestar 2: Test Drive**:
+
+1. Line the robot up with a seam between tiles and press **B**.
+2. Turn it ten times with the right stick, all in one direction. The screen counts along.
+3. Line it up with the seam again, as exactly as you can, and press **Y**.
+
+The correction is saved on the robot and works right away. Auto Tune keeps it. Do it again only after you replace the
+Pinpoint or the Control Hub.
+
 ### If you want to change how it drives
 
 The defaults suit almost every robot. These are the only numbers to think about. Try them on the

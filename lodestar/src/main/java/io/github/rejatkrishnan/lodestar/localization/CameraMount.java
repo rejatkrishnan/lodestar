@@ -89,6 +89,11 @@ public final class CameraMount {
                 measured.roll, exposureMillis, gain);
     }
 
+    /** The same camera, this many inches further forward and left. */
+    public CameraMount movedBy(double inchesForward, double inchesLeft) {
+        return new CameraMount(forward + inchesForward, left + inchesLeft, up, yaw, pitch, roll, exposureMillis, gain);
+    }
+
     /**
      * Turns a point seen by the camera into a point in the robot frame.
      *

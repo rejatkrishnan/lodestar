@@ -27,6 +27,12 @@ public final class DriveModel {
     /** Seconds between a motor command and the robot visibly reacting to it. */
     public final double latency;
 
+    /**
+     * Where the robot turns around, in inches in front of and left of the point that counts as its position.
+     * Usually that is the middle of its wheels, which need not be the middle of its frame.
+     */
+    public final double pivotForward, pivotLeft;
+
     public DriveModel(
             double kSx, double kSy, double kSw,
             double kVx, double kVy, double kVw,
@@ -34,6 +40,17 @@ public final class DriveModel {
             double maxAccelX, double maxAccelY, double maxAccelW,
             double maxBrakeX, double maxBrakeY,
             double latency) {
+        this(kSx, kSy, kSw, kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW, maxBrakeX, maxBrakeY,
+                latency, 0, 0);
+    }
+
+    private DriveModel(
+            double kSx, double kSy, double kSw,
+            double kVx, double kVy, double kVw,
+            double kAx, double kAy, double kAw,
+            double maxAccelX, double maxAccelY, double maxAccelW,
+            double maxBrakeX, double maxBrakeY,
+            double latency, double pivotForward, double pivotLeft) {
         this.kSx = kSx;
         this.kSy = kSy;
         this.kSw = kSw;
@@ -49,6 +66,14 @@ public final class DriveModel {
         this.maxBrakeX = maxBrakeX;
         this.maxBrakeY = maxBrakeY;
         this.latency = latency;
+        this.pivotForward = pivotForward;
+        this.pivotLeft = pivotLeft;
+    }
+
+    /** The same robot, when it turns around a point this far in front of and left of its position. */
+    public DriveModel withPivot(double forward, double left) {
+        return new DriveModel(kSx, kSy, kSw, kVx, kVy, kVw, kAx, kAy, kAw, maxAccelX, maxAccelY, maxAccelW,
+                maxBrakeX, maxBrakeY, latency, forward, left);
     }
 
     /**

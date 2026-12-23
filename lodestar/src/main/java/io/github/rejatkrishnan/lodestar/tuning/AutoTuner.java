@@ -906,13 +906,13 @@ public final class AutoTuner {
         }
         out.add("Reversed motors: " + (reversed.length() == 0 ? "none" : reversed));
         if (twoForward) {
-            out.add(String.format(Locale.US, "Forward wheels: %.2f in left and %.2f in right of center",
+            out.add(String.format(Locale.US, "Forward wheels: %.2f in left and %.2f in right of its turning point",
                     forwardLeft, -rightLeft));
         } else {
-            out.add(String.format(Locale.US, "Forward wheel: %.2f in %s of center",
+            out.add(String.format(Locale.US, "Forward wheel: %.2f in %s of its turning point",
                     Math.abs(forwardLeft), forwardLeft >= 0 ? "left" : "right"));
         }
-        out.add(String.format(Locale.US, "Strafe wheel: %.2f in %s center",
+        out.add(String.format(Locale.US, "Strafe wheel: %.2f in %s its turning point",
                 Math.abs(strafeForward), strafeForward >= 0 ? "in front of" : "behind"));
         out.add(String.format(Locale.US, "Top speed at 12 V: %.0f in/s forward, %.0f in/s sideways, %.0f deg/s turning",
                 model.topSpeedForward(12), model.topSpeedStrafe(12), Math.toDegrees(model.topSpeedTurn(12))));

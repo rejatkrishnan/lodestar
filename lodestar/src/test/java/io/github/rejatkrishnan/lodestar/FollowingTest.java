@@ -5,6 +5,7 @@ import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
@@ -50,6 +51,34 @@ public class FollowingTest {
         assertTrue(follow(sCurve()) < 0.4);
         assertTrue(hardware.sim.truePose().distanceTo(sCurve().end()) < 0.8);
         assertEquals(0, hardware.sim.truePose().headingErrorDegrees(sCurve().end()), 2);
+    }
+
+    /** Drive wheels 2 inches further back than the frame make the robot turn around a point behind its middle. */
+    @Test
+    public void keepsTheMiddleOfTheFrameOnTheLine() {
+        hardware = new SimHardware(new SimConfig(), 5);
+        hardware.saveCalibration(TestRobot.tunedOnce());
+        hardware.place(Pose.of(0, -2, 90));
+        robot = new TestRobot(false, false) {
+            {
+                odometryWheelsAt(3.2, -6.1); // the simulated ones are at 3.2 and -4.1 from where it turns
+            }
+        };
+        robot.connect(TestRobot.notSimulated(hardware));
+        robot.drive.setPose(Pose.of(0, 0, 90)); // where its middle is
+        assertTrue(follow(Path.from(0, 0, 90).lineTo(0, 40).turnTo(-90).build()) < 0.4);
+        for (int i = 0; i < 40; i++) {
+            robot.loop();
+            hardware.advance(0.012);
+        }
+        // The middle ends at (0, 40) facing the other way, so the point it turns around is 2 inches above that.
+        assertEquals(0, hardware.sim.truePose().x, 0.4);
+        assertEquals(42, hardware.sim.truePose().y, 0.4);
+
+        // A camera is saved as seen from the point it turns around, so it stays right if that line changes.
+        robot.saveCamera("camera", CameraMount.at(7, 1, 9));
+        assertEquals(9, robot.calibration().cameras.get("camera").forward, 0.1);
+        assertEquals(1, robot.calibration().cameras.get("camera").left, 0.1);
     }
 
     @Test

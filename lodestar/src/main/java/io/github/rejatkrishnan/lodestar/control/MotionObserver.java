@@ -11,6 +11,9 @@ import io.github.rejatkrishnan.lodestar.geometry.Twist;
  * heavier robot, a tilted field. The follower cancels that push. Second, it plays the commands already
  * sent to the motors forward in time, so the follower steers the robot from where it is about to be
  * and not from where it was when the sensors were read.
+ *
+ * <p>Inside, everything is about the point the robot turns around, because that is what the motor model
+ * describes. What goes in and comes out is about the point that counts as the robot's position.
  */
 public final class MotionObserver {
     private static final int HISTORY = 64;
@@ -21,7 +24,7 @@ public final class MotionObserver {
     private final double[][] powers = new double[HISTORY][4];
     private int count;
 
-    private double vx, vy, w;
+    private double vx, vy, w; // of the point the robot turns around
     private double dx, dy, dw;
     private double lastTime = Double.NaN;
     private final double[] accel = new double[3];
@@ -59,9 +62,11 @@ public final class MotionObserver {
 
     /** Takes in a new velocity measurement, robot frame. */
     public void measure(double time, Twist measured) {
+        double measuredX = measured.vx - measured.omega * model.pivotLeft;
+        double measuredY = measured.vy + measured.omega * model.pivotForward;
         if (Double.isNaN(lastTime) || time - lastTime > 0.25 || time <= lastTime) {
-            vx = measured.vx;
-            vy = measured.vy;
+            vx = measuredX;
+            vy = measuredY;
             w = measured.omega;
             lastTime = time;
             return;
@@ -75,8 +80,8 @@ public final class MotionObserver {
         double turn = -w * dt;
         double c = Math.cos(turn), s = Math.sin(turn);
         double rx = vx * c - vy * s, ry = vx * s + vy * c;
-        double ex = measured.vx - (rx + (accel[0] + dx) * dt);
-        double ey = measured.vy - (ry + (accel[1] + dy) * dt);
+        double ex = measuredX - (rx + (accel[0] + dx) * dt);
+        double ey = measuredY - (ry + (accel[1] + dy) * dt);
         double ew = measured.omega - (w + (accel[2] + dw) * dt);
 
         double trust = 1 - Math.exp(-dt / 0.012);
@@ -96,9 +101,9 @@ public final class MotionObserver {
 
     /** Plays the commands in flight forward from {@code from} to {@code to}. */
     public void predict(Pose pose, double from, double to) {
-        px = pose.x;
-        py = pose.y;
         pHeading = pose.heading;
+        px = pose.x + pivotX(pHeading);
+        py = pose.y + pivotY(pHeading);
         pvx = vx;
         pvy = vy;
         pw = w;
@@ -124,10 +129,23 @@ public final class MotionObserver {
             pvy = nvy;
             t += dt;
         }
+        px -= pivotX(pHeading);
+        py -= pivotY(pHeading);
+        pvx += pw * model.pivotLeft;
+        pvy -= pw * model.pivotForward;
+    }
+
+    /** From the robot's position to the point it turns around, in field directions. */
+    private double pivotX(double heading) {
+        return model.pivotForward * Math.cos(heading) - model.pivotLeft * Math.sin(heading);
+    }
+
+    private double pivotY(double heading) {
+        return model.pivotForward * Math.sin(heading) + model.pivotLeft * Math.cos(heading);
     }
 
     public Twist velocity() {
-        return new Twist(vx, vy, w);
+        return new Twist(vx + w * model.pivotLeft, vy - w * model.pivotForward, w);
     }
 
     public double disturbanceX() {

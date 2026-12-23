@@ -37,6 +37,11 @@ public class Robot extends LodestarRobot {
         // twoWheels("forward", "strafe", OdometryPod.GOBILDA_4_BAR);
         // threeWheels("left", "right", "strafe", OdometryPod.GOBILDA_4_BAR);
 
+        // Are the drive wheels not centered in the frame? Then say where the odometry wheels are, in inches from the
+        // middle of the robot: how far LEFT the forward wheel is, then how far IN FRONT the strafe wheel is.
+        // Right and behind are minus.
+        // odometryWheelsAt(3.0, -6.5);
+
         // STEP 3 (optional): cameras. Inches in front of the robot's center, left of it, and above the floor.
         // webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));
         // limelight("limelight", CameraMount.at(7, 0, 9).pitchUp(40));

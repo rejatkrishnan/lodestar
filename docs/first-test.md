@@ -58,7 +58,7 @@ so build the project once before you switch.
 
 | Line | What to expect |
 |---|---|
-| Odometry wheel positions | Within half an inch of what a ruler says |
+| Odometry wheel positions | Within half an inch of a ruler, measured from halfway between the front and back drive wheels. [Not the middle of your frame?](setup.md#if-the-drive-wheels-are-not-centered-in-the-frame) |
 | Top speed | 50 to 80 in/s for most drivetrains |
 | Test path: strayed | Under 1 in |
 | Test path: stopped | Under half an inch from the end |
@@ -78,7 +78,9 @@ Now stand back and press START, with the robot facing away from you. **Keep hand
 drive, its motors hold the heading and push back.
 
 - [ ] Left stick up drives away from you, and the right stick turns. It keeps doing that after the robot has turned.
-- [ ] Turn it ten times with the right stick and line it up again. The heading is back where it was, within 2 degrees.
+- [ ] Line it up with a seam between tiles and press **B**. Turn it ten times with the right stick, all in one
+      direction, and line it up with the seam again. If the heading is more than a degree away from 90, press **Y**, and
+      it is [exact from then on](tuning.md#make-the-heading-exact).
 - [ ] Drive around, then press **A**. It drives back to where it started.
 
 ## 6. Test Path (5 minutes)

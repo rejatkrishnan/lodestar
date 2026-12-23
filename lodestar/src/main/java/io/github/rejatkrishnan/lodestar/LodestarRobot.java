@@ -9,6 +9,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.HeadingCorrection;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
@@ -17,6 +18,7 @@ import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Describes one robot. Make a class called {@code Robot} that extends this one, and say what the robot
@@ -63,6 +65,9 @@ public abstract class LodestarRobot {
     private double length = 18, width = 18;
     private boolean dashboardOn = true;
     private RobotCalibration written;
+    private double[] wheelsAt; // forward wheel left, strafe wheel in front, right-hand forward wheel left
+    private RobotCalibration placed; // the calibration as seen from the robot's position
+    private HeadingCorrection heading;
     private RunLog log;
     private final List<Object> liveOwners = new ArrayList<>();
     private boolean started;
@@ -99,6 +104,25 @@ public abstract class LodestarRobot {
     /** Three odometry wheels plugged into motor encoder ports: two front-to-back and one side-to-side. */
     protected final void threeWheels(String left, String right, String strafe, OdometryPod pod) {
         odometry("three wheels", (h, c) -> h.threeWheels(left, right, strafe, pod, c));
+    }
+
+    /**
+     * Where the odometry wheels are, measured from the middle of the robot. You can leave this out.
+     *
+     * <p>Auto Tune finds the wheels by turning the robot, so without this line the robot's position is the
+     * point it turns around: halfway between its front and back wheels. If your drive wheels sit further back
+     * or further forward than the middle of the frame, add this line, and the middle is what counts.
+     *
+     * @param forwardWheelLeft inches the front-to-back wheel is LEFT of the middle; negative if it is right of it
+     * @param strafeWheelInFront inches the side-to-side wheel is IN FRONT of the middle; negative if it is behind
+     */
+    protected final void odometryWheelsAt(double forwardWheelLeft, double strafeWheelInFront) {
+        wheelsAt = new double[] {forwardWheelLeft, strafeWheelInFront};
+    }
+
+    /** The same with three wheels. The right one is right of the middle, so its number is usually negative. */
+    protected final void odometryWheelsAt(double leftWheelLeft, double rightWheelLeft, double strafeWheelInFront) {
+        wheelsAt = new double[] {leftWheelLeft, strafeWheelInFront, rightWheelLeft};
     }
 
     /** Any other position sensor. */
@@ -195,10 +219,12 @@ public abstract class LodestarRobot {
         if (calibration == null) calibration = written != null ? written : RobotCalibration.untuned();
         scheduler = new Scheduler(clock);
         for (Mechanism m : mechanisms) m.doConnect(from, calibration.mechanisms.get(m.name()));
+        placed = aroundTheMiddle(from);
         List<TagCamera> cameras = new ArrayList<>();
-        for (CameraMaker c : cameraMakers) cameras.add(c.make(from, calibration, map));
-        drive = new Drive(from.drivetrain(motorNames, calibration.motorReversed),
-                odometryMaker.make(from, calibration), cameras, map, calibration, tuning, clock);
+        for (CameraMaker c : cameraMakers) cameras.add(c.make(from, placed, map));
+        heading = new HeadingCorrection(odometryMaker.make(from, placed), placed.headingScale);
+        drive = new Drive(from.drivetrain(motorNames, placed.motorReversed),
+                heading, cameras, map, placed, tuning, clock);
         lastLoop = clock.seconds();
         loops = 0;
         slowest = 0;
@@ -206,6 +232,21 @@ public abstract class LodestarRobot {
         log = from.isSimulated() ? null : new RunLog();
         if (liveOwners.isEmpty()) liveOwners.add(this);
         if (dashboardOn) Dashboard.attach(this);
+    }
+
+    /** The calibration, with the position of the robot at its middle if Robot.java says where that is. */
+    private RobotCalibration aroundTheMiddle(RobotHardware from) {
+        if (wheelsAt == null || !calibration.tuned || from.isSimulated()) return calibration;
+        double forward = wheelsAt[1] - calibration.pods.strafeForward;
+        double left = wheelsAt[0] - calibration.pods.forwardLeft;
+        if (wheelsAt.length > 2) left = (left + wheelsAt[2] - calibration.pods.forwardRightLeft) / 2;
+        if (Math.abs(forward) > 4 || Math.abs(left) > 2.5) {
+            from.warn(String.format(Locale.US, "odometryWheelsAt(...) in Robot.java is not used, because Auto Tune"
+                    + " found the wheels %.1f and %.1f inches away from there. Right of and behind the middle are"
+                    + " negative numbers.", Math.abs(left), Math.abs(forward)));
+            return calibration;
+        }
+        return calibration.turningAround(forward, left);
     }
 
     /** Reads the sensors, runs the commands and moves the robot. Called over and over. */
@@ -293,6 +334,30 @@ public abstract class LodestarRobot {
     public final void saveCalibration(RobotCalibration newCalibration) {
         calibration = newCalibration;
         hardware.saveCalibration(newCalibration);
+    }
+
+    /**
+     * Corrects how far the robot thinks it has turned, and saves that on the robot.
+     *
+     * @param factor how far it really turned, divided by how far it thought, such as 0.998
+     */
+    public final void correctHeading(double factor) {
+        saveCalibration(calibration.withHeadingScale(calibration.headingScale * factor));
+        heading.setScale(calibration.headingScale);
+    }
+
+    /** Saves where a camera was found to be, seen from the robot's position. */
+    public final void saveCamera(String name, CameraMount found) {
+        saveCalibration(calibration.withCamera(
+                name, found.movedBy(-placed.model.pivotForward, -placed.model.pivotLeft)));
+    }
+
+    /** Where the robot turns around, in words, or null if that is its position. */
+    public final String turningPoint() {
+        double forward = placed.model.pivotForward, left = placed.model.pivotLeft;
+        if (forward == 0 && left == 0) return null;
+        return String.format(Locale.US, "The robot turns around a point %.1f in %s and %.1f in %s its middle.",
+                Math.abs(forward), forward < 0 ? "behind" : "in front of", Math.abs(left), left < 0 ? "right of" : "left of");
     }
 
     public final double length() {

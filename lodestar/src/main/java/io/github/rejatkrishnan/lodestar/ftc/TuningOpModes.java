@@ -12,6 +12,7 @@ import io.github.rejatkrishnan.lodestar.mechanism.TuningConsole;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
 import io.github.rejatkrishnan.lodestar.tuning.CameraCalibrator;
+import io.github.rejatkrishnan.lodestar.tuning.TurnCheck;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -115,22 +116,37 @@ public final class TuningOpModes {
     /** Drives by hand and shows the position, to check that it is right. */
     public static final class TestDrive extends LodestarTeleOp {
         private final LodestarRobot robot = use(newRobot());
+        private TurnCheck turns;
+        private String saved;
 
         @Override
         protected void bindings() {
             robot.drive.setPose(Pose.of(0, 0, 90));
             driveWith(gamepad1);
             when(() -> gamepad1.a).onPress(robot.drive.goTo(0, 0, 90));
-            when(() -> gamepad1.b).onPress(() -> robot.drive.setPose(Pose.of(0, 0, 90)));
+            when(() -> gamepad1.b).onPress(() -> {
+                robot.drive.setPose(Pose.of(0, 0, 90));
+                turns.begin();
+            });
             when(() -> gamepad1.x).whileHeld(robot.drive.holdPosition());
+            when(() -> gamepad1.y).onPress(() -> saved = turns.linedUp());
+        }
+
+        @Override
+        protected void everyLoop() {
+            if (turns == null) turns = new TurnCheck(robot); // counts from START, not from INIT
         }
 
         @Override
         protected void show(Telemetry telemetry) {
             telemetry.addLine("Left stick moves, right stick turns. Up on the stick is away from you.");
             telemetry.addLine("A: drive back to where it started   B: call this spot the start   X: hold still");
+            telemetry.addLine("Y: make the heading exact, after ten turns and lined up just as it started");
             telemetry.addLine();
+            telemetry.addData("Turns since the start", "%.2f", Math.abs(turns.turns()));
+            if (saved != null) telemetry.addLine(saved);
             telemetry.addLine("Hands off now. To push or turn it by hand, press INIT but not START.");
+            if (robot.turningPoint() != null) telemetry.addLine(robot.turningPoint());
         }
     }
 
@@ -220,7 +236,7 @@ public final class TuningOpModes {
                 if (found == null) {
                     telemetry.addLine(calibrator.problem());
                 } else {
-                    robot.saveCalibration(robot.calibration().withCamera(camera.name(), found));
+                    robot.saveCamera(camera.name(), found);
                     telemetry.addLine("DONE. The result is saved on the robot.");
                     telemetry.addLine(found.toString());
                     telemetry.addData("Typical error", "%.2f in", calibrator.error());
