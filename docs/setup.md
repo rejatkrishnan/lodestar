@@ -4,8 +4,18 @@
 
 1. Install [Android Studio](https://developer.android.com/studio), Narwhal 3 or newer.
 2. Clone `https://github.com/rejatkrishnan/lodestar`, or press **Code > Download ZIP** on GitHub and unpack it.
-3. In Android Studio, choose **File > Open** and pick the folder. Wait for the sync to finish.
-4. Edit `Robot.java`, then press Run.
+3. In Android Studio, choose **File > Open** and pick the folder. Wait for the sync to finish. The first one takes a
+   few minutes, because it downloads the FTC SDK.
+4. Edit `Robot.java`, then press Run, with **TeamCode** chosen next to the button.
+
+Android Studio may ask a few things the first time:
+
+| It says | Do this |
+|---|---|
+| Sign in to Android Studio | Press **Skip for now**. |
+| Install missing SDK package, or Android SDK Platform 30 | Click the link. The FTC SDK needs it. |
+| Project update recommended: Android Gradle plugin | Ignore it. FIRST chose this version. |
+| Migrate to Gradle Daemon toolchain | Press **Ignore**. |
 
 It is FIRST's own FTC SDK 12 project with two folders added: `lodestar`, the library, and `simulator`.
 
