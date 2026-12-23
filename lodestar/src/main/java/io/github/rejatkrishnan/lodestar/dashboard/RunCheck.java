@@ -431,7 +431,7 @@ final class RunCheck {
         if (n < 50 || lame) return;
         Arrays.sort(found, 0, n);
         usualGrip = found[n / 2];
-        if (usualGrip > SLIPPERY) return;
+        if (usualGrip > SLIPPERY || twist() != 0) return; // the light wheels of a twisted frame slip first on any floor
         add(Kind.LOOK, start, last, say("This floor is slippery. It has only %.0f%% of the grip of the floor where the robot was"
                 + " tuned", 100 * usualGrip), "Lodestar noticed and drives slower on it. If it is the same floor, clean the rollers of"
                 + " the wheels and the tiles. If you compete on this one, run Auto Tune here.");
@@ -444,12 +444,13 @@ final class RunCheck {
      */
     private double twist() {
         float[] twist = table.column("twist");
-        // Auto Tune measures it more exactly than one run can.
-        return twist == null || Math.abs(twist[last]) < 1.5 * DriveModel.TWISTED ? 0 : twist[last];
+        // Auto Tune measures it more exactly than one run can, and on a slippery floor a run is wrong by twice as much.
+        double enough = (usualGrip > SLIPPERY ? 1.5 : 3) * DriveModel.TWISTED;
+        return twist == null || Math.abs(twist[last]) < enough ? 0 : twist[last];
     }
 
     private void frame() {
-        if (twist() == 0 || lame || usualGrip < SLIPPERY) return;
+        if (twist() == 0 || lame) return;
         String which = twist() > 0 ? "front left and back right" : "front right and back left";
         add(Kind.LOOK, start, last, "The " + which + " wheels carry less of the robot's weight than the other two. So it turns a little"
                 + " by itself whenever it speeds up hard", "Lodestar steers against that, but it drives more exactly if you"
