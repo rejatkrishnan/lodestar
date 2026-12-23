@@ -91,7 +91,8 @@ the field for blue. That fits BIOBUZZ, whose field looks the same from both side
 ```
 
 - Touch a stick to take over from a drive command.
-- Let go of the turning stick and the robot keeps its heading, even when hit.
+- Let go of the turning stick and the robot keeps its heading while you drive, even when hit. Half a second after you let
+  go of both sticks the motors switch off, so that nobody has to fight the robot to move it by hand.
 - `robotCentric()` makes "up" mean the robot's own front.
 - `aimAt(point)` keeps the front aimed at a point while the driver moves around.
 - Driver control starts where autonomous ended.

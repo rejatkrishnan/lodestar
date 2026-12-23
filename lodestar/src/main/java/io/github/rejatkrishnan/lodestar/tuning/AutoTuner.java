@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.Csv;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
@@ -137,7 +138,28 @@ public final class AutoTuner {
     public void stop() {
         wheels.setPowers(0, 0, 0, 0);
         hardware.readVoltageOften(false);
+        if (!finished && logs[0].n > 0) hardware.saveLog("tune", this::table);
         finished = true;
+    }
+
+    /** The raw measurements, for anyone who wants to look at them later. */
+    private String table() {
+        String[] names = {"forward", "left", "turn"};
+        StringBuilder b = new StringBuilder("test,run,seconds,power,volts,position\n");
+        for (int a = 0; a < 3; a++) {
+            Log d = logs[a];
+            for (int run = 0; run < d.starts.size(); run++) {
+                for (int i = d.starts.get(run); i < d.end(run); i++) {
+                    b.append(names[a]).append(',').append(run);
+                    for (double v : new double[] {d.t[i] - logs[0].t[0], d.u[i], d.v[i], d.x[i]}) {
+                        b.append(',');
+                        Csv.number(b, v);
+                    }
+                    b.append('\n');
+                }
+            }
+        }
+        return b.toString();
     }
 
     private void next() {
@@ -570,7 +592,7 @@ public final class AutoTuner {
     private final class TestPath extends Step {
         PathFollower follower;
         Path path;
-        double worst, longestPause;
+        double worst, longestPause, arrivedAt = Double.NaN;
         Pose origin;
 
         TestPath() {
@@ -598,6 +620,9 @@ public final class AutoTuner {
                 longestPause = Math.max(longestPause, dt);
             }
             if (!follower.isDone() || elapsed() < path.length() / 200) return false;
+            // It counts as arrived a little early, and closes the last gap while it holds.
+            if (Double.isNaN(arrivedAt)) arrivedAt = now;
+            if (now - arrivedAt < 0.5) return false;
             testError = worst;
             testEnd = p.distanceTo(path.end());
             if (worst > 6 && longestPause > 0.1) {

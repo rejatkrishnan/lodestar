@@ -63,6 +63,7 @@ public abstract class LodestarRobot {
     private double length = 18, width = 18;
     private boolean dashboardOn = true;
     private RobotCalibration written;
+    private RunLog log;
     private final List<Object> liveOwners = new ArrayList<>();
     private boolean started;
 
@@ -202,6 +203,7 @@ public abstract class LodestarRobot {
         loops = 0;
         slowest = 0;
         started = false;
+        log = from.isSimulated() ? null : new RunLog();
         if (liveOwners.isEmpty()) liveOwners.add(this);
         if (dashboardOn) Dashboard.attach(this);
     }
@@ -221,6 +223,7 @@ public abstract class LodestarRobot {
         scheduler.update();
         for (int i = 0; i < mechanisms.size(); i++) mechanisms.get(i).doUpdate(dt);
         drive.act();
+        if (log != null) log.add(now, drive);
         if (dashboardOn) Dashboard.afterLoop(this);
     }
 
@@ -229,6 +232,8 @@ public abstract class LodestarRobot {
         if (scheduler != null) scheduler.cancelAll();
         for (Mechanism m : mechanisms) m.doStop();
         if (drive != null) drive.close();
+        if (log != null && log.rows() > 100) hardware.saveLog("run", log::text);
+        log = null;
         if (dashboardOn) Dashboard.detach(this);
     }
 

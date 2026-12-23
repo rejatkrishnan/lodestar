@@ -30,9 +30,14 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 
@@ -49,6 +54,10 @@ public final class FtcHardware implements RobotHardware {
 
     /** Where numbers changed on the dashboard are kept. */
     private static final File VALUES_FILE = new File(AppUtil.FIRST_FOLDER, "lodestar/values.properties");
+
+    /** What happened in the last few runs. */
+    private static final File LOG_FOLDER = new File(AppUtil.FIRST_FOLDER, "lodestar/logs");
+    private static final int LOGS_KEPT = 12;
 
     private final HardwareMap map;
     private final List<LynxModule> hubs;
@@ -244,6 +253,29 @@ public final class FtcHardware implements RobotHardware {
         } catch (IOException e) {
             RobotLog.addGlobalWarningMessage("Lodestar: could not save the dashboard values: " + e.getMessage());
         }
+    }
+
+    /** Writes it in the background, because the Driver Station does not wait long for a program to end. */
+    @Override
+    public void saveLog(String kind, Supplier<String> table) {
+        String name = new SimpleDateFormat("yyyy-MM-dd-HH-mm-ss", Locale.US).format(new Date()) + "-" + kind + ".csv";
+        Thread writer = new Thread(() -> {
+            try {
+                LOG_FOLDER.mkdirs();
+                String[] old = LOG_FOLDER.list();
+                if (old != null) {
+                    Arrays.sort(old);
+                    for (int i = 0; i <= old.length - LOGS_KEPT; i++) new File(LOG_FOLDER, old[i]).delete();
+                }
+                try (OutputStream out = new FileOutputStream(new File(LOG_FOLDER, name))) {
+                    out.write(table.get().getBytes("UTF-8"));
+                }
+            } catch (IOException | RuntimeException e) {
+                RobotLog.ee("Lodestar", e, "could not save the log");
+            }
+        }, "Lodestar log");
+        writer.setPriority(Thread.MIN_PRIORITY);
+        writer.start();
     }
 
     @Override

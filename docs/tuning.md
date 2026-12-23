@@ -37,8 +37,8 @@ slippery floors, and wired in every way.
 
 ### Correct the distance
 
-Odometry wheels are made very precisely, so most teams can skip this. Run **Lodestar 2: Test Drive** and push the robot
-exactly 48 inches forward along a tape measure. If **y** went up by 47.4 instead of 48, write that in `Robot.java`:
+Odometry wheels are made very precisely, so most teams can skip this. Open **Lodestar 2: Test Drive**, press **INIT but
+not START** so that the motors stay off, and push the robot exactly 48 inches forward along a tape measure. If **y** went up by 47.4 instead of 48, write that in `Robot.java`:
 
 ```java
 pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR.corrected(48, 47.4));   // real inches, then what the robot said

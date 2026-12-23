@@ -130,7 +130,7 @@ public final class TuningOpModes {
             telemetry.addLine("Left stick moves, right stick turns. Up on the stick is away from you.");
             telemetry.addLine("A: drive back to where it started   B: call this spot the start   X: hold still");
             telemetry.addLine();
-            telemetry.addLine("Push it 48 inches forward by hand. y should go up by 48.");
+            telemetry.addLine("Hands off now. To push or turn it by hand, press INIT but not START.");
         }
     }
 
@@ -151,8 +151,8 @@ public final class TuningOpModes {
             Path out = Path.from(startPose()).curveTo(0, 24, 24, 24).lineTo(44, 24).turnTo(180).build();
             Path back = Path.from(out.end()).lineTo(24, 24).curveTo(0, 24, 0, 0).turnTo(90).build();
             return sequence(
-                    robot.drive.follow(out), run(() -> measure(out)), waitSeconds(0.4),
-                    robot.drive.follow(back), run(() -> measure(back)), waitSeconds(0.4),
+                    robot.drive.follow(out), waitSeconds(0.5), run(() -> measure(out)),
+                    robot.drive.follow(back), waitSeconds(0.5), run(() -> measure(back)),
                     run(() -> laps++)).repeatedly();
         }
 

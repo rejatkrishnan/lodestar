@@ -57,7 +57,7 @@ public final class Drive {
     private boolean byHand;
     private double handForward, handLeft, handTurn;
     private double lockedHeading = Double.NaN;
-    private double turnReleasedAt = -1;
+    private double turnReleasedAt = -1, stickMovedAt = -1;
 
     Drive(Drivetrain wheels, Odometry odometry, List<TagCamera> cameras, TagMap map,
             RobotCalibration calibration, Tuning tuning, Clock clock) {
@@ -365,14 +365,19 @@ public final class Drive {
             // Strafing needs more voltage for the same speed, so diagonals would bend without this.
             handLeft = l * model.kVy / model.kVx;
             handTurn = t;
+            double now = clock.seconds();
+            if (f != 0 || l != 0 || t != 0) stickMovedAt = now;
             if (aim != null) {
                 lockedHeading = p.angleTo(aim.get()) - aimOffset;
                 handTurn = 0;
+            } else if (now - stickMovedAt > 0.5) {
+                // Nobody is driving. Never push back against hands that turn the robot.
+                lockedHeading = Double.NaN;
             } else if (t != 0 || !keepHeading) {
                 lockedHeading = Double.NaN;
-                turnReleasedAt = clock.seconds();
+                turnReleasedAt = now;
             } else if (Double.isNaN(lockedHeading)
-                    && (Math.abs(velocity().omega) < 0.4 || clock.seconds() - turnReleasedAt > 0.4)) {
+                    && (Math.abs(velocity().omega) < 0.4 || now - turnReleasedAt > 0.4)) {
                 lockedHeading = p.heading;
             }
         }

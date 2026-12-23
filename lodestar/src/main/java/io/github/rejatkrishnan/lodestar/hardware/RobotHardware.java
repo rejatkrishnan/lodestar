@@ -9,6 +9,7 @@ import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import java.util.Properties;
+import java.util.function.Supplier;
 
 /** Makes the parts of a robot. One version talks to the real hubs and another to the simulator. */
 public interface RobotHardware extends Devices {
@@ -44,6 +45,9 @@ public interface RobotHardware extends Devices {
 
     /** Keeps numbers changed on the dashboard for the next time. */
     default void saveValues(Properties values) {}
+
+    /** Keeps what happened during a run, as a table. The text is only asked for if it will be kept. */
+    default void saveLog(String kind, Supplier<String> table) {}
 
     default boolean isSimulated() {
         return false;

@@ -61,17 +61,24 @@ so build the project once before you switch.
 | Odometry wheel positions | Within half an inch of what a ruler says |
 | Top speed | 50 to 80 in/s for most drivetrains |
 | Test path: strayed | Under 1 in |
+| Test path: stopped | Under half an inch from the end |
 
 If it says **TUNING STOPPED**, the next line says which part to check. Fix that and run it again.
 
 ## 5. Test Drive (5 minutes)
 
-Run **Lodestar 2: Test Drive** with the robot facing away from you.
+First check the odometry by hand. Open **Lodestar 2: Test Drive** and press **INIT, but not START**. The motors stay off
+and the position on the screen keeps updating.
+
+- [ ] Push the robot 48 inches straight forward. **y** goes up by 48. If it is off by more than half an inch, see
+      [correct the distance](tuning.md#correct-the-distance).
+- [ ] Push it 48 inches straight to the right. **x** goes up by 48.
+
+Now stand back and press START, with the robot facing away from you. **Keep hands off the robot from here on.** While you
+drive, its motors hold the heading and push back.
 
 - [ ] Left stick up drives away from you, and the right stick turns. It keeps doing that after the robot has turned.
-- [ ] Push the robot 48 inches forward by hand. **y** goes up by 48. If it is off by more than half an inch, see
-      [correct the distance](tuning.md#correct-the-distance).
-- [ ] Turn it by hand ten times and line it up again. The heading is back where it was, within 2 degrees.
+- [ ] Turn it ten times with the right stick and line it up again. The heading is back where it was, within 2 degrees.
 - [ ] Drive around, then press **A**. It drives back to where it started.
 
 ## 6. Test Path (5 minutes)

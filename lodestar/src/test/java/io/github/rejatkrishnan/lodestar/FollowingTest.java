@@ -64,6 +64,30 @@ public class FollowingTest {
         assertTrue(hardware.sim.truePose().distanceTo(sCurve().end()) < 1);
     }
 
+    /** People do reach for a robot whose program is running, so it must not push back when nobody drives. */
+    @Test
+    public void neverPushesBackWhenNobodyTouchesTheSticks() {
+        begin(new SimConfig(), Pose.of(0, 0, 90), false);
+        double[] stick = {1};
+        robot.scheduler().whenIdle(robot.drive, robot.drive.sticks(() -> stick[0], () -> 0, () -> 0));
+        for (int i = 0; i < 40; i++) {
+            robot.loop();
+            hardware.advance(0.012);
+        }
+        assertTrue(robot.drive.pose().y > 5);
+        stick[0] = 0;
+        for (int i = 0; i < 80; i++) {
+            robot.loop();
+            hardware.advance(0.012);
+        }
+        hardware.sim.bump(0, 0, 3); // someone turns it
+        for (int i = 0; i < 80; i++) {
+            robot.loop();
+            hardware.advance(0.012);
+            for (double power : robot.drive.lastPowers()) assertEquals(0, power, 0);
+        }
+    }
+
     /** Paths are planned during INIT, before the first loop, so they need the real battery voltage by then. */
     @Test
     public void knowsTheBatteryBeforeTheFirstLoop() {

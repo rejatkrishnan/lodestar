@@ -76,4 +76,11 @@
 | "Is the simulator already running in another window?" | Stop the other one first. |
 | Your OpMode is not in the list | Only OpModes that extend `LodestarAuto` or `LodestarTeleOp` can be simulated. |
 
-Still stuck? [Open an issue](https://github.com/rejatkrishnan/lodestar/issues) with the message and your `Robot.java`.
+## See what the robot did
+
+The robot keeps a table of each of its last 12 runs: where it was on every loop, where it wanted to be, and what it sent to
+the motors. Auto Tune keeps its raw measurements the same way. With the robot connected in Android Studio, open **View >
+Tool Windows > Device Explorer** and go to `sdcard/FIRST/lodestar/logs`. The files open in any spreadsheet.
+
+Still stuck? [Open an issue](https://github.com/rejatkrishnan/lodestar/issues) with the message, your `Robot.java` and
+the newest of those files.
