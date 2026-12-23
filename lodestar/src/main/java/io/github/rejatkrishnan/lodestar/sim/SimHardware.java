@@ -18,6 +18,7 @@ import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -63,6 +64,7 @@ public final class SimHardware implements RobotHardware {
         while (left > 1e-9) {
             double dt = Math.min(0.001, left);
             sim.advance(dt);
+            for (int i = 0; i < others.size(); i++) others.get(i).advance(dt, sim);
             pods.roll(dt);
             for (SimMotor m : motors.values()) m.advance(dt, sim.voltage());
             for (SimCamera c : cameras) c.advance();
@@ -158,6 +160,14 @@ public final class SimHardware implements RobotHardware {
         c.focalPixels = 1220;
         c.delay = 0.035;
         return c;
+    }
+
+    /** Other robots in the simulated world, for cameras that look for them. */
+    public final List<SimRobot> others = new ArrayList<>();
+
+    @Override
+    public RobotWatcher robotWatcher(String name, CameraMount mount, double viewDegrees) {
+        return new SimRobotWatcher(this, mount, viewDegrees, seed + 31);
     }
 
     @Override

@@ -24,6 +24,7 @@ import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
+import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -208,6 +209,11 @@ public final class FtcHardware implements RobotHardware {
     @Override
     public TagCamera limelight(String name, CameraMount mount, TagMap tags) {
         return new LimelightTags(find(Limelight3A.class, "Limelight", name), name, mount);
+    }
+
+    @Override
+    public RobotWatcher robotWatcher(String name, CameraMount mount, double viewDegrees) {
+        return new WebcamRobots(find(WebcamName.class, "webcam", name), mount, viewDegrees);
     }
 
     // ---- Calibration ---------------------------------------------------------------------------------------

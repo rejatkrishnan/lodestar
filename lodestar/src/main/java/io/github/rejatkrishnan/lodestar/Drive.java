@@ -130,6 +130,14 @@ public final class Drive {
         return new FollowCommand(() -> path, path.events()).named("follow " + path);
     }
 
+    /**
+     * Follows a path that is only known when the command starts, such as one from a {@link
+     * io.github.rejatkrishnan.lodestar.plan.RouteFinder}. {@code doAt} commands on it are not run.
+     */
+    public Command follow(Supplier<Path> path) {
+        return new FollowCommand(path, new ArrayList<>()).named("follow a new path");
+    }
+
     /** Goes to a spot: x and y in inches, heading in degrees. */
     public Command goTo(double x, double y, double headingDegrees) {
         return goTo(Pose.of(x, y, headingDegrees));

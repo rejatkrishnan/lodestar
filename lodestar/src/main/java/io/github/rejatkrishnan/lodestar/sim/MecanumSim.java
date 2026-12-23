@@ -56,6 +56,19 @@ public final class MecanumSim implements Drivetrain, Clock {
         halfWidth = robotWidth / 2 * INCH;
     }
 
+    /** Moves the robot out of something it cannot go through, and takes away its speed toward it. */
+    void pushOut(double dx, double dy, double itsVx, double itsVy) {
+        x += dx * INCH;
+        y += dy * INCH;
+        double n = Math.hypot(dx, dy);
+        if (n < 1e-9) return;
+        double nx = dx / n, ny = dy / n, toward = (vx - itsVx * INCH) * nx + (vy - itsVy * INCH) * ny;
+        if (toward < 0) {
+            vx -= toward * nx;
+            vy -= toward * ny;
+        }
+    }
+
     /** Instantly changes the velocity, like being hit by another robot. Field frame, inches/second. */
     public void bump(double dvx, double dvy, double dOmega) {
         vx += dvx * INCH;

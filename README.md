@@ -83,6 +83,7 @@ public class MyAuto extends LodestarAuto {
 | [Mechanisms and commands](docs/mechanisms.md) | Intake, launcher, lift, claw, your own mechanisms, buttons |
 | [Cameras](docs/cameras.md) | Mounting, setting up and calibrating a webcam or Limelight |
 | [BIOBUZZ](docs/biobuzz.md) | The base autonomous for each side, field numbers, and updating for next season |
+| [The smart autonomous](docs/smart-auto.md) | BIOBUZZ: plans for itself, goes around robots, and what it scores in simulation |
 | [Dashboard and simulator](docs/dashboard.md) | Changing numbers from a laptop, and running without a robot |
 | [Troubleshooting](docs/troubleshooting.md) | Every message and what to do about it |
 | [How it works](docs/how-it-works.md) | The control and estimation math |

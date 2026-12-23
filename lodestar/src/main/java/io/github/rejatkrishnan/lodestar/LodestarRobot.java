@@ -13,6 +13,7 @@ import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -52,6 +53,12 @@ public abstract class LodestarRobot {
         Odometry make(RobotHardware hardware, RobotCalibration calibration);
     }
 
+    private interface WatcherMaker {
+        RobotWatcher make(RobotHardware hardware);
+    }
+
+    private final List<WatcherMaker> watcherMakers = new ArrayList<>();
+    private final List<RobotWatcher> watchers = new ArrayList<>();
     private String[] motorNames;
     private OdometryMaker odometryMaker;
     private String odometryKind = "none";
@@ -114,6 +121,27 @@ public abstract class LodestarRobot {
     /** A Limelight 3A that looks for AprilTags. Set pipeline 0 to AprilTags with full 3D switched on. */
     protected final void limelight(String name, CameraMount mount) {
         cameraMakers.add((h, c, m) -> h.limelight(name, calibrated(c, name, mount), m));
+    }
+
+    /**
+     * A USB webcam that looks for other robots instead of AprilTags, so that routes can avoid them. It has to
+     * be about level, because it looks at the floor. A camera can do one job or the other, not both. Call it
+     * again for a second one, such as one that looks backward.
+     *
+     * @param viewDegrees how wide it sees from left to right: about 70 for a Logitech C920, 48 for a C270
+     */
+    protected final void robotWatcher(String name, CameraMount mount, double viewDegrees) {
+        watcherMakers.add(h -> h.robotWatcher(name, mount, viewDegrees));
+    }
+
+    /** Any other way to see robots. */
+    protected final void robotWatcher(RobotWatcher own) {
+        watcherMakers.add(h -> own);
+    }
+
+    /** Everything that looks for other robots. */
+    public final List<RobotWatcher> robotWatchers() {
+        return watchers;
     }
 
     /** Any other camera. */
@@ -198,6 +226,8 @@ public abstract class LodestarRobot {
         for (CameraMaker c : cameraMakers) cameras.add(c.make(from, calibration, map));
         drive = new Drive(from.drivetrain(motorNames, calibration.motorReversed),
                 odometryMaker.make(from, calibration), cameras, map, calibration, tuning, clock);
+        watchers.clear();
+        for (WatcherMaker w : watcherMakers) watchers.add(w.make(from));
         lastLoop = clock.seconds();
         loops = 0;
         slowest = 0;
@@ -229,12 +259,14 @@ public abstract class LodestarRobot {
         if (scheduler != null) scheduler.cancelAll();
         for (Mechanism m : mechanisms) m.doStop();
         if (drive != null) drive.close();
+        for (RobotWatcher w : watchers) w.close();
         if (dashboardOn) Dashboard.detach(this);
     }
 
     /** Says that START has been pressed, so the dashboard may move things. */
     public final void started() {
         started = true;
+        for (RobotWatcher w : watchers) w.matchStarted();
     }
 
     public final boolean isStarted() {

@@ -45,6 +45,8 @@ dependencies {
     ['RobotCore', 'Hardware', 'Vision', 'FtcCommon'].each {
         ftcSdk "org.firstinspires.ftc:${it}:12.0.0@aar"
     }
+    // The pictures that vision processors get come as OpenCV matrices.
+    ftcSdk "org.openftc:opencv-repackaged-bundled-dylibs:4.10.0-A@aar"
 }
 
 ext.ftcSdkClasses = files(

@@ -36,6 +36,15 @@ limelight("limelight", CameraMount.at(-6, 3, 10).pitchUp(40).yawLeft(180));   //
 **Limelight:** in its web page, make pipeline 0 an AprilTag pipeline for family 36h11, set the tag size to 82.55 mm, and
 turn on Full 3D.
 
+## See other robots
+
+A webcam can look for robots instead of tags, so that the smart autonomous drives around them. It has to be nearly level,
+so one camera cannot do both jobs. [What it sees, and what it does not](smart-auto.md#seeing-other-robots).
+
+```java
+robotWatcher("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(-8), 70);
+```
+
 ## Calibrate
 
 A ruler is good enough to start with. This measures the rest, to about 0.2 inches and 0.1 degrees in simulation. An

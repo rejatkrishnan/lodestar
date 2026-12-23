@@ -3,7 +3,10 @@ package io.github.rejatkrishnan.lodestar.season;
 import io.github.rejatkrishnan.lodestar.Alliance;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.sim.SimField;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * BIOBUZZ, the 2026-2027 game.
@@ -97,6 +100,27 @@ public final class Biobuzz implements Game {
     private static void cell(SimField field, int firstId, String name, int place) {
         for (int i = 0; i < 4; i++) field.setPlace(Integer.toString(firstId + i), place);
         field.setPlace(name, place);
+    }
+
+    @Override
+    public List<Obstacle> obstacles() {
+        List<Obstacle> all = new ArrayList<>();
+        // The frame under the HIVEs. The gaps in it are too narrow to count on.
+        all.add(Obstacle.box("HIVE frame", -19.5, -25, 19.5, 25));
+        all.add(Obstacle.circle("FLOWER", 23.4, -68, 3));
+        all.add(Obstacle.circle("FLOWER", -68, -23.4, 3));
+        all.add(Obstacle.circle("FLOWER", -23.4, 68, 3));
+        all.add(Obstacle.circle("FLOWER", 68, 23.4, 3));
+        return all;
+    }
+
+    /**
+     * The other alliance's half. In autonomous a robot must not touch a robot or control a ball there
+     * (G402), so an autonomous stays out of it completely.
+     */
+    public static Obstacle otherHalf(Alliance alliance) {
+        return alliance == Alliance.RED ? Obstacle.box("other half", -80, 0, 80, 80)
+                : Obstacle.box("other half", -80, -80, 80, 0);
     }
 
     @Override
