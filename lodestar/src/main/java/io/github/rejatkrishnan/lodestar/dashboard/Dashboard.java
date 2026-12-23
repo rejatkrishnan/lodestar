@@ -129,11 +129,12 @@ public final class Dashboard {
         opMode = name;
     }
 
-    /** Used by the simulator to put its controls on the page. */
-    public static void serveSimulator(Runner newRunner) {
+    /** Used by the simulator to put its controls on the page. Returns false when the port is taken. */
+    public static boolean serveSimulator(Runner newRunner) {
         runner = newRunner;
         startServer(true);
         hub.publishInfo(describe());
+        return server != null;
     }
 
     private static synchronized void startServer(boolean thisComputerOnly) {

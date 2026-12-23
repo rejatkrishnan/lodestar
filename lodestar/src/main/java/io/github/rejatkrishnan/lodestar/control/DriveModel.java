@@ -5,7 +5,7 @@ package io.github.rejatkrishnan.lodestar.control;
  * change it, in each of the three directions the robot can move.
  *
  * <p>For each axis: {@code volts = kS * sign(v) + kV * v + kA * a}. Distances are inches and angles are
- * radians. You never write these numbers by hand. Run the "Lodestar: Auto Tune" OpMode and it saves
+ * radians. You never write these numbers by hand. Run "Lodestar 1: Auto Tune" and it saves
  * them on the robot.
  */
 public final class DriveModel {

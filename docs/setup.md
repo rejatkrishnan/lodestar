@@ -1,0 +1,86 @@
+# Setup
+
+## Start a new project
+
+1. Install [Android Studio](https://developer.android.com/studio), Narwhal 3 or newer.
+2. Clone `https://github.com/rejatkrishnan/lodestar`, or press **Code > Download ZIP** on GitHub and unpack it.
+3. In Android Studio, choose **File > Open** and pick the folder. Wait for the sync to finish.
+4. Edit `Robot.java`, then press Run.
+
+It is FIRST's own FTC SDK 12 project with two folders added: `lodestar`, the library, and `simulator`.
+
+## Add Lodestar to a project you already have
+
+Your project must use FTC SDK 12.0 or newer.
+
+1. In `build.dependencies.gradle`, add the marked lines:
+
+   ```gradle
+   repositories {
+       mavenCentral()
+       google()
+       maven { url 'https://raw.githubusercontent.com/rejatkrishnan/lodestar/main/maven' }   // add this
+   }
+
+   dependencies {
+       // ...the lines that are already there...
+       implementation 'io.github.rejatkrishnan:lodestar:0.1.0'                               // and this
+   }
+   ```
+
+2. Copy [`Robot.java`](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Robot.java) and
+   [`Tuning.java`](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Tuning.java) into your TeamCode folder.
+   `Tuning.java` puts the tuning programs on the Driver Station.
+3. Press **Sync Now**, then Run.
+
+Lodestar brings in no other libraries. It can sit next to Pedro Pathing or Road Runner while you try it.
+
+## Describe your robot
+
+`Robot.java` is the only file to edit before tuning. Names in quotes are the ones in the robot configuration on the
+Driver Station.
+
+```java
+public class Robot extends LodestarRobot {
+    public final Roller intake = add(new Roller("intake"));
+    public final PositionMotor lift = add(PositionMotor.lift("liftLeft", "liftRight"));
+
+    public Robot() {
+        motors("frontLeft", "frontRight", "backLeft", "backRight");
+        pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+        webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));
+        game(new Biobuzz());
+        size(17, 17);
+    }
+}
+```
+
+| Line | What it says |
+|---|---|
+| `motors(fl, fr, bl, br)` | The four drive motors. Their directions are found by Auto Tune. |
+| `pinpoint(name, wheel)` | A goBILDA Pinpoint with two odometry wheels. |
+| `twoWheels(forward, strafe, wheel)` | Two odometry wheels in motor encoder ports. The Control Hub's gyro gives the heading. |
+| `threeWheels(left, right, strafe, wheel)` | Three odometry wheels in motor encoder ports. |
+| `webcam(name, mount)`, `limelight(name, mount)` | A camera. You can have several. See [Cameras](cameras.md). |
+| `game(new Biobuzz())` | This season's AprilTags and field picture. |
+| `size(length, width)` | Inches, for the dashboard and the simulator. |
+| `add(...)` | A mechanism. See [Mechanisms](mechanisms.md). |
+| `noDashboard()` | Turns the dashboard off, for example at a competition. |
+| `tuning().grip = 0.7` | One of the few numbers you may want to set yourself. See [Tuning](tuning.md#if-you-want-to-change-how-it-drives). |
+
+### Odometry wheels
+
+| Wheel | Write |
+|---|---|
+| goBILDA 4-Bar pod | `OdometryPod.GOBILDA_4_BAR` |
+| goBILDA Swingarm pod | `OdometryPod.GOBILDA_SWINGARM` |
+| 35 mm wheel on a REV Through Bore Encoder | `OdometryPod.REV_35_MM` |
+| Anything else | `OdometryPod.wheel(diameterInInches, ticksPerTurn)` |
+
+For wheels in motor ports, the name is the motor port the encoder is plugged into. That may be a drive motor's own
+port. If nothing else is plugged into the port, add a motor with that name to the configuration.
+
+**Pinpoint wiring:** the forward wheel goes in the X port and the strafe wheel in the Y port. Connect the Pinpoint to an
+I2C port, and choose "goBILDA Pinpoint Odometry Computer" in the configuration.
+
+The Control Hub may be mounted any way you like. There is nothing to tell Lodestar about it.

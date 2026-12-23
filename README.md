@@ -1,15 +1,103 @@
 # Lodestar
 
-Precise path following, camera relocalization and robot commands for FIRST Tech Challenge.
+**Precise path following, camera relocalization and robot commands for FIRST Tech Challenge.**
 
-**This is an early build. The full guide is on its way.** It has been tested in simulation and not yet on
-a real robot.
+Describe your robot in one short file. Press one button. It tunes itself in about a minute, and then it
+drives the paths you write.
 
-## Try it on a robot
+![The Lodestar dashboard: field with the planned and driven paths, subsystems moving, and numbers you can change](docs/images/dashboard.png)
 
-1. Open this folder in Android Studio and let it sync.
-2. Edit `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Robot.java` so the names match your robot
-   configuration.
-3. Press Run.
-4. On the Driver Station, run **Lodestar 1: Auto Tune** in the middle of a clear area 3 tiles by 3 tiles.
-5. Run **Lodestar 2: Test Drive**, then **Lodestar 3: Test Path**.
+- **Mecanum drive with 2 or 3 odometry wheels**, with or without a goBILDA Pinpoint
+- **Webcams or a Limelight** put the robot right again after a hit, even with BIOBUZZ's moving AprilTags
+- **Flywheels, lifts, arms, turrets, claws and intakes** that also tune themselves
+- **A dashboard in your browser**: watch the path and every subsystem, and change numbers while the robot runs
+- **A simulator**: run your real autonomous on your laptop, with no robot
+- **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
+
+> **Status: 0.1.0, new.** Everything here has been tested in simulation. It has not driven a real robot yet.
+> Start with [your first robot test](docs/first-test.md).
+
+## Start here
+
+You need Android Studio, an FTC robot with SDK 12 and mecanum wheels, and odometry wheels.
+
+**1. Get it.** Clone this repository and open the folder in Android Studio. It is the normal FTC robot
+project with Lodestar already in it. Do you have a project already? [Add Lodestar to it](docs/setup.md#add-lodestar-to-a-project-you-already-have) with two lines.
+
+**2. Describe your robot** in [`Robot.java`](TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Robot.java).
+The names are the ones in your robot configuration:
+
+```java
+public class Robot extends LodestarRobot {
+    public Robot() {
+        motors("frontLeft", "frontRight", "backLeft", "backRight");
+        pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+        game(new Biobuzz());
+    }
+}
+```
+
+Motor directions and odometry wheel positions are not in there because the robot finds them itself.
+
+**3. Tune.** Press Run. Put the robot in the middle of a clear area 3 tiles by 3 tiles. On the Driver
+Station, run **Lodestar 1: Auto Tune**. After about a minute it says DONE.
+
+**4. Check.** Run **Lodestar 2: Test Drive**, then **Lodestar 3: Test Path**.
+
+**5. Write your autonomous.**
+
+```java
+@Autonomous(name = "My auto")
+public class MyAuto extends LodestarAuto {
+    private final Robot robot = use(new Robot());
+    private final Pose start = Pose.of(61.6, -12.75, 180);   // x, y in inches, heading in degrees
+
+    @Override protected Pose startPose() { return start; }
+
+    @Override protected Command plan() {
+        Path toLoading = Path.from(start)
+                .curveTo(30, -46,  8, -46).turnTo(-90)       // bend toward (30, -46), end at (8, -46)
+                .lineTo(-16, -46)
+                .curveTo(-35, -46,  -35, -57)
+                .build();
+        return sequence(
+                robot.launcher.spinUp(2600),
+                robot.intake.in().timeout(1),
+                robot.drive.follow(toLoading).with(robot.intake.in()),
+                robot.claw.to("closed"));
+    }
+}
+```
+
+**No robot nearby?** Run `gradlew simulator:run` in Android Studio's terminal and open
+<http://localhost:8888>.
+
+## Guides
+
+| | |
+|---|---|
+| [Your first robot test](docs/first-test.md) | One page to follow at the robot, from the first download to a driven path |
+| [Setup](docs/setup.md) | New or existing project, wiring, every line of `Robot.java` |
+| [Tuning](docs/tuning.md) | Drivetrain, odometry wheels, flywheel, lift, arm, turret, claw, intake and camera, step by step |
+| [Paths and driving](docs/paths.md) | Field coordinates, building paths, doing things on the way |
+| [Mechanisms and commands](docs/mechanisms.md) | Intake, launcher, lift, claw, your own mechanisms, buttons |
+| [Cameras](docs/cameras.md) | Mounting, setting up and calibrating a webcam or Limelight |
+| [BIOBUZZ](docs/biobuzz.md) | The base autonomous for each side, field numbers, and updating for next season |
+| [Dashboard and simulator](docs/dashboard.md) | Changing numbers from a laptop, and running without a robot |
+| [Troubleshooting](docs/troubleshooting.md) | Every message and what to do about it |
+| [How it works](docs/how-it-works.md) | The control and estimation math |
+| [Lodestar and Pedro Pathing compared](docs/comparison.md) | The benchmark, its charts, and where Pedro is as good or better |
+
+## How well does it follow?
+
+The benchmark drives Lodestar and the real Pedro Pathing 3.0.2 code in the same simulated robot, each tuned by
+its own tuner. This is simulation, not a real field. [Method, all results and limits](docs/comparison.md).
+
+![How far each library strays from its path in four kinds of conditions](benchmarks/results/off-the-path.svg)
+
+## Help make it better
+
+Found a problem, or drove it on a real robot? [Open an issue](https://github.com/rejatkrishnan/lodestar/issues)
+and attach the recording from the dashboard's **Save recording** button.
+
+Lodestar is free under the [MIT license](LICENSE). The robot project around it is FIRST's FTC SDK 12.

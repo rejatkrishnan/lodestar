@@ -48,7 +48,10 @@ public final class Simulator implements Dashboard.Runner {
                     + Arrays.toString(folders));
             System.exit(1);
         }
-        Dashboard.serveSimulator(s);
+        if (!Dashboard.serveSimulator(s)) {
+            System.err.println("Is the simulator already running in another window? Stop that one first.");
+            System.exit(1);
+        }
         System.out.println();
         System.out.println("The simulator is running. Open http://localhost:" + Dashboard.PORT + " in a browser.");
         System.out.println("OpModes: " + s.opModes.keySet());

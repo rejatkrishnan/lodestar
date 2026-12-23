@@ -1,0 +1,69 @@
+# Troubleshooting
+
+## Getting it to build
+
+| You see | Do this |
+|---|---|
+| "Could not find com.android.tools.build:gradle" | Connect to the internet and press Sync again. |
+| "Unsupported class file" or a Java version message | In **Settings > Build Tools > Gradle**, choose the JDK that came with Android Studio. |
+| "Could not find io.github.rejatkrishnan:lodestar" | Check the `maven { url ... }` line in `build.dependencies.gradle`. |
+| The Lodestar programs are not on the Driver Station | `Tuning.java` is missing from TeamCode. |
+
+## When you press INIT
+
+| You see | Do this |
+|---|---|
+| There is no motor called "..." | The name in `Robot.java` is not in the robot configuration. The message lists the names that are. |
+| This robot has not been tuned | Run **Lodestar 1: Auto Tune**. |
+| The Pinpoint says that the wheel on its X (or Y) port is missing | Check that cable. |
+| The robot configuration has no IMU | Add the Control Hub's IMU on I2C bus 0. |
+
+## Auto Tune stops
+
+| It says | It usually means |
+|---|---|
+| The odometry is not sending readings | A loose cable, or the wrong name. |
+| The heading is changing while the robot sits still | Someone touched it during INIT. Press INIT again and leave it alone. |
+| The ... motor did not move the robot | That motor's power cable, or its name. |
+| The robot spun instead of driving forward | Two motors have each other's names. |
+| The forward odometry wheel did not turn | It is off the floor, unplugged, or swapped with the strafe wheel. |
+| The odometry wheels seem to be ... inches from the center, which is too far | The wrong wheel type in `Robot.java`. |
+| The robot strayed ... inches from its test path | Something is loose, or the battery is low. |
+
+## It drives, but not well
+
+| The robot | Try |
+|---|---|
+| shakes or buzzes on the path or at the end | `tuning().responsiveness = 0.8`. Check for a loose odometry wheel. |
+| slides past the end | `tuning().grip = 0.7`. Clean the mecanum rollers. |
+| stops in the right place on the dashboard but the wrong place on the floor | [Correct the distance](tuning.md#correct-the-distance). Check that the odometry wheels keep touching the floor. |
+| ends every path turned a little | An odometry wheel is loose, or the robot was not still during INIT. |
+| was good last week | Tune again. A new battery, wheel or 5 more pounds changes the numbers. |
+| starts an autonomous by driving the wrong way | The robot is not where `startPose()` says. |
+| drives sideways when the driver pushes the stick forward | Press BACK with the robot facing away from your wall. |
+
+## Mechanisms
+
+| You see | Do this |
+|---|---|
+| NOT SET UP | Run **Lodestar 5: Tune Mechanisms**. It will not move until then. |
+| The encoder did not count | The encoder cable must be in the port of the first motor you list. |
+| The measurements did not agree with each other | A loose belt, chain or set screw. |
+| A lift is off after someone moved it by hand before INIT | Start it with `lift.homeAgainstStop(-0.3, 0)`. |
+| It shakes when it holds | Lower **Stiffness** on the dashboard. |
+
+## Cameras
+
+| You see | Do this |
+|---|---|
+| Tags in view is always 0 | Check focus and light, tilt the camera up, and print the tag at the right size. |
+| Tags in view, but none used | The mount numbers are far off, or the start pose is wrong. Calibrate the camera. |
+| The robot jumps when it sees a tag | Calibrate the camera, and check the height you wrote. |
+
+## The dashboard does not open
+
+- The laptop must be on the robot's Wi-Fi, and the address starts with `http://`, not `https://`.
+- Turn off mobile data on a phone.
+- `noDashboard()` must not be in `Robot.java`.
+
+Still stuck? [Open an issue](https://github.com/rejatkrishnan/lodestar/issues) with the message and your `Robot.java`.

@@ -25,3 +25,7 @@ SOFTWARE.
 The FtcRobotController folder, the Gradle build files at the top level and the
 libs folder come from the FTC SDK and are covered by FIRST's own license, which
 is in FtcRobotController/LICENSE-FIRST.txt.
+
+The benchmarks/pedro-tuner folder contains the tuning procedure from Pedro
+Pathing's Quickstart, under Pedro Pathing's BSD 3-Clause license, which is in
+benchmarks/pedro-tuner/LICENSE.txt. It is only used by the benchmark.

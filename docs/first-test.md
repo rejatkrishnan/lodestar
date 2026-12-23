@@ -1,0 +1,86 @@
+# Your first robot test
+
+Follow this at the robot. It takes about 30 minutes, and you need a charged battery and a clear area of
+3 tiles by 3 tiles.
+
+> **Keep a finger on STOP.** From step 4 on, the robot drives by itself. STOP on the Driver Station ends it
+> at once.
+
+## 1. Check the robot
+
+- [ ] The rollers of the four mecanum wheels form an **X** when you look down from above.
+- [ ] The odometry wheels touch the floor and turn freely.
+- [ ] **Pinpoint:** the wheel that rolls when the robot drives forward is in its **X** port, and the one that
+      rolls sideways is in its **Y** port.
+- [ ] **No Pinpoint:** the odometry wheels are plugged into encoder ports 0 or 3 if you can. Those two ports
+      count fast wheels without missing any.
+
+## 2. Tell the code about it
+
+Open `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Robot.java`.
+
+- [ ] The four motor names match the robot configuration on the Driver Station.
+- [ ] Only one of `pinpoint`, `twoWheels` and `threeWheels` is left, with your names.
+- [ ] The odometry wheel type is right: `GOBILDA_4_BAR`, `GOBILDA_SWINGARM`, or `REV_35_MM`.
+      [Another wheel?](setup.md#odometry-wheels)
+
+You do not need to know which motors run backward.
+
+## 3. Put it on the robot
+
+- [ ] Press the green Run button in Android Studio, with **TeamCode** chosen next to it.
+- [ ] The Driver Station's TeleOp list now has a **Lodestar** group.
+
+## 4. Auto Tune (1 minute)
+
+- [ ] Put the robot in the middle of the clear area and run **Lodestar 1: Auto Tune**.
+- [ ] It turns each wheel, drives a little, spins, and then drives back and forth, faster and faster.
+- [ ] It ends with **DONE** and a list. Good numbers look like this:
+
+| Line | What to expect |
+|---|---|
+| Odometry wheel positions | Within half an inch of what a ruler says |
+| Top speed | 50 to 80 in/s for most drivetrains |
+| Test path: strayed | Under 1 in |
+
+If it says **TUNING STOPPED**, the next line says which part to check. Fix that and run it again.
+
+## 5. Test Drive (5 minutes)
+
+Run **Lodestar 2: Test Drive** with the robot facing away from you.
+
+- [ ] Left stick up drives away from you, and the right stick turns. It keeps doing that after the robot has turned.
+- [ ] Push the robot 48 inches forward by hand. **y** goes up by 48. If it is off by more than half an inch, see
+      [correct the distance](tuning.md#correct-the-distance).
+- [ ] Turn it by hand ten times and line it up again. The heading is back where it was, within 2 degrees.
+- [ ] Drive around, then press **A**. It drives back to where it started.
+
+## 6. Test Path (5 minutes)
+
+Run **Lodestar 3: Test Path**. It needs 5 feet to the right of the robot and 3 feet ahead of it, and it drives a
+loop again and again.
+
+- [ ] "Furthest from the path" stays under 1 inch.
+- [ ] After ten laps the robot still stops on the same spot. Put tape under it to see.
+
+This number is the robot's own opinion, so the tape matters most. Write both down.
+
+## 7. Look at it from a laptop
+
+- [ ] Connect the laptop to the robot's Wi-Fi and open <http://192.168.43.1:8888>.
+- [ ] Run Test Path again and watch the path. **Save recording** keeps the numbers as a file.
+
+## 8. Mechanisms and cameras
+
+- [ ] Take away the `//` in front of the mechanisms you have in `Robot.java`, and press Run.
+- [ ] Run **Lodestar 5: Tune Mechanisms** and pick one. [What it asks](tuning.md#mechanisms).
+- [ ] With a camera, run **Lodestar 4: Calibrate Camera**. [How](cameras.md#calibrate).
+
+## 9. Drive an autonomous
+
+- [ ] Put the robot at the start of **RED audience side**: back against the audience wall, 12.75 inches from the
+      middle of the wall toward the red side, facing the HIVE.
+- [ ] Without a field, run it in the [simulator](dashboard.md#the-simulator) first. The route covers about 9 feet by 4 feet, plus the robot.
+- [ ] Fill in the lines marked TODO with your own mechanisms.
+
+Something not right? [Troubleshooting](troubleshooting.md) lists every message.

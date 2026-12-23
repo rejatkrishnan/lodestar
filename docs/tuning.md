@@ -1,0 +1,146 @@
+# Tuning
+
+Every part of the robot has a program on the Driver Station that tunes it. You answer a question or two, and the
+robot measures the rest and saves it.
+
+| Part | Program | Time | You do |
+|---|---|---|---|
+| Drivetrain and odometry wheels | **Lodestar 1: Auto Tune** | 1 minute | Clear 3 by 3 tiles and press START |
+| Flywheel | **Lodestar 5: Tune Mechanisms** | 20 seconds | Say if it spins the right way |
+| Lift, arm or turret | **Lodestar 5: Tune Mechanisms** | 30 seconds | Move it to its ends by hand |
+| Claw or other servo | **Lodestar 5: Tune Mechanisms** | 1 minute | Nudge it with the D-pad |
+| Intake or roller | **Lodestar 5: Tune Mechanisms** | 10 seconds | Say if it spins the right way |
+| Camera | **Lodestar 4: Calibrate Camera** | 20 seconds | Put a tag in view |
+
+Results are saved on the robot and stay there when you download new code. **Tune again** after you change wheels, gears,
+motors, odometry wheels or the weight by more than about 5 pounds.
+
+## Drivetrain and odometry wheels
+
+1. Charge the battery. It should read over 12.5 V.
+2. Put the robot in the middle of a clear area 3 tiles by 3 tiles, on the same kind of floor you compete on.
+3. Run **Lodestar 1: Auto Tune** and press START.
+
+It finds, in this order:
+
+1. which way each drive motor turns
+2. which way each odometry wheel counts
+3. where the odometry wheels are, by spinning on the spot
+4. how the robot answers to power in all three directions: friction, speed, weight, reaction time
+5. how hard the tires can push and brake before they slip
+6. how well it all works, by driving a short path
+
+**It is good when** the last line says it strayed less than 1 inch.
+
+### Correct the distance
+
+Odometry wheels are made very precisely, so most teams can skip this. Run **Lodestar 2: Test Drive** and push the robot
+exactly 48 inches forward along a tape measure. If **y** went up by 47.4 instead of 48, write that in `Robot.java`:
+
+```java
+pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR.corrected(48, 47.4));   // real inches, then what the robot said
+```
+
+Then run Auto Tune again.
+
+### If you want to change how it drives
+
+The defaults suit almost every robot. These are the only numbers to think about. Try them on the
+[dashboard](dashboard.md), then write the good value in `Robot.java`.
+
+| Number | Default | Change it when |
+|---|---|---|
+| `tuning().responsiveness` | 1.0 | The robot shakes: try 0.8. It is steady but slow to correct: try 1.2. |
+| `tuning().grip` | 0.8 | The robot slides past the end of paths: try 0.7. Lower is slower and safer. |
+| `tuning().positionTolerance` | 0.5 in | A path should count as finished sooner (bigger) or only when closer (smaller). |
+| `tuning().headingTolerance` | 1.5° | The same, for the heading. |
+| `tuning().settleTimeout` | 0.6 s | The robot waits too long at the end of a path before moving on. |
+
+## Mechanisms
+
+1. In `Robot.java`, add the mechanism:
+
+   ```java
+   public final Flywheel launcher = add(new Flywheel("launcher"));
+   public final PositionMotor lift = add(PositionMotor.lift("lift"));
+   public final PositionMotor arm = add(PositionMotor.arm("arm"));
+   public final PositionMotor turret = add(PositionMotor.turret("turret"));
+   public final Positions claw = add(new Positions("claw").at("open", 0.2).at("closed", 0.55));
+   public final Roller intake = add(new Roller("intake"));
+   ```
+
+   Two motors on one mechanism? List both: `PositionMotor.lift("liftLeft", "liftRight")`. It does not matter if they face
+   opposite ways.
+2. Press Run. Put the robot on blocks, or hold it.
+3. Run **Lodestar 5: Tune Mechanisms**. Choose with the D-pad and press **A**.
+
+The encoder cable must be in the same port as the first motor you list.
+
+### Flywheel
+
+1. It spins slowly and asks if that is the way that launches. Press **A** for yes or **B** to turn it around.
+2. It spins up to full speed twice and works out its friction, speed and weight.
+3. It tests itself at a launching speed.
+
+**It is good when** it holds within about 50 RPM. Then set your shots by trying them: how fast for how far.
+
+```java
+new Flywheel("launcher").shot(28, 2600).shot(60, 3300)   // 28 inches away: 2600 RPM. 60 inches away: 3300 RPM.
+```
+
+It fills in the distances between. `launcher.trackDistance(...)` then sets the speed as the robot drives.
+
+### Lift
+
+1. Move it by hand to its lowest place and press **A**, then to its highest and press **A**.
+2. Set how many inches apart those are with the D-pad. Measure with a ruler.
+3. Put it where it is when you press INIT before a match, and press **A**.
+4. Let go, press **A**, and it moves by itself for about 20 seconds.
+
+From then on the bottom is 0 and everything is in inches: `robot.lift.to(18)`.
+
+Is it too stiff to move by hand? Push the left stick gently instead.
+
+### Arm
+
+The same, in degrees. **0 is level with the floor and 90 is straight up.** Hold it level, then straight up, then at the
+lowest and highest places it should go, then where it starts. It learns how hard gravity pulls at each angle.
+
+### Turret
+
+The same, in degrees. **0 is straight ahead and left is positive.** Point it straight ahead, then a quarter turn left,
+then as far right and left as it may go, then where it starts.
+
+**A lift, arm or turret is good when** the last screen says it stopped within about half an inch or 2 degrees.
+
+### Claw and other servos
+
+It moves to each position you named. Nudge it with the D-pad and press **A** when it is right.
+
+### Intake and rollers
+
+It spins in, then out. Say if the direction is right and choose the power.
+
+### After tuning
+
+Fine-tune on the [dashboard](dashboard.md) while the robot runs: top speed, acceleration, stiffness and gravity each have
+a slider. Press **Save on robot** to keep them.
+
+You can still set limits in the code, and they win over what was measured:
+
+```java
+PositionMotor.lift("lift").limits(0, 20).speed(25, 100)   // never above 20 in, never over 25 in/s
+```
+
+**B** in the list forgets a mechanism's tuning.
+
+## Camera
+
+See [Calibrate a camera](cameras.md#calibrate).
+
+## Keep a copy of your tuning
+
+The dashboard shows a **Calibration** line. Press **Copy the line** and paste it into the constructor of `Robot.java`.
+A new Control Hub, or a second robot built the same way, then starts with those numbers.
+
+The saved file is `/sdcard/FIRST/lodestar/calibration.properties` on the Control Hub. Delete it to start over.

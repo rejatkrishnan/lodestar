@@ -9,7 +9,7 @@ import java.util.Locale;
  *
  * <p>That is a camera 7 inches in front of the robot's center, not off to either side, with its lens 10
  * inches above the floor, facing forward and tilted up 25 degrees. A ruler is good enough to start
- * with: the "Lodestar: Calibrate Camera" OpMode measures the rest.
+ * with: "Lodestar 4: Calibrate Camera" measures the rest.
  */
 public final class CameraMount {
     /** Inches in front of the robot's center, left of it, and above the floor. */

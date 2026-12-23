@@ -1,0 +1,68 @@
+# Dashboard and simulator
+
+## Open the dashboard
+
+1. Connect a laptop to the robot's Wi-Fi.
+2. Open <http://192.168.43.1:8888> in a browser. Nothing needs to be installed.
+3. Press INIT on the Driver Station.
+
+It is a page on the robot itself, so it works without internet, and only for people on the robot's Wi-Fi.
+
+| Part | What it shows |
+|---|---|
+| Field | The robot, the way it has driven, the planned paths (dashed), and AprilTags, filled in when a camera sees them |
+| Numbers on top | Position, speed, loops per second, the slowest loop, battery, tags in view |
+| Running now | The commands that are running |
+| Subsystems | Every mechanism, moving as it does on the robot, with buttons and sliders |
+| Live values | Every number you can change |
+| Charts | Speed and distance from the path. Point at them to read values. |
+| Save recording | Everything since INIT as a CSV file, for a spreadsheet |
+
+Mechanisms only move from the dashboard after START.
+
+## Change numbers while the robot runs
+
+Move a slider under **Live values** and the robot uses it at once. A number that differs from your code shows the code's value
+next to it.
+
+- **Save on robot** keeps them for next time.
+- **Back to code** forgets them.
+- When you have found a good value, write it in your code.
+
+Your own numbers show up there too:
+
+```java
+@Live(min = 0, max = 2, note = "Seconds the intake feeds the launcher")
+public double feedTime = 0.8;
+```
+
+It works for `double`, `int` and `boolean` fields in `Robot.java` and in your OpModes. Read the field each time you use it,
+as in `.timeout(() -> feedTime)`.
+
+**At a competition**, write `noDashboard()` in `Robot.java`, unless your Competition Manual clearly allows a laptop on the
+robot's Wi-Fi.
+
+## The simulator
+
+It runs your real OpModes on your computer, with motors, battery, slipping wheels, cameras and mechanisms simulated.
+
+In Android Studio's **Terminal**:
+
+```
+gradlew simulator:run          (Windows)
+./gradlew simulator:run        (Mac and Linux)
+```
+
+Then open <http://localhost:8888>. It is the same dashboard with a few more buttons.
+
+1. Choose an OpMode, press **Init**, then **Start**.
+2. For driver control, use the keyboard: **W A S D** to move, **Q E** to turn, and **1 2 3 4** for A, B, X and Y. A gamepad works
+   too.
+3. **Push the robot** and **Tip red HIVE** show how it copes.
+
+The solid robot is where it really is, and the outline is where it thinks it is.
+
+Mechanisms you have not tuned yet move with made-up numbers. The simulator is good for checking routes, order and timing. It
+does not know your robot's weight, and it has no game pieces or other robots.
+
+Only OpModes that extend `LodestarAuto` or `LodestarTeleOp` are listed.

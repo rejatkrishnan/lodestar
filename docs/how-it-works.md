@@ -1,0 +1,83 @@
+# How it works
+
+You do not need any of this to use Lodestar. It is here for the curious, and for your engineering portfolio.
+
+Every loop, about 100 times a second:
+
+```
+read sensors -> where am I? -> where will I be when this command lands? -> what must each wheel do? -> send
+```
+
+## Where am I?
+
+**Odometry.** Two or three wheels and a gyro give a small move each loop. It is added up along an arc, not a straight line,
+which matters when the robot turns while it drives.
+
+**Cameras.** An extended Kalman filter holds the pose and how unsure it is about x, y and heading.
+
+- A tag gives a range and a bearing. Those are what a camera measures well, much better than the full pose of one tag.
+- A picture is 30 to 80 ms old when it arrives. The filter keeps its last 256 steps, goes back to the moment of the picture,
+  corrects there, and replays everything since.
+- Each tag may have several resting places. Its height picks the place, and a sighting that fits none is thrown away
+  (a Mahalanobis gate).
+- After a hit, good sightings keep pulling the same way. The filter then trusts odometry less until they stop, so it catches
+  up in well under a second.
+
+## Where will I be?
+
+A command takes time to reach the wheels: the loop, the hub and the motor. Auto Tune measures that. The follower predicts the
+robot ahead by that much with its motor model, and steers from there.
+
+A small observer also estimates pushes the model does not explain, such as a sloped floor or a dragging wheel, and cancels them.
+
+## What must each wheel do?
+
+**The model.** For each of the three directions a mecanum robot can move:
+
+```
+volts = kS * sign(v) + kV * v + kA * a
+```
+
+Auto Tune fits these nine numbers, and how hard the tires can push and brake, from about 40 seconds of driving.
+
+**Before the path.** Going backward from the end, Lodestar works out the fastest speed at every inch from which the robot can
+still slow down for everything ahead. The limits are each wheel's voltage and grip, not one top speed for the whole robot.
+This happens during INIT.
+
+**On the path.** Each loop:
+
+1. Find the closest point on the path.
+2. Work out the acceleration to follow the bend (`speed² × curvature`), to turn with the path, and to close any error.
+3. Reserve that at every wheel.
+4. Ask how much is left. All eight limits, voltage and grip at four wheels, are straight lines in one unknown: the acceleration
+   along the path. The answer is an exact interval, found with a few multiplications.
+5. Speed up or brake with that, up to the planned speed.
+6. Turn it all into volts, divide by the battery voltage, and send.
+
+So the robot is always as fast as its wheels allow, and steering never has to compete with speed.
+
+**Closing an error.** Close to the line, the correction is proportional. Far away, it is the highest speed from which the
+robot can still stop on the line, `v = sqrt(2 a d)`. That is why big corrections do not overshoot.
+
+**Floors differ.** When the robot takes off at full push, Lodestar compares its real acceleration with the tuned one. On a
+slippery floor it then brakes earlier, by itself.
+
+## Mechanisms
+
+Lifts, arms and turrets use the same idea: a measured model with gravity, a smooth plan that respects top speed and
+acceleration, feedforward from the model, and a spring and damper whose stiffness follows from the measured delay. An arm's
+gravity term changes with the cosine of its angle. A flywheel uses a speed observer, because the hub reports motor speed in
+coarse steps.
+
+## Where to look in the code
+
+| File | What is in it |
+|---|---|
+| `control/PathFollower.java` | The loop above |
+| `control/WheelSolver.java` | The exact interval |
+| `control/SpeedPlan.java` | The backward pass |
+| `control/MotionObserver.java` | Prediction and disturbances |
+| `localization/PoseEstimator.java` | The Kalman filter |
+| `tuning/AutoTuner.java` | The tuning procedure |
+| `mechanism/PositionMotorTuner.java`, `MotorFit.java` | Mechanism tuning |
+| `sim/MecanumSim.java` | The simulated robot |
