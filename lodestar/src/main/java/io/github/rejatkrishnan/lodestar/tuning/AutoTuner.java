@@ -604,7 +604,7 @@ public final class AutoTuner {
             if (limited()) {
                 double moving = axis == 0 ? tracker.velocity().vx : tracker.velocity().vy, back = rough[1] * moving;
                 double wanted = MotorDriver.gently(
-                        sent * volts, moving, rough[0], rough[1], rough[2] * robot.tuning().maxAcceleration);
+                        sent * volts, moving, rough[0], rough[1], rough[2] * robot.tuning().hardestPush());
                 held |= Math.abs(wanted - sent * volts) > 0.5;
                 sent = driver.power(wanted, back, volts);
                 felt = (back + MotorDriver.push(sent, volts, back)) / volts; // a coasting motor feels its own volts
@@ -851,7 +851,7 @@ public final class AutoTuner {
             brake[a] = Math.max(grip[a], hardest(logs[a], true));
             if (held && a != 2) {
                 // The tires never slipped. They hold more than the robot may use, and how much more does not matter.
-                grip[a] = Math.max(grip[a], 1.3 * robot.tuning().maxAcceleration);
+                grip[a] = Math.max(grip[a], 1.3 * robot.tuning().hardestPush());
                 brake[a] = Math.max(brake[a], grip[a]);
             }
         }

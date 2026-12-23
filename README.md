@@ -91,8 +91,10 @@ public class MyAuto extends LodestarAuto {
 ## How well does it follow?
 
 The benchmark drives Lodestar and the real Pedro Pathing 3.0.2 code in the same simulated robot, each tuned by
-its own tuner. This is simulation, not a real field, and the numbers are being redone because the
-first test on a real robot corrected the simulator. [Method, all results and limits](docs/comparison.md).
+its own tuner. Lodestar stays about 3 times closer to the path. It arrives 3% later on a normal day and 7% sooner on
+a rough one. This is simulation, not a real field. [Method, all results and limits](docs/comparison.md).
+
+![How far each library strays from its path in four kinds of conditions](benchmarks/results/off-the-path.svg)
 
 ## Help make it better
 

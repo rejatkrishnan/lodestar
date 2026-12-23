@@ -24,11 +24,16 @@ public final class Tuning {
      */
     public double maxAcceleration = NO_LIMIT;
 
-    static final double NO_LIMIT = 400;
+    private static final double NO_LIMIT = 400;
 
     /** True when {@link #maxAcceleration} is low enough to matter. */
     public boolean limitsAcceleration() {
         return maxAcceleration < NO_LIMIT;
+    }
+
+    /** The hardest push the robot may get, in in/s^2. */
+    public double hardestPush() {
+        return limitsAcceleration() ? maxAcceleration : 1e6;
     }
 
     /** A path counts as finished when the robot is this close, in inches. */

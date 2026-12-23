@@ -28,7 +28,7 @@ public final class WheelSolver {
     /** True when tire grip, and not the battery, is what limits {@link #hi}. */
     public boolean gripLimited;
 
-    private double most = Tuning.NO_LIMIT;
+    private double most = 1e6;
     private double pushX, morePushX, pushY, morePushY; // on the robot, and per unit of along-path acceleration
 
     private final double[] back = new double[4];

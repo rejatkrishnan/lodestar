@@ -75,12 +75,12 @@ public final class PathFollower {
         double plan = planningVolts(volts);
         // A small change in battery voltage changes the plan very little.
         if (p != null && Math.abs(p.volts - plan) < 0.8 && p.stopping == tuning.stoppingGain()
-                && p.most == tuning.maxAcceleration) return p;
+                && p.most == tuning.hardestPush()) return p;
         if (prepared.size() > 100) prepared.clear();
         p = new Plans();
         p.volts = plan;
         p.stopping = tuning.stoppingGain();
-        p.most = tuning.maxAcceleration;
+        p.most = tuning.hardestPush();
         p.slippery = SpeedPlan.compute(newPath, model, plan, SLIPPERY, p.most, p.stopping);
         p.grippy = SpeedPlan.compute(newPath, model, plan, GRIPPY, p.most, p.stopping);
         prepared.put(newPath, p);
@@ -97,7 +97,7 @@ public final class PathFollower {
         double share = (Math.max(SLIPPERY, Math.min(GRIPPY, tuning.grip * floor)) - SLIPPERY) / (GRIPPY - SLIPPERY);
         expected = SpeedPlan.estimateSeconds(
                 newPath, SpeedPlan.between(slippery, grippy, share), model, planningVolts(volts), tuning.grip,
-                tuning.maxAcceleration);
+                tuning.hardestPush());
         s = 0;
         startedAt = now;
         arrivedAt = Double.NaN;
@@ -167,7 +167,7 @@ public final class PathFollower {
         }
         double safeVolts = battery.under(load);
         observer.predict(pose, sensed, now + model.latency + loop / 2);
-        solver.limitPush(tuning.maxAcceleration);
+        solver.limitPush(tuning.hardestPush());
         if (mode == Mode.PATH) followPath(safeVolts, now);
         if (mode == Mode.HOLD) holdTarget(safeVolts, pose, now);
         observer.sent(now, out, battery.under(observer.load(out, safeVolts)));
@@ -201,7 +201,7 @@ public final class PathFollower {
         double progress = along / Math.max(0.3, 1 - at.curvature * crossTrack);
 
         // Across the path: bend with it, and close the error without overshooting.
-        double most = SpeedPlan.SPARE * tuning.maxAcceleration;
+        double most = SpeedPlan.SPARE * tuning.hardestPush();
         double room = Math.min(most, tuning.correctionShare * Math.min(model.maxAccelX, model.maxAccelY));
         double wantAcross = approach(-crossTrack, tuning.positionGain(), room);
         double fixAcross = (wantAcross - across) * tuning.velocityGain();
@@ -320,7 +320,7 @@ public final class PathFollower {
             out[0] = out[1] = out[2] = out[3] = 0;
             return;
         }
-        double room = Math.min(SpeedPlan.SPARE * tuning.maxAcceleration,
+        double room = Math.min(SpeedPlan.SPARE * tuning.hardestPush(),
                 tuning.grip * Math.min(model.maxAccelX, model.maxAccelY));
         double want = approach(distance, tuning.positionGain(), room);
         // Slower than this, the wheels would stick before the robot gets there.
@@ -334,7 +334,7 @@ public final class PathFollower {
         double ax = (wantVx - fieldVx) * tuning.velocityGain();
         double ay = (wantVy - fieldVy) * tuning.velocityGain();
         double norm = Math.hypot(ax, ay);
-        double most = Math.min(tuning.maxAcceleration, Math.max(model.maxAccelX, model.maxAccelY));
+        double most = Math.min(tuning.hardestPush(), Math.max(model.maxAccelX, model.maxAccelY));
         if (norm > most) {
             ax *= most / norm;
             ay *= most / norm;

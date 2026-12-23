@@ -66,6 +66,10 @@ already. The wheel just coasts. Only zero power and reverse power brake it. When
 gives, Lodestar takes turns between coasting and braking from loop to loop, so that the average is right. The model of the
 robot knows this too, and it knows how far the battery sags under the load of the moment.
 
+**Tall robots tip.** A robot with its weight high or far back lifts its wheels before its tires slip. With
+`tuning().maxAcceleration`, the push along each axis of the robot becomes one more limit in step 4, and the planned speeds use
+70% of it. The rest is kept for corrections.
+
 **Floors differ.** When the robot takes off at full push, Lodestar compares its real acceleration with the tuned one. On a
 slippery floor it then brakes earlier, by itself.
 

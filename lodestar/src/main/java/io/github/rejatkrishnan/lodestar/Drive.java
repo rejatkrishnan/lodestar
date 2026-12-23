@@ -459,7 +459,7 @@ public final class Drive {
             t = v / Math.max(8, volts);
         }
         t = Math.max(-1, Math.min(1, t));
-        double f = handForward, l = handLeft, v = Math.max(8, volts), most = tuning.maxAcceleration;
+        double f = handForward, l = handLeft, v = Math.max(8, volts), most = tuning.hardestPush();
         Twist now = velocity();
         if (tuning.limitsAcceleration()) {
             f = MotorDriver.gently(f * v, now.vx, model.kSx, model.kVx, model.kAx * most) / v;
