@@ -1,0 +1,493 @@
+package io.github.rejatkrishnan.lodestar.dashboard;
+
+import static io.github.rejatkrishnan.lodestar.command.Commands.run;
+import static io.github.rejatkrishnan.lodestar.command.Commands.sequence;
+import static io.github.rejatkrishnan.lodestar.command.Commands.together;
+import static io.github.rejatkrishnan.lodestar.command.Commands.waitSeconds;
+import static io.github.rejatkrishnan.lodestar.command.Commands.waitUntil;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.TestRobot;
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
+import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import io.github.rejatkrishnan.lodestar.mechanism.Positions;
+import io.github.rejatkrishnan.lodestar.mechanism.Roller;
+import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
+import io.github.rejatkrishnan.lodestar.sim.SimConfig;
+import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+import org.junit.Test;
+
+/** Breaks a simulated robot in many ways, and checks that the look at its run says what was wrong, and when. */
+public class RunCheckTest {
+    private static final Pose START = Pose.of(48, -48, 90);
+    private static final Biobuzz GAME = new Biobuzz();
+
+    private static final class Robot extends LodestarRobot {
+        final Flywheel launcher = add(new Flywheel("launcher"));
+        final PositionMotor arm = add(PositionMotor.arm("arm").ticksPerUnit(5.98).limits(0, 120));
+        final Roller intake = add(new Roller("intake"));
+        final Positions gate = add(new Positions("gate").at("down", 0.6).at("up", 0.9));
+
+        Robot() {
+            motors("fl", "fr", "bl", "br");
+            pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+            size(16, 15);
+            game(GAME);
+            hideDashboard();
+        }
+    }
+
+    /** A little autonomous. It drives out, launches, and drives back while the arm goes up. A test lets something go wrong. */
+    private static class Run {
+        final SimConfig config = new SimConfig();
+        Path out = Path.from(START).curveTo(48, -12, 20, -36).turnTo(180).lineTo(-20, -48).build();
+        Path back = Path.from(out.end()).lineTo(0, -40).curveTo(48, -30, START.x, START.y).turnTo(90).build();
+        SimHardware hardware;
+        Robot robot;
+        Random random;
+
+        /** Since START, and when it stops the program. */
+        double seconds, limit = 30;
+        private double last;
+
+        /** On the field, before START. */
+        void atInit() {}
+
+        /** Right before every loop. */
+        void inEachLoop() {}
+
+        Command program() {
+            return sequence(
+                    together(robot.drive.follow(out), robot.launcher.spinUp(3000).timeout(3)),
+                    robot.gate.to("up"),
+                    waitSeconds(0.3),
+                    robot.gate.to("down"),
+                    robot.intake.in().timeout(0.6),
+                    together(robot.drive.follow(back), robot.arm.to(70)),
+                    waitUntil(() -> robot.arm.atGoal()).timeout(1),
+                    robot.arm.to(10),
+                    robot.launcher.off().timeout(0.1));
+        }
+
+        /** True in the first loop after this time. */
+        final boolean isTime(double when) {
+            return seconds >= when && last < when;
+        }
+
+        private void step() {
+            double loop = 0.012 * (0.7 + 0.6 * random.nextDouble()) + (random.nextDouble() < 0.03 ? 0.012 : 0);
+            hardware.advance(Math.rint(1000 * loop) / 1000);
+        }
+
+        /** Runs the program and returns its log. */
+        String log(int day) {
+            random = new Random(day * 7919L);
+            hardware = new SimHardware(config, day);
+            hardware.logs = new MemoryLogs(1);
+            hardware.pods.scaleError = -0.002 + 0.004 * random.nextDouble();
+            hardware.sim.walls(70.5, 16, 15);
+            hardware.saveCalibration(TestRobot.tunedOnce());
+            Dashboard.showOpMode("RED");
+            robot = new Robot();
+            robot.connect(hardware);
+            hardware.matchMechanisms(robot);
+            robot.arm.guessNumbers();
+            hardware.place(START);
+            robot.drive.setPose(START);
+            atInit();
+            Command plan = sequence(program()).named("plan");
+            boolean ready = false;
+            for (int i = 0; i < 900 && !(ready && i > 300); i++) {
+                boolean now = robot.loopBeforeStart(true);
+                if (now && !ready) robot.drive.setPose(START);
+                ready = now;
+                step();
+            }
+            robot.started(true);
+            double began = hardware.sim.seconds();
+            robot.run(plan);
+            for (seconds = last = 0; robot.scheduler().isRunning(plan) && seconds < limit;) {
+                inEachLoop();
+                robot.loop();
+                step();
+                last = seconds;
+                seconds = hardware.sim.seconds() - began;
+            }
+            robot.close();
+            return hardware.logs.read(hardware.logs.names().get(0));
+        }
+    }
+
+    private static List<String> findings(RunReport report) {
+        List<String> all = new ArrayList<>();
+        for (RunCheck.Finding f : report.findings) {
+            all.add(String.format(Locale.US, "%s %.2f %s. %s", f.kind, report.time(f.from()), f.what, f.advice).trim());
+        }
+        return all;
+    }
+
+    /**
+     * Runs it on two days. What the check says has to begin like this, and it may not say anything else.
+     *
+     * @param expected the kind, the seconds after START, and the beginning of the sentence, with "..." for what may differ
+     */
+    private static void says(Run run, String... expected) {
+        for (int day : new int[] {3, 8}) says(new RunReport(new RunTable(run.log(day)), GAME), expected);
+    }
+
+    private static void says(RunReport report, String... expected) {
+        List<String> said = findings(report);
+        String all = String.join("\n", said);
+        assertEquals(all, expected.length, said.size());
+        for (int i = 0; i < expected.length; i++) {
+            String[] want = expected[i].split(" ", 3), is = said.get(i).split(" ", 3);
+            assertEquals(all, want[0], is[0]);
+            assertEquals(all, Double.parseDouble(want[1]), Double.parseDouble(is[1]), 0.3);
+            int from = 0;
+            for (String part : want[2].split("\\.\\.\\.")) {
+                int at = is[2].indexOf(part, from);
+                assertTrue(all + "\ndoes not say: " + part, from == 0 ? at == 0 : at > 0);
+                from = at + part.length();
+            }
+        }
+    }
+
+    // ---- Nothing wrong -----------------------------------------------------------------------------------
+
+    @Test
+    public void hasNothingToSayAboutAGoodRun() {
+        for (int day = 1; day <= 6; day++) {
+            Run run = new Run();
+            if (day > 3) { // a tall robot that rocks on its wheels
+                run.config.rockShare = 1.8;
+                run.config.rockFrequency = 10.5;
+                run.config.commandDelay = 0.03;
+            }
+            RunReport report = new RunReport(new RunTable(run.log(day)), GAME);
+            says(report);
+            assertFalse(report.byHand);
+            assertEquals("done", report.plan().how);
+            assertEquals(0, report.time(report.plan().from), 0.05);
+            assertEquals(2, report.drives.size());
+            for (RunReport.Drive d : report.drives) {
+                assertEquals("done", d.command.how);
+                assertTrue(d.command.what, d.command.what.startsWith("follow Path ("));
+                assertTrue(d.path);
+                assertEquals(d.planned, d.seconds(report.table.column("seconds")), 0.5);
+                assertTrue(d.furthest + " in off", d.furthest > 0 && d.furthest < 0.8);
+                assertTrue(d.missed + " in, " + d.missedTurn + " deg", d.missed < 0.5 && d.missedTurn < 1);
+            }
+            assertEquals(run.out.length(), report.drives.get(0).inches, 0.5);
+            for (double push : report.pushes) assertEquals(1, push, 0.15);
+        }
+    }
+
+    /** The second path begins in the same loop in which the first one ends. */
+    @Test
+    public void tellsPathsApartThatFollowEachOther() {
+        Path first = Path.from(START).lineTo(48, -30).build(), second = Path.from(first.end()).lineTo(0, -30).turnTo(180).build();
+        RunReport report = new RunReport(new RunTable(new Run() {
+            @Override
+            Command program() {
+                return sequence(robot.drive.follow(first), robot.drive.follow(second), robot.drive.goTo(10, -30, 180));
+            }
+        }.log(5)), GAME);
+        says(report);
+        assertEquals(3, report.drives.size());
+        assertEquals(18, report.drives.get(0).inches, 0.01);
+        assertEquals(48, report.drives.get(1).inches, 0.3);
+        assertEquals(10, report.drives.get(2).inches, 0.5);
+        assertTrue(report.drives.get(0).planned < 0.8 && report.drives.get(1).planned > 1);
+        assertTrue(report.drives.get(1).path);
+        assertFalse(report.drives.get(2).path);
+        assertEquals(report.drives.get(0).command.to, report.drives.get(1).command.from);
+    }
+
+    @Test
+    public void aDriverMayDoWhatNoProgramShould() {
+        Run run = new Run() {
+            private double ahead, left, turn;
+
+            {
+                limit = 40;
+            }
+
+            @Override
+            Command program() {
+                robot.scheduler().whenIdle(robot.drive, robot.drive.sticks(() -> ahead, () -> left, () -> turn));
+                return waitUntil(() -> false).named("match");
+            }
+
+            @Override
+            void inEachLoop() {
+                if (random.nextInt(25) != 0) return; // about three times a second it pushes the sticks somewhere else
+                ahead = random.nextInt(3) - 1;
+                left = random.nextInt(3) - 1;
+                turn = 0.4 * (random.nextInt(3) - 1);
+                if (random.nextInt(6) == 0) hardware.sim.bump(30 * random.nextDouble(), 30 * random.nextDouble(), 1);
+            }
+        };
+        RunReport report = new RunReport(new RunTable(run.log(2)), GAME);
+        says(report);
+        assertTrue(report.byHand);
+        assertTrue(report.drives.isEmpty());
+    }
+
+    // ---- The robot ---------------------------------------------------------------------------------------
+
+    @Test
+    public void namesALooseSensor() {
+        says(new Run() {
+            @Override
+            void inEachLoop() {
+                if (isTime(1.2)) hardware.loseOdometry(0.4);
+            }
+        }, "BAD 1.2 The odometry did not answer for 0.4 s. A loose plug is the usual reason.");
+        says(new Run() {
+            @Override
+            void inEachLoop() {
+                if (isTime(0.01)) hardware.spoilGyro(0.5);
+            }
+        }, "NOTE 3.6 The gyro counted 0.5...degrees a second too much.");
+    }
+
+    @Test
+    public void namesTheDriveWheelThatDoesNotPush() {
+        String[] names = {"front left", "front right", "back left", "back right"};
+        for (int k = 0; k < 4; k++) {
+            int dead = k;
+            Run run = new Run() {
+                {
+                    config.motorStrength[dead] = 0;
+                }
+            };
+            RunReport report = new RunReport(new RunTable(run.log(3)), GAME);
+            String first = findings(report).get(0);
+            assertTrue(first, first.startsWith("BAD 0.00 The " + names[k] + " wheel did not push. Its motor was told to."));
+            assertTrue(Arrays.toString(report.pushes), report.pushes[k] < 0.2);
+        }
+    }
+
+    @Test
+    public void namesShaking() {
+        says(new Run() {
+            {
+                config.rockShare = 1.8;
+                config.rockFrequency = 10.5;
+                config.commandDelay = 0.03;
+            }
+
+            @Override
+            void atInit() {
+                robot.tuning().responsiveness = 3;
+                limit = 5;
+            }
+        }, "BAD 1.4 The robot shook for ... s, about ... times a second. Lower **Responsiveness**",
+                "NOTE 0 The program was stopped after 5.0 s, before it was done.");
+    }
+
+    @Test
+    public void namesASlipperyFloor() {
+        says(new Run() {
+            {
+                config.grip = 0.3;
+            }
+        }, "LOOK 0 This floor is slippery. It has only 3...% of the grip of the floor where the robot was tuned.");
+    }
+
+    @Test
+    public void namesAWeakBattery() {
+        says(new Run() {
+            {
+                config.batteryVolts = 11.6;
+            }
+
+            @Override
+            Command program() {
+                return robot.drive.follow(Path.from(START).lineTo(48, -30).build());
+            }
+        }, "LOOK -3.7 The battery had only 11.6 V before the robot moved. The robot is slower with it.");
+        says(new Run() {
+            {
+                config.batteryResistance = 0.2;
+            }
+
+            @Override
+            Command program() {
+                return robot.drive.follow(Path.from(START).lineTo(48, 0).build());
+            }
+        }, "LOOK 0.1 The battery fell to ... V. At 9 V or less the hub may shut down");
+    }
+
+    // ---- The program -------------------------------------------------------------------------------------
+
+    @Test
+    public void namesWhatHeldTheRobotUp() {
+        says(new Run() {
+            @Override
+            void inEachLoop() {
+                if (isTime(1.2)) hardware.sim.bump(25, 31, 1);
+            }
+        }, "LOOK 1.2 Something hit the robot. Its speed changed by 3... in/s at once, and it was ... in off. It was back after 0.");
+        says(new Run() {
+            @Override
+            Command program() {
+                return robot.drive.follow(Path.from(START).curveTo(30, -48, 20, -66).turnTo(180).build());
+            }
+        }, "LOOK 1.2 The robot was ... in off its path. It touched the wall. A robot that turns needs more room",
+                "LOOK 1.8 The robot gave up 3... in before it was there: follow Path");
+        says(new Run() {
+            @Override
+            Command program() {
+                return sequence(robot.drive.follow(Path.from(START).lineTo(68, -48).build()), waitSeconds(0.2));
+            }
+        }, "LOOK 0.5 The robot ran into the wall. Its speed changed by 4... in/s at once.",
+                "LOOK 1 The robot gave up 5.1 in before it was there: follow Path (48.00, -48.00, 90.0 deg) to (68.00, -48.00, 90.0 deg),"
+                + " 20 in. It had not got any closer for a second, so the program went on with its next step. It stood at the wall.");
+    }
+
+    @Test
+    public void namesAPathThatDoesNotBeginWhereTheRobotIs() {
+        says(new Run() {
+            {
+                back = Path.from(Pose.of(-20, -46, 180)).lineTo(0, -40).curveTo(48, -30, START.x, START.y).turnTo(90).build();
+            }
+        }, "LOOK 4.1 The robot was 1.9 in away from its path when that began: follow Path (-20.00, -46.00, 180.0 deg) to (48.00,"
+                + " -48.00, 90.0 deg), 75 in. Begin a path where the one before it ends");
+        says(new Run() {
+            @Override
+            Command program() {
+                return sequence(robot.drive.follow(Path.from(-20, -20, 180).lineTo(-20, -48).build()), waitSeconds(0.2));
+            }
+        }, "BAD 0 The robot was 68.0 in away from its path when that began: follow Path (-20.00, -20.00, 180.0 deg) to (-20.00, -48.00,"
+                + " 180.0 deg), 28 in. The end was the nearest place on it, so the robot drove straight there. Begin a path where");
+    }
+
+    @Test
+    public void namesALimitThatStoppedSomething() {
+        says(new Run() {
+            @Override
+            Command program() {
+                return sequence(robot.drive.follow(out).timeout(1.2), waitSeconds(0.5));
+            }
+        }, "LOOK 1.2 A time limit stopped the robot on its way: follow Path (48.00, -48.00, 90.0 deg) to (-20.00, -48.00, 180.0 deg),"
+                + " 89 in. It should have taken 2.4 s, and it had 1.2 s.");
+        says(new Run() {
+            @Override
+            Command program() {
+                return sequence(waitUntil(() -> false).timeout(0.4), waitUntil(() -> false).named("ball is in").timeout(0.6));
+            }
+        }, "NOTE 0 \"wait until\" ended after 0.4 s only because its time was up. What it waited for did not happen in time."
+                + " Give each wait a name", "NOTE 0.4 \"ball is in\" ended after 0.6 s only because its time was up.");
+        says(new Run() {
+            {
+                limit = 3;
+            }
+        }, "NOTE 3 The program was stopped after 3.0 s, before it was done. This was not finished: ");
+    }
+
+    @Test
+    public void namesCodeThatWaits() {
+        says(new Run() {
+            @Override
+            Command program() {
+                return super.program().with(sequence(waitSeconds(1), run(() -> hardware.advance(0.3))));
+            }
+        }, "BAD 1 One loop took 3... ms. The robot cannot steer during such a loop. Most of the time went into the commands.");
+        says(new Run() {
+            @Override
+            void inEachLoop() {
+                hardware.advance(0.02);
+            }
+        }, "LOOK 0 Only 3... loops a second. A robot is more exact with 50 or more. Most of the time went into code outside of");
+    }
+
+    // ---- Mechanisms --------------------------------------------------------------------------------------
+
+    @Test
+    public void namesAMechanismThatDoesNotGetThere() {
+        says(new Run() {
+            @Override
+            void atInit() {
+                hardware.simMotor("launcher").friction = 3;
+            }
+        }, "BAD 0 launcher got 100% power and hardly turned. Check both ends of its motor's cable");
+        says(new Run() {
+            @Override
+            void atInit() {
+                hardware.simMotor("launcher").freeSpeed = 1200;
+            }
+        }, "LOOK 0 launcher did not get to 3000 RPM in ... s. The closest was 28... Its motor already gave all it has.");
+        says(new Run() {
+            {
+                limit = 9;
+            }
+
+            @Override
+            void atInit() {
+                hardware.simMotor("arm").highestTicks = 30 * 5.98;
+            }
+        }, "BAD 4.4 arm pushed with ...% of its power and did not move, at 29.9 of 70.0 degrees. Something blocks it",
+                "NOTE 4.1 The program was stopped after 9.0 s, before it was done. This was not finished: arm to 70.0.");
+    }
+
+    @Test
+    public void namesAnArmThatShakes() {
+        says(new Run() {
+            @Override
+            void atInit() {
+                robot.arm.stiffness(0.3);
+            }
+        }, "BAD 4.2 arm shook for ... s: its motor went back and forth about 7 times a second. Run \"Lodestar 5: Tune");
+    }
+
+    // ---- Logs of older versions --------------------------------------------------------------------------
+
+    /** They say neither when START was nor what the robot was told to do. */
+    private static String old(String log) {
+        String[] lines = log.split("\n");
+        int columns = Arrays.asList(lines[0].split(",")).indexOf("event");
+        assertTrue(columns > 0);
+        StringBuilder all = new StringBuilder();
+        for (String line : lines) all.append(String.join(",", Arrays.copyOf(line.split(",", -1), columns))).append('\n');
+        return all.toString();
+    }
+
+    @Test
+    public void readsLogsOfOlderVersions() {
+        RunReport good = new RunReport(new RunTable(old(new Run().log(4))), GAME);
+        says(good);
+        assertNull(good.plan());
+        assertEquals(2, good.drives.size());
+        assertEquals("path of 89 in", good.drives.get(0).command.what);
+        assertEquals("done", good.drives.get(1).command.how);
+        assertTrue(good.drives.get(1).missed < 0.3);
+        RunReport stuck = new RunReport(new RunTable(old(new Run() {
+            @Override
+            void atInit() {
+                hardware.sim.walls(48.5 + 8, 16, 15);
+            }
+
+            @Override
+            Command program() {
+                return sequence(robot.drive.follow(Path.from(START).lineTo(-68, -48).build()), waitSeconds(0.5));
+            }
+        }.log(4))), GAME);
+        assertEquals(1, stuck.drives.size());
+        assertEquals("gave up", stuck.drives.get(0).command.how);
+    }
+}

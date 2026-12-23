@@ -123,6 +123,11 @@ public final class SimMotor implements MotorIO {
         return (Math.rint(first.position) - Math.rint(first.past[first.pastSteps % past.length])) * 20 * sign();
     }
 
+    @Override
+    public double topTicksPerSecond() {
+        return 0.85 * freeSpeed;
+    }
+
     void advance(double dt, double volts) {
         if (first != this) return; // the first motor moves the shaft for all of them
         int steps = (int) Math.max(1, Math.round(dt / STEP)); // the same rounding as the clock in MecanumSim

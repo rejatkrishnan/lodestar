@@ -33,6 +33,7 @@ header nav a { color: var(--soft); text-decoration: none; padding: 4px 9px; bord
 header nav a:hover { color: var(--ink); }
 header nav a[aria-current] { color: var(--ink); background: var(--tile); }
 .grow { flex: 1; }
+#saved { min-width: 84px; } /* room for its longest text, so that the buttons stay where they are */
 main { display: grid; grid-template-columns: minmax(360px, 1.2fr) minmax(290px, 340px) minmax(300px, 1fr); gap: 14px; padding: 14px 16px 28px; max-width: 1800px; margin: 0 auto; align-items: start; }
 @media (max-width: 1180px) { main { grid-template-columns: minmax(0, 1fr) minmax(290px, 340px); } #codecolumn { grid-column: 1 / -1; } }
 @media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); padding: 10px; } }
@@ -103,7 +104,7 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
 <body>
 <header>
   <h1>Lodestar <small>{version}</small></h1>
-  <nav><a href="/">Dashboard</a><a href="/paths" aria-current="page">Paths</a></nav>
+  <nav><a href="/">Dashboard</a><a href="/paths" aria-current="page">Paths</a><a href="/runs">Runs</a></nav>
   <span class="row" id="filebar" hidden>
     <select id="file" aria-label="File"></select>
     <button id="save" class="main" disabled>Save</button>

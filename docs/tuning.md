@@ -71,7 +71,7 @@ The defaults suit almost every robot. These are the only numbers to think about.
 | `tuning().maxAcceleration` | What Auto Tune found, or no limit | The robot still lifts its wheels when it starts, stops or changes direction: try 160, and lower it until all wheels stay down. In inches per second squared. Auto Tune, paths and the sticks all respect it. |
 | `tuning().positionTolerance` | 0.5 in | A path should count as finished sooner (bigger) or only when closer (smaller). |
 | `tuning().headingTolerance` | 1.5° | The same, for the heading. |
-| `tuning().settleTimeout` | 0.6 s | The robot waits too long at the end of a path before moving on. |
+| `tuning().settleTimeout` | 0.6 s | At the end of a path the robot takes this long to get exact, and longer only while it still gets closer. Make it smaller if it waits too long there. |
 
 ## Mechanisms
 
@@ -137,6 +137,13 @@ then as far right and left as it may go, then where it starts.
 If it swings past its goal in the test, it makes itself gentler and tries again. The automatic tests tune 160 different
 simulated lifts, arms, turrets and flywheels, from light to heavy and from smooth to stiff. Their motors coast at low power
 and half of their hubs answer late now and then, like real ones.
+
+**No time to tune it?** Write how many encoder ticks make one degree or one inch, and how far it may go. It then works calmly, only a
+little slower and less exact than a tuned one. For an arm behind a 312 RPM goBILDA motor (537.7 ticks a turn) and a 4 to 1 gear:
+
+```java
+PositionMotor.arm("arm").ticksPerUnit(537.7 * 4 / 360).limits(-20, 100).startsAt(-20)   // add .reversed() if it goes the wrong way
+```
 
 ### Claw and other servos
 

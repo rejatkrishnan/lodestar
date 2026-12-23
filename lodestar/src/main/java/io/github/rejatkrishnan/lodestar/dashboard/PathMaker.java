@@ -303,6 +303,13 @@ final class PathMaker {
         return t;
     }
 
+    /** What a robot of this size touches where it stands, or almost touches, such as "the wall". Null if there is nothing. */
+    static String neighbor(Pose robot, double length, double width, Game game) {
+        if (furthest(robot, length, width) > WALL - CLOSE) return "the wall";
+        if (game != null) for (Obstacle o : game.obstacles()) if (o.touches(robot, length, width, CLOSE)) return "the " + o.name;
+        return null;
+    }
+
     /** How far from the middle of the field the outermost corner of a robot is, along x or y. */
     private static double furthest(Pose p, double length, double width) {
         double c = Math.abs(Math.cos(p.heading)), s = Math.abs(Math.sin(p.heading));

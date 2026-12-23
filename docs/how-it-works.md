@@ -20,8 +20,9 @@ Whenever the robot stands still, it learns how quickly the gyro creeps.
 
 If one of these two wheels jams, loses its cable or leaves the floor in a crash, that looks like a turn that starts in an
 instant. No robot can do that. Lodestar then asks the gyro on every loop, finds out which wheel is wrong, and goes on with the
-other wheels and the gyro. In 400 simulated drives with such a wheel, the robot ended half an inch from its place in the
-middle case, and 1.5 inches in the worst.
+other wheels and the gyro. If it turns out that a turn never happened, it also corrects the way that it added up in that direction.
+In 5,900 simulated drives with such a wheel, the heading was never more than 0.4 degrees off. The robot ended 0.2 inches from its
+place on average when the wheel only stopped for a moment, 0.6 when it stayed stuck, and 1.9 in the worst case.
 
 **Failed readings.** A loose cable or a busy hub makes a reading fail, and the FTC SDK then hands over zeros as if they had
 been measured. Lodestar ignores those, and any jump that no robot could make. Meanwhile it goes by its motors. After a
@@ -131,6 +132,11 @@ So the robot is always as fast as its wheels allow, and steering never has to co
 **Closing an error.** Close to the line, the correction is proportional. Far away, it is the highest speed from which the
 robot can still stop on the line, `v = sqrt(2 a d)`. That is why big corrections do not overshoot.
 
+**Turning on the spot, and driving straight to a place.** There is no path here, only a goal. The robot speeds up until it has to brake.
+From then on it brakes just as hard as it takes to stop exactly there, `a = v² / 2d`, worked out again on every loop. If it has to
+drive and turn, it splits the grip of its tires so that it is done with both at the same time. A quarter turn takes 0.6 seconds in
+simulation and goes 0.1 degrees too far.
+
 **Braking.** A motor driver in a REV hub does not brake a wheel that gets a little power in the direction it is turning
 already. The wheel just coasts. Only zero power and reverse power brake it. When a wheel needs less braking than zero power
 gives, Lodestar takes turns between coasting and braking from loop to loop, so that the average is right. The model of the
@@ -145,10 +151,14 @@ run with a third less push until all the wheels stay on the floor. From then on,
 more limit in step 4, and the planned speeds use 70% of it. The rest is kept for corrections.
 
 **Something in the way.** A robot that pushes against a wall shakes, so its measured speed says little. What counts is whether it
-gets closer to where it is going. When it has not for a second, it gives up that drive, and the autonomous goes on.
+gets closer to where it is going. When it has not for a second, it gives up that drive, and the autonomous goes on. At the end of a
+path it has 0.6 seconds to get exact, and more only while it still gets closer.
 
-**Floors differ.** When the robot takes off at full push, Lodestar compares its real acceleration with the tuned one. On a
-slippery floor it then brakes earlier, by itself.
+**Floors differ.** When the robot takes off, its wheels push about as hard as the tires can. Lodestar compares how quickly it really
+gains speed with what Auto Tune measured. So it knows how much grip this floor has before it brakes for the first time. On a
+slippery floor it plans with less, brakes earlier and corrects more gently. With a third of the usual grip, the simulated robot stops
+0.1 inches past its goal. If it did not know, it would slide 1.5. A robot that touches a wall is slow for another reason, so what
+happens there does not count.
 
 ## Mechanisms
 
@@ -172,6 +182,23 @@ follows the encoder three times as quickly, and pushes until the speed is back.
 
 **Weight.** What the volts did not spend on friction and speed went into speeding the wheel up. A flywheel that nobody has tuned
 adds that up while it starts, and so it knows how heavy it is before it gets to its speed.
+
+**Not tuned yet.** Somebody has written down how many ticks make a degree, and nothing else. Then the kind of motor in the robot
+configuration tells how fast the arm can go, and the arm finds out its own weight where it stops: as long as it hangs too low, it
+pushes a little harder. Tuning makes it quicker and more exact.
+
+## How does it know what went wrong?
+
+The robot writes down about 40 numbers on every loop. After the run, the [page of the runs](runs.md) looks for things that a healthy
+robot does not do.
+
+- **A hit.** No motor can change the speed of a robot by 22 inches per second within a twentieth of a second. Something else did.
+- **Shaking.** The robot swings, and its motors swing at the same rate. If only the robot swings, it is rocking or driving a curve.
+- **A weak drive wheel.** All four wheels move the robot together. Which one does less? A least-squares fit finds how hard each one
+  pushed, from the power that each got and how the robot gained speed with it.
+- **Slow loops.** Each loop is timed in parts, so the page can name the part that took long, and the command that ran then.
+- **One trouble explains another.** After a hit, the robot is off its path and arrives late. Then the page only tells you about the
+  hit.
 
 ## How can a page change my code?
 
@@ -202,3 +229,5 @@ a point replaces those few characters and nothing else. The times come from the 
 | `ftc/HubRead.java` | When the encoders were read |
 | `sim/MecanumSim.java` | The simulated robot |
 | `dashboard/PathCode.java`, `PathMaker.java` | How the path maker reads your code, and its times and warnings |
+| `RunLog.java` | What is written down on every loop |
+| `dashboard/RunReport.java`, `RunCheck.java`, `WheelCheck.java` | What the robot did in a run, and what went wrong |

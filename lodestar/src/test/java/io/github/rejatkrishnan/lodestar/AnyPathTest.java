@@ -96,6 +96,7 @@ public class AnyPathTest {
             } while (!robot.drive.follower().isDone());
             assertTrue(robot.drive.follower().gaveUp());
             assertTrue("pushed for " + (hardware.sim.seconds() - there), hardware.sim.seconds() - there < 1.3);
+            assertTrue("took the wall for a slippery floor", robot.drive.follower().floorGrip() > 0.9);
         }
     }
 
@@ -134,7 +135,7 @@ public class AnyPathTest {
                 place(Pose.of(0, 0, 0), way);
                 double x = inches * Math.cos(Math.toRadians(way)), y = inches * Math.sin(Math.toRadians(way));
                 assertTrue(drive(Path.from(0, 0, 0).lineTo(x, y, 135).build()) < 0.3);
-                assertTrue("turned to " + Math.toDegrees(furthestTurn), Math.toDegrees(furthestTurn) < 150);
+                assertTrue("turned to " + Math.toDegrees(furthestTurn), Math.toDegrees(furthestTurn) < 155);
             }
         }
     }

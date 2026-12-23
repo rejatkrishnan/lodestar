@@ -125,7 +125,11 @@ public final class SpeedPlan {
 
     /** Estimated time to turn on the spot, in seconds. */
     static double turnSeconds(double radians, DriveModel model, double volts) {
-        double accel = 0.6 * model.maxAccelW, fastest = 0.8 * model.topSpeedTurn(volts), turn = Math.abs(radians);
+        return turnSeconds(radians, 0.85 * model.maxAccelW, 0.9 * model.topSpeedTurn(volts));
+    }
+
+    private static double turnSeconds(double radians, double accel, double fastest) {
+        double turn = Math.abs(radians);
         return turn < fastest * fastest / accel ? 2 * Math.sqrt(turn / accel) : turn / fastest + fastest / accel;
     }
 
@@ -147,7 +151,8 @@ public final class SpeedPlan {
         }
         // A short move with a big turn takes as long as the turn.
         path.sample(path.length(), p);
-        double longer = turnSeconds(p.heading - turned, model, volts) / times[times.length - 1];
+        double turns = turnSeconds(p.heading - turned, 0.6 * model.maxAccelW, 0.8 * model.topSpeedTurn(volts));
+        double longer = turns / times[times.length - 1];
         if (longer > 1) for (int i = 0; i < times.length; i++) times[i] *= longer;
         return times;
     }

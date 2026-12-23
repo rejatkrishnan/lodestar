@@ -1,23 +1,27 @@
 package io.github.rejatkrishnan.lodestar;
 
+import static io.github.rejatkrishnan.lodestar.command.Commands.run;
+import static io.github.rejatkrishnan.lodestar.command.Commands.sequence;
+import static io.github.rejatkrishnan.lodestar.command.Commands.waitUntil;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
-import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
 import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
-import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.function.Supplier;
+import org.junit.Before;
 import org.junit.Test;
 
 public class RunLogTest {
@@ -29,6 +33,7 @@ public class RunLogTest {
         Robot() {
             motors("fl", "fr", "bl", "br");
             pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+            size(16, 14.875);
             add(new Mechanism("lights") {
                 @Override
                 protected void connect(Devices devices) {}
@@ -42,50 +47,186 @@ public class RunLogTest {
         }
     }
 
-    @Test
-    public void showsWhatTheRobotAndItsMechanismsDid() {
-        SimHardware hardware = new SimHardware(new SimConfig(), 5);
+    private final SimHardware hardware = new SimHardware(new SimConfig(), 5);
+    private final Robot robot = new Robot();
+    private String[] titles;
+    private final List<String[]> rows = new ArrayList<>();
+
+    @Before
+    public void press_init() {
+        hardware.logs = new MemoryLogs(2);
         hardware.saveCalibration(TestRobot.tunedOnce().withOdometry("Pinpoint"));
-        String[] saved = {null};
-        @SuppressWarnings("unchecked")
-        RobotHardware real = (RobotHardware) Proxy.newProxyInstance(getClass().getClassLoader(),
-                new Class<?>[] {RobotHardware.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("isSimulated")) return false;
-                    if (method.getName().equals("saveLog")) {
-                        saved[0] = ((Supplier<String>) args[1]).get();
-                        return null;
-                    }
-                    return method.invoke(hardware, args);
-                });
-        Robot robot = new Robot();
-        robot.connect(real);
+        Dashboard.showOpMode("RED, far side");
+        robot.connect(hardware);
         hardware.matchMechanisms(robot);
         robot.drive.setPose(Pose.of(0, 0, 90));
+    }
+
+    private void loops(int n) {
+        for (int i = 0; i < n; i++) {
+            robot.loop();
+            hardware.advance(0.010);
+        }
+    }
+
+    /** Ends the run and reads its log. */
+    private void end() {
+        robot.close();
+        String name = hardware.logs.names().get(0);
+        assertTrue(name, name.matches("\\d{4}(-\\d\\d){5}-RED-far-side-run"));
+        String[] lines = hardware.logs.read(name).split("\n");
+        titles = lines[0].split(",");
+        for (int i = 1; i < lines.length; i++) {
+            // Only the events are in quotes, because only they can have commas in them.
+            int from = lines[i].indexOf('"'), to = lines[i].lastIndexOf('"');
+            String events = from < 0 ? "" : lines[i].substring(from + 1, to);
+            String[] row = (from < 0 ? lines[i] : lines[i].substring(0, from) + lines[i].substring(to + 1)).split(",", -1);
+            assertEquals(lines[i], titles.length, row.length);
+            row[column("event")] = events;
+            rows.add(row);
+        }
+    }
+
+    private int column(String title) {
+        int i = Arrays.asList(titles).indexOf(title);
+        assertTrue(title, i >= 0);
+        return i;
+    }
+
+    private double number(int row, String title) {
+        return Double.parseDouble(rows.get(row)[column(title)]);
+    }
+
+    /** All events, each with the time in front of it. */
+    private List<String> events() {
+        List<String> all = new ArrayList<>();
+        for (String[] row : rows) {
+            for (String each : row[column("event")].split(" \\| ")) if (!each.isEmpty()) all.add(each);
+        }
+        return all;
+    }
+
+    @Test
+    public void showsWhatTheRobotAndItsMechanismsDid() {
+        robot.started(false);
         robot.run(robot.wheel.spinUp(3000));
         robot.run(robot.gate.to("up"));
         robot.run(robot.intake.in());
         robot.run(robot.drive.follow(Path.from(0, 0, 90).lineTo(0, 20).build()));
-        for (int i = 0; i < 200; i++) {
-            if (i == 100) hardware.loseOdometry(0.005);
-            robot.loop();
+        loops(100);
+        hardware.loseOdometry(0.005);
+        loops(100);
+        end();
+
+        assertEquals(200, rows.size());
+        assertEquals("launcher,launcher goal,launcher power,launcher ready,gate,intake power,event,Lodestar " + Lodestar.VERSION
+                + ",RED  far side,16.00 x 14.88 in,launcher: wheel; gate: servo; intake: roller",
+                String.join(",", Arrays.copyOfRange(titles, column("realHeading") + 1, titles.length)));
+        assertEquals(20, number(199, "y"), 0.5);
+        assertEquals(hardware.truePose().y, number(199, "realY"), 0.2);
+        assertEquals(3000, number(199, "launcher"), 60);
+        assertEquals(3000, number(199, "launcher goal"), 0);
+        assertEquals(1, number(199, "launcher ready"), 0);
+        assertEquals(0, number(20, "launcher ready"), 0);
+        assertEquals(0.9, number(199, "gate"), 1e-9);
+        assertEquals(1, number(199, "intake power"), 1e-9);
+        assertEquals(0.7, number(30, "pathSeconds"), 0.4);
+        assertEquals(1, number(199, "floorGrip"), 0.07);
+        int failed = 0;
+        for (int i = 0; i < rows.size(); i++) if (number(i, "odometryRead") == 0) failed++;
+        assertEquals(1, failed);
+    }
+
+    @Test
+    public void tellsAboutEveryCommandAndWarning() {
+        for (int i = 0; i < 300; i++) {
+            robot.loopBeforeStart(true);
             hardware.advance(0.010);
         }
-        robot.close();
+        robot.started(true);
+        loops(40);
+        robot.run(sequence(
+                run(() -> {}),
+                robot.drive.follow(Path.from(0, 0, 90).lineTo(0, 24).doAt(0.8, robot.intake.in()).build())
+                        .with(robot.wheel.spinUp(1000)),
+                waitUntil(() -> false).timeout(0.3),
+                sequence(robot.gate.to("up").named("open | \"now\""), waitUntil(() -> false).until(() -> true)).named("score"),
+                run(() -> robot.drive.setPose(Pose.of(5, 5, 90))),
+                robot.intake.out().timeout(0.2),
+                run(() -> {}).repeatedly()));
+        loops(500);
+        end();
 
-        String[] lines = saved[0].split("\n");
-        assertEquals(201, lines.length);
-        List<String> names = Arrays.asList(lines[0].split(","));
-        for (String line : lines) assertEquals(line, names.size(), line.split(",", -1).length);
-        assertTrue(lines[0], lines[0].endsWith(
-                "motorsMs,launcher,launcher goal,launcher power,gate,intake power,Lodestar " + Lodestar.VERSION));
-        String[] last = lines[200].split(",", -1);
-        assertEquals(20, Double.parseDouble(last[names.indexOf("y")]), 0.5);
-        assertEquals(3000, Double.parseDouble(last[names.indexOf("launcher")]), 60);
-        assertEquals(3000, Double.parseDouble(last[names.indexOf("launcher goal")]), 0);
-        assertEquals(0.9, Double.parseDouble(last[names.indexOf("gate")]), 1e-9);
-        assertEquals(1, Double.parseDouble(last[names.indexOf("intake power")]), 1e-9);
-        int read = names.indexOf("odometryRead"), failed = 0;
-        for (int i = 1; i < lines.length; i++) if (lines[i].split(",", -1)[read].equals("0.000")) failed++;
-        assertEquals(1, failed);
+        // Before START one row in 0.05 seconds is enough.
+        assertEquals(300 / 5 + 540, rows.size(), 12);
+        String drive = "[drive] follow Path (0.00, 0.00, 90.0 deg) to (0.00, 24.00, 90.0 deg), 24 in";
+        assertEquals(String.join("\n",
+                "position set",
+                "READY",
+                "START",
+                "did [] run",
+                "begin " + drive,
+                "begin [launcher] launcher spin up",
+                "done [launcher] launcher spin up",
+                "begin [intake] intake in",
+                "stopped [intake] intake in",
+                "done " + drive,
+                "begin [] wait until",
+                "time up [] wait until",
+                "begin [steps] score",
+                "begin [gate] open / 'now'",
+                "done [gate] open / 'now'",
+                "stopped [] wait until",
+                "done [steps] score",
+                "did [] run",
+                "position set",
+                "begin [intake] intake out",
+                "done [intake] intake out", // it would go on forever, so its time limit is its end
+                "begin [] run",
+                "stopped [] run"), String.join("\n", events()));
+    }
+
+    @Test
+    public void aCommandOnEveryLoopDoesNotFillTheLog() {
+        robot.started(false);
+        for (int i = 0; i < 1000; i++) {
+            robot.run(robot.intake.in()); // takes the place of itself
+            robot.run(robot.wheel.spin(1000)); // done at once
+            loops(1);
+        }
+        for (int i = 0; i < 1000; i++) {
+            robot.run(robot.wheel.spin(1000 + i).named("speed " + i));
+            loops(1);
+        }
+        end();
+        List<String> events = events();
+        assertEquals("[position set, START, begin [intake] intake in, did [launcher] launcher spin, did [launcher] speed 0]",
+                events.subList(0, 5).toString());
+        assertTrue("" + events.size(), events.size() < 400);
+        int warnings = 0;
+        for (String each : events) if (each.startsWith("warning: So many commands begin")) warnings++;
+        assertEquals(1, warnings);
+    }
+
+    @Test
+    public void aLongRunKeepsItsEndAndWhatWasStillGoingOn() {
+        robot.started(false);
+        robot.run(robot.intake.in());
+        robot.run(robot.wheel.spinUp(3000));
+        loops(16100);
+        end();
+        assertEquals(16000, rows.size());
+        assertEquals(161, number(15999, "seconds"), 0.2);
+        assertEquals("[begin [intake] intake in, stopped [intake] intake in]", events().toString());
+    }
+
+    @Test
+    public void saysWhenARobotGaveUp() {
+        hardware.sim.walls(20, 16, 14.875);
+        robot.started(false);
+        robot.run(robot.drive.follow(Path.from(0, 0, 90).lineTo(0, 40).build()));
+        loops(600);
+        end();
+        assertTrue(events().toString(), events().get(3).startsWith("gave up [drive] follow Path"));
     }
 }

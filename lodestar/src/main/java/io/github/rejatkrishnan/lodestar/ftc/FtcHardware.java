@@ -19,6 +19,7 @@ import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.Level;
+import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
@@ -34,9 +35,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.text.SimpleDateFormat;
-import java.util.Arrays;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -44,7 +42,6 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntSupplier;
-import java.util.function.Supplier;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 
@@ -62,9 +59,7 @@ public final class FtcHardware implements RobotHardware {
     /** Where numbers changed on the dashboard are kept. */
     private static final File VALUES_FILE = new File(AppUtil.FIRST_FOLDER, "lodestar/values.properties");
 
-    /** What happened in the last few runs. */
-    private static final File LOG_FOLDER = new File(AppUtil.FIRST_FOLDER, "lodestar/logs");
-    private static final int LOGS_KEPT = 12;
+    private static final Logs LOGS = new FtcLogs();
 
     /** The odometry wheels of the last OpMode. Their hub counts on while no OpMode runs. */
     private static WheelOdometry lastWheels;
@@ -324,27 +319,9 @@ public final class FtcHardware implements RobotHardware {
         RobotLog.clearGlobalWarningMsg();
     }
 
-    /** Writes it in the background, because the Driver Station does not wait long for a program to end. */
     @Override
-    public void saveLog(String kind, Supplier<String> table) {
-        String name = new SimpleDateFormat("yyyy-MM-dd-HH-mm-ss", Locale.US).format(new Date()) + "-" + kind + ".csv";
-        Thread writer = new Thread(() -> {
-            try {
-                LOG_FOLDER.mkdirs();
-                String[] old = LOG_FOLDER.list();
-                if (old != null) {
-                    Arrays.sort(old);
-                    for (int i = 0; i <= old.length - LOGS_KEPT; i++) new File(LOG_FOLDER, old[i]).delete();
-                }
-                try (OutputStream out = new FileOutputStream(new File(LOG_FOLDER, name))) {
-                    out.write(table.get().getBytes("UTF-8"));
-                }
-            } catch (IOException | RuntimeException e) {
-                RobotLog.ee("Lodestar", e, "could not save the log");
-            }
-        }, "Lodestar log");
-        writer.setPriority(Thread.MIN_PRIORITY);
-        writer.start();
+    public Logs logs() {
+        return LOGS;
     }
 
     @Override

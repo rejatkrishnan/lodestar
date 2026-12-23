@@ -4,6 +4,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManager;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
@@ -64,6 +65,7 @@ public final class TuningOpModes {
         public void runOpMode() {
             LodestarRobot robot = newRobot();
             try {
+                Dashboard.showOpMode("Auto Tune");
                 robot.connect(new FtcHardware(hardwareMap));
                 robot.hardware().clearWarnings(); // they are about the old tuning
                 robot.drive.useCameras(false);
@@ -122,6 +124,11 @@ public final class TuningOpModes {
         private String saved;
 
         @Override
+        String title() {
+            return "Test Drive";
+        }
+
+        @Override
         protected void bindings() {
             robot.drive.useCameras(false); // this is about the odometry alone
             robot.drive.setPose(Pose.of(0, 0, 90));
@@ -158,6 +165,11 @@ public final class TuningOpModes {
         private final LodestarRobot robot = use(newRobot());
         private double worst, worstHeading, end;
         private int laps;
+
+        @Override
+        String title() {
+            return "Test Path";
+        }
 
         @Override
         protected Pose startPose() {
@@ -205,6 +217,7 @@ public final class TuningOpModes {
         public void runOpMode() {
             LodestarRobot robot = newRobot();
             try {
+                Dashboard.showOpMode("Calibrate Camera");
                 robot.connect(new FtcHardware(hardwareMap));
                 robot.drive.useCameras(false);
                 if (robot.drive.cameras().isEmpty()) {
@@ -311,6 +324,7 @@ public final class TuningOpModes {
         public void runOpMode() {
             LodestarRobot robot = newRobot();
             try {
+                Dashboard.showOpMode("Tune Mechanisms");
                 robot.connect(new FtcHardware(hardwareMap));
                 robot.drive.useCameras(false);
                 telemetry.addLine("TUNE MECHANISMS");

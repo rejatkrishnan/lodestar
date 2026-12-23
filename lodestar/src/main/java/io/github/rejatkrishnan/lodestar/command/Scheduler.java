@@ -13,7 +13,19 @@ import java.util.function.BooleanSupplier;
  * scheduling costs a few microseconds and the loop time goes to the hardware.
  */
 public final class Scheduler {
+    /** How a command ended: by itself, because something else stopped it, or because of its {@code timeout}. */
+    public enum Ending { DONE, STOPPED, OUT_OF_TIME }
+
+    /** Hears about every command that begins or ends, also inside a sequence. */
+    public interface Watcher {
+        /** @param group true if it runs other commands, which begin by themselves, and has got a name of its own */
+        void began(Command command, boolean group);
+
+        void ended(Command command, boolean group, Ending how);
+    }
+
     private final Clock clock;
+    private Watcher watcher;
     private double now;
     private final ArrayList<Command> active = new ArrayList<>();
     private final ArrayList<Command> waiting = new ArrayList<>();
@@ -26,6 +38,19 @@ public final class Scheduler {
     public Scheduler(Clock clock) {
         this.clock = clock;
         this.now = clock.seconds();
+    }
+
+    /** Tells somebody about every command from now on, or nobody if it is null. The robot's log uses this. */
+    public void watch(Watcher newWatcher) {
+        watcher = newWatcher;
+    }
+
+    void tellBegan(Command command, boolean group) {
+        if (watcher != null) watcher.began(command, group);
+    }
+
+    void tellEnded(Command command, boolean group, Ending how) {
+        if (watcher != null) watcher.ended(command, group, how);
     }
 
     /** The time at the start of this loop, in seconds. */

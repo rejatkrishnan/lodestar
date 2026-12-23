@@ -16,13 +16,15 @@ drives the paths you write.
 - **A path maker in your browser**: drag a point on the field, and the numbers in your own Java file change. It shows how long the
   path takes and what the robot would touch
 - **A dashboard in your browser**: watch the path and every subsystem, and change numbers while the robot runs
+- **It tells you what went wrong**: after each run a page shows what the robot did, moment by moment, and says in words what to
+  fix, such as a loose plug, a weak wheel or an arm that is blocked
 - **A simulator**: run your real autonomous on your laptop, with no robot. Change your code, press Init, and it drives the new one
 - **A check before every match**: the screen says READY only once the gyro has calibrated with nobody touching the robot
-- **It copes with trouble**: a Pinpoint that loses power for a moment, an odometry wheel that jams, a gyro that creeps. The
-  Driver Station says what to check
+- **It copes with trouble**: a slippery floor, a Pinpoint that loses power for a moment, an odometry wheel that jams, a gyro that
+  creeps. The Driver Station says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.4.1, new.** Everything here has been tested in simulation, and the first real robot has driven complete
+> **Status: 0.5.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
 > autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
@@ -87,6 +89,11 @@ Windows or `./gradlew simulator:run` on a Mac. Then open <http://localhost:8888>
 
 With `simulator:autos` instead, it tries every autonomous once and says how long each takes and where it ends.
 
+**7. See what the robot did.** Connect a laptop to the robot's Wi-Fi and open <http://192.168.43.1:8888/runs>. As soon as a run ends,
+it opens there by itself and says [what went wrong](docs/runs.md).
+
+![After a run: what went wrong, the planned and the driven way, and everything over time](docs/images/runs.png)
+
 ## Guides
 
 | | |
@@ -100,6 +107,7 @@ With `simulator:autos` instead, it tries every autonomous once and says how long
 | [Cameras](docs/cameras.md) | Mounting and setting up a webcam or Limelight, and what its messages mean |
 | [BIOBUZZ](docs/biobuzz.md) | The base autonomous for each side, field numbers, and updating for next season |
 | [Dashboard and simulator](docs/dashboard.md) | Changing numbers from a laptop, and running without a robot |
+| [See what the robot did](docs/runs.md) | After a run: what went wrong, where it drove, and what every motor did |
 | [Troubleshooting](docs/troubleshooting.md) | Every message and what to do about it |
 | [How it works](docs/how-it-works.md) | The control and estimation math |
 | [Lodestar and Pedro Pathing compared](docs/comparison.md) | The benchmark, its charts, and where Pedro is as good or better |
@@ -107,7 +115,7 @@ With `simulator:autos` instead, it tries every autonomous once and says how long
 ## How well does it follow?
 
 The benchmark drives Lodestar and the real Pedro Pathing 3.0.2 code in the same simulated robot, each tuned by
-its own tuner. Lodestar stays about 3 times closer to the path. It arrives 2% later on a normal day and 7% sooner on
+its own tuner. Lodestar stays about 3 times closer to the path. It arrives 1% later on a normal day and 7% sooner on
 a rough one. This is simulation, not a real field. [Method, all results and limits](docs/comparison.md).
 
 ![How far each library strays from its path in five kinds of conditions](benchmarks/results/off-the-path.svg)
@@ -115,6 +123,6 @@ a rough one. This is simulation, not a real field. [Method, all results and limi
 ## Help make it better
 
 Found a problem, or drove it on a real robot? [Open an issue](https://github.com/rejatkrishnan/lodestar/issues)
-and attach the recording from the dashboard's **Save recording** button.
+and attach the run. **Save as CSV** on the [page of the runs](docs/runs.md) gives you the file.
 
 Lodestar is free under the [MIT license](LICENSE). The robot project around it is FIRST's FTC SDK 12.

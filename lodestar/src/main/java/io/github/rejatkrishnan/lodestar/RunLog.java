@@ -1,55 +1,112 @@
 package io.github.rejatkrishnan.lodestar;
 
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Scheduler;
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.hardware.Csv;
+import io.github.rejatkrishnan.lodestar.hardware.Logs;
+import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * Remembers the last minute or so of driving, loop by loop, with what the mechanisms did. It is saved on the robot
- * when the program ends, so that you can see afterward what the robot did.
+ * Remembers the last few minutes, loop by loop: where the robot was and where it should have been, what its motors and mechanisms did,
+ * and every command, path and warning. It is saved when the program ends, and the page at /runs shows it.
  */
-final class RunLog {
+final class RunLog implements Scheduler.Watcher, Logs.Table {
     private static final String DRIVING = "seconds,x,y,heading,forwardSpeed,leftSpeed,turnSpeed,mode,"
-            + "targetX,targetY,targetHeading,positionError,headingError,distanceLeft,targetSpeed,"
+            + "targetX,targetY,targetHeading,positionError,headingError,distanceLeft,targetSpeed,pathSeconds,floorGrip,"
             + "frontLeft,frontRight,backLeft,backRight,volts,"
             + "odometryRead,gyroError,sensorsMs,commandsMs,mechanismsMs,motorsMs";
-    private static final int ROWS = 8000;
+    private static final String CAMERAS = ",tagsInView,tagsUsed,sureToInches";
+    private static final String TRUTH = ",realX,realY,realHeading";
 
+    /** Enough for a whole match of driver control, and so many events at most. */
+    private static final int ROWS = 16000, NOTES = 4000;
+
+    /** Before START nothing moves, so a row now and then is enough. In seconds. */
+    private static final double WHILE_WAITING = 0.05;
+
+    /** So many commands may begin or end in a burst, and so many each second in the long run. The rest is left out. */
+    private static final double BURST = 80, STEADY = 25;
+
+    private final String opMode;
+    private final Drive drive;
+    private final RobotHardware hardware;
     private final List<Mechanism> mechanisms = new ArrayList<>();
     private final List<String> kinds = new ArrayList<>();
     private final View view = new View();
     private final String header;
     private final int columns;
+    private final boolean cameras, simulated;
     private final float[] data;
     private int rows;
-    private double began = Double.NaN;
+    private double began = Double.NaN, last = Double.NaN;
+
+    /** Something that happened, and the row of the loop in which it did. */
+    private static final class Note {
+        final int row;
+        final String lane, what;
+        String verb;
+        int again; // the last row in which the same thing happened again
+
+        Note(int row, String verb, String lane, String what) {
+            this.row = again = row;
+            this.verb = verb;
+            this.lane = lane;
+            this.what = what;
+        }
+
+        boolean isAbout(String itsLane, String itsName) {
+            return itsLane.equals(lane) && itsName.equals(what);
+        }
+    }
+
+    private final ArrayDeque<Note> notes = new ArrayDeque<>();
+    private double room = BURST;
+    private boolean overflowed, ready;
+    private int placings;
 
     /** The part of a loop that ended last, and how long the parts took. */
     private double partEnded;
     private final double[] parts = new double[4];
     private int part;
 
-    /** @param all the robot's mechanisms; those that show a number on the dashboard are in the log too */
-    RunLog(List<Mechanism> all) {
-        StringBuilder names = new StringBuilder(DRIVING);
-        for (Mechanism m : all) {
+    /** Mechanisms that show a number on the dashboard are in the log, too. */
+    RunLog(String opMode, LodestarRobot robot) {
+        this.opMode = opMode;
+        drive = robot.drive;
+        hardware = robot.hardware();
+        cameras = !drive.cameras().isEmpty();
+        simulated = hardware.truePose() != null;
+        placings = drive.placings;
+        StringBuilder names = new StringBuilder(DRIVING), sorts = new StringBuilder();
+        if (cameras) names.append(CAMERAS);
+        if (simulated) names.append(TRUTH);
+        for (Mechanism m : robot.mechanisms()) {
             look(m);
             if (view.kind.equals("text")) continue;
             mechanisms.add(m);
             kinds.add(view.kind);
-            String name = m.name().replaceAll("[\",\\r\\n]", " ");
+            String name = simple(m.name()).replace(',', ' ');
+            sorts.append(sorts.length() == 0 ? "," : "; ").append(name).append(": ").append(view.kind);
             if (!view.kind.equals("roller")) names.append(',').append(name);
             if (moves(view.kind)) names.append(',').append(name).append(" goal");
             if (!view.kind.equals("servo")) names.append(',').append(name).append(" power");
+            if (moves(view.kind)) names.append(',').append(name).append(" ready");
         }
         columns = names.toString().split(",").length;
-        // The last column is empty. Its title says which version of Lodestar wrote this.
-        header = names.append(",Lodestar ").append(Lodestar.VERSION).append('\n').toString();
+        // What happened comes last. The columns after that are empty: their titles say what wrote this.
+        header = names.append(",event,Lodestar ").append(Lodestar.VERSION).append(',').append(simple(opMode).replace(',', ' '))
+                .append(String.format(Locale.US, ",%.2f x %.2f in", robot.length(), robot.width())).append(sorts).append('\n').toString();
         data = new float[columns * ROWS];
     }
 
@@ -58,8 +115,14 @@ final class RunLog {
         return !kind.equals("roller") && !kind.equals("servo");
     }
 
+    /** Without the signs that hold the table and its events together. */
+    private static String simple(String text) {
+        return text.replaceAll("[\\r\\n]+", " ").replace('"', '\'').replace('|', '/').replace('[', '(').replace(']', ')');
+    }
+
     private void look(Mechanism m) {
         view.value = view.goal = view.power = Double.NaN;
+        view.ready = false;
         view.kind = "text";
         try {
             m.doView(view);
@@ -67,6 +130,97 @@ final class RunLog {
             view.kind = "text"; // a mistake in how a team draws its mechanism must not stop the robot
         }
     }
+
+    String opMode() {
+        return opMode;
+    }
+
+    // ---- Events ----------------------------------------------------------------------------------------
+
+    /** Writes down that something happened just now. */
+    void note(String verb, String what) {
+        add(new Note(rows, verb, "", what));
+    }
+
+    private void add(Note note) {
+        placed();
+        notes.addLast(note);
+        if (notes.size() > NOTES) notes.removeFirst();
+    }
+
+    /** Notices when somebody has said where the robot is. */
+    private void placed() {
+        if (drive.placings == placings) return;
+        placings = drive.placings;
+        note("position set", "");
+    }
+
+    @Override
+    public void began(Command command, boolean group) {
+        String lane = lane(command, group), name = command.name();
+        Note before = notes.peekLast();
+        if (before != null && before.row == rows && before.verb.equals("stopped") && before.isAbout(lane, name)) {
+            notes.removeLast(); // the same command took the place of itself, so it goes on
+            room++;
+        } else if (hasRoom()) {
+            add(new Note(rows, "begin", lane, name));
+        }
+    }
+
+    @Override
+    public void ended(Command command, boolean group, Scheduler.Ending how) {
+        String lane = lane(command, group), name = command.name(), failure = drive.failure(command);
+        String verb = how == Scheduler.Ending.OUT_OF_TIME ? "time up" : how == Scheduler.Ending.STOPPED ? "stopped"
+                : failure != null ? failure : "done";
+        Note begun = recent(lane, name, "begin", 0);
+        if (begun == null) {
+            if (hasRoom()) add(new Note(rows, verb, lane, name));
+            return;
+        }
+        // It took no time at all. Code that does this on every loop is worth one line.
+        Note before = recent(lane, name, "did", 2);
+        if (before == null) {
+            begun.verb = verb.equals("done") ? "did" : verb;
+        } else {
+            before.again = rows;
+            notes.removeLastOccurrence(begun);
+            room++;
+        }
+    }
+
+    /** The last note of this kind about a command, if it is at most so many rows old. */
+    private Note recent(String lane, String name, String verb, int age) {
+        int left = 20;
+        for (Iterator<Note> all = notes.descendingIterator(); all.hasNext() && left-- > 0; ) {
+            Note n = all.next();
+            if (n.again >= rows - age && n.verb.equals(verb) && n.isAbout(lane, name)) return n;
+        }
+        return null;
+    }
+
+    /** What a command belongs to: the first mechanism that it uses. */
+    private static String lane(Command command, boolean group) {
+        return group ? "steps" : command.needs().isEmpty() ? "" : command.needs().get(0).toString();
+    }
+
+    /** Code that starts a new command on every loop must not push everything else out of the log. */
+    private boolean hasRoom() {
+        if (room >= 1) {
+            room--;
+            return true;
+        }
+        if (!overflowed) note("warning", "So many commands begin that they are not all in the log. Something starts one on every loop.");
+        overflowed = true;
+        return false;
+    }
+
+    /** Between INIT and START, says whether the robot is ready. */
+    void waits(boolean isReady) {
+        if (isReady != ready) note(isReady ? "READY" : "WAIT", "");
+        ready = isReady;
+    }
+
+    // ---- Every loop ------------------------------------------------------------------------------------
 
     void loopBegins(double seconds) {
         partEnded = seconds;
@@ -79,9 +233,16 @@ final class RunLog {
         partEnded = seconds;
     }
 
-    /** @param gyroError what the gyro was found to count too much, in degrees per second */
-    void add(double seconds, Drive drive, double gyroError) {
-        if (Double.isNaN(began)) began = seconds;
+    /**
+     * @param gyroError what the gyro was found to count too much, in degrees per second
+     * @param waiting true before START
+     */
+    void add(double seconds, double gyroError, boolean waiting) {
+        if (Double.isNaN(began)) began = last = seconds;
+        else if (waiting && seconds - last < WHILE_WAITING) return;
+        room = Math.min(BURST, room + STEADY * (seconds - last));
+        last = seconds;
+        placed();
         PathFollower f = drive.follower();
         Pose p = drive.pose(), to = f.target();
         Twist v = drive.odometry().velocity();
@@ -102,17 +263,31 @@ final class RunLog {
         data[i++] = (float) f.headingErrorDegrees();
         data[i++] = (float) f.distanceRemaining();
         data[i++] = (float) f.targetSpeed();
+        data[i++] = f.path() == null ? 0 : (float) f.expectedSeconds();
+        data[i++] = (float) f.floorGrip();
         for (int k = 0; k < 4; k++) data[i++] = (float) power[k];
         data[i++] = (float) drive.voltage();
         data[i++] = drive.odometry().readFailed() ? 0 : 1;
         data[i++] = (float) gyroError;
         for (int k = 0; k < 4; k++) data[i++] = (float) (1000 * parts[k]);
+        if (cameras) {
+            data[i++] = drive.tagsInView();
+            data[i++] = drive.localization().accepted();
+            data[i++] = (float) drive.localization().positionUncertainty();
+        }
+        if (simulated) {
+            Pose real = hardware.truePose();
+            data[i++] = (float) real.x;
+            data[i++] = (float) real.y;
+            data[i++] = (float) real.headingDegrees();
+        }
         for (int k = 0; k < mechanisms.size(); k++) {
             look(mechanisms.get(k));
             String kind = kinds.get(k);
             if (!kind.equals("roller")) data[i++] = (float) view.value;
             if (moves(kind)) data[i++] = (float) view.goal;
             if (!kind.equals("servo")) data[i++] = (float) view.power;
+            if (moves(kind)) data[i++] = view.ready ? 1 : 0;
         }
     }
 
@@ -120,18 +295,47 @@ final class RunLog {
         return rows;
     }
 
-    /** Everything as text that opens in a spreadsheet. */
-    String text() {
-        StringBuilder b = new StringBuilder(Math.min(rows, ROWS) * 6 * columns);
-        b.append(header);
-        for (int r = Math.max(0, rows - ROWS); r < rows; r++) {
+    // ---- The table ---------------------------------------------------------------------------------------
+
+    @Override
+    public void writeTo(Appendable out) throws IOException {
+        int first = Math.max(0, rows - ROWS);
+        List<Note> begun = new ArrayList<>(); // before the first row that is still there
+        ArrayDeque<Note> left = new ArrayDeque<>(notes);
+        while (!left.isEmpty() && left.peekFirst().row < first) follow(begun, left.removeFirst());
+        out.append(header);
+        StringBuilder line = new StringBuilder(8 * columns + 200), events = new StringBuilder();
+        for (int r = first; r < rows; r++) {
+            line.setLength(0);
             int i = r % ROWS * columns;
             for (int c = 0; c < columns; c++) {
-                Csv.number(b, data[i + c]);
-                b.append(',');
+                Csv.number(line, data[i + c]);
+                line.append(',');
             }
-            b.append('\n');
+            events.setLength(0);
+            if (r == first) for (Note n : begun) write(events, n);
+            boolean end = r == rows - 1; // what stopped after the last loop belongs there, too
+            while (!left.isEmpty() && (end || left.peekFirst().row <= r)) write(events, left.removeFirst());
+            if (events.length() > 0) line.append('"').append(events).append('"');
+            out.append(line.append(mechanisms.isEmpty() ? ",,,\n" : ",,,,\n"));
         }
-        return b.toString();
+    }
+
+    /** Keeps the commands that have begun and not ended. */
+    private static void follow(List<Note> begun, Note n) {
+        if (n.verb.equals("begin")) begun.add(n);
+        for (int i = 0; i < begun.size(); i++) {
+            if (begun.get(i) != n && begun.get(i).isAbout(n.lane, n.what)) {
+                begun.remove(i);
+                return;
+            }
+        }
+    }
+
+    private static void write(StringBuilder b, Note n) {
+        if (b.length() > 0) b.append(" | ");
+        b.append(n.verb);
+        if (n.verb.equals("warning")) b.append(": ").append(simple(n.what));
+        else if (!n.what.isEmpty()) b.append(" [").append(simple(n.lane)).append("] ").append(simple(n.what));
     }
 }

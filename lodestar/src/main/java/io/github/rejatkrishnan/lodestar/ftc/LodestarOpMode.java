@@ -1,6 +1,8 @@
 package io.github.rejatkrishnan.lodestar.ftc;
 
+import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import io.github.rejatkrishnan.lodestar.Lodestar;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
@@ -88,6 +90,14 @@ public abstract class LodestarOpMode extends LinearOpMode {
         return robot;
     }
 
+    /** Its name on the Driver Station. */
+    String title() {
+        Autonomous auto = getClass().getAnnotation(Autonomous.class);
+        TeleOp teleOp = getClass().getAnnotation(TeleOp.class);
+        String name = auto != null ? auto.name() : teleOp != null ? teleOp.name() : "";
+        return name.isEmpty() ? getClass().getSimpleName() : name;
+    }
+
     /** Sets up commands before the match. */
     public abstract void prepare();
 
@@ -137,7 +147,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
             telemetry.addLine("Lodestar " + Lodestar.VERSION + ": getting ready. Keep the robot still.");
             telemetry.update();
             r.showLive(this);
-            Dashboard.showOpMode(getClass().getSimpleName());
+            Dashboard.showOpMode(title());
             r.connect(new FtcHardware(hardwareMap));
             telemetry.setMsTransmissionInterval(100);
             prepare();

@@ -16,7 +16,7 @@ import org.junit.Test;
 /** The web server on the robot: it serves its pages, and only takes changes from them. */
 public class ServerTest {
     private int port;
-    private String lastChange = "", lastCode = "";
+    private String lastChange = "", lastCode = "", lastRun = "";
 
     @Before
     public void start() throws IOException {
@@ -34,6 +34,12 @@ public class ServerTest {
             public String paths(String what, Map<String, String> form) throws Server.Refused {
                 if (!what.equals("look")) throw new Server.Refused("Not that.");
                 return lastCode = form.get("code");
+            }
+
+            @Override
+            public String runs(String what, String name, String log) throws Server.Refused {
+                if (name.equals("gone")) throw new Server.Refused("It is gone.");
+                return lastRun = what + " " + name + " " + log;
             }
         });
     }
@@ -56,10 +62,11 @@ public class ServerTest {
     }
 
     @Test
-    public void servesBothPages() throws IOException {
+    public void servesItsPages() throws IOException {
         String here = "Host: localhost:" + port + "\r\n";
         assertTrue(ask("GET /", here, "").contains("<title>Lodestar dashboard</title>"));
         assertTrue(ask("GET /paths?x=1", here, "").contains("<title>Lodestar paths</title>"));
+        assertTrue(ask("GET /runs", here, "").contains("<title>Lodestar runs</title>"));
         assertTrue(ask("GET /robot", here, "").startsWith("HTTP/1.1 404"));
     }
 
@@ -73,6 +80,13 @@ public class ServerTest {
         assertEquals(code, lastCode);
         assertTrue(answer.startsWith("HTTP/1.1 200") && answer.endsWith(code));
         assertTrue(fromPage("/paths/eat", "").startsWith("HTTP/1.1 409"));
+        assertTrue(fromPage("/runs/look", "name=2026-12-23-10-28-11-RED-run").startsWith("HTTP/1.1 200"));
+        assertEquals("look 2026-12-23-10-28-11-RED-run ", lastRun);
+        assertTrue(fromPage("/runs/read", "name=gone").endsWith("It is gone."));
+        // A log comes just as it is, and may be much longer than a file of code.
+        String log = "seconds,x\n1,2 & \"3%20\"\n" + new String(new char[5000000]).replace('\0', '7');
+        assertTrue(fromPage("/runs/open", log).startsWith("HTTP/1.1 200"));
+        assertEquals("open  " + log, lastRun);
     }
 
     @Test
@@ -82,7 +96,8 @@ public class ServerTest {
         assertTrue("a site that pretends to be this computer",
                 ask("GET /", "Host: example.com:" + port + "\r\n", "").startsWith("HTTP/1.1 403"));
         assertTrue(ask("POST /paths/look", "Host: example.com\r\nX-Lodestar: 1\r\n", "code=1").startsWith("HTTP/1.1 403"));
-        assertEquals("", lastChange + lastCode);
+        assertTrue(ask("POST /runs/read", "Host: localhost:" + port + "\r\n", "name=1").startsWith("HTTP/1.1 403"));
+        assertEquals("", lastChange + lastCode + lastRun);
     }
 
     @Test

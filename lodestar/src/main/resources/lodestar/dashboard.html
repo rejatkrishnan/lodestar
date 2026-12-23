@@ -34,7 +34,7 @@ header nav a { color: var(--soft); text-decoration: none; padding: 4px 9px; bord
 header nav a:hover { color: var(--ink); }
 header nav a[aria-current] { color: var(--ink); background: var(--tile); }
 header nav a:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
-header .grow { flex: 1; }
+header .now { flex: 1 1 130px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* so that no text ever moves the buttons */
 .link { display: inline-flex; align-items: center; gap: 7px; color: var(--soft); }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
 .dot.on { background: var(--good); }
@@ -91,10 +91,10 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
 <body>
 <header>
   <h1>Lodestar <small>{version}</small></h1>
-  <nav><a href="/" aria-current="page">Dashboard</a><a href="/paths">Paths</a></nav>
+  <nav><a href="/" aria-current="page">Dashboard</a><a href="/paths">Paths</a><a href="/runs">Runs</a></nav>
   <span class="link"><i class="dot" id="dot"></i><span id="link">Connecting</span></span>
-  <span class="note" id="what"></span>
-  <span class="grow"></span>
+  <span class="note now" id="what"></span>
+  <span class="note now" id="look" hidden><a class="note" href="/runs">See what the robot did</a></span>
   <span class="row" id="simbar" hidden>
     <select id="mode" aria-label="OpMode"></select>
     <button id="init">Init</button>
@@ -115,7 +115,7 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
     </section>
     <section>
       <div class="row between"><h2>Speed, inches per second</h2>
-        <span><span class="key"><i style="border-color:var(--s1)"></i>robot</span><span class="key"><i style="border-color:var(--s2)"></i>plan</span></span></div>
+        <span><span class="key"><i style="border-color:var(--s1)"></i>robot</span><span class="key"><i style="border-color:var(--s2)"></i>limit</span></span></div>
       <div class="chart"><canvas id="speed" height="110"></canvas><div class="tip"></div></div>
       <div class="row between" style="margin-top:12px"><h2>Distance from the path, inches</h2>
         <span class="note">biggest shown: <b id="worst">0</b></span></div>
@@ -177,7 +177,7 @@ function connect() {
   source.addEventListener('info', e => { info = JSON.parse(e.data); describe(); });
   source.addEventListener('path', e => { path = JSON.parse(e.data); });
   source.addEventListener('plans', e => { plans = JSON.parse(e.data); trail = []; });
-  source.addEventListener('ended', () => { ended = true; $('what').textContent = 'No OpMode is running'; $('running').textContent = 'Nothing'; warn([]); });
+  source.addEventListener('ended', () => { ended = true; now(state ? '' : 'No OpMode is running'); $('running').textContent = 'Nothing'; warn([]); });
   source.addEventListener('state', e => {
     const s = JSON.parse(e.data);
     if (state && s.t < state.t) { trail = []; record = []; }
@@ -189,6 +189,7 @@ function connect() {
     live();
   });
 }
+function now(text) { $('what').textContent = $('what').title = text; $('what').hidden = !text; $('look').hidden = !!text; } // nothing left to say: the run is over
 function link(on) { $('dot').className = 'dot ' + (on ? 'on' : 'off'); $('link').textContent = on ? 'Connected' : 'Not connected'; }
 
 // ---- Building the page ---------------------------------------------------------
@@ -274,7 +275,7 @@ const deg = r => { let d = r * 180 / Math.PI % 360; if (d > 180) d -= 360; if (d
 function live() {
   buildParts();
   warn(state.problems || []);
-  $('what').textContent = (state.opMode || 'OpMode') + (state.started ? ', running' : ', ready to start');
+  now(state.stage + ': ' + (state.opMode || 'OpMode'));
   const cells = [
     ...(state.lost ? [['x', '?', ''], ['y', '?', ''], ['Heading', '?', '']]
       : [['x', state.pose[0].toFixed(1), 'in'], ['y', state.pose[1].toFixed(1), 'in'], ['Heading', deg(state.pose[2]).toFixed(1), '°']]),
@@ -394,10 +395,10 @@ function drawPart(i, p, dt) {
 function frame(now) {
   const dt = Math.min(.1, (now - lastFrame) / 1000); lastFrame = now;
   if (!document.hidden) {
-    drawField(); chart('speed', [{ name: 'robot', color: '--s1', get: s => s.speed }, { name: 'plan', color: '--s2', get: s => s.wanted }], 20);
+    drawField(); chart('speed', [{ name: 'robot', color: '--s1', get: s => s.speed }, { name: 'limit', color: '--s2', get: s => s.wanted }], 20);
     $('worst').textContent = chart('error', [{ name: 'off', color: '--s1', get: s => s.off }], .5, true).toFixed(2);
     if (state) (state.parts || []).forEach((p, i) => drawPart(i, ended ? { ...p, power: 0, value: p.kind === 'wheel' ? 0 : p.value } : p, dt));
-    if (!ended && performance.now() - lastState > 2500) $('what').textContent = 'No news from the robot';
+    if (!ended && performance.now() - lastState > 2500) now('No news from the robot');
   }
   requestAnimationFrame(frame);
 }
@@ -412,7 +413,7 @@ $('save').onclick = async () => { if (await send('save')) say('Saved. These valu
 $('reset').onclick = async () => { if (await send('reset')) say('Back to the numbers in the code. Press Save to forget the saved ones too.'); };
 $('copycal').onclick = async () => { const line = 'calibration("' + info.robot.calibration + '");'; try { await navigator.clipboard.writeText(line); say('Copied.'); } catch (e) { prompt('Copy this line:', line); } };
 $('csv').onclick = () => {
-  const rows = [['seconds', 'x', 'y', 'heading_deg', 'speed', 'planned_speed', 'off_path', 'off_heading_deg', 'battery', 'loops_per_s']];
+  const rows = [['seconds', 'x', 'y', 'heading_deg', 'speed', 'speed_limit', 'off_path', 'off_heading_deg', 'battery', 'loops_per_s']];
   for (const s of record) rows.push([s.t, s.pose[0], s.pose[1], deg(s.pose[2]).toFixed(2), s.speed, s.wanted, s.off, s.offTurn, s.volts, s.rate.toFixed(0)]);
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv' })); a.download = 'lodestar-{version}-recording.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };

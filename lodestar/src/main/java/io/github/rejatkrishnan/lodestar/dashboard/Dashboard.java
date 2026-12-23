@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
@@ -23,7 +24,7 @@ import java.util.Properties;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
- * A web page that shows the robot live and changes its numbers while it runs.
+ * A web page that shows the robot live and changes its numbers while it runs. Two more pages draw paths and show the last runs.
  *
  * <p>Connect a laptop to the robot's Wi-Fi and open {@code http://192.168.43.1:8888}. With the simulator,
  * open {@code http://localhost:8888}. It starts by itself, and costs the robot nothing while no page is
@@ -86,12 +87,13 @@ public final class Dashboard {
     }
 
     private static final double INTERVAL = 0.05;
-    private static final int MOST_PATHS = 60;
+    private static final String OTHER_VERSION = "This page is older or newer than the program behind it. Load it again.";
 
     private static final Hub hub = new Hub();
     private static Server server;
     private static volatile Runner runner;
-    private static String opMode = "";
+    private static volatile String opMode = "";
+    private static volatile Logs logs;
 
     // The robot being shown, and what can be changed on it. Only the robot's own thread touches these.
     private static volatile LodestarRobot robot;
@@ -108,6 +110,7 @@ public final class Dashboard {
     /** Starts showing a robot. */
     public static void attach(LodestarRobot shown) {
         robot = shown;
+        logs = shown.hardware().logs();
         inbox.clear();
         shownPath = null;
         shownPlans = -1;
@@ -161,9 +164,14 @@ public final class Dashboard {
         hub.publish("ended", "{}");
     }
 
-    /** Names the OpMode on the page. */
+    /** Names the OpMode on the page, and in the log of its run. */
     public static void showOpMode(String name) {
         opMode = name;
+    }
+
+    /** What {@link #showOpMode} was told last. */
+    public static String opMode() {
+        return opMode;
     }
 
     /** Used by the simulator to put its controls on the page. Returns false when the port is taken. */
@@ -186,6 +194,11 @@ public final class Dashboard {
                 @Override
                 public String paths(String what, Map<String, String> form) throws Server.Refused {
                     return Dashboard.paths(what, form);
+                }
+
+                @Override
+                public String runs(String what, String name, String log) throws Server.Refused {
+                    return Dashboard.runs(what, name, log);
                 }
             });
         } catch (java.io.IOException e) {
@@ -239,8 +252,35 @@ public final class Dashboard {
                 if (problem != null) throw new Server.Refused(problem);
                 return list(r.mistakes());
             default:
-                throw new Server.Refused("This page is older or newer than the program behind it. Load it again.");
+                throw new Server.Refused(OTHER_VERSION);
         }
+    }
+
+    /** Answers the page about the last runs, on a server thread as well. */
+    private static String runs(String what, String name, String log) throws Server.Refused {
+        try {
+            switch (what) {
+                case "list":
+                    return list(RunPage.names(logs));
+                case "read":
+                    return RunPage.read(logs, name);
+                case "look":
+                    return RunPage.look(RunPage.read(logs, name), game());
+                case "open":
+                    return RunPage.look(log, game());
+                default:
+                    throw new Server.Refused(OTHER_VERSION);
+            }
+        } catch (RuntimeException e) {
+            throw new Server.Refused("This page could not read the log: " + e);
+        }
+    }
+
+    /** What stands on the field that the robot drives on, or null if nobody knows. */
+    private static Game game() {
+        LodestarRobot shown = robot;
+        if (shown == null && runner != null) shown = runner.robot("");
+        return shown == null ? null : shown.game();
     }
 
     private static String list(List<String> texts) {
@@ -447,7 +487,7 @@ public final class Dashboard {
         Pose p = d.pose();
         Twist v = d.velocity();
         Json j = new Json().open();
-        j.key("t").number(now).key("opMode").text(opMode).key("started").flag(r.isStarted());
+        j.key("t").number(now).key("opMode").text(opMode).key("stage").text(r.stage());
         j.key("pose").openList().number(p.x).number(p.y).number(p.heading).closeList();
         Pose truth = r.hardware().truePose();
         if (truth != null) j.key("truth").openList().number(truth.x).number(truth.y).number(truth.heading).closeList();

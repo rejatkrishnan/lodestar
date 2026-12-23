@@ -17,6 +17,7 @@ import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
 import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
 import io.github.rejatkrishnan.lodestar.path.Path;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -165,12 +166,12 @@ public final class AutoTuner {
     public void stop() {
         wheels.setPowers(0, 0, 0, 0);
         hardware.readVoltageOften(false);
-        if (!finished && logs[0].n > 0) hardware.saveLog("tune", this::table);
+        if (!finished && logs[0].n > 0 && hardware.logs() != null) hardware.logs().save("tune", "", this::writeTo);
         finished = true;
     }
 
     /** The raw measurements, for anyone who wants to look at them later. */
-    private String table() {
+    private void writeTo(Appendable out) throws IOException {
         String[] names = {"forward", "left", "turn"};
         StringBuilder b = new StringBuilder("test,run,seconds,power,volts,position,lean,Lodestar " + Lodestar.VERSION + "\n");
         for (int a = 0; a < 3; a++) {
@@ -182,11 +183,11 @@ public final class AutoTuner {
                         b.append(',');
                         Csv.number(b, v);
                     }
-                    b.append(",\n");
+                    out.append(b.append(",\n"));
+                    b.setLength(0);
                 }
             }
         }
-        return b.toString();
     }
 
     private void next() {

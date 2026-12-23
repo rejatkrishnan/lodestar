@@ -20,6 +20,8 @@ It is a page on the robot itself, so it works without internet, and only for peo
 
 Mechanisms only move from the dashboard after START.
 
+When the run is over, click **Runs** at the top. That page shows [what the robot did and what went wrong](runs.md).
+
 ## Change numbers while the robot runs
 
 Move a slider under **Live values** and the robot uses it at once. A number that differs from your code shows the code's value
@@ -68,7 +70,8 @@ Then open <http://localhost:8888>. It is the same dashboard with a few more butt
 
 The solid robot is where it really is, and the outline is where it thinks it is.
 
-Click **Paths** at the top to [draw your paths](paths.md#draw-it-in-your-browser) on the field.
+Click **Paths** at the top to [draw your paths](paths.md#draw-it-in-your-browser) on the field, and **Runs** to see
+[what the robot did](runs.md) in the last runs.
 
 Mechanisms you have not tuned yet move with made-up numbers. The simulator is good for checking routes, order and timing. It
 does not know your robot's weight, and it has no game pieces or other robots.

@@ -7,6 +7,7 @@ import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.Level;
+import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
@@ -41,6 +42,9 @@ public final class SimHardware implements RobotHardware {
 
     /** Where the cameras really are, if that is something quite different. */
     public CameraMount cameraAt;
+
+    /** Keeps the log of each run, unless it is null. */
+    public Logs logs;
 
     private final Map<String, SimMotor> motors = new HashMap<>();
     private final List<SimCamera> cameras = new ArrayList<>();
@@ -253,6 +257,11 @@ public final class SimHardware implements RobotHardware {
                 return Math.abs(sim.felt() + error);
             }
         };
+    }
+
+    @Override
+    public Logs logs() {
+        return logs;
     }
 
     @Override

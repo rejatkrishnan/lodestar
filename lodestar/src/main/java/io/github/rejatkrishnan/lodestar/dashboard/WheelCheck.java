@@ -1,0 +1,213 @@
+package io.github.rejatkrishnan.lodestar.dashboard;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Finds out how hard each drive wheel pushes, compared with the others. A robot that steers by its odometry drives almost
+ * as well as before when one of its motors is not plugged in. So nobody notices, until another robot pushes it away.
+ *
+ * <p>In every quarter of a second the robot gets faster or slower: ahead, to the left, and in turning. Each wheel adds
+ * something to all three, as long as its motor gets more voltage than it makes by itself at that speed. The four numbers
+ * that explain the whole run best are how hard the wheels push.
+ */
+final class WheelCheck {
+    /** Which way each wheel moves the robot: ahead, to the left, and around to the left. In the order of the table. */
+    private static final int[][] SIGNS = {{1, 1, 1, 1}, {-1, 1, 1, -1}, {-1, 1, -1, 1}};
+
+    /** Seconds over which it looks at a change in speed. Noise and rocking hide what happens in less. */
+    private static final double SPAN = 0.25;
+
+    /** So many moments are enough to be sure, and more than that take longer without helping. */
+    private static final int FEWEST = 150, MOST = 1500;
+
+    /** The fit has to explain most of what the robot did. Otherwise something else moved it. */
+    private static final double UNEXPLAINED = 0.45;
+
+    /** How strongly it believes that all wheels are alike before it has seen anything. */
+    private static final double DOUBT = 0.03;
+
+    /** Seconds until the motors do what they are told, and top speeds in in/s. It takes those that fit best. */
+    private static final double[] DELAYS = {0.01, 0.02, 0.03}, TOP_SPEEDS = {65, 80, 100, 125};
+
+    /** Inches from the middle of the robot to where the wheels push it around. It does not have to be exact. */
+    private static final double ARM = 13;
+
+    /** One moment: how the speeds changed, the push of each wheel, and the friction in the gears and under the wheels. */
+    private static final class Moment {
+        final double[] change = new double[3], push = new double[4], gears = new double[3], rollers = new double[3];
+    }
+
+    private final float[] time, volts, answered;
+    private final boolean[] free;
+    private final float[][] power = new float[4][];
+    private final double[][] speed, wheel, rubbed; // ahead, left, turning; each wheel; its friction, added up
+    private final int from, to;
+
+    private WheelCheck(RunTable table, int from, int to, boolean[] free) {
+        this.from = from;
+        this.to = to;
+        this.free = free;
+        time = table.column("seconds");
+        volts = table.column("volts");
+        answered = table.column("odometryRead", 1);
+        float[] ahead = table.column("forwardSpeed", 0), left = table.column("leftSpeed", 0);
+        float[] turn = table.column("turnSpeed", 0);
+        int n = table.rows;
+        speed = new double[3][n];
+        wheel = new double[4][n];
+        rubbed = new double[4][n];
+        for (int k = 0; k < 4; k++) power[k] = table.column(RunReport.WHEELS[k], 0);
+        for (int i = 0; i < n; i++) {
+            speed[0][i] = ahead[i];
+            speed[1][i] = left[i];
+            speed[2][i] = ARM * Math.toRadians(turn[i]);
+            for (int k = 0; k < 4; k++) {
+                for (int axis = 0; axis < 3; axis++) wheel[k][i] += SIGNS[axis][k] * speed[axis][i];
+                if (i > 0) rubbed[k][i] = rubbed[k][i - 1] + direction(wheel[k][i]) * (time[i] - time[i - 1]);
+            }
+        }
+    }
+
+    /**
+     * How hard each wheel pushed, where 1 is the average of the four. Null if the robot did not drive enough to say, or if
+     * something else moved it.
+     *
+     * @param free the rows in which nothing but its wheels moved it, as far as that is known
+     */
+    static double[] strengths(RunTable table, int from, int to, boolean[] free) {
+        WheelCheck check = new WheelCheck(table, from, to, free);
+        double[] best = null;
+        double least = UNEXPLAINED;
+        for (double delay : DELAYS) {
+            for (double top : TOP_SPEEDS) {
+                List<Moment> all = check.moments(delay, top);
+                if (all.size() < FEWEST) return null;
+                double[] strengths = {1, 1, 1, 1};
+                double unexplained = fit(all, strengths);
+                if (unexplained >= least) continue;
+                least = unexplained;
+                best = strengths;
+            }
+        }
+        return best;
+    }
+
+    private static double direction(double speed) {
+        return Math.max(-1, Math.min(1, speed / 3));
+    }
+
+    private List<Moment> moments(double delay, double top) {
+        int n = time.length;
+        double[][] pushed = new double[4][n]; // added up
+        for (int i = 1, sent = 0; i < n; i++) {
+            while (sent < i - 1 && time[sent + 1] <= time[i] - delay) sent++;
+            for (int k = 0; k < 4; k++) {
+                double p = power[k][sent], own = 12.5 * wheel[k][i] / top, push = p * volts[i] - own;
+                if (p * wheel[k][i] > 0 && push * wheel[k][i] < 0) push = 0; // REV hubs let a motor coast then
+                pushed[k][i] = pushed[k][i - 1] + push * (time[i] - time[i - 1]);
+            }
+        }
+        List<Moment> all = new ArrayList<>();
+        int step = 1 + (to - from) / MOST;
+        for (int a = from; a <= to; a += step) {
+            int b = Arrays.binarySearch(time, a, to + 1, (float) (time[a] + SPAN));
+            if (b < 0) b = -b - 1;
+            if (b > to) break;
+            double seconds = time[b] - time[a], works = 0;
+            for (int k = 0; k < 4; k++) works += Math.abs(power[k][a]);
+            boolean stands = Math.hypot(speed[0][a], speed[1][a]) + Math.abs(speed[2][a]) < 4;
+            if (seconds > 1.8 * SPAN || works < 0.2 || stands) continue;
+            boolean known = true;
+            for (int i = a; i <= b && known; i++) known = answered[i] != 0 && free[i];
+            if (!known) continue;
+            Moment m = new Moment();
+            for (int k = 0; k < 4; k++) m.push[k] = (pushed[k][b] - pushed[k][a]) / seconds;
+            for (int axis = 0; axis < 3; axis++) {
+                m.change[axis] = (speed[axis][b] - speed[axis][a]) / seconds;
+                m.rollers[axis] = direction((speed[axis][a] + speed[axis][b]) / 2);
+                for (int k = 0; k < 4; k++) m.gears[axis] += SIGNS[axis][k] * (rubbed[k][b] - rubbed[k][a]) / seconds;
+            }
+            all.add(m);
+        }
+        return all;
+    }
+
+    /**
+     * Finds the strengths that explain the moments best. How much a push does along each axis is not known either. So it
+     * takes turns: the one with the other as it is, and then the other way round.
+     *
+     * @return the share of what happened that they do not explain
+     */
+    private static double fit(List<Moment> all, double[] strengths) {
+        double[][] does = new double[3][];
+        double left = 0, happened = 0;
+        for (int round = 0; round < 8; round++) {
+            left = happened = 0;
+            for (int axis = 0; axis < 3; axis++) {
+                double[][] squares = new double[3][3];
+                double[] sums = new double[3];
+                double[] each = new double[3];
+                double total = 0;
+                for (Moment m : all) {
+                    each[0] = 0;
+                    for (int k = 0; k < 4; k++) each[0] += SIGNS[axis][k] * strengths[k] * m.push[k];
+                    each[1] = m.gears[axis];
+                    each[2] = m.rollers[axis];
+                    count(squares, sums, each, m.change[axis]);
+                    total += m.change[axis] * m.change[axis];
+                }
+                double[] found = does[axis] = solve(squares, sums);
+                happened += total;
+                left += total - found[0] * sums[0] - found[1] * sums[1] - found[2] * sums[2];
+            }
+            double[][] squares = new double[4][4];
+            double[] sums = new double[4], each = new double[4];
+            for (Moment m : all) {
+                for (int axis = 0; axis < 3; axis++) {
+                    for (int k = 0; k < 4; k++) each[k] = does[axis][0] * SIGNS[axis][k] * m.push[k];
+                    double rubs = does[axis][1] * m.gears[axis] + does[axis][2] * m.rollers[axis];
+                    count(squares, sums, each, m.change[axis] - rubs);
+                }
+            }
+            // What a run does not show, such as one side against the other when it never turned, counts as equal.
+            double doubt = DOUBT * (squares[0][0] + squares[1][1] + squares[2][2] + squares[3][3]) / 4;
+            for (int k = 0; k < 4; k++) {
+                squares[k][k] += doubt;
+                sums[k] += doubt;
+            }
+            double[] found = solve(squares, sums);
+            double average = (found[0] + found[1] + found[2] + found[3]) / 4;
+            if (!(average > 0)) return 1;
+            for (int k = 0; k < 4; k++) strengths[k] = found[k] / average;
+        }
+        return left / Math.max(1e-9, happened);
+    }
+
+    private static void count(double[][] squares, double[] sums, double[] each, double result) {
+        for (int i = 0; i < each.length; i++) {
+            sums[i] += each[i] * result;
+            for (int k = 0; k < each.length; k++) squares[i][k] += each[i] * each[k];
+        }
+    }
+
+    /** Solves the normal equations of a least squares fit. */
+    private static double[] solve(double[][] squares, double[] sums) {
+        int n = sums.length;
+        double[] x = sums.clone();
+        for (int i = 0; i < n; i++) squares[i][i] = squares[i][i] * (1 + 1e-6) + 1e-9; // what never happened gives 0
+        for (int i = 0; i < n; i++) {
+            for (int r = i + 1; r < n; r++) {
+                double f = squares[r][i] / squares[i][i];
+                for (int c = i; c < n; c++) squares[r][c] -= f * squares[i][c];
+                x[r] -= f * x[i];
+            }
+        }
+        for (int i = n - 1; i >= 0; i--) {
+            for (int c = i + 1; c < n; c++) x[i] -= squares[i][c] * x[c];
+            x[i] /= squares[i][i];
+        }
+        return x;
+    }
+}

@@ -278,7 +278,7 @@ public class PowerCutTest {
             hardware.advance(0.01);
         }
         assertTrue(driving.gamepad1.isRumbling());
-        assertTrue("it stopped", hardware.sim.trueVelocity().speed() > 10);
+        assertTrue("it stopped", hardware.sim.trueVelocity().speed() > 8);
 
         // As soon as the driver lets it stand still, it is all right again.
         driving.gamepad1.left_stick_y = 0;

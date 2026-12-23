@@ -10,6 +10,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
@@ -41,11 +42,15 @@ public final class Simulator implements Dashboard.Runner {
     /** How often to look whether a file was saved, in milliseconds. */
     private static final int LOOK_AGAIN = 700;
 
+    /** So many runs are kept for the page about them. */
+    private static final int RUNS = 20;
+
     private final RobotCode code;
     private final Map<Class<?>, RobotCalibration> tuned = new HashMap<>();
     private final Map<Class<?>, LodestarRobot> robots = new HashMap<>(); // for planning paths
     private final Set<String> told = new HashSet<>(); // the robots whose tuning was printed
     private final ConcurrentLinkedQueue<Runnable> todo = new ConcurrentLinkedQueue<>();
+    private final MemoryLogs logs = new MemoryLogs(RUNS);
 
     private LodestarOpMode opMode;
     private SimHardware hardware;
@@ -76,6 +81,7 @@ public final class Simulator implements Dashboard.Runner {
         }
         System.out.println("The simulator is running. Open http://localhost:" + Dashboard.PORT + " in a browser.");
         System.out.println("Draw paths at http://localhost:" + Dashboard.PORT + "/paths");
+        System.out.println("See what the last runs did at http://localhost:" + Dashboard.PORT + "/runs");
         System.out.println("OpModes: " + s.opModes());
         System.out.println("When you change your code, save it and press Init again. Press Ctrl+C to stop.");
         Thread watcher = new Thread(s::watch, "Lodestar code");
@@ -304,6 +310,7 @@ public final class Simulator implements Dashboard.Runner {
             LodestarRobot robot = opMode.robot();
             hardware = new SimHardware(new SimConfig(), 1);
             hardware.sim.walls(70.5, robot.length(), robot.width());
+            if (withPage) hardware.logs = logs;
             hardware.saveCalibration(calibrationFor(robot));
             robot.showLive(opMode);
             Dashboard.showOpMode(name);

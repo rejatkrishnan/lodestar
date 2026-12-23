@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
@@ -84,6 +85,42 @@ public class FollowingTest {
         }
     }
 
+    /** The nearest place on a path that begins far away may be its end. The robot goes straight there, and only then goes on. */
+    @Test
+    public void isThereBeforeTheProgramGoesOn() {
+        begin(new SimConfig(), Pose.of(40, -40, 150), false);
+        Path elsewhere = Path.from(-44, -12, 0).lineTo(-30, -50).build();
+        Command drive = robot.drive.follow(elsewhere);
+        robot.run(drive);
+        while (robot.scheduler().isRunning(drive)) {
+            robot.loop();
+            hardware.advance(0.012);
+            assertTrue("took too long", hardware.sim.seconds() < 5);
+        }
+        assertEquals(0, robot.pose().distanceTo(elsewhere.end()), 0.5);
+        assertEquals(0, robot.pose().headingErrorDegrees(elsewhere.end()), 1.5);
+        assertFalse(robot.drive.follower().gaveUp());
+    }
+
+    /** A push at the end of a path does not end it early. The robot comes back first. */
+    @Test
+    public void comesBackAfterAPushAtTheEnd() {
+        begin(new SimConfig(), Pose.of(0, 0, 90), false);
+        Path path = Path.from(0, 0, 90).lineTo(0, 40).build();
+        Command drive = robot.drive.follow(path);
+        robot.run(drive);
+        boolean pushed = false;
+        while (robot.scheduler().isRunning(drive)) {
+            robot.loop();
+            hardware.advance(0.012);
+            if (!pushed && robot.pose().y > 39.2) hardware.sim.bump(60, 0, 0);
+            pushed |= robot.pose().y > 39.2;
+            assertTrue("took too long", hardware.sim.seconds() < 5);
+        }
+        assertTrue(pushed);
+        assertEquals(0, robot.pose().distanceTo(path.end()), 0.5);
+    }
+
     private static double between(Random r, double low, double high) {
         return low + (high - low) * r.nextDouble();
     }
@@ -157,6 +194,40 @@ public class FollowingTest {
         begin(c, sCurve().start(), false);
         assertTrue(follow(sCurve()) < 0.6);
         assertTrue(hardware.sim.truePose().distanceTo(sCurve().end()) < 1);
+    }
+
+    /** On such a floor it slid 1.5 inches past the end before it learned to feel the grip while it takes off. */
+    @Test
+    public void brakesEarlierOnASlipperyFloor() {
+        for (double share : new double[] {0.33, 0.5, 1}) {
+            SimConfig c = new SimConfig();
+            c.grip *= share;
+            begin(c, Pose.of(0, -50, 90), false);
+            robot.run(robot.drive.follow(Path.from(0, -50, 90).lineTo(0, 20).build()));
+            double past = 0;
+            for (double began = hardware.sim.seconds(); hardware.sim.seconds() - began < 5; ) {
+                robot.loop();
+                hardware.advance(0.012);
+                past = Math.max(past, hardware.sim.truePose().y - 20);
+            }
+            assertTrue("slid " + past + " in past the end", past < 0.4);
+            assertEquals(share, robot.drive.follower().floorGrip(), 0.2);
+        }
+    }
+
+    /** A heavy robot is slow as well, and so is one that is told to take it easy. Both can brake as usual. */
+    @Test
+    public void aSlowRobotDoesNotBlameTheFloor() {
+        for (int i = 0; i < 3; i++) {
+            SimConfig c = new SimConfig();
+            c.mass *= i == 0 ? 1.35 : 1;
+            c.inertia *= i == 0 ? 1.35 : 1;
+            c.batteryVolts = i == 1 ? 11.5 : 12.5;
+            begin(c, sCurve().start(), false);
+            if (i == 2) robot.tuning().maxAcceleration = 150;
+            assertTrue(follow(sCurve()) < 0.5);
+            assertTrue("felt " + robot.drive.follower().floorGrip(), robot.drive.follower().floorGrip() > 0.8);
+        }
     }
 
     /** People do reach for a robot whose program is running, so it must not push back when nobody drives. */
@@ -262,6 +333,36 @@ public class FollowingTest {
         Pose stopped = robot.pose();
         assertTrue("it went back", stopped.y > place.y + 6);
         for (double power : robot.drive.lastPowers()) assertEquals("nobody drives", 0, power, 0);
+    }
+
+    /** A turn on the spot, and a straight line to a place with a turn on the way. Both have to brake in time. */
+    @Test
+    public void stopsAtAPlaceWithoutGoingTooFar() {
+        double[][] places = {{0, 0, 30}, {0, 0, -90}, {0, 0, 180}, {10, 0, 0}, {48, 0, 0}, {24, 24, 90}, {-30, 10, -180},
+            {0, 20, 45}, {0, 0, 0}};
+        double[] seconds = {0.4, 0.75, 1.15, 0.65, 1.4, 1.6, 1.7, 1.1, 0.1};
+        for (int i = 0; i < places.length; i++) {
+            begin(new SimConfig(), Pose.of(0, 0, 0), false);
+            Pose place = Pose.of(places[i][0], places[i][1], places[i][2]);
+            double far = Math.hypot(place.x, place.y), way = Math.signum(places[i][2]);
+            Command go = far == 0 ? robot.drive.turnTo(places[i][2]) : robot.drive.goTo(place);
+            robot.run(go);
+            double past = 0, tooFar = 0, there = 0;
+            for (double t = 0; t < 2.5; t += 0.012) {
+                step();
+                Pose now = hardware.sim.truePose();
+                double left = way * Math.toDegrees(Math.IEEEremainder(place.heading - now.heading, 2 * Math.PI));
+                if (Math.abs(left) < 90) tooFar = Math.max(tooFar, -left);
+                past = Math.max(past, far == 0 ? now.distanceTo(place) : (now.x * place.x + now.y * place.y) / far - far);
+                if (now.distanceTo(place) > 0.5 || Math.abs(left) > 1.5) there = t;
+            }
+            assertEquals(place + ": turned too far", 0, tooFar, 1);
+            assertEquals(place + ": went too far", 0, past, 0.4);
+            assertTrue(place + ": took " + there + " s", there < seconds[i]);
+            assertEquals(0, robot.pose().distanceTo(place), 0.2);
+            assertEquals(0, robot.pose().headingErrorDegrees(place), 0.5);
+            for (double power : robot.drive.lastPowers()) assertEquals(0, power, 0);
+        }
     }
 
     private void step() {

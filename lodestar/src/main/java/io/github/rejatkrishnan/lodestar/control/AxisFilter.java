@@ -35,6 +35,9 @@ final class AxisFilter {
     /** How surprising the last reading was: how far off the filter was, compared with how far off it is as a rule. */
     double off, usual;
 
+    /** True if it was so surprising that something must have hit the robot. */
+    boolean hit;
+
     private final double scale; // squared
     private final double pushing, rocking, rough;
     private final double[][] p = new double[4][4], next = new double[4][4]; // how unsure each of the four is
@@ -96,7 +99,8 @@ final class AxisFilter {
         // Share what the sensors say between the four.
         off = measured - speed - rockSpeed;
         usual = p[0][0] + 2 * p[0][2] + p[2][2] + rough * scale;
-        if (off * off > HIT * HIT * usual) {
+        hit = off * off > HIT * HIT * usual;
+        if (hit) {
             p[0][0] += off * off;
             usual += off * off;
         }

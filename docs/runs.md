@@ -1,0 +1,73 @@
+# See what the robot did
+
+The robot writes down every run. Afterwards, a page in your browser shows where it was at each moment and what every motor did.
+It also says in words what went wrong, and what to do about it.
+
+![The page after a run in which something pushed the robot: what went wrong, the field with the planned and the driven way, and everything over time](images/runs.png)
+
+## Open it
+
+1. Connect a laptop to the robot's Wi-Fi.
+2. Open <http://192.168.43.1:8888/runs>, or click **Runs** at the top of the [dashboard](dashboard.md). If the robot has just been
+   switched on, press INIT once first.
+3. Run an OpMode. As soon as it ends, its run opens by itself.
+
+The robot keeps its last 40 runs, even when it is switched off. Choose an older one in the list at the top.
+
+**In the simulator** it is <http://localhost:8888/runs>. Its runs are there until you close it.
+
+**At home, without the robot:** **Save as CSV** puts a run on your laptop. Drop that file on the simulator's page to look at it
+again.
+
+## Read it
+
+| Part | What it shows |
+|---|---|
+| What went wrong | The most serious thing first. Click on a time to look at that moment. |
+| Field | Where the robot should have been (light orange) and where it was (blue). **Play** drives it again. |
+| Over time | Every command, the speed, the battery and each mechanism. Move over a chart, and the robot on the field goes to that moment. Drag to look closer. |
+| Drives | How long each path took, how far the robot strayed from it, and how far from its end the robot stopped. Click on one to look at it. |
+| Drive wheels | How hard each of the four pushed, compared with their average |
+
+The blue line is what the robot thought. If its odometry wheels slip or its gyro drifts, it does not notice, and really was
+somewhere else. So also look at the robot itself. In the simulator, a gray line shows where it really was.
+
+## What it finds
+
+| Trouble | For example |
+|---|---|
+| It lost track of where it is | A plug of the odometry is loose, or somebody touched the robot while its gyro calibrated |
+| It did not drive as it should | Another robot hit it, a wall was in its way, a path began somewhere else than where the robot was, the floor is slippery, one drive wheel pushes less than the others, or the robot shakes |
+| A mechanism did not do its job | The launcher never got to its speed, the arm is blocked, an encoder does not count, or a lift shakes |
+| The program was held up | A wait ended only because its time was up, the 30 seconds were over too early, or some code takes so long that the robot cannot steer meanwhile |
+| The battery is weak | It dropped below 9 volts |
+
+We broke simulated robots in about 30 ways to test this. After a good run it says "Nothing went wrong".
+
+## The table behind it
+
+**Save as CSV** gives you a table with one line for each loop. It opens in any spreadsheet.
+
+| Column | What it says |
+|---|---|
+| `x`, `y`, `heading` | Where the robot thought it was, in inches and degrees |
+| `forwardSpeed`, `leftSpeed`, `turnSpeed` | How fast it moved, in inches and degrees per second |
+| `mode` | 1 on a path, 2 while it holds a place or drives straight to one, and 0 for the sticks |
+| `targetX`, `targetY`, `targetHeading` | Where it should have been |
+| `positionError`, `headingError` | How far it was off |
+| `distanceLeft`, `targetSpeed` | How far to the end of the path, and the fastest that it should go at this point |
+| `pathSeconds` | How long the whole path should take |
+| `floorGrip` | The grip of this floor. 1 is as good as where the robot was tuned |
+| `frontLeft` to `backRight` | The power of the drive motors, from -1 to 1 |
+| `volts` | The battery |
+| `odometryRead` | 0 where a reading of the odometry failed |
+| `gyroError` | How many degrees per second the gyro was found to count too much. That is already left out of the heading |
+| `sensorsMs`, `commandsMs`, `mechanismsMs`, `motorsMs` | What took the time in each loop |
+| `tagsInView`, `tagsUsed`, `sureToInches` | With a camera: the tags it sees, how many readings it has used so far, and how exactly it knows its place |
+| `lift`, `lift goal`, `lift power`, `lift ready` | The same four for each lift, arm, turret and flywheel. `ready` is 1 at the goal |
+| `event` | START, every command that began or ended, and every warning |
+
+The last titles name the version of Lodestar, the OpMode and the size of the robot.
+
+The files are in `sdcard/FIRST/lodestar/logs` on the Control Hub. With the robot connected in Android Studio, open **View > Tool
+Windows > Device Explorer** to get many of them at once. Auto Tune keeps its measurements there, too.

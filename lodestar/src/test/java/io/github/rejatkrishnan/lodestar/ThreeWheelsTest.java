@@ -158,18 +158,28 @@ public class ThreeWheelsTest {
     @Test
     public void carriesOnWhenAForwardWheelStops() {
         for (int at = 1; at < 12; at++) {
-            for (double until : new double[] {at + 0.25, 1e9}) {
-                String when = " from " + at + " to " + until;
-                assertEquals("left" + when, 0, drive(2, FINE, stopped(at, until), FINE), 0.8);
-                assertTrue("left" + when + ": missed by " + missedBy, missedBy < 2);
-                // At the end of the drive it only goes sideways, and then a forward wheel does not matter.
-                boolean noticed = until > 100 && at < 9;
-                if (noticed) assertTrue(problem, problem.startsWith("The left odometry wheel did not roll."));
-                assertEquals("right" + when, 0, drive(3, FINE, FINE, stopped(at, until)), 0.8);
-                assertTrue("right" + when + ": missed by " + missedBy, missedBy < 2);
-                if (noticed) assertTrue(problem, problem.startsWith("The right odometry wheel did not roll."));
-            }
+            // At the end of the drive it only goes sideways, and then a forward wheel does not matter.
+            boolean noticed = at < 9;
+            jam(at, 1e9, true, noticed ? "The left odometry wheel did not roll." : null);
+            jam(at, 1e9, false, noticed ? "The right odometry wheel did not roll." : null);
         }
+    }
+
+    /** That is hard to tell from a turn if the wheel hardly rolled just then, or the robot faces zero. */
+    @Test
+    public void carriesOnWhenAForwardWheelStopsForAMoment() {
+        for (double at = 1; at < 12; at += 0.25) {
+            jam(at, 0.25, true, null);
+            jam(at, 0.25, false, null);
+        }
+    }
+
+    private void jam(double at, double seconds, boolean left, String told) {
+        Reading stopped = stopped(at, at + seconds);
+        String when = (left ? "left" : "right") + " from " + at + " for " + seconds;
+        assertEquals(when, 0, drive(left ? 2 : 3, FINE, left ? stopped : FINE, left ? FINE : stopped), 0.5);
+        assertTrue(when + ": missed by " + missedBy, missedBy < 1.5);
+        if (told != null) assertTrue(problem, problem.startsWith(told));
     }
 
     /** It stands still from one time to another, and goes on from there. */

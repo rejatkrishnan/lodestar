@@ -71,4 +71,11 @@ final class FtcMotor implements MotorIO {
     public double ticksPerSecond() {
         return motor.getVelocity();
     }
+
+    /** The robot's configuration says what kind of motor it is. */
+    @Override
+    public double topTicksPerSecond() {
+        double top = motor.getMotorType().getAchieveableMaxTicksPerSecond();
+        return top > 100 && top < 10000 ? top : MotorIO.super.topTicksPerSecond();
+    }
 }

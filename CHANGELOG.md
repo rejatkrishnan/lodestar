@@ -3,6 +3,30 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.5.0, December 23, 2026
+
+After a run you can see what the robot did, and read what went wrong.
+
+- **A page for every run.** On the robot it is <http://192.168.43.1:8888/runs>. It shows the planned and the driven way, the speed, the
+  battery and every mechanism over time, and says in words what to fix: a loose plug, a weak wheel, an arm that is blocked, a wall in
+  the way. [How to use it](docs/runs.md).
+- **The robot writes down whole matches,** also in driver control, and every command and warning with them. It keeps the last 40 runs.
+  Before, it was the last 12, and about a minute of each.
+- **It brakes earlier on a slippery floor.** While it takes off, it finds out how much grip the floor has. With a third of the usual grip
+  it slid 1.5 inches past its goal before. Now it is 0.1.
+- **A robot that has touched a wall drives on at full speed.** Before, it could take the wall for a slippery floor and stay slow.
+- **`turnTo` and `goTo` stop where they should.** A quarter turn went 8 degrees too far and came back. Now it is 0.1 degrees, and it
+  takes 0.6 seconds instead of 0.8. A `goTo` with a turn went 2 inches too far, and does not any more.
+- **Lifts, arms and turrets that nobody has tuned move calmly.** Until now they could shake at full power. Write how many encoder ticks
+  make one degree or one inch, and they work. [Tuning](docs/tuning.md#turret) makes them quicker and more exact.
+- **A path may begin somewhere else than where the robot is.** The next step of the program now waits until the robot has arrived. The
+  same goes for a robot that is pushed away at the end of its path.
+- **Three odometry wheels: one that jams no longer costs the heading.** In 1 of 200 such cases the robot had lost it, by 25 degrees at worst.
+- On the dashboard, the text at the top says WAIT or READY like the Driver Station, and the buttons stay where they are. In a small
+  window, Stop could slide under the mouse after a click on Start.
+
+You do not have to tune again. If you copied the `simulator` folder into your own project, copy it again.
+
 ## 0.4.1, December 23, 2026
 
 Update if one of your paths turns on a short piece in the middle.

@@ -80,7 +80,7 @@ public abstract class LodestarRobot {
     private RunLog log;
     private final List<Object> liveOwners = new ArrayList<>();
     private final List<String> warnings = new ArrayList<>();
-    private boolean started, beingPlaced, blindSaid, problemSaid, headingSaid;
+    private boolean started, waiting, ready, beingPlaced, blindSaid, problemSaid, headingSaid;
 
     private RobotHardware hardware;
     private RobotCalibration calibration;
@@ -258,8 +258,10 @@ public abstract class LodestarRobot {
         lastLoop = clock.seconds();
         loops = 0;
         slowest = 0;
-        started = beingPlaced = blindSaid = problemSaid = headingSaid = false;
-        log = from.isSimulated() ? null : new RunLog(mechanisms);
+        started = waiting = ready = beingPlaced = blindSaid = problemSaid = headingSaid = false;
+        log = from.logs() == null ? null : new RunLog(Dashboard.opMode(), this);
+        scheduler.watch(log);
+        for (String problem : problems()) if (log != null) log.note("warning", problem);
         if (liveOwners.isEmpty()) liveOwners.add(this);
         if (dashboardOn) Dashboard.attach(this);
     }
@@ -327,7 +329,7 @@ public abstract class LodestarRobot {
         partEnds();
         drive.act();
         partEnds();
-        if (log != null) log.add(now, drive, gyro.errorDegrees());
+        if (log != null) log.add(now, gyro.errorDegrees(), waiting);
         if (dashboardOn) Dashboard.afterLoop(this);
     }
 
@@ -352,6 +354,7 @@ public abstract class LodestarRobot {
     private void warn(String message) {
         warnings.add(message);
         hardware.warn(message);
+        if (log != null) log.note("warning", message);
     }
 
     /** Everything that is wrong right now, in words. */
@@ -380,9 +383,11 @@ public abstract class LodestarRobot {
      * @return true when the robot is ready for START
      */
     public final boolean loopBeforeStart(boolean mayMove) {
+        waiting = true;
         loop();
-        boolean ready = readyCheck.update(lastLoop, mayMove);
+        ready = readyCheck.update(lastLoop, mayMove);
         beingPlaced = mayMove && !ready;
+        if (log != null) log.waits(ready);
         return ready;
     }
 
@@ -391,7 +396,7 @@ public abstract class LodestarRobot {
         if (scheduler != null) scheduler.cancelAll();
         for (Mechanism m : mechanisms) m.doStop();
         if (drive != null) drive.close();
-        if (log != null && log.rows() > 100) hardware.saveLog("run", log::text);
+        if (log != null && log.rows() > 100) hardware.logs().save("run", log.opMode(), log);
         log = null;
         if (dashboardOn) Dashboard.detach(this);
     }
@@ -404,7 +409,8 @@ public abstract class LodestarRobot {
      */
     public final void started(boolean exact) {
         started = true;
-        beingPlaced = false;
+        waiting = beingPlaced = false;
+        if (log != null) log.note("START", "");
         readyCheck.started(exact);
     }
 
@@ -415,6 +421,11 @@ public abstract class LodestarRobot {
 
     public final boolean isStarted() {
         return started;
+    }
+
+    /** Where the program is, in a few words, for people who watch it on a laptop. */
+    public final String stage() {
+        return !waiting ? "Running" : notReady != null ? "Not ready" : ready ? "Ready for START" : "WAIT, hands off";
     }
 
     /** Also shows the {@code @Live} fields of another object, such as an OpMode, on the dashboard. */

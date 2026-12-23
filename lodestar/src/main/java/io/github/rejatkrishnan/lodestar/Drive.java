@@ -64,6 +64,9 @@ public final class Drive {
     /** False while the robot's tuning does not fit the robot. It then only follows the sticks. */
     boolean trusted = true;
 
+    /** How often somebody has said where the robot is or which way it faces. */
+    int placings;
+
     private boolean looping; // false until the first loop, while the OpMode still says what it wants
     private boolean told; // somebody has said where the robot is or which way it faces
     private boolean assumed; // nobody has, so it is taken to face the same way as the driver
@@ -126,6 +129,7 @@ public final class Drive {
 
     private void placed() {
         told = true;
+        placings++;
         odometry.placed();
         spare.set(estimator.pose().heading);
         lockedHeading = Double.NaN;
@@ -160,6 +164,12 @@ public final class Drive {
     /** True for a moment after a command that drives to a place has done nothing, see {@link #isLost}. */
     public boolean hasRefused() {
         return clock.seconds() - refusedAt < 0.3;
+    }
+
+    /** Why a command that should drive somewhere has not done so, in a word or two for the log, or null. */
+    String failure(Command command) {
+        if (!(command instanceof DriveCommand)) return null;
+        return hasRefused() ? "refused" : follower.gaveUp() ? "gave up" : null;
     }
 
     /** The pose filter, for telemetry. */

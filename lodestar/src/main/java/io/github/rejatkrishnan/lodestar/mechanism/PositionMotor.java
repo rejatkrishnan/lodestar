@@ -121,7 +121,7 @@ public final class PositionMotor extends Mechanism {
         return this;
     }
 
-    /** Top speed and acceleration, in your unit per second and per second squared. */
+    /** Top speed and acceleration, in your unit per second and per second squared. Leave it out to go as fast as the motor can. */
     public PositionMotor speed(double fastest, double acceleration) {
         topSpeed = fastest;
         accel = acceleration;
@@ -204,6 +204,11 @@ public final class PositionMotor extends Mechanism {
         plannedSpeed = speedAhead = extra = 0;
         motion.reset(time, position);
         holding = byHand = false;
+        if (isSetUp() && !modelled && !speedWritten) {
+            // Its numbers were written by hand, but not how fast it may go. That depends on the motor.
+            topSpeed = 0.7 * motors[0].topTicksPerSecond() / Math.abs(ticksPerUnit);
+            accel = 4 * topSpeed;
+        }
         if (kP < 0 && isSetUp()) kP = 6 / topSpeed;
     }
 
@@ -383,8 +388,9 @@ public final class PositionMotor extends Mechanism {
             volts = spring * error + damper * (plannedSpeed - motion.soonSpeed)
                     + kV * plannedSpeed + kA * pushing + 0.9 * kS * friction + hold + extra;
         } else {
+            learnExtra(12 * kP, dt);
             volts = 12 * (kP * (planned - position) + 0.12 * kP * (plannedSpeed - speed)
-                    + 0.5 * plannedSpeed / topSpeed) + hold;
+                    + 0.5 * plannedSpeed / topSpeed) + hold + extra;
         }
         drive(volts, hold, battery);
     }
@@ -399,12 +405,14 @@ public final class PositionMotor extends Mechanism {
     /** Stuck just short of the goal? Then push a little harder, bit by bit, until it gets there. */
     private void learnExtra(double spring, double dt) {
         double missing = goal - position;
+        // As long as nobody has tuned it, this also has to find out how heavy it is.
+        double slowly = modelled ? tolerance : 5 * tolerance, most = modelled ? 2 : 4;
         if (planned != goal) {
             extra *= Math.exp(-5 * dt);
-        } else if (missing * extra < 0) {
+        } else if (modelled && missing * extra < 0) {
             extra = 0; // it went past, so that was too much
-        } else if (Math.abs(missing) > 0.5 * tolerance && Math.abs(speed) < tolerance) {
-            extra = Math.max(-2, Math.min(2, extra + 3 * spring * missing * dt));
+        } else if (Math.abs(missing) > 0.5 * tolerance && Math.abs(speed) < slowly) {
+            extra = Math.max(-most, Math.min(most, extra + 3 * spring * missing * dt));
         }
     }
 

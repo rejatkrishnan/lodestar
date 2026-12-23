@@ -103,4 +103,58 @@ public class CommandTest {
         loops(3);
         assertEquals(Arrays.asList("late", "after"), log);
     }
+
+    /** One that nobody said when to end, like an intake that turns. */
+    private static Command endless(String name) {
+        return new Command() {}.named(name);
+    }
+
+    private static Command never(String name) {
+        return Commands.waitUntil(() -> false).named(name);
+    }
+
+    private void isTold(Command command, String... how) {
+        log.clear();
+        scheduler.start(command);
+        loops(20);
+        scheduler.cancelAll();
+        assertEquals(Arrays.asList(how), log);
+    }
+
+    @Test
+    public void tellsHowEachCommandEnded() {
+        scheduler.watch(new Scheduler.Watcher() {
+            @Override
+            public void began(Command command, boolean group) {}
+
+            @Override
+            public void ended(Command command, boolean group, Scheduler.Ending how) {
+                log.add(command.name() + (group ? "* " : " ") + how);
+            }
+        });
+        isTold(Commands.waitSeconds(0.05).named("short"), "short DONE");
+        isTold(endless("intake"), "intake STOPPED");
+        isTold(never("ball").timeout(0.05), "ball OUT_OF_TIME");
+        isTold(never("ball").until(() -> true), "ball STOPPED");
+        isTold(Commands.waitSeconds(0.05).named("short").timeout(9), "short DONE");
+
+        // What would go on forever is meant to end after its time.
+        isTold(endless("intake").timeout(0.05), "intake DONE");
+        isTold(endless("intake").until(() -> false).timeout(0.05), "intake OUT_OF_TIME");
+        isTold(Commands.together(endless("intake"), never("ball")).timeout(0.05), "intake DONE", "ball OUT_OF_TIME");
+        isTold(Commands.sequence(Commands.waitSeconds(0.02).named("a"), endless("intake")).named("both").timeout(0.05),
+                "a DONE", "intake DONE", "both* DONE");
+        isTold(Commands.sequence(never("ball"), endless("intake")).named("both").timeout(0.05), "ball OUT_OF_TIME",
+                "both* OUT_OF_TIME");
+
+        // The others only go along with the one that counts.
+        isTold(Commands.waitSeconds(0.05).named("drive").with(endless("intake")), "drive DONE", "intake STOPPED");
+        isTold(Commands.race(never("ball"), Commands.waitSeconds(0.05).named("short")), "short DONE", "ball STOPPED");
+        isTold(Commands.either(() -> true, never("yes"), never("no")).timeout(0.05), "yes OUT_OF_TIME");
+
+        // One that starts over on every loop is told once, not every time. Its time limit is how it is meant to end, too.
+        isTold(say("x").named("each").repeatedly().timeout(0.015), "x", "x", "x", "each STOPPED");
+        isTold(never("ball").timeout(0.015).repeatedly().named("cycles").timeout(0.045), "ball OUT_OF_TIME", "ball OUT_OF_TIME",
+                "ball STOPPED", "cycles* DONE");
+    }
 }

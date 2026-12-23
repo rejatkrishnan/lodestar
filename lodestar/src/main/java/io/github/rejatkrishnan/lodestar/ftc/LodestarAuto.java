@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.ftc;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 
 /**
@@ -48,7 +49,9 @@ public abstract class LodestarAuto extends LodestarOpMode {
     public final void prepare() {
         robot().drive.setPose(startPose());
         robot().drive.localization().farthestMove(FARTHEST_MOVE);
-        plan = plan();
+        Command all = plan();
+        if (all == null) throw new IllegalStateException("plan() returned null. It has to return a command, such as sequence(...).");
+        plan = Commands.sequence(all).named("plan"); // so the log says when it is done
     }
 
     @Override

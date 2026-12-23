@@ -40,6 +40,9 @@ final class HeadingFilter {
     /** No robot turns faster than this, in radians per second. */
     private static final double FASTEST = 15;
 
+    /** Up to how many times the expected error an answer fits, and from how many on something must be wrong. */
+    private static final double FITS = 1.5, ODD = 4;
+
     /** Inches that a doubted wheel has to roll without a mistake, and that the other one rolls before it has failed. */
     private static final double TRUSTED_AFTER = 2, FAILED_AFTER = 6;
 
@@ -58,6 +61,7 @@ final class HeadingFilter {
 
     /** How quickly it turned when both last agreed. While the wheels are doubted, that is all there is to go by. */
     private double steadyRate;
+    private double gyroRate; // the same as the gyro said it at its last two answers
     private boolean doubted, mistaken, certain;
     private double doubtedAt;
     private double goneLeft, goneRight, shouldLeft, shouldRight; // inches since the wheels started to turn unlike the gyro
@@ -67,7 +71,8 @@ final class HeadingFilter {
     private double agreedAt = Double.NaN, agreedWheels, agreedGyro;
     private double oddAt = Double.NaN, oddGyro, oddBy; // the last answer that did not fit at all
     private double answer = Double.NaN, answerSince, wheelsThen; // the last new answer, and what the wheels said to that
-    private boolean lost = true, askNow;
+    private boolean lost = true, askNow, fits;
+    private double off = Double.NaN;
 
     /** Counts what the wheels did in one loop: how far the left and the right one rolled, and what turn that makes. */
     void roll(double now, double dt, double left, double right, double turn, double width) {
@@ -75,10 +80,7 @@ final class HeadingFilter {
         turned += Math.abs(turn);
         double rate = turn / dt;
         noise = 0.1 + (0.002 + 0.002 * Math.abs(turnRate)) / dt;
-        if (!lost && !doubted && oddBy == 0 && Math.abs(rate - turnRate) > SUDDEN * dt + noise) {
-            doubt(now, turnRate);
-            this.left = this.right = 0;
-        }
+        if (!lost && !doubted && oddBy == 0 && Math.abs(rate - turnRate) > SUDDEN * dt + noise) doubt(now, turnRate);
         this.left += left;
         this.right += right;
         this.width = width;
@@ -137,6 +139,19 @@ final class HeadingFilter {
     }
 
     /**
+     * What the wheels had counted too much at the last answer, on top of what was known before, if the gyro is right. NaN
+     * if there was no answer, or one so odd that the gyro has to say it again.
+     */
+    double off() {
+        return off;
+    }
+
+    /** Whether the last answer fits what the wheels say. If not, a wheel may just have begun to go wrong. */
+    boolean fits() {
+        return fits;
+    }
+
+    /**
      * Compares the two.
      *
      * @param wheelsSay the heading in radians as the wheels count it
@@ -154,6 +169,7 @@ final class HeadingFilter {
         askedAt = now;
         slipped = turned = madeUp = 0;
         askNow = false;
+        off = Double.NaN;
         if (Double.isNaN(gyroSays)) {
             if (now - answeredAt > SILENCE) restart();
             return wheels;
@@ -170,13 +186,13 @@ final class HeadingFilter {
             return wheels;
         }
         double late = LATE * (doubted ? steadyRate / 2 : turnRate), unsure = NOISE * NOISE + late * late;
-        double apart = wheelsSay - gyroSays;
+        double apart = wheelsSay - gyroSays, turn = gyroSays - agreedGyro, time = now - agreedAt;
         if (lost) {
             follow(apart, unsure);
-            steadyRate = turnRate;
         } else {
             double surprise = apart - (wheels - gyro), sum = ww - 2 * wg + gg + unsure;
-            if (surprise * surprise > 16 * sum) {
+            fits = surprise * surprise < FITS * FITS * sum;
+            if (surprise * surprise > ODD * ODD * sum) {
                 // Is it still true one loop later?
                 boolean again = oddBy * surprise > 0 && Math.abs(surprise) > 0.5 * Math.abs(oddBy);
                 double rate = (gyroSays - oddGyro) / (now - oddAt);
@@ -185,23 +201,32 @@ final class HeadingFilter {
                 oddBy = surprise;
                 askNow = true;
                 if (!again) return wheels;
-                double turn = (steadyRate + rate) / 2 * (now - agreedAt); // as far as anybody can know
-                if (gyroRestarted(turn, wheelsSay - agreedWheels, gyroSays, now - agreedAt)) {
+                // A wheel may have been wrong for a while before anybody noticed. Then the gyro knows better how quickly
+                // the robot turned.
+                double byWheels = wheelsSay - agreedWheels;
+                if (gyroRestarted((steadyRate + rate) / 2 * time, byWheels, gyroSays, time)
+                        && gyroRestarted((gyroRate + rate) / 2 * time, byWheels, gyroSays, time)) {
                     follow(apart, unsure);
-                    steadyRate = turnRate;
                     doubted = false;
                 } else {
+                    off = surprise;
+                    gyroRate = turn / time;
                     learn(surprise, sum, surprise * surprise);
+                    if (doubted && !mistaken) countAgain();
                     doubt(now, rate);
-                    certain = true;
-                    startOver(true);
-                    findWrongSide(gyroSays - agreedGyro);
+                    mistaken = certain = true;
+                    mistakes++;
+                    findWrongSide(turn);
                 }
             } else {
+                off = surprise;
+                gyroRate = turn / time;
                 learn(surprise, sum, 0);
                 boolean known = !doubted || agreedAt >= doubtedAt; // how quickly the robot turns now
-                if (known) steadyRate = (gyroSays - agreedGyro) / (now - agreedAt);
-                if (doubted) watchWheels(known, steadyRate * dt);
+                if (known) steadyRate = gyroRate;
+                if (doubted) watchWheels(known, turn);
+                else if (fits) countAgain();
+                else findWrongSide(turn);
             }
         }
         oddBy = 0;
@@ -226,6 +251,10 @@ final class HeadingFilter {
     private void startOver(boolean wrong) {
         mistaken = wrong;
         if (wrong) mistakes++;
+        countAgain();
+    }
+
+    private void countAgain() {
         goneLeft = goneRight = shouldLeft = shouldRight = 0;
     }
 
@@ -278,5 +307,8 @@ final class HeadingFilter {
         gg = ww + unsure;
         gc = wc;
         lost = false;
+        fits = true;
+        off = 0;
+        steadyRate = gyroRate = turnRate;
     }
 }

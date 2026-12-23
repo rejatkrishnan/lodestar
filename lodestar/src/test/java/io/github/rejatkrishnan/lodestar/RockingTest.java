@@ -99,6 +99,36 @@ public class RockingTest {
         assertTrue("the motors stop " + quiet + " s after it arrives", quiet < 0.4);
     }
 
+    /** Turning on the spot, a tall robot has to brake in time, too, and not wag its head afterwards. */
+    @Test
+    public void turnsOnTheSpotWithoutGoingTooFar() {
+        for (double[] kind : ROBOTS) {
+            SimHardware hardware = new SimHardware(tall(kind), 5);
+            TestRobot robot = new TestRobot(false, false);
+            hardware.saveCalibration(TestRobot.tune(robot, hardware).result());
+            robot.connect(hardware);
+            hardware.place(START);
+            robot.drive.setPose(START);
+            for (double heading : new double[] {0, 90, -80, 0}) {
+                double from = hardware.sim.truePose().headingDegrees();
+                robot.run(robot.drive.turnTo(heading));
+                double way = Math.signum(Math.IEEEremainder(heading - from, 360)), tooFar = 0, there = 0, lastPower = 0;
+                for (double t = 0; t < 2.5; t += LOOP) {
+                    robot.loop();
+                    hardware.advance(LOOP);
+                    double left = way * Math.IEEEremainder(heading - hardware.sim.truePose().headingDegrees(), 360);
+                    if (Math.abs(left) < 90) tooFar = Math.max(tooFar, -left);
+                    if (Math.abs(left) > 1.5) there = t;
+                    for (double p : robot.drive.lastPowers()) if (p != 0) lastPower = t;
+                }
+                assertEquals("turned too far", 0, tooFar, 2);
+                double least = Math.abs(Math.IEEEremainder(heading - from, 360)) > 135 ? 1.2 : 0.8;
+                assertTrue("took " + there + " s", there < least);
+                assertTrue("the motors worked for " + lastPower + " s", lastPower < least + 0.4);
+            }
+        }
+    }
+
     /** How much the speed swings around its average over one swing, in in/s. */
     private static double swing(List<Twist> speeds) {
         int half = (int) Math.round(0.045 / LOOP), n = 0;

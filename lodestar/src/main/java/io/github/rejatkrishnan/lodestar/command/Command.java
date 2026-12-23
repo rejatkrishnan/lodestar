@@ -32,6 +32,21 @@ public abstract class Command {
     private double startTime;
     private boolean running;
 
+    /** True while only a group's own name says what this is, such as "sequence". What is in it says more. */
+    private boolean nameless;
+
+    /** True if it runs other commands, and nothing else. */
+    private boolean group;
+
+    /** True while it starts over and over, which is not worth a word in the log. */
+    boolean quiet;
+
+    /** True if it was ended because its time was up. */
+    boolean late;
+
+    /** True if nobody wrote when this command is done. */
+    boolean endless;
+
     /** Called once when the command begins. */
     protected void start() {}
 
@@ -40,7 +55,13 @@ public abstract class Command {
 
     /** Return true when the command is finished. It is checked after every {@link #run}. */
     protected boolean isDone() {
+        endless = true;
         return false;
+    }
+
+    /** True if it would go on forever from here. Then a time limit is not too short for it, but how it is meant to end. */
+    boolean isEndless() {
+        return endless;
     }
 
     /**
@@ -73,10 +94,17 @@ public abstract class Command {
         return needs;
     }
 
-    /** Gives the command a name for telemetry. */
+    /** Gives the command a name for telemetry and for the log. */
     public final Command named(String newName) {
         name = newName;
+        nameless = false;
         return this;
+    }
+
+    /** What a command that only runs others is called until the team gives it a name. */
+    final void groupNamed(String kind) {
+        name = kind;
+        group = nameless = true;
     }
 
     public final String name() {
@@ -146,6 +174,8 @@ public abstract class Command {
         scheduler = owner;
         startTime = owner.time();
         running = true;
+        late = false;
+        if (!nameless && !quiet) owner.tellBegan(this, group);
         start();
     }
 
@@ -158,7 +188,16 @@ public abstract class Command {
     final void finish(boolean interrupted) {
         if (!running) return;
         running = false;
+        Scheduler.Ending how = late && !isEndless() ? Scheduler.Ending.OUT_OF_TIME
+                : late || !interrupted ? Scheduler.Ending.DONE : Scheduler.Ending.STOPPED;
         end(interrupted);
+        if (!nameless && !quiet) scheduler.tellEnded(this, group, how);
+    }
+
+    /** Ends a command inside this one early, for the same reason as this one. */
+    final void cut(Command child) {
+        child.late = late;
+        child.finish(true);
     }
 
     /** True between start and end. */

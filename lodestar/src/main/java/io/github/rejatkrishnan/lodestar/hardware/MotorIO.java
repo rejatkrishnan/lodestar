@@ -26,4 +26,9 @@ public interface MotorIO {
 
     /** Encoder speed in ticks per second. */
     double ticksPerSecond();
+
+    /** About how fast the encoder turns at full power. Gears do not matter, because the encoder sits on the motor itself. */
+    default double topTicksPerSecond() {
+        return 2400;
+    }
 }

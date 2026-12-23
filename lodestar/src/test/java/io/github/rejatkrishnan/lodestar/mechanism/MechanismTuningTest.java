@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.SlowHub;
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
@@ -177,6 +178,37 @@ public class MechanismTuningTest {
             robot.lift.aim(15);
             for (int i = 0; i < 200; i++) loopOnce();
             assertEquals(15 * 132, lift.truePosition(), 60);
+        }
+    }
+
+    /** Its gears and its limits are written in the code, and nothing else. Its speed then comes from its motor. */
+    @Test
+    public void movesCalmlyBeforeAnybodyTunesIt() {
+        for (double pull : new double[] {-0.05, -0.2}) {
+            build();
+            robot = new Robot();
+            robot.arm.ticksPerUnit(6).reversed().limits(-20, 100);
+            robot.turret.ticksPerUnit(8).limits(-150, 150);
+            robot.connect(hardware);
+            SimMotor arm = hardware.simMotor("arm"), turret = hardware.simMotor("turret");
+            arm.pull = pull;
+            View now = new View();
+            int swings = 0;
+            double latest = 0;
+            for (double goal : new double[] {80, 10}) {
+                robot.arm.aim(goal);
+                robot.turret.aim(goal - 45);
+                for (int i = 0; i < 250; i++) {
+                    loopOnce();
+                    robot.arm.doView(now);
+                    if (Math.abs(now.power) < 0.3) continue;
+                    if (now.power * latest < 0) swings++;
+                    latest = now.power;
+                }
+                assertEquals("pull " + pull, goal, arm.truePosition() / -6, 3);
+                assertEquals(goal - 45, turret.truePosition() / 8, 2);
+            }
+            assertTrue("its power changed sides " + swings + " times", swings < 6);
         }
     }
 

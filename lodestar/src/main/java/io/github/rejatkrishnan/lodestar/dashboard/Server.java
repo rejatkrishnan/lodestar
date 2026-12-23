@@ -16,7 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** A very small web server: the dashboard with its live stream, the path maker, and the addresses that take what they send. */
+/** A very small web server: the pages, the dashboard's live stream, and the addresses that take what the pages send. */
 final class Server {
     interface Receiver {
         /** Takes a change. Returns what to tell the page, or null when all is well. */
@@ -24,6 +24,9 @@ final class Server {
 
         /** Answers the path maker. */
         String paths(String what, Map<String, String> form) throws Refused;
+
+        /** Answers the page about the last runs. It names one of them, or sends the log of a run itself. */
+        String runs(String what, String name, String log) throws Refused;
     }
 
     /** Says why something was not done. */
@@ -36,8 +39,8 @@ final class Server {
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private static final int MOST_CONNECTIONS = 24;
 
-    /** So many bytes a page may send: a change, or a whole file of code. */
-    private static final int CHANGE = 4096, CODE = 4 << 20;
+    /** So many bytes a page may send: a change, a whole file of code, or the log of a run. */
+    private static final int CHANGE = 4096, CODE = 4 << 20, LOG = 12 << 20;
 
     private final ServerSocket socket;
     private final Hub hub;
@@ -102,27 +105,33 @@ final class Server {
                 reply(out, "200 OK", "text/html; charset=utf-8", page("dashboard.html"));
             } else if (parts[0].equals("GET") && address.equals("/paths")) {
                 reply(out, "200 OK", "text/html; charset=utf-8", page("paths.html"));
+            } else if (parts[0].equals("GET") && address.equals("/runs")) {
+                reply(out, "200 OK", "text/html; charset=utf-8", page("runs.html"));
             } else if (parts[0].equals("GET") && address.equals("/events")) {
                 stream(out);
-            } else if (parts[0].equals("POST") && (address.equals("/do") || address.startsWith("/paths/"))) {
+            } else if (parts[0].equals("POST")
+                    && (address.equals("/do") || address.startsWith("/paths/") || address.startsWith("/runs/"))) {
                 // Browsers do not let other web sites add this header, so only our own pages can change things.
                 if (!"1".equals(headers.get("x-lodestar"))) {
                     reply(out, "403 Forbidden", "text/plain", "Only the dashboard may do this.".getBytes(UTF8));
                     return;
                 }
-                boolean change = address.equals("/do");
+                boolean change = address.equals("/do"), log = address.equals("/runs/open");
                 int length = Integer.parseInt(headers.getOrDefault("content-length", "0"));
-                if (length < 0 || length > (change ? CHANGE : CODE)) {
+                if (length < 0 || length > (change ? CHANGE : log ? LOG : CODE)) {
                     reply(out, "413 Too Large", "text/plain", "That is too much text.".getBytes(UTF8));
                     return;
                 }
-                Map<String, String> form = form(read(in, length));
+                String body = read(in, length);
+                Map<String, String> form = form(log ? "" : body);
                 try {
                     String answer = "ok";
                     if (change) {
                         String problem = receiver.receive(form.getOrDefault("action", ""), form.getOrDefault("name", ""),
                                 form.getOrDefault("value", ""));
                         if (problem != null) throw new Refused(problem);
+                    } else if (address.startsWith("/runs/")) {
+                        answer = receiver.runs(address.substring("/runs/".length()), form.getOrDefault("name", ""), log ? body : "");
                     } else {
                         answer = receiver.paths(address.substring("/paths/".length()), form);
                     }

@@ -35,7 +35,8 @@ public final class WheelOdometry implements Odometry {
     // Three wheels with a gyro
     private final HeadingFilter filter;
     private double wrong; // what the wheels have counted too much. The heading no longer has it in it
-    private double askedX, askedY; // where the robot was when that was found out
+    private double askedX, askedY; // where the robot was at the gyro's last answer
+    private double lastOff, bentX, bentY, spunX, spunY; // what that answer said, too, but was not certain yet
     private double otherX, otherY; // how much further it would be if the other forward wheel were the wrong one
     private int wrongSide, mistakes;
 
@@ -210,15 +211,21 @@ public final class WheelOdometry implements Odometry {
     private void askGyro(double now) {
         double before = wrong;
         wrong = filter.ask(now, heading + wrong, gyro.getAsDouble());
-        double madeUp = wrong - before;
-        heading -= madeUp;
-        // The heading went wrong little by little on the way here, so the way is turned by half of it.
-        double cos = Math.cos(madeUp / 2), sin = Math.sin(madeUp / 2), wayX = x - askedX, wayY = y - askedY;
+        double off = filter.off();
+        if (Double.isNaN(off)) return;
+        // The heading went wrong little by little, so each part of the way is turned by what it was wrong in the middle.
+        double middle = (lastOff + off) / 2, cos = Math.cos(middle), sin = Math.sin(middle);
+        double wayX = x - askedX, wayY = y - askedY;
+        bentX += wayX * cos + wayY * sin - wayX;
+        bentY += wayY * cos - wayX * sin - wayY;
         // A turn that is not real also moves the position, because the wheels are not in the middle of the robot.
-        double tooFar = -rollingWheel() * madeUp, tooLeft = calibration.strafeForward * madeUp;
-        double c = Math.cos(heading), s = Math.sin(heading);
-        x = askedX + wayX * cos + wayY * sin + tooFar * c - tooLeft * s;
-        y = askedY - wayX * sin + wayY * cos + tooFar * s + tooLeft * c;
+        spunX += (off - lastOff) * Math.cos(heading - off);
+        spunY += (off - lastOff) * Math.sin(heading - off);
+        double madeUp = wrong - before, part = off == 0 ? 0 : madeUp / off; // how much of that is certain
+        double tooFar = -rollingWheel(), tooLeft = calibration.strafeForward;
+        x += part * (bentX + tooFar * spunX - tooLeft * spunY);
+        y += part * (bentY + tooFar * spunY + tooLeft * spunX);
+        heading -= madeUp;
 
         int side = filter.wrongSide();
         if (filter.mistakes() != mistakes) {
@@ -230,11 +237,18 @@ public final class WheelOdometry implements Odometry {
         }
         mistakes = filter.mistakes();
         wrongSide = side;
-        double other = (calibration.forwardLeft - calibration.forwardRightLeft) * madeUp;
-        otherX += other * c;
-        otherY += other * s;
+        double other = (calibration.forwardLeft - calibration.forwardRightLeft) * part;
+        otherX += other * spunX;
+        otherY += other * spunY;
         askedX = x;
         askedY = y;
+        // The rest may turn out to be true at the next answer.
+        double rest = filter.fits() ? 0 : 1 - part;
+        lastOff = rest * off;
+        bentX *= rest;
+        bentY *= rest;
+        spunX *= rest;
+        spunY *= rest;
     }
 
     /** Where the forward wheel is that can be trusted. If nobody knows which one is wrong, both are to blame. */

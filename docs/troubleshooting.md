@@ -1,5 +1,7 @@
 # Troubleshooting
 
+Did something go wrong while the robot drove? First [see what the robot did](#see-what-the-robot-did). That page often names the reason.
+
 ## Getting it to build
 
 | You see | Do this |
@@ -50,7 +52,7 @@
 | does not move in an autonomous or in Test Path | Read the first line on the Driver Station. The robot has not been tuned, or its odometry has changed since. |
 | stops in the right place on the dashboard but the wrong place on the floor | [Correct the distance](tuning.md#correct-the-distance). Check that the odometry wheels keep touching the floor. |
 | ends every path turned a little | An odometry wheel is loose. |
-| misses every place to the same side, further each time | Nobody may touch the robot after READY. Look at `gyroError` in [the table of that run](#see-what-the-robot-did): more than 0.1 means that the gyro had calibrated wrongly. Lodestar corrects that from the first stop on. |
+| misses every place to the same side, further each time | Nobody may touch the robot after READY. [The page of that run](runs.md) says so if the gyro had calibrated wrongly. Lodestar corrects that from the first stop on. |
 | is turned more and more the longer it drives | [Make the heading exact](tuning.md#make-the-heading-exact). |
 | was good last week | Tune again. A new battery, wheel or 5 more pounds changes the numbers. |
 | starts an autonomous by driving the wrong way | The robot is not where `startPose()` says. |
@@ -65,7 +67,7 @@
 | The encoder did not count | The encoder cable must be in the port of the first motor you list. |
 | The measurements did not agree with each other | A loose belt, chain or set screw. |
 | A lift is off after someone moved it by hand before INIT | Start it with `lift.homeAgainstStop(-0.3, 0)`. |
-| It shakes when it holds | Lower **Stiffness** on the dashboard. |
+| It shakes | Run **Lodestar 5: Tune Mechanisms**. If it still shakes, lower **Stiffness** on the dashboard. |
 
 ## Cameras
 
@@ -102,17 +104,8 @@
 
 ## See what the robot did
 
-The robot keeps a table of each of its last 12 runs: where it was on every loop, where it wanted to be, what it sent to
-the motors, and what each mechanism did, such as a flywheel's speed, its goal and its power. Auto Tune keeps its raw
-measurements the same way.
+After a run, open <http://192.168.43.1:8888/runs>. It says in words what went wrong and what to do, and shows every moment of the run
+on the field. [How to read it](runs.md).
 
-- `odometryRead` is 0 where a reading failed.
-- `gyroError` is how many degrees per second the gyro was found to count too much. It is already left out of the heading.
-- The columns that end in `Ms` say what took the time in each loop.
-- The title of the last column says which version of Lodestar the robot ran.
-
-With the robot connected in Android Studio, open **View > Tool Windows > Device Explorer** and go to
-`sdcard/FIRST/lodestar/logs`. The files open in any spreadsheet.
-
-Still stuck? [Open an issue](https://github.com/rejatkrishnan/lodestar/issues) with the message, your `Robot.java` and
-the newest of those files.
+Still stuck? [Open an issue](https://github.com/rejatkrishnan/lodestar/issues) with the message, your `Robot.java` and the run.
+**Save as CSV** on that page gives you the file.

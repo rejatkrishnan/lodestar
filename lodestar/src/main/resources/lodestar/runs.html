@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lodestar runs</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f3f2ee; --card: #ffffff; --line: #dcdad2; --ink: #1b1a17; --soft: #6a675e; --faint: #98948a;
+  --tile: #e9e7e0; --tile-line: #d8d5cb; --pick: #fdeee4;
+  --s1: #257de0; --s2: #f47230; --good: #0aac23; --warn: #b97a00; --bad: #dc3c3d;
+  --red: #d8494a; --blue: #2f74cf; --yellow: #d79a00; --gray: #97938a; --white: #ffffff;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Roboto Mono", monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #121210; --card: #1b1b19; --line: #32312d; --ink: #f0eee7; --soft: #a5a196; --faint: #75726a;
+  --tile: #22221f; --tile-line: #2f2e2a; --pick: #33251c;
+  --s1: #338ced; --s2: #e76624; --warn: #fbb315; --bad: #e5605f;
+  --red: #e5605f; --blue: #4c93ea; --yellow: #d9a31c; --gray: #7d796f; --white: #e8e6df;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+header h1 { font-size: 15px; font-weight: 650; margin: 0; letter-spacing: .01em; }
+header h1 small { font-size: 12px; font-weight: 400; color: var(--soft); letter-spacing: 0; }
+header nav { display: flex; gap: 4px; }
+header nav a { color: var(--soft); text-decoration: none; padding: 4px 9px; border-radius: 6px; }
+header nav a:hover { color: var(--ink); }
+header nav a[aria-current] { color: var(--ink); background: var(--tile); }
+.grow { flex: 1; }
+main { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(0, 7fr); gap: 14px; padding: 14px 16px 28px; max-width: 1700px; margin: 0 auto; align-items: start; }
+#left { position: sticky; top: 14px; }
+#right { display: grid; gap: 14px; min-width: 0; }
+@media (max-width: 940px) { main { grid-template-columns: minmax(0, 1fr); padding: 10px; } #left, #right { display: contents; } #wrong { order: -1; } }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+h2 { font-size: 13px; font-weight: 650; margin: 0 0 8px; overflow-wrap: anywhere; }
+h3 { font-size: 13px; font-weight: 600; margin: 0; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row.between { justify-content: space-between; }
+.note { color: var(--soft); font-size: 12.5px; margin: 0; }
+button, .button { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+button:hover:enabled, .button:hover { border-color: var(--soft); }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible, .button:focus-within { outline: 2px solid var(--s1); outline-offset: 1px; }
+button.main { background: var(--ink); color: var(--card); border-color: var(--ink); }
+button:disabled { opacity: .45; cursor: default; }
+button.small { padding: 2px 8px; font-size: 12.5px; }
+select { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; max-width: 300px; }
+canvas { display: block; width: 100%; }
+.hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+code { font: 12.5px var(--mono); background: var(--tile); border-radius: 4px; padding: 0 4px; overflow-wrap: anywhere; }
+kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+
+#none { max-width: 620px; margin: 48px auto; padding: 0 16px; }
+#none section { padding: 22px 26px; }
+#none h2 { font-size: 17px; }
+
+.keys { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 8px 0; color: var(--soft); font-size: 12.5px; }
+.keys span { display: inline-flex; align-items: center; gap: 6px; }
+.keys i { width: 18px; border-top: 2px solid var(--s1); border-radius: 2px; }
+.keys i.plan { border-top: 6px solid color-mix(in srgb, var(--s2) 50%, transparent); }
+.keys i.true { border-color: var(--gray); }
+#player { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center; }
+#player button { min-width: 68px; }
+#slide { width: 100%; accent-color: var(--s1); margin: 0; }
+#clock { font: 600 14px var(--mono); font-variant-numeric: tabular-nums; min-width: 66px; text-align: right; }
+#pace { padding: 4px 4px; }
+#place { font: 12.5px var(--mono); font-variant-numeric: tabular-nums; color: var(--soft); margin-top: 8px; white-space: pre-wrap; }
+#doing { min-height: 2.8em; overflow-wrap: anywhere; margin-bottom: 6px; }
+
+#findings { display: grid; }
+.finding { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 10px; padding: 10px 8px; margin: 0 -8px; border-top: 1px solid var(--line); }
+.finding:first-child { border-top: 0; padding-top: 4px; }
+.finding.fine { padding: 2px 8px; }
+.finding.picked { background: var(--pick); border-radius: 6px; border-top-color: transparent; }
+.finding p { margin: 0; overflow-wrap: anywhere; }
+.finding .what { font-weight: 600; }
+.finding .advice { color: var(--soft); margin-top: 2px; }
+.finding .kind { font-size: 12px; color: var(--soft); }
+.finding .places { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.badge { display: inline-flex; width: 20px; height: 20px; border-radius: 50%; align-items: center; justify-content: center; font: 700 11.5px system-ui, sans-serif; color: var(--card); background: var(--soft); margin-top: 1px; }
+.bad .badge { background: var(--bad); } .look .badge { background: var(--warn); } .fine .badge { background: var(--good); }
+
+.stats { display: flex; flex-wrap: wrap; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.stats div { background: var(--card); padding: 8px 10px; flex: 1 1 22%; min-width: 118px; }
+.stats span { display: block; font-size: 12px; color: var(--soft); }
+.stats b { font: 600 17px/1.25 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stats b small, .stats em { font: 400 11.5px system-ui, sans-serif; color: var(--soft); }
+.stats em { display: block; }
+
+#axis { position: sticky; top: 0; z-index: 3; background: var(--card); padding-top: 4px; }
+#charts { position: relative; cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.title { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 12px; }
+.title h3, .values { position: relative; z-index: 2; background: var(--card); padding: 0 6px 0 0; }
+.values { padding: 0 0 0 6px; }
+.title h3 small { font-weight: 400; font-size: 12px; color: var(--soft); }
+.values { font: 12.5px var(--mono); font-variant-numeric: tabular-nums; color: var(--soft); white-space: nowrap; }
+.values i { display: inline-block; width: 12px; border-top: 2px solid var(--s1); vertical-align: middle; margin: 0 5px 2px 12px; }
+.values i.b { border-color: var(--s2); }
+.values b { font-weight: 600; color: var(--ink); }
+.plot { position: relative; }
+.plot u { position: absolute; left: 0; top: 0; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--s1); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
+.plot u.b { background: var(--s2); }
+#cross { position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--ink); opacity: .55; pointer-events: none; z-index: 1; }
+#band { position: absolute; top: 0; bottom: 0; background: var(--s1); opacity: .14; pointer-events: none; z-index: 2; }
+#tip { position: fixed; z-index: 9; pointer-events: none; max-width: 340px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; font-size: 12.5px; box-shadow: 0 3px 12px #0002; }
+#tip small { display: block; color: var(--soft); font-size: 12px; }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th { text-align: right; font-weight: 400; font-size: 12px; color: var(--soft); padding: 0 8px 4px; white-space: nowrap; vertical-align: bottom; }
+td { text-align: right; padding: 5px 8px; border-top: 1px solid var(--line); white-space: nowrap; font: 12.5px var(--mono); }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+td:first-child { font: inherit; white-space: normal; min-width: 150px; }
+td button { border: 0; background: none; padding: 0; text-align: left; }
+td button:hover:enabled { text-decoration: underline; }
+td small { color: var(--soft); font: 12px system-ui, sans-serif; }
+
+#robot { display: grid; grid-template-columns: repeat(2, minmax(0, 170px)); gap: 10px; margin-top: 10px; }
+#robot div { border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px 9px; }
+#robot span { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--soft); }
+#robot b { font: 600 14px var(--mono); color: var(--ink); }
+#robot i { display: block; height: 5px; border-radius: 0 3px 3px 0; background: var(--s1); margin-top: 6px; }
+
+#say { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80vw; z-index: 10; }
+#say.show { opacity: 1; }
+body.over::after { content: "Drop the file of a run here"; position: fixed; inset: 10px; border: 2px dashed var(--s1); border-radius: 12px; background: color-mix(in srgb, var(--card) 88%, transparent); display: grid; place-items: center; font-size: 20px; z-index: 11; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lodestar <small>{version}</small></h1>
+  <nav><a href="/">Dashboard</a><a href="/paths">Paths</a><a href="/runs" aria-current="page">Runs</a></nav>
+  <select id="run" aria-label="Run" hidden></select>
+  <label class="button">Open a file<input id="file" class="hidden" type="file" accept=".csv,text/csv"></label>
+  <button id="save" hidden>Save as CSV</button>
+  <span class="grow"></span>
+  <button id="theme" title="Light or dark">Theme</button>
+</header>
+<div id="none"><section>
+  <h2>No runs yet</h2>
+  <p id="how"></p>
+  <p class="note">You can also drop the file of a run on this page. They are on the robot in <code>/sdcard/FIRST/lodestar/logs</code>.</p>
+</section></div>
+<main id="page" hidden>
+  <div id="left">
+    <section>
+      <div class="row between"><h2 id="title"></h2>
+        <span class="row"><button id="out" class="small" aria-label="Show more of the field">&minus;</button><button id="in" class="small" aria-label="Look closer at the robot">+</button>
+          <button id="flip" class="small">Blue at the bottom</button></span></div>
+      <canvas id="field" role="img" aria-label="The field with the planned way and the way the robot drove"></canvas>
+      <div class="keys" id="keys"></div>
+      <div id="player"><button id="play" class="main">Play</button>
+        <input id="slide" type="range" min="0" max="1" step="0.01" aria-label="Time">
+        <output id="clock"></output>
+        <select id="pace" aria-label="How fast it plays"><option value="1">1&times;</option><option value="0.5">&frac12;&times;</option><option value="0.25">&frac14;&times;</option><option value="3">3&times;</option></select></div>
+      <div id="place"></div>
+      <div id="doing"></div>
+      <p class="note" id="believed"></p>
+    </section>
+  </div>
+  <div id="right">
+    <section id="wrong"><h2>What went wrong</h2><div id="findings"></div></section>
+    <div class="stats" id="stats"></div>
+    <section>
+      <div class="row between"><h2 style="margin:0">Over time</h2>
+        <span class="row"><span class="note" id="range"></span><button id="wider" class="small" aria-label="Show more time">&minus;</button><button id="closer" class="small" aria-label="Show less time">+</button>
+          <button id="all" class="small">Whole run</button></span></div>
+      <p class="note" style="margin-top:4px">Move over the charts to move the robot. Drag to look closer.</p>
+      <div id="charts"><canvas id="axis"></canvas><div id="rows"></div><div id="cross"></div><div id="band" hidden></div></div>
+    </section>
+    <section id="drivesbox"><h2>Drives</h2><div class="scroll"><table>
+      <thead><tr><th>Click one to look at it</th><th>began</th><th>length</th><th>took</th><th>planned</th><th>furthest<br>from the path</th><th>stopped<br>off by</th></tr></thead>
+      <tbody id="drives"></tbody></table></div></section>
+    <section id="wheelsbox"><h2>Drive wheels, seen from above</h2>
+      <p class="note">How hard each wheel pushed, compared with the average of all four. A wheel far below the others may have a loose set screw, a bad cable or too little weight on it.</p>
+      <div id="robot"></div></section>
+  </div>
+</main>
+<div id="tip" hidden></div>
+<div id="say" role="status"></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const make = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e; };
+const num = (v, digits = 1) => Number.isFinite(v) ? (+v.toFixed(digits) || 0).toFixed(digits).replace('-', '\u2212') : '\u2013';
+const HALF = 72, RAD = Math.PI / 180;
+const IDLE = 0, PATH = 1, HOLD = 2; // what the drive was doing
+
+let run = null; // the open run, see prepare()
+let view = { from: 0, to: 1 }, at = 0, picked = -1; // the seconds that the charts show, the row under the mouse, and the finding that was clicked
+let zoom = 1, flipped = false, playing = false, lastFrame = 0, waiting = false, stale = true;
+
+// ---- Theme -----------------------------------------------------------------
+const prefers = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+let theme = prefers;
+try { theme = localStorage.getItem('lodestar-theme') || prefers; } catch (e) {}
+function paint() { document.documentElement.dataset.theme = theme; redraw(); }
+$('theme').onclick = () => { theme = theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('lodestar-theme', theme); } catch (e) {} paint(); };
+
+// ---- Asking the program behind this page --------------------------------------
+let sayTimer;
+function say(what) { $('say').textContent = what; $('say').classList.add('show'); clearTimeout(sayTimer); sayTimer = setTimeout(() => $('say').classList.remove('show'), 4200); }
+/** Asks for something about a run by its name, or sends the log of one. Throws an Error with what to tell people. */
+async function ask(what, name, log) {
+  let answer;
+  try {
+    answer = await fetch('/runs/' + what, { method: 'POST', headers: { 'X-Lodestar': '1' }, body: log === undefined ? new URLSearchParams({ name }) : new Blob([log]) });
+  } catch (e) { throw new Error('No answer. Is the robot or the simulator still on?'); }
+  const text = await answer.text();
+  if (!answer.ok) throw new Error(text);
+  return text;
+}
+/** Says that it is busy if something takes long, such as a long run on a robot. */
+async function patiently(work) {
+  const busy = setTimeout(() => { say('Reading the run\u2026'); clearTimeout(sayTimer); }, 400);
+  try { return await work; } finally { clearTimeout(busy); if ($('say').textContent.startsWith('Reading')) $('say').classList.remove('show'); }
+}
+let names = [], opening = '';
+/** Looks for new runs. A run that has just ended opens by itself, unless somebody looks at an older one. */
+async function refresh() {
+  let list;
+  try { list = JSON.parse(await ask('list')); } catch (e) { return; }
+  const newest = list[0], before = names[0], first = !names.length;
+  if (list.join() !== names.join()) { names = list; choices(); }
+  if (!newest || newest === before || opening) return;
+  const wanted = first && names.find(n => '#' + n === decodeURIComponent(location.hash));
+  if (wanted) open(wanted);
+  else if (!run || run.name === before) { open(newest); if (!first) say('This is the run that just ended.'); }
+  else say('A new run is in the list.');
+}
+async function open(name) {
+  opening = name;
+  try {
+    const [look, log] = await patiently(Promise.all([ask('look', name), ask('read', name)]));
+    if (opening === name) show(name, log, JSON.parse(look));
+  } catch (e) { say(e.message); choices(); }
+  opening = '';
+}
+async function openFile(file) {
+  try {
+    if (file.size > 12e6) throw new Error('This file is too large for the log of a run.');
+    const log = await file.text();
+    show(file.name.replace(/\.csv$/i, ''), log, JSON.parse(await patiently(ask('open', '', log))));
+  } catch (e) { say(e.message); }
+}
+/** "2026-12-23-10-28-11-RED-far-side-run" is the RED far side of today at 10:28. */
+function choices() {
+  const groups = new Map(), all = run && !names.includes(run.name) ? [run.name, ...names] : names, today = new Date().toDateString();
+  for (const name of all) {
+    const m = /^(\d+)-(\d+)-(\d+)-(\d+)-(\d+)-(\d+)-?(.*?)-?run$/.exec(name), when = m && names.includes(name) && new Date(m[1], m[2] - 1, m[3], m[4], m[5], m[6]);
+    const day = !when ? 'From this computer' : when.toDateString() === today ? 'Today' : when.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    const text = when ? when.toLocaleTimeString() + '  ' + m[7].replace(/-/g, ' ') : name;
+    if (!groups.has(day)) groups.set(day, make('optgroup', { label: day }));
+    groups.get(day).append(new Option(text, name, false, run && run.name === name));
+  }
+  $('run').replaceChildren(...groups.values());
+  $('run').hidden = !all.length;
+}
+
+// ---- Reading a log ---------------------------------------------------------------
+function cells(line) {
+  if (!line.includes('"')) return line.split(',');
+  const all = []; let from = 0, quoted = false;
+  for (let i = 0; i <= line.length; i++) {
+    if (line[i] === '"') quoted = !quoted;
+    else if (i === line.length || line[i] === ',' && !quoted) { all.push(line.slice(from, i)); from = i + 1; }
+  }
+  return all;
+}
+/** The numbers of a log by their titles. It leaves out lines that are not whole, because the report does so too, and names places by their rows. */
+function table(text) {
+  const lines = text.split('\n'), titles = cells(lines[0].replace(/^\uFEFF/, '')).map(t => t.trim());
+  const columns = titles.map(() => new Float32Array(lines.length)); let rows = 0;
+  for (let i = 1; i < lines.length; i++) {
+    const row = cells(lines[i]); if (row.length < Math.min(titles.length, 20)) continue;
+    for (let k = 0; k < titles.length; k++) { const cell = row[k] === undefined ? '' : row[k].trim(); columns[k][rows] = cell === '' ? NaN : +cell; }
+    if (columns[0][rows] === columns[0][rows]) rows++;
+  }
+  return { rows, has: title => titles.includes(title), of: (title, otherwise = 0) => titles.includes(title) ? columns[titles.indexOf(title)].subarray(0, rows) : new Float32Array(rows).fill(otherwise) };
+}
+const turn = degrees => { const a = degrees % 360; return a > 180 ? a - 360 : a < -180 ? a + 360 : a; };
+/** Shorter names for the drives in a text: "path to (40, -40)" instead of the whole path. */
+const brief = text => text
+  .replace(/(?:follow Path \([^)]*\)|go) to \(([^,)]*), ([^,)]*), [^)]*\)(, \d+ in)?/g, (all, x, y) => (all[0] === 'f' ? 'path' : 'go') + ' to (' + num(+x, 0) + ', ' + num(+y, 0) + ')')
+  .replace(/(^|[ (])-(?=[\d.])/g, '$1\u2212');
+/** Everything the page shows about a run, row by row. */
+function prepare(name, log, report) {
+  const all = table(log), n = all.rows, seconds = all.of('seconds');
+  if (n !== report.rows) throw new Error('This page could not read the log.');
+  const r = { name, log, report, n, first: report.start, last: report.last, t: new Float32Array(n), dt: new Float32Array(n) };
+  for (let i = 0; i < n; i++) { r.t[i] = seconds[i] - seconds[report.start]; r.dt[i] = i > report.start + 1 ? 1000 * (seconds[i] - seconds[i - 1]) : NaN; }
+  for (const [mine, title] of Object.entries({ x: 'x', y: 'y', heading: 'heading', mode: 'mode', tx: 'targetX', ty: 'targetY', th: 'targetHeading', left: 'distanceLeft', volts: 'volts' })) r[mine] = all.of(title);
+  r.truth = all.has('realX') && { x: all.of('realX'), y: all.of('realY'), heading: all.of('realHeading') };
+  r.speed = new Float32Array(n); r.wanted = new Float32Array(n); r.off = new Float32Array(n); r.turned = new Float32Array(n); r.power = new Float32Array(n);
+  const ahead = all.of('forwardSpeed'), aside = all.of('leftSpeed'), wanted = all.of('targetSpeed', NaN), off = all.of('positionError', NaN), turned = all.of('headingError', NaN);
+  const wheels = ['frontLeft', 'frontRight', 'backLeft', 'backRight'].map(w => all.of(w));
+  let there = false; // on a path, or at the place that it drives straight to. On the way to such a place it is not off yet.
+  for (let i = 0; i < n; i++) {
+    const m = r.mode[i];
+    if (m === HOLD && i && r.mode[i - 1] === HOLD && (Math.hypot(r.tx[i] - r.tx[i - 1], r.ty[i] - r.ty[i - 1]) > .1 || Math.abs(turn(r.th[i] - r.th[i - 1])) > 1)) there = false;
+    there = m === PATH || m === HOLD && (there || Math.abs(off[i]) < 1 && Math.abs(turned[i]) < 3);
+    r.off[i] = there ? Math.abs(off[i]) : NaN; r.turned[i] = there ? Math.abs(turned[i]) : NaN;
+    r.speed[i] = Math.hypot(ahead[i], aside[i]); r.wanted[i] = m === PATH ? wanted[i] : NaN;
+    r.power[i] = 100 * Math.max(...wheels.map(w => Math.abs(w[i])));
+  }
+  r.spans = report.spans.map((s, i) => ({ ...s, index: i, brief: brief(s.what), t0: r.t[s.from], t1: r.t[s.to] }));
+  for (const s of r.spans) s.label = s.lane && s.brief.startsWith(s.lane + ' ') ? s.brief.slice(s.lane.length + 1) : s.brief; // its row has the name already
+  r.plan = r.spans[report.plan];
+  r.charts = charts(r, all);
+  // An autonomous that is done goes on standing there. That part is not worth looking at.
+  r.whole = [Math.min(-.2, -.01 * r.t[r.last]), r.plan && r.plan.how === 'done' ? Math.min(r.t[r.last], Math.max(r.plan.t1 + 1, 1.04 * r.plan.t1)) : r.t[r.last]];
+  r.grip = all.has('floorGrip') ? all.of('floorGrip')[r.last] : NaN;
+  return r;
+}
+/** What to draw over time. Each chart has one axis and at most two lines: what happened, and what should have. */
+function charts(r, all) {
+  const list = [], add = (title, unit, values, more = {}) => list.push({ title, unit, series: [{ values }], digits: 1, height: 74, zero: true, least: 1, ...more });
+  const two = (did, should, a, b) => ({ series: [{ values: did, name: a }, { values: should, name: b }] });
+  if (r.off.some(v => v === v)) { // it followed a path or held a place
+    add('Off the path', 'in', r.off, { digits: 2 });
+    add('Facing off by', 'degrees', r.turned, { digits: 1, least: 2 });
+  }
+  add('Speed', 'in/s', r.speed, { digits: 0, least: 10, ...(r.report.drives.length ? two(r.speed, r.wanted, 'robot', 'limit') : {}) });
+  add('Hardest working drive motor', '% power', r.power, { digits: 0, top: 100 });
+  const UNITS = { wheel: 'RPM', arm: 'degrees', turret: 'degrees', lift: 'in', servo: 'position' };
+  const still = title => !all.has(title) || all.of(title).subarray(r.first).every((v, i, values) => v !== v || v === values[0]); // since START
+  for (const p of r.report.parts) {
+    const motor = p.name + ' power';
+    if (still(p.name) && still(motor) && !all.of(motor)[r.first]) { list.push({ title: p.name, idle: true, series: [] }); continue; }
+    if (p.kind !== 'roller' && all.has(p.name)) {
+      const goal = all.of(p.name + ' goal', NaN), digits = { wheel: 0, servo: 2 }[p.kind] ?? 1;
+      add(p.name, UNITS[p.kind] || '', all.of(p.name), { digits, least: { wheel: 200, servo: .5 }[p.kind] || 2, zero: p.kind === 'wheel', ...(all.has(p.name + ' goal') ? two(all.of(p.name), goal, 'is', 'goal') : {}) });
+    }
+    if (all.has(motor)) add(p.name + (p.kind === 'roller' ? '' : ', its motor'), '% power', all.of(motor).map(v => 100 * v), { digits: 0, least: 100, height: p.kind === 'roller' ? 60 : 48 });
+  }
+  if (all.has('tagsInView')) { add('AprilTags in view', '', all.of('tagsInView'), { digits: 0, least: 2, height: 48 }); add('Knows its place to about', 'in', all.of('sureToInches')); }
+  add('Battery', 'volts', r.volts, { zero: false, least: 2 });
+  add('One loop took', 'ms', r.dt, { digits: 0, least: 10 });
+  return list;
+}
+
+// ---- Showing a run -----------------------------------------------------------------
+function show(name, log, report) {
+  run = prepare(name, log, report); // if it cannot be read, the one before stays
+  picked = -1; playing = false; zoom = 1; at = run.first; view = { from: run.whole[0], to: run.whole[1] };
+  if (names.includes(name)) history.replaceState(null, '', '#' + encodeURIComponent(name));
+  choices();
+  $('none').hidden = true; $('page').hidden = $('save').hidden = false;
+  $('title').textContent = report.opMode || name;
+  $('slide').max = run.t[run.last];
+  $('keys').replaceChildren(...[['plan', 'planned', report.drives.length], ['', 'where the robot thought it was', true], ['true', 'where it really was', run.truth]].filter(k => k[2]).map(k => make('span', {}, make('i', { className: k[0] }), k[1])));
+  $('believed').textContent = run.truth ? 'Only the simulator knows where the robot really was.' : 'If its wheels slip or its gyro drifts, a robot does not notice. Then it really was somewhere else than the blue line says.';
+  showFindings(); showStats(); showDrives(); showWheels(); buildCharts();
+  redraw();
+}
+/** Text with `code` and **names** in it. */
+const rich = text => text.split(/(`[^`]+`|\*\*[^*]+\*\*)/).filter(Boolean).map(t => t[0] === '`' ? make('code', { textContent: t.slice(1, -1) }) : t.startsWith('**') ? make('b', { textContent: t.slice(2, -2) }) : t);
+const KINDS = { bad: 'Fix this', look: 'Look at this', note: 'Good to know' };
+/** True for something that was so during nearly the whole run. */
+const always = place => run.t[place[1]] - run.t[place[0]] > .7 * (run.t[run.last] - run.t[run.first]);
+function showFindings() {
+  const list = run.report.findings;
+  const title = $('wrong').querySelector('h2'); title.hidden = !list.length; title.textContent = list.some(f => f.kind !== 'note') ? 'What went wrong' : 'Nothing went wrong';
+  if (!list.length) { $('findings').replaceChildren(make('div', { className: 'finding fine' }, make('span', { className: 'badge', textContent: '\u2713' }), make('p', { className: 'what', textContent: 'Nothing went wrong.' }))); return; }
+  $('findings').replaceChildren(...list.map((f, i) => {
+    const text = make('div', {}, make('span', { className: 'kind', textContent: KINDS[f.kind] }), make('p', { className: 'what', title: f.what }, ...rich(brief(f.what) + '.')));
+    if (f.advice) text.append(make('p', { className: 'advice' }, ...rich(f.advice)));
+    const places = f.places.filter(p => !always(p)), chips = make('div', { className: 'places' });
+    places.slice(0, 8).forEach(p => chips.append(make('button', { className: 'small', textContent: num(Math.max(0, run.t[p[0]])) + ' s', title: 'Look at it', onclick: () => pick(i, p) })));
+    if (places.length > 8) chips.append(make('span', { className: 'note', textContent: 'and ' + (places.length - 8) + ' more' }));
+    if (places.length) text.append(chips);
+    return make('div', { className: 'finding ' + f.kind }, make('span', { className: 'badge', textContent: i + 1 }), text);
+  }));
+}
+/** Looks at a place of a finding. */
+function pick(i, place) {
+  picked = i; playing = false;
+  [...$('findings').children].forEach((e, k) => e.classList.toggle('picked', k === i));
+  const from = run.t[place[0]], to = run.t[place[1]], more = Math.max(1, (to - from) * .6);
+  moveTo(place[0]); lookAt(from - more, to + more);
+}
+function showStats() {
+  const r = run, d = r.report.drives, box = [], add = (title, value, unit, more) => box.push(make('div', {}, make('span', { textContent: title }), make('b', {}, value + ' ', make('small', { textContent: unit })), ...(more ? [make('em', { textContent: more })] : [])));
+  const from = r.first, to = r.last; let volts = Infinity, slowest = 0, top = 0;
+  for (let i = from + 1; i <= to; i++) { if (r.volts[i] > 1) volts = Math.min(volts, r.volts[i]); if (r.dt[i] > slowest) slowest = r.dt[i]; top = Math.max(top, r.speed[i]); }
+  if (r.plan) add(r.plan.how === 'done' ? 'Finished after' : 'Not finished, ran', num(r.t[r.plan.to]), 's'); else add('Ran for', num(r.t[to]), 's');
+  const far = d.filter(x => x.path && x.furthest !== null).map(x => x.furthest), missed = d.filter(x => x.missed !== null && x.span !== undefined && r.spans[x.span].how === 'done').map(x => x.missed);
+  if (far.length) add('Furthest from a path', num(Math.max(...far), 2), 'in');
+  if (missed.length) add('Stops, off by', num(missed.reduce((a, b) => a + b) / missed.length, 2), 'in', missed.length > 1 ? 'the worst ' + num(Math.max(...missed), 2) : '');
+  add('Top speed', num(top, 0), 'in/s');
+  if (volts < 99) add('Lowest battery', num(volts), 'V');
+  add('Loops', num((to - from) / Math.max(.01, r.t[to]), 0), 'per second', 'the slowest ' + num(slowest, 0) + ' ms');
+  if (far.length && Number.isFinite(r.grip) && r.grip > 0) add('Grip of the floor', num(100 * r.grip, 0), '%', 'of where it was tuned');
+  $('stats').replaceChildren(...box);
+}
+function showDrives() {
+  const list = run.report.drives; $('drivesbox').hidden = !list.length;
+  $('drives').replaceChildren(...list.map(d => {
+    const s = run.spans[d.span], cell = (v, digits, unit = '') => make('td', {}, v === null ? '' : num(v, digits), v === null ? '' : make('small', { textContent: unit }));
+    const name = make('td', {}, make('button', { textContent: s.brief, title: s.what, onclick: () => { playing = false; moveTo(s.from); lookAt(s.t0 - .3, s.t1 + .7); } }));
+    if (s.how !== 'done') name.append(' ', make('small', { textContent: '(' + (s.how === 'time up' ? 'its time was up' : s.how) + ')' }));
+    return make('tr', {}, name, cell(s.t0, 1, ' s'), cell(d.inches, 0, ' in'), cell(s.t1 - s.t0, 2, ' s'), cell(d.planned, 2, ' s'), cell(d.furthest, 2, ' in'), cell(d.missed, 2, ' in'));
+  }));
+}
+function showWheels() {
+  const p = run.report.pushes; $('wheelsbox').hidden = !p.length;
+  $('robot').replaceChildren(...['Front left', 'Front right', 'Back left', 'Back right'].map((name, i) => p.length ? make('div', {}, make('span', {}, name, make('b', { textContent: num(100 * p[i], 0) + '%' })), make('i', { style: 'width:' + Math.max(1, Math.min(100, 66 * p[i])) + '%' })) : ''));
+}
+
+// ---- The charts ---------------------------------------------------------------------
+const EDGE = 8, LANE = 21;
+let gutter = 74;
+const wide = () => Math.max(50, $('charts').clientWidth - gutter - EDGE);
+const toX = t => gutter + (t - view.from) / (view.to - view.from) * wide();
+const toTime = px => view.from + (px - gutter) / wide() * (view.to - view.from);
+/** The last row at this time or before. */
+function rowAt(t) {
+  let low = 0, high = run.last;
+  while (low < high) { const mid = (low + high + 1) >> 1; if (run.t[mid] <= t) low = mid; else high = mid - 1; }
+  return low;
+}
+function sharp(canvas, h) {
+  const w = canvas.clientWidth, k = devicePixelRatio || 1;
+  if (canvas.width !== Math.round(w * k) || canvas.height !== Math.round(h * k)) { canvas.width = Math.round(w * k); canvas.height = Math.round(h * k); canvas.style.height = h + 'px'; }
+  const g = canvas.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h];
+}
+/** A round step that fits into a span at most so many times. */
+function stepOf(span, most) {
+  const raw = span / most, ten = Math.pow(10, Math.floor(Math.log10(raw)));
+  return ten * [1, 2, 5, 10].find(k => k * ten >= raw * .999);
+}
+function ticks() {
+  const step = stepOf(view.to - view.from, Math.max(2, wide() / 62)), all = [];
+  for (let t = Math.ceil(view.from / step) * step; t <= view.to + 1e-6; t += step) all.push(t);
+  return [all, Math.max(0, -Math.floor(Math.log10(step) + 1e-9))];
+}
+function buildCharts() {
+  gutter = Math.min(74, Math.max(48, innerWidth * .12));
+  const rows = [];
+  run.lanes = lanes();
+  if (run.lanes.length) { run.commands = make('canvas'); rows.push(make('div', { className: 'title' }, make('h3', { textContent: 'Commands' })), run.commands); }
+  for (const c of run.charts) {
+    if (c.idle) { rows.push(make('div', { className: 'title' }, make('h3', {}, c.title + ' ', make('small', { textContent: 'did nothing' })))); continue; }
+    c.canvas = make('canvas'); c.dots = c.series.map((s, i) => make('u', { className: i ? 'b' : '' })); c.shows = make('span', { className: 'values' });
+    c.numbers = c.series.map(() => make('b'));
+    c.series.forEach((s, i) => c.shows.append(...(s.name ? [make('i', { className: i ? 'b' : '' }), s.name + ' '] : []), c.numbers[i]));
+    rows.push(make('div', { className: 'title' }, make('h3', {}, c.title + ' ', make('small', { textContent: c.unit })), c.shows), make('div', { className: 'plot' }, c.canvas, ...c.dots));
+  }
+  $('rows').replaceChildren(...rows);
+}
+/** Puts the commands into rows, one for the drive and one for each mechanism. Where commands overlap, a row gets another one below. */
+function lanes() {
+  const order = ['drive', ...run.report.parts.map(p => p.name)], groups = new Map(order.map(n => [n, []]));
+  for (const s of run.spans) {
+    if (s === run.plan || s.to < run.first) continue;
+    const lane = groups.has(s.lane) ? s.lane : s.lane === 'steps' || !s.lane ? 'other' : s.lane;
+    if (lane === 'other' && s.t1 - s.t0 < .05 && /^(run|wait.*)$/.test(s.what)) continue; // no time and no name
+    if (!groups.has(lane)) groups.set(lane, []);
+    const rows = groups.get(lane); let row = rows.find(r => r[r.length - 1].to <= s.from);
+    if (!row && rows.length > 3) row = rows[3];
+    if (row) row.push(s); else rows.push([s]);
+  }
+  return [...groups].flatMap(([lane, rows]) => rows.map((spans, i) => ({ name: i ? '' : lane, spans })));
+}
+function drawAxis() {
+  const marks = findingsOn(), [g, w, h] = sharp($('axis'), marks.length ? 42 : 20), [all, digits] = ticks();
+  g.fillStyle = css('--card'); g.fillRect(0, 0, w, h);
+  g.font = '11.5px ' + css('--mono'); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = css('--soft');
+  for (const t of all) { const x = toX(t); if (x > gutter - 1 && x < w - 14) g.fillText(num(t, digits) + (t === all[0] ? ' s' : ''), x, 9); }
+  g.strokeStyle = css('--line'); g.beginPath(); g.moveTo(0, h - .5); g.lineTo(w, h - .5); g.stroke();
+  if (!marks.length) return;
+  g.textAlign = 'right'; g.font = '12px system-ui, sans-serif'; g.fillText('trouble', gutter - 8, 30);
+  for (const m of [...marks].reverse()) {
+    if (m.to - m.from > 3) { g.fillStyle = colorOf(m.kind); g.globalAlpha = .35; g.fillRect(m.from, 27, m.to - m.from, 6); g.globalAlpha = 1; }
+    badge(g, m.x, 30, m.number, m.kind);
+  }
+}
+const colorOf = kind => css(kind === 'bad' ? '--bad' : kind === 'look' ? '--warn' : '--soft');
+function badge(g, x, y, number, kind, size = 8.5) {
+  g.beginPath(); g.arc(x, y, size, 0, 7); g.fillStyle = colorOf(kind); g.fill(); g.lineWidth = 1.5; g.strokeStyle = css('--card'); g.stroke();
+  g.fillStyle = css('--card'); g.font = '700 ' + (size + 2.5) + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(number, x, y + .5);
+}
+/** Where the places of the findings are on the time axis. Those that would lie on top of each other are left out. */
+function findingsOn() {
+  const all = [];
+  run.report.findings.forEach((f, i) => {
+    let last = -99;
+    for (const p of f.places) {
+      if (always(p) || run.t[p[1]] < view.from || run.t[p[0]] > view.to) continue;
+      const from = Math.max(gutter, toX(run.t[p[0]])), to = Math.min(gutter + wide(), toX(run.t[p[1]])), x = Math.max(gutter, from);
+      if (x - last < 18) continue;
+      last = x; all.push({ x, from, to, number: i + 1, kind: f.kind, finding: i, place: p });
+    }
+  });
+  return all;
+}
+function bars() {
+  const all = [];
+  run.lanes.forEach((lane, k) => { for (const s of lane.spans) if (s.t1 >= view.from && s.t0 <= view.to) { const from = Math.max(gutter, toX(s.t0)), to = Math.min(gutter + wide(), toX(s.t1)); all.push({ s, x: from, w: Math.max(2, to - from - 1), y: k * LANE + 2, h: LANE - 4 }); } });
+  return all;
+}
+function drawLanes() {
+  if (!run.lanes.length) return;
+  const [g, w, h] = sharp(run.commands, run.lanes.length * LANE + 2);
+  verticals(g, h);
+  g.textBaseline = 'middle'; g.font = '12px system-ui, sans-serif';
+  run.lanes.forEach((lane, k) => { g.fillStyle = css('--soft'); g.textAlign = 'right'; g.fillText(fit(g, lane.name, gutter - 12), gutter - 8, k * LANE + LANE / 2); });
+  g.textAlign = 'left';
+  const all = bars();
+  for (const [i, b] of all.entries()) {
+    const ended = { 'gave up': '--bad', refused: '--bad', 'time up': '--warn' }[b.s.how], next = all[i + 1] && all[i + 1].y === b.y ? all[i + 1].x : w - EDGE;
+    g.beginPath(); if (b.w > 6) g.roundRect(b.x, b.y, b.w, b.h, 4); else g.rect(b.x, b.y, b.w, b.h);
+    g.fillStyle = css(b.w > 6 ? '--tile' : '--soft'); g.fill();
+    if (b.w > 6) { g.strokeStyle = css('--tile-line'); g.lineWidth = 1; g.stroke(); }
+    if (ended) { g.fillStyle = css(ended); g.fillRect(b.x + b.w - 3, b.y, 3, b.h); }
+    // The name goes into the bar, or beside it if there is room.
+    const y = b.y + b.h / 2 + .5, long = g.measureText(b.s.label).width, beside = b.x + b.w + 5;
+    g.fillStyle = css('--ink');
+    if (long < b.w - 9 || b.w > 60 && long > next - beside - 6) g.fillText(fit(g, b.s.label, b.w - 9), b.x + 5, y);
+    else if (long < next - beside - 6) { g.fillStyle = css('--soft'); g.fillText(b.s.label, beside, y); }
+  }
+}
+/** As much of a text as there is room for. */
+function fit(g, text, room) {
+  if (g.measureText(text).width <= room) return text;
+  while (text && g.measureText(text + '\u2026').width > room) text = text.slice(0, -1);
+  return text ? text + '\u2026' : '';
+}
+function verticals(g, h) {
+  g.strokeStyle = css('--tile'); g.lineWidth = 1; g.beginPath();
+  for (const t of ticks()[0]) { const x = Math.round(toX(t)) + .5; if (x >= gutter) { g.moveTo(x, 0); g.lineTo(x, h); } }
+  g.stroke();
+}
+function drawChart(c) {
+  if (c.idle) return;
+  const [g, w, h] = sharp(c.canvas, c.height), from = Math.max(0, rowAt(view.from)), to = Math.min(run.last, rowAt(view.to) + 1);
+  let low = Infinity, high = -Infinity;
+  for (const s of c.series) for (let i = from; i <= to; i++) { const v = s.values[i]; if (v < low) low = v; if (v > high) high = v; }
+  if (low > high) low = high = 0;
+  if (c.zero) { low = Math.min(0, low); high = Math.max(0, high); }
+  if (c.top) high = c.top;
+  if (high - low < c.least) { if (c.zero && low >= 0) high = low + c.least; else { const middle = (low + high) / 2; low = middle - c.least / 2; high = middle + c.least / 2; } }
+  const step = stepOf(high - low, h < 60 ? 2 : 3); low = Math.floor(low / step + 1e-6) * step; high = Math.ceil(high / step - 1e-6) * step;
+  c.y = v => h - 6 - (v - low) / (high - low) * (h - 12);
+  verticals(g, h);
+  g.font = '11px ' + css('--mono'); g.textAlign = 'right'; g.textBaseline = 'middle'; g.lineWidth = 1;
+  const digits = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+  for (let v = low; v <= high + step / 2; v += step) {
+    const y = Math.round(c.y(v)) + .5, zero = Math.abs(v) < step / 100;
+    g.strokeStyle = css(zero ? '--gray' : '--line'); g.globalAlpha = zero ? .6 : 1; g.beginPath(); g.moveTo(gutter, y); g.lineTo(w - EDGE, y); g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = css('--soft'); g.fillText(num(v, digits), gutter - 8, y);
+  }
+  if (picked >= 0) for (const p of run.report.findings[picked].places) if (!always(p)) { const a = Math.max(gutter, toX(run.t[p[0]])), b = Math.min(w - EDGE, toX(run.t[p[1]])); g.fillStyle = colorOf(run.report.findings[picked].kind); g.globalAlpha = .13; if (b >= a) g.fillRect(a - 1, 0, b - a + 2, h); g.globalAlpha = 1; }
+  g.save(); g.beginPath(); g.rect(gutter - 1, 0, wide() + 2, h); g.clip(); g.lineJoin = 'round';
+  // What should have been comes first, so that it does not cover what was.
+  for (let k = c.series.length - 1; k >= 0; k--) { g.strokeStyle = css(k ? '--s2' : '--s1'); g.lineWidth = 1.75; trace(g, c.series[k].values, from, to, c.y); }
+  g.restore();
+}
+/** Draws a line. Where many rows fall on one pixel it goes from the lowest to the highest of them, so that no peak is lost. */
+function trace(g, values, from, to, y) {
+  const many = (to - from) / wide() > 2; let drawing = false;
+  g.beginPath();
+  for (let i = from; i <= to; ) {
+    const v = values[i], x = toX(run.t[i]);
+    if (v !== v) { drawing = false; i++; continue; }
+    if (!many) { if (drawing) g.lineTo(x, y(v)); else g.moveTo(x, y(v)); drawing = true; i++; continue; }
+    let low = v, high = v, last = v, j = i + 1;
+    for (; j <= to && toX(run.t[j]) < x + 1; j++) { const u = values[j]; if (u !== u) break; if (u < low) low = u; if (u > high) high = u; last = u; }
+    if (drawing) g.lineTo(x, y(v)); else g.moveTo(x, y(v));
+    if (high > low) { g.lineTo(x, y(low)); g.lineTo(x, y(high)); g.lineTo(x, y(last)); }
+    drawing = true; i = j;
+  }
+  g.stroke();
+}
+function lookAt(from, to) {
+  const most = run.t[run.last], least = Math.min(.2, most); if (to - from < least) { const m = (from + to) / 2; from = m - least / 2; to = m + least / 2; }
+  view = { from: Math.max(Math.min(-.2, run.whole[0]), from), to: Math.min(most, Math.max(to, from + least)) };
+  redraw();
+}
+function scaleTime(by) { const t = Math.max(view.from, Math.min(view.to, run.t[at])), share = (t - view.from) / (view.to - view.from), span = (view.to - view.from) * by; lookAt(t - share * span, t + (1 - share) * span); }
+$('all').onclick = () => { picked = -1; [...$('findings').children].forEach(e => e.classList.remove('picked')); lookAt(-1, run.t[run.last]); };
+$('closer').onclick = () => scaleTime(.5);
+$('wider').onclick = () => scaleTime(2);
+
+// The mouse over the charts moves the robot, and dragging looks closer. A finger moves the robot.
+let pressed = null;
+const inCharts = e => e.clientX - $('charts').getBoundingClientRect().left;
+const under = e => {
+  const x = inCharts(e);
+  if (e.target === $('axis')) { const y = e.clientY - $('axis').getBoundingClientRect().top; return y > 19 ? { mark: findingsOn().find(m => Math.abs(m.x - x) < 11) } : {}; }
+  if (e.target === run.commands) { const y = e.clientY - run.commands.getBoundingClientRect().top; return { bar: bars().find(b => x >= b.x - 2 && x <= b.x + b.w + 2 && y >= b.y - 1 && y <= b.y + b.h + 1) }; }
+  return {};
+};
+$('charts').addEventListener('pointerdown', e => {
+  if (e.button) return;
+  pressed = { x: inCharts(e), moved: false }; $('charts').setPointerCapture(e.pointerId); playing = false;
+  if (inCharts(e) >= gutter - 6) moveTo(rowAt(toTime(inCharts(e))));
+  pressed.on = under(e);
+});
+$('charts').addEventListener('pointermove', e => {
+  const x = inCharts(e);
+  if (pressed && e.pointerType !== 'touch' && (pressed.moved || Math.abs(x - pressed.x) > 5)) {
+    pressed.moved = true; const a = Math.max(gutter, Math.min(x, pressed.x)), b = Math.min(gutter + wide(), Math.max(x, pressed.x));
+    $('band').hidden = false; $('band').style.left = a + 'px'; $('band').style.width = Math.max(0, b - a) + 'px';
+  }
+  if (!playing && x >= gutter - 6) moveTo(rowAt(toTime(Math.max(gutter, Math.min(gutter + wide(), x)))));
+  hint(e, pressed && pressed.moved ? {} : under(e));
+});
+$('charts').addEventListener('pointerup', e => {
+  const x = inCharts(e), p = pressed; pressed = null; $('band').hidden = true; if (!p) return;
+  if (p.moved && Math.abs(x - p.x) > 5) { const a = toTime(Math.max(gutter, Math.min(x, p.x))), b = toTime(Math.min(gutter + wide(), Math.max(x, p.x))); lookAt(a, b); return; }
+  if (p.on.mark) pick(p.on.mark.finding, p.on.mark.place);
+  else if (p.on.bar) { const s = p.on.bar.s, more = Math.max(.3, .15 * (s.t1 - s.t0)); moveTo(s.from); lookAt(s.t0 - more, s.t1 + more); }
+});
+for (const gone of ['pointercancel', 'pointerleave']) $('charts').addEventListener(gone, () => { if (gone === 'pointercancel') { pressed = null; $('band').hidden = true; } $('tip').hidden = true; });
+function hint(e, on) {
+  const tip = $('tip'); tip.hidden = !(on.bar || on.mark); $('charts').style.cursor = tip.hidden ? '' : 'pointer'; if (tip.hidden) return;
+  if (on.bar) { const s = on.bar.s; tip.replaceChildren(s.what, make('small', { textContent: num(s.t0, 2) + ' s to ' + num(s.t1, 2) + ' s, ' + (s.how === 'running' ? 'still running at the end' : s.how) })); }
+  else { const f = run.report.findings[on.mark.finding]; tip.replaceChildren(...rich(brief(f.what) + '.')); }
+  tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 14) + 'px'; tip.style.top = Math.min(innerHeight - tip.offsetHeight - 8, e.clientY + 16) + 'px';
+}
+
+// ---- The field -------------------------------------------------------------------------
+let base = null, eye = { w: 1, scale: 1, x: 0, y: 0, sign: 1 }; // the field without the robot, and how to draw places on it
+const X = x => eye.w / 2 + eye.sign * (x - eye.x) * eye.scale, Y = y => eye.w / 2 - eye.sign * (y - eye.y) * eye.scale;
+function drawField() {
+  const c = $('field'), room = innerWidth > 940 ? innerHeight - 300 : innerHeight - 160, side = Math.min(c.parentElement.clientWidth - 28, Math.max(300, room)), k = devicePixelRatio || 1;
+  c.style.width = side + 'px'; c.style.margin = '0 auto';
+  const near = zoom > 1, x = near ? run.x[at] : 0, y = near ? run.y[at] : 0;
+  const scale = (side - 8) / (HALF * 2) * zoom, limit = near ? HALF - side / 2 / scale + 4 : 0;
+  eye = { w: side, scale, sign: flipped ? -1 : 1, x: Math.max(-limit, Math.min(limit, x)), y: Math.max(-limit, Math.min(limit, y)) };
+  const [g] = sharp(c, side);
+  if (near || !base || stale) {
+    base = base || make('canvas'); base.width = Math.round(side * k); base.height = Math.round(side * k);
+    const b = base.getContext('2d'); b.setTransform(k, 0, 0, k, 0, 0); drawFloor(b, side); drawWays(b);
+  }
+  g.drawImage(base, 0, 0, side, side);
+  const r = run;
+  if (r.mode[at] !== IDLE) { g.setLineDash([4, 3]); body(g, r.tx[at], r.ty[at], r.th[at], css('--s2'), 1.5, false); g.setLineDash([]); }
+  if (r.truth) body(g, r.truth.x[at], r.truth.y[at], r.truth.heading[at], css('--gray'), 1.5, false);
+  body(g, r.x[at], r.y[at], r.heading[at], css('--s1'), 2, true);
+}
+function drawFloor(g, side) {
+  const { scale } = eye, color = n => css('--' + n) || css('--gray'), sign = eye.sign;
+  g.fillStyle = css('--card'); g.fillRect(0, 0, side, side);
+  g.fillStyle = css('--tile'); g.fillRect(X(-HALF * sign), Y(HALF * sign), HALF * 2 * scale, HALF * 2 * scale);
+  g.strokeStyle = css('--tile-line'); g.lineWidth = 1; g.beginPath();
+  for (let i = -72; i <= 72; i += 24) { g.moveTo(X(i), Y(-72)); g.lineTo(X(i), Y(72)); g.moveTo(X(-72), Y(i)); g.lineTo(X(72), Y(i)); } g.stroke();
+  g.lineWidth = 4 * Math.min(2, zoom); g.strokeStyle = css('--red'); g.beginPath(); g.moveTo(X(-71), Y(-71.3)); g.lineTo(X(71), Y(-71.3)); g.stroke();
+  g.strokeStyle = css('--blue'); g.beginPath(); g.moveTo(X(-71), Y(71.3)); g.lineTo(X(71), Y(71.3)); g.stroke();
+  g.font = '600 10px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const s of run.report.field || []) {
+    const a = s.at; g.strokeStyle = g.fillStyle = color(s.color); g.lineWidth = 2;
+    if (s.kind === 'box') { const x = Math.min(X(a[0]), X(a[2])), y = Math.min(Y(a[1]), Y(a[3])), ww = Math.abs(a[2] - a[0]) * scale, hh = Math.abs(a[3] - a[1]) * scale; g.globalAlpha = .1; g.fillRect(x, y, ww, hh); g.globalAlpha = .6; g.lineWidth = 1.5; g.strokeRect(x, y, ww, hh); g.globalAlpha = 1; }
+    if (s.kind === 'line') { g.globalAlpha = .7; g.beginPath(); g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(a[2]), Y(a[3])); g.stroke(); g.globalAlpha = 1; }
+    if (s.kind === 'circle') { g.globalAlpha = .55; g.beginPath(); g.arc(X(a[0]), Y(a[1]), a[2] * scale, 0, 7); g.fill(); g.globalAlpha = 1; }
+    if (s.kind === 'text') { g.globalAlpha = .75; g.fillText(s.text, X(a[0]), Y(a[1])); g.globalAlpha = 1; }
+  }
+}
+/** The planned way, wide and light, and on it the way that the robot drove. What the charts do not show is fainter. */
+function drawWays(g) {
+  const r = run, from = Math.max(r.first, rowAt(view.from)), to = rowAt(view.to), part = from > r.first + 2 || to < r.last - 2;
+  g.lineJoin = g.lineCap = 'round';
+  const way = (x, y, a, b, when) => {
+    let drawing = false, px = 0, py = 0; g.beginPath();
+    for (let i = a; i <= b; i++) {
+      if (!when(i)) { drawing = false; continue; }
+      const u = X(x[i]), v = Y(y[i]);
+      if (!drawing) g.moveTo(u, v); else if (Math.abs(u - px) + Math.abs(v - py) < .4 && i < b) continue; else g.lineTo(u, v);
+      drawing = true; px = u; py = v;
+    }
+    g.stroke();
+  };
+  const on = i => r.mode[i] === PATH, everywhere = () => true;
+  const both = (a, b, light) => {
+    g.strokeStyle = css('--s2'); g.lineWidth = 7; g.globalAlpha = .42 * light; way(r.tx, r.ty, a, b, on);
+    if (r.truth) { g.strokeStyle = css('--gray'); g.lineWidth = 2; g.globalAlpha = light; way(r.truth.x, r.truth.y, a, b, everywhere); }
+    g.strokeStyle = css('--s1'); g.lineWidth = 2; g.globalAlpha = light; way(r.x, r.y, a, b, everywhere);
+    g.globalAlpha = 1;
+  };
+  if (part) both(r.first, r.last, .28);
+  both(from, to, 1);
+  const seen = [];
+  r.report.findings.forEach((f, i) => { for (const p of f.places) {
+    if (!isShort(p)) continue;
+    const row = Math.max(r.first, p[0]); let x = X(r.x[row]); const y = Y(r.y[row]);
+    if (seen.some(s => s[2] === i + 1 && Math.hypot(s[0] - x, s[1] - y) < 40)) continue; // the same thing in the same place
+    while (seen.some(s => Math.hypot(s[0] - x, s[1] - y) < 17)) x += 18;
+    seen.push([x, y, i + 1, f.kind]);
+  } });
+  for (const s of seen.reverse()) badge(g, ...s);
+}
+const isShort = place => !always(place) && run.t[place[1]] - run.t[place[0]] < 5;
+function body(g, x, y, heading, color, width, fill) {
+  const L = (run.report.length || 18) * eye.scale, W = (run.report.width || 18) * eye.scale;
+  g.save(); g.translate(X(x), Y(y)); g.rotate(-heading * RAD + (flipped ? Math.PI : 0));
+  g.beginPath(); g.rect(-L / 2, -W / 2, L, W);
+  if (fill) { g.fillStyle = css('--card'); g.globalAlpha = .7; g.fill(); g.fillStyle = color; g.globalAlpha = .22; g.fill(); g.globalAlpha = 1; }
+  g.lineWidth = width; g.strokeStyle = color; g.stroke();
+  if (fill) { g.beginPath(); g.moveTo(L / 2 - 2, 0); g.lineTo(L / 5, -W / 6); g.lineTo(L / 5, W / 6); g.closePath(); g.fillStyle = color; g.fill(); }
+  g.restore();
+}
+$('flip').onclick = () => { flipped = !flipped; $('flip').textContent = flipped ? 'Red at the bottom' : 'Blue at the bottom'; redraw(); };
+$('in').onclick = () => { zoom = Math.min(16, zoom * 2); redraw(); };
+$('out').onclick = () => { zoom = Math.max(1, zoom / 2); redraw(); };
+
+// ---- The moment under the mouse ------------------------------------------------------------
+function moveTo(row) { if (!run) return; at = Math.max(0, Math.min(run.last, row)); later(); }
+function showMoment() {
+  const r = run, t = r.t[at], x = toX(t), inside = t >= view.from - 1e-6 && t <= view.to + 1e-6;
+  $('cross').hidden = !inside; $('cross').style.transform = 'translateX(' + x + 'px)';
+  for (const c of r.charts) c.series.forEach((s, k) => {
+    const v = s.values[at], dot = c.dots[k]; dot.hidden = !inside || v !== v; if (!dot.hidden) dot.style.transform = 'translate(' + x + 'px,' + c.y(v) + 'px)';
+    c.numbers[k].textContent = num(v, c.digits);
+  });
+  if (document.activeElement !== $('slide') || playing) $('slide').value = Math.max(0, t);
+  $('clock').textContent = num(t, 2) + ' s';
+  $('place').textContent = 'x ' + num(r.x[at]) + '  y ' + num(r.y[at]) + '  heading ' + num(r.heading[at]) + '\u00b0';
+  const doing = r.spans.filter(s => s !== r.plan && s.from <= at && (s.to > at || s.to === s.from && s.to === at || s.how === 'running') && s.lane !== 'steps').map(s => s.brief + (s.lane === 'drive' && r.mode[at] === PATH ? ', ' + num(r.left[at], 0) + ' in to go' : ''));
+  $('doing').textContent = t < 0 ? 'Before START' : doing.length ? doing.join(' \u00b7 ') : r.plan && at >= r.plan.to ? 'The program is done' : 'No command is running';
+  drawField();
+}
+$('slide').oninput = () => { playing = false; moveTo(rowAt(+$('slide').value + 1e-4)); };
+$('play').onclick = () => {
+  playing = !playing; lastFrame = performance.now();
+  if (playing && (run.t[at] >= view.to - .02 || run.t[at] < view.from)) at = rowAt(Math.max(0, view.from));
+  clockAt = run.t[at]; later();
+};
+let clockAt = 0;
+function redraw() { stale = true; later(); }
+function later() { if (!waiting) { waiting = true; requestAnimationFrame(frame); } }
+function frame(now) {
+  waiting = false; if (!run || $('page').hidden) return;
+  if (playing) {
+    clockAt += Math.min(.1, (now - lastFrame) / 1000) * +$('pace').value; lastFrame = now;
+    if (clockAt >= Math.min(view.to, run.t[run.last])) { clockAt = Math.min(view.to, run.t[run.last]); playing = false; }
+    at = rowAt(clockAt);
+  }
+  $('play').textContent = playing ? 'Pause' : 'Play'; $('in').disabled = zoom >= 16; $('out').disabled = zoom <= 1;
+  if (stale) {
+    drawAxis(); drawLanes(); run.charts.forEach(drawChart);
+    $('range').textContent = num(Math.max(0, view.from)) + ' s to ' + num(view.to) + ' s';
+    $('all').disabled = view.from <= 0 && view.to >= run.t[run.last] - .01;
+  }
+  showMoment(); stale = false;
+  if (playing) later();
+}
+new ResizeObserver(() => { if (run) redraw(); }).observe($('page'));
+addEventListener('resize', () => { if (run) redraw(); });
+addEventListener('keydown', e => {
+  if (!run || /INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === ' ') { e.preventDefault(); $('play').click(); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); playing = false; moveTo(at + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 10 : 1)); }
+});
+
+// ---- Files ------------------------------------------------------------------------------------
+$('run').onchange = () => { if (names.includes($('run').value)) open($('run').value); };
+$('file').onchange = () => { if ($('file').files[0]) openFile($('file').files[0]); $('file').value = ''; };
+$('save').onclick = () => {
+  const link = make('a', { href: URL.createObjectURL(new Blob([run.log], { type: 'text/csv' })), download: run.name + '.csv' });
+  link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('over'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
+addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('over'); if (e.dataTransfer.files[0]) openFile(e.dataTransfer.files[0]); });
+
+const simulated = /^(localhost|127\.)/.test(location.hostname);
+$('how').textContent = simulated ? 'Choose an OpMode on the Dashboard page, press Init, Start and then Stop. As soon as it ends, its run opens here by itself.'
+  : 'Run one of your OpModes. As soon as it ends, its run opens here by itself.';
+paint();
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>

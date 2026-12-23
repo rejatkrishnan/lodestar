@@ -8,7 +8,8 @@ import io.github.rejatkrishnan.lodestar.geometry.Twist;
  *
  * <p>It does two jobs. First, it blends measured velocity with what the motor model expects, which
  * gives a clean velocity and also the leftover push that the model cannot explain: a dragging wheel, a
- * heavier robot, a tilted field. The follower cancels that push. Second, it plays the commands already
+ * heavier robot, a tilted field. The follower cancels that push. Whenever the robot takes off, it also
+ * finds out how much grip the floor has. Second, it plays the commands already
  * sent to the motors forward in time, so the follower steers the robot from where it is about to be
  * and not from where it was when the sensors were read.
  *
@@ -30,7 +31,43 @@ public final class MotionObserver {
     private final RockFinder finder = new RockFinder();
     private double lastTime = Double.NaN;
     private final double[] accel = new double[3];
+
     private static final double[] ZERO = new double[4];
+
+    /** How much grip this floor has, compared with the one the robot was tuned on. */
+    private double floor = 1;
+
+    /** True from standing until the robot has its speed. */
+    private boolean takesOff;
+
+    /** For how long it has pushed, how much of the grip that asked for, and what speed it should have gained since then. */
+    private double pushedFor, asked, shouldX, shouldY, beforeX, beforeY, fastest, lookAt;
+
+    /** Wheels push hard when they use this share of the grip. */
+    private static final double HARD = 0.6;
+
+    /** So many seconds are enough to learn from it. The longer it lasts, the surer. */
+    private static final double FEELS = 0.065;
+
+    /** So much speed, in in/s, tells the grip from a robot that rocks. */
+    private static final double CLEAR = 8;
+
+    /**
+     * A robot that loses so much speed while it pushes has hit something. It says nothing about the floor until it has stopped
+     * pushing for so many seconds.
+     */
+    private static final double LOST = 2, BLOCKED = 0.3;
+
+    private double blockedFor;
+
+    /** Slower than this share of what the motors should do, wheels must slip. Even a very heavy robot is not that slow. */
+    private static final double SLIPS = 0.7, SURELY_SLIPS = 0.55;
+
+    /** The robot plans with much less than all the grip, so a little less than usual changes nothing. */
+    private static final double ALIKE = 0.9;
+
+    /** No floor counts as more slippery, or less. */
+    private static final double LEAST = 0.25, MOST = 1.06;
 
     /** Predicted state, filled in by {@link #predict}. */
     public double px, py, pHeading, pvx, pvy, pw;
@@ -81,8 +118,8 @@ public final class MotionObserver {
         double dt = time - lastTime;
         int slot = active(lastTime + dt / 2);
         boolean driven = slot >= 0;
-        WheelSolver.accelerationFrom(
-                model, driven ? powers[slot] : ZERO, driven ? volts[slot] : 12, vx, vy, w, accel);
+        double use = WheelSolver.accelerationFrom(
+                model, driven ? powers[slot] : ZERO, driven ? volts[slot] : 12, vx, vy, w, floor, accel);
         // The robot turns under its own velocity vector, so robot-frame velocity rotates the other way.
         double turn = -w * dt;
         double c = Math.cos(turn), s = Math.sin(turn);
@@ -95,6 +132,7 @@ public final class MotionObserver {
         fx.update(measuredX, accel[0], dt);
         fy.update(measuredY, accel[1], dt);
         fw.update(measured.omega, accel[2], dt);
+        feelTheFloor(use, c, s, dt);
         fx.push = driven ? limit(fx.push, 0.35 * model.maxAccelX) : 0;
         fy.push = driven ? limit(fy.push, 0.35 * model.maxAccelY) : 0;
         fw.push = driven ? limit(fw.push, 0.35 * model.maxAccelW) : 0;
@@ -105,6 +143,56 @@ public final class MotionObserver {
         dy = fy.push;
         dw = fw.push;
         lastTime = time;
+    }
+
+    /**
+     * Learns how much grip this floor has. When the robot takes off, it should gain speed as quickly as on the floor where it
+     * was tuned. What is missing is grip, and it will be missing when the robot brakes, too.
+     */
+    private void feelTheFloor(double use, double c, double s, double dt) {
+        double there = Math.min(1, 1 / use) / Math.min(1, floor / use); // the same powers do this much more on that floor
+        double x = accel[0] * there, y = accel[1] * there, size = Math.hypot(x, y), speed = Math.hypot(fx.speed, fy.speed);
+        double sx = shouldX * c - shouldY * s, sy = shouldX * s + shouldY * c;
+        double bx = beforeX * c - beforeY * s, by = beforeX * s + beforeY * c;
+        if (fx.hit || fy.hit) blockedFor = BLOCKED;
+        else if (use < HARD) blockedFor = Math.max(0, blockedFor - dt);
+        // Not in a bend, not while it turns, and not any longer once it is about as fast as it wants to be.
+        boolean pushes = use > HARD / 2 && blockedFor == 0 && Math.abs(accel[2]) * there < 0.3 * model.maxAccelW
+                && (speed < 5 || x * fx.speed + y * fy.speed > 0.9 * size * speed)
+                && sx * x + sy * y >= 0.9 * size * Math.hypot(sx, sy);
+        if (!pushes) {
+            takesOff = use < 0.1 && speed < 1.5 && Math.abs(fw.speed) < 0.3;
+            beforeX = takesOff ? 0 : fx.speed;
+            beforeY = takesOff ? 0 : fy.speed;
+            pushedFor = asked = shouldX = shouldY = fastest = 0;
+            lookAt = FEELS;
+            return;
+        }
+        pushedFor += dt;
+        asked += Math.min(1, use) * dt;
+        shouldX = sx + x * dt;
+        shouldY = sy + y * dt;
+        beforeX = bx;
+        beforeY = by;
+        double should = Math.hypot(shouldX, shouldY);
+        double gained = ((fx.speed - bx) * shouldX + (fy.speed - by) * shouldY) / should;
+        fastest = Math.max(fastest, gained);
+        if (gained < fastest - LOST) blockedFor = BLOCKED; // no floor does that: something is in its way
+        // Without all of the push, a heavy robot or a weak battery can be the reason, too, and a robot that is already moving
+        // often gains a little less than it should. Only a big difference tells then.
+        double most = asked / pushedFor;
+        boolean sure = takesOff && most > 0.99;
+        if (blockedFor > 0 || most < HARD || pushedFor < lookAt || gained < CLEAR / 2 || should < (sure ? CLEAR : 2 * CLEAR)) return;
+        lookAt = pushedFor + FEELS;
+        double did = gained / should, grip = Math.max(LEAST, Math.min(MOST, did * most));
+        if (grip > ALIKE) grip = Math.max(1, grip);
+        if (sure || did < (takesOff ? SLIPS : SURELY_SLIPS)) floor += 0.85 * (grip - floor);
+        else floor = Math.max(floor, grip); // the wheels did not slip, so there is at least this much
+    }
+
+    /** How much grip this floor has, compared with the one the robot was tuned on. 1 means the same. */
+    double floor() {
+        return floor;
     }
 
     /** Plays the commands in flight forward from {@code from} to {@code to}. */
@@ -129,7 +217,7 @@ public final class MotionObserver {
             int slot = active(t + dt / 2);
             boolean driven = slot >= 0;
             WheelSolver.accelerationFrom(
-                    model, driven ? powers[slot] : ZERO, driven ? volts[slot] : 12, pvx, pvy, pw, accel);
+                    model, driven ? powers[slot] : ZERO, driven ? volts[slot] : 12, pvx, pvy, pw, floor, accel);
             double mvx = pvx + (accel[0] + dx + pw * pvy) * dt / 2;
             double mvy = pvy + (accel[1] + dy - pw * pvx) * dt / 2;
             double mw = pw + (accel[2] + dw) * dt / 2;

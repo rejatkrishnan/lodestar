@@ -101,7 +101,8 @@ This number is the robot's own opinion, so the tape matters most. Write both dow
 ## 7. Look at it from a laptop
 
 - [ ] Connect the laptop to the robot's Wi-Fi and open <http://192.168.43.1:8888>.
-- [ ] Run Test Path again and watch the path. **Save recording** keeps the numbers as a file.
+- [ ] Run Test Path again and watch the path.
+- [ ] Press STOP and click **Runs** at the top. The page shows the run once more, and [says in words](runs.md) if something was wrong.
 
 ## 8. Mechanisms and cameras
 

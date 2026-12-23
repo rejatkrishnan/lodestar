@@ -25,9 +25,6 @@ public final class WheelSolver {
     /** Results of {@link #range}. */
     public double lo, hi;
 
-    /** True when tire grip, and not the battery, is what limits {@link #hi}. */
-    public boolean gripLimited;
-
     private double most = 1e6;
     private double pushX, morePushX, pushY, morePushY; // on the robot, and per unit of along-path acceleration
 
@@ -112,7 +109,6 @@ public final class WheelSolver {
         double low = lo, high = hi;
         for (int i = 0; i < 4; i++) if (!clip(t0[i], t1[i], push)) return false;
         double speedUp = hi;
-        gripLimited = speedUp < high * 0.999;
         lo = low;
         hi = high;
         for (int i = 0; i < 4; i++) if (!clip(b0[i], b1[i], brake)) return false;
@@ -164,9 +160,14 @@ public final class WheelSolver {
         return sum;
     }
 
-    /** What the model says the robot will do with these wheel powers: robot-frame acceleration. */
-    public static void accelerationFrom(
-            DriveModel m, double[] powers, double volts, double vx, double vy, double w, double[] out) {
+    /**
+     * What the model says the robot will do with these wheel powers: robot-frame acceleration.
+     *
+     * @param floor how much grip this floor has, compared with the one that the robot was tuned on
+     * @return how much of the grip of that other floor the powers ask for. Above 1, wheels slip even there.
+     */
+    public static double accelerationFrom(
+            DriveModel m, double[] powers, double volts, double vx, double vy, double w, double floor, double[] out) {
         double ex = Math.abs(vx) * m.kVx, ey = Math.abs(vy) * m.kVy, ew = Math.abs(w) * m.kVw;
         double sum = ex + ey + ew;
         double ks = sum < 1e-6 ? m.kSx : (ex * m.kSx + ey * m.kSy + ew * m.kSw) / sum;
@@ -190,10 +191,11 @@ public final class WheelSolver {
         // Tires hold better when they slow the robot down than when they speed it up.
         double use = Math.abs(ax) / (ax * vx < 0 ? m.maxBrakeX : m.maxAccelX)
                 + Math.abs(ay) / (ay * vy < 0 ? m.maxBrakeY : m.maxAccelY) + Math.abs(aw) / m.maxAccelW;
-        double k = use > 1 ? 1 / use : 1;
+        double k = use > floor ? floor / use : 1;
         out[0] = ax * k;
         out[1] = ay * k;
         out[2] = aw * k;
+        return use;
     }
 
     static double smoothSign(double x) {

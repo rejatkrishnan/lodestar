@@ -1,0 +1,833 @@
+package io.github.rejatkrishnan.lodestar.dashboard;
+
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** Finds what went wrong in a run, and says it in words, with what to do about it. */
+final class RunCheck {
+    /** Something that has to be fixed, something worth a look, and something that is only good to know. */
+    enum Kind { BAD, LOOK, NOTE }
+
+    static final class Finding {
+        final Kind kind;
+
+        /** The rows of the table where it was, each time from the first to the last one. */
+        final List<int[]> places;
+
+        /** What happened, and what to do. Code is between `two of these`. */
+        final String what, advice;
+
+        Finding(Kind kind, List<int[]> places, String what, String advice) {
+            this.kind = kind;
+            this.places = places;
+            this.what = what;
+            this.advice = advice;
+        }
+
+        int from() {
+            return places.get(0)[0];
+        }
+    }
+
+    /** A robot this far from its path, in inches, is worth a word, and one this far something serious. */
+    private static final double OFF = 1.5, FAR_OFF = 4;
+
+    /** Motors cannot change the speed of a robot by so much, in in/s, within this many seconds. */
+    private static final double HIT = 22, AT_ONCE = 0.045;
+
+    /** The odometry may miss a reading now and then, but not for this many seconds. */
+    private static final double SILENT = 0.1;
+
+    /** What counts as shaking: how fast it goes back and forth in in/s, with how much power, and for how many seconds. */
+    private static final double SHAKES = 2.5, SHAKES_POWER = 0.2, SHAKES_FOR = 0.7;
+
+    /** Nobody moves a stick back and forth this many times a second. */
+    private static final double BY_HAND = 7.5;
+
+    /** The same for a robot that should stand still: on average it may move so fast, in in/s, with so much power. */
+    private static final double RESTLESS = 1.4, RESTLESS_POWER = 0.05;
+
+    /** A mechanism shakes if its motor changes its power by so much, so many times in a row. */
+    private static final double SWINGS_POWER = 0.5, SWINGS = 8;
+
+    /** A floor with less than this share of the grip that the robot was tuned with is worth a word. */
+    private static final double SLIPPERY = 0.6;
+
+    /** Seconds that one loop, or most of the loops, should not take. */
+    private static final double SLOW_LOOP = 0.06, SLOW_LOOPS = 0.025;
+
+    /** During one loop of so many seconds the robot loses its way. */
+    private static final double VERY_SLOW = 0.15;
+
+    /** REV says that a hub may shut down soon when the battery is this low while the robot works. */
+    private static final double WEAK = 9, EMPTY = 12;
+
+    private final RunReport run;
+    private final RunTable table;
+    private final int start, last;
+    private final float[] time, x, y, heading, vx, vy, mode, off;
+    private final double[] fx, fy; // speed on the field
+    private final List<Finding> all = new ArrayList<>();
+
+    /** How hard each wheel pushed, where 1 is the average. Null if the robot did not drive enough to say. */
+    double[] pushes;
+
+    /** True if one of them pushed much less than the others. */
+    private boolean lame;
+
+    private final List<int[]> silences = new ArrayList<>(), hits = new ArrayList<>(), shakes = new ArrayList<>();
+
+    /** From where the robot was beside a path when that began, to where it was on it. */
+    private final List<int[]> beginnings = new ArrayList<>();
+
+    RunCheck(RunReport run) {
+        this.run = run;
+        table = run.table;
+        start = run.start;
+        last = run.last;
+        time = table.column("seconds");
+        x = table.column("x");
+        y = table.column("y");
+        heading = table.column("heading");
+        vx = table.column("forwardSpeed", 0);
+        vy = table.column("leftSpeed", 0);
+        mode = table.column("mode");
+        off = table.column("positionError", 0);
+        fx = new double[table.rows];
+        fy = new double[table.rows];
+        for (int i = 0; i < table.rows; i++) {
+            double c = Math.cos(Math.toRadians(heading[i])), s = Math.sin(Math.toRadians(heading[i]));
+            fx[i] = vx[i] * c - vy[i] * s;
+            fy[i] = vx[i] * s + vy[i] * c;
+        }
+    }
+
+    /** Everything worth telling, the most serious first. */
+    List<Finding> findings() {
+        odometry();
+        gyro();
+        hits();
+        wheels();
+        floor();
+        shaking();
+        driving();
+        beginnings();
+        offThePath();
+        waiting();
+        mechanisms();
+        unfinished();
+        warnings();
+        loops();
+        battery();
+        Collections.sort(all, (a, b) -> a.kind != b.kind ? a.kind.compareTo(b.kind) : Integer.compare(a.from(), b.from()));
+        return all;
+    }
+
+    private void add(Kind kind, int from, int to, String what, String advice) {
+        add(kind, Collections.singletonList(new int[] {from, to}), what, advice);
+    }
+
+    private void add(Kind kind, List<int[]> places, String what, String advice) {
+        all.add(new Finding(kind, places, what, advice));
+    }
+
+    private static String say(String format, Object... numbers) {
+        return String.format(Locale.US, format, numbers);
+    }
+
+    /** The first row at this time or later. */
+    private int rowAt(double seconds) {
+        int i = Arrays.binarySearch(time, 0, last + 1, (float) seconds);
+        return Math.max(0, Math.min(last, i < 0 ? -i - 1 : i));
+    }
+
+    private boolean isNear(List<int[]> spans, int from, int to, double before) {
+        for (int[] s : spans) if (time[s[1]] > time[from] - before && s[0] <= to) return true;
+        return false;
+    }
+
+    // ---- Knowing where it is -----------------------------------------------------------------------------
+
+    private void odometry() {
+        float[] read = table.column("odometryRead");
+        if (read == null) return;
+        int from = -1, failed = 0;
+        double longest = 0, total = 0;
+        for (int i = start; i <= last; i++) {
+            if (read[i] == 0) {
+                failed++;
+                if (from < 0) from = i;
+                if (i < last) continue;
+            }
+            if (from < 0) continue;
+            double seconds = time[i] - time[from];
+            if (seconds > SILENT) {
+                silences.add(new int[] {from, i});
+                longest = Math.max(longest, seconds);
+                total += seconds;
+            }
+            from = -1;
+        }
+        String cables = "A loose plug is the usual reason. Push in the plugs of the odometry, and secure them with a zip tie or"
+                + " tape.";
+        int n = silences.size();
+        if (n > 0) {
+            add(Kind.BAD, silences.get(0)[0], silences.get(n - 1)[1], say("The odometry did not answer for %.1f s", longest)
+                    + (n == 1 ? "" : say(", and %d times in all", n)), cables);
+        } else if (failed > 5 && failed > 0.01 * (last - start)) {
+            add(Kind.LOOK, start, last, say("%d readings of the odometry failed", failed), cables);
+        }
+    }
+
+    private void gyro() {
+        float[] error = table.column("gyroError");
+        if (error == null || Math.abs(error[last]) < 0.05) return;
+        int at = start;
+        while (at < last && Math.abs(error[at]) < 0.05) at++;
+        add(Kind.NOTE, at, at, say("The gyro counted %.2f degrees a second too much. Lodestar noticed, and takes it out from here"
+                + " on", Math.abs(error[last])), "Somebody touched the robot while its gyro calibrated. After INIT, hands off until it"
+                + " says READY.");
+    }
+
+    /** How far the position jumped in this row, compared with how fast the robot was. */
+    private double jump(int i) {
+        double dt = time[i] - time[i - 1];
+        return Math.hypot(x[i] - x[i - 1] - (fx[i] + fx[i - 1]) / 2 * dt, y[i] - y[i - 1] - (fy[i] + fy[i - 1]) / 2 * dt);
+    }
+
+    // ---- Leaving the path --------------------------------------------------------------------------------
+
+    /** Looks for changes in speed that no motor can make. */
+    private void hits() {
+        int before = start;
+        for (int i = start + 1; i <= last; i++) {
+            while (time[i] - time[before] > AT_ONCE) before++;
+            double change = Math.hypot(fx[i] - fx[before], fy[i] - fy[before]);
+            if (mode[i] == RunReport.IDLE || change < HIT || time[i] - time[i - 1] > AT_ONCE) continue;
+            int[] latest = hits.isEmpty() ? null : hits.get(hits.size() - 1);
+            if (latest != null && time[before] - time[latest[1]] < 0.5) latest[1] = i;
+            else hits.add(new int[] {before, i});
+        }
+        for (int[] hit : hits) {
+            if (run.byHand || isNear(silences, hit[0], hit[1], 0.5)) continue; // a driver knows, and it happens all the time
+            double change = 0, away = 0;
+            int first = hit[0], until = rowAt(time[hit[1]] + 1), back = hit[1];
+            String at = null;
+            for (int i = first; i <= hit[1]; i++) {
+                change = Math.max(change, Math.hypot(fx[i] - fx[first], fy[i] - fy[first]));
+                if (at == null) at = neighbor(i);
+            }
+            for (int i = hit[1]; i <= until && mode[i] != RunReport.IDLE; i++) {
+                double now = off(i);
+                away = Math.max(away, now);
+                if (now > 0.5) back = i;
+            }
+            String what = (at == null ? "Something hit the robot" : "The robot ran into " + at)
+                    + say(". Its speed changed by %.0f in/s at once", change) + (away < 0.5 ? "" : say(", and it was %.1f in off", away));
+            boolean returned = away >= 0.5 && back < until;
+            String advice = returned ? say("It was back after %.1f s.", time[back] - time[first]) : "";
+            if (at != null) advice += " If that is not on purpose, keep the path further away from there.";
+            else if (!returned) advice = "Another robot or a game piece can do that.";
+            add(away > OFF && (at != null || !returned) ? Kind.BAD : Kind.LOOK, first, back, what, advice.trim());
+        }
+    }
+
+    /** How far the robot is from where it should be, or 0 while it is still on its way straight to a place. */
+    private double off(int i) {
+        return mode[i] == RunReport.PATH || mode[i] == RunReport.HOLD && holds(i) ? Math.abs(off[i]) : 0;
+    }
+
+    private boolean[] held;
+
+    /** True once the robot has come to the end of a path, or has nearly stopped at the place that it drives straight to. */
+    private boolean holds(int row) {
+        if (held == null) {
+            held = new boolean[table.rows];
+            float[] tx = table.column("targetX", 0), ty = table.column("targetY", 0);
+            for (int i = 1; i < held.length; i++) {
+                if (mode[i] != RunReport.HOLD) continue;
+                boolean there = Math.abs(off[i]) < 0.6 && (Math.hypot(vx[i], vy[i]) < 10 || hasArrived(i));
+                held[i] = there || held[i - 1] && Math.hypot(tx[i] - tx[i - 1], ty[i] - ty[i - 1]) < 0.1;
+            }
+        }
+        return held[row];
+    }
+
+    /** How far the position jumped just before this row, if that explains most of the distance from the path. Otherwise 0. */
+    private double jumpBefore(int row, double away) {
+        for (int i = Math.max(start + 1, rowAt(time[row] - 0.1)); i <= Math.min(last, row + 1); i++) {
+            if (jump(i) >= 0.6 * away) return jump(i);
+        }
+        return 0;
+    }
+
+    /** Looks for paths that began somewhere else than where the robot was. */
+    private void beginnings() {
+        for (int k = 0; k < run.drives.size(); k++) {
+            RunReport.Drive d = run.drives.get(k);
+            int from = d.command.from, to = from;
+            double away = Math.abs(off[from]);
+            if (!d.path || away < OFF || isNear(silences, from, from, 2) || isNear(hits, from, from, 1)
+                    || jumpBefore(from, away) > 0) continue;
+            while (to < d.command.to && Math.abs(off[to]) >= OFF) to++;
+            beginnings.add(new int[] {from, to});
+            // If the one before it did not get there, that is told.
+            if (k > 0 && !run.drives.get(k - 1).command.how.equals("done")) continue;
+            tell(away > FAR_OFF ? Kind.BAD : Kind.LOOK, from, to, say("The robot was %.1f in away from its path when that began", away),
+                    d.command.what, (mode[from] == RunReport.HOLD ? "The end was the nearest place on it, so the robot drove straight"
+                    + " there. " : "") + "Begin a path where the one before it ends, or check `startPose()` if it is the first one.");
+        }
+    }
+
+    private void offThePath() {
+        List<int[]> slid = new ArrayList<>(), left = new ArrayList<>();
+        for (int i = start; i <= last; i++) {
+            if (off(i) < OFF) continue;
+            int from = i, to = i;
+            for (; i <= last && time[i] - time[to] < 0.5 && mode[i] != RunReport.IDLE; i++) if (off(i) >= OFF) to = i;
+            if (!isExplained(from, to)) (hasArrived(from) ? slid : left).add(new int[] {from, to});
+        }
+        tell(slid, "The robot slid %.1f in past the end of its path", unlessLame("Run Auto Tune again, on the floor that it drives on."
+                + " If it still slides, lower **Grip** on the dashboard to 0.5, and clean the rollers of the wheels."));
+        String beside = null;
+        for (int[] each : left) for (int i = each[0]; i <= each[1] && beside == null; i++) beside = neighbor(i);
+        tell(left, "The robot was %.1f in off its path", beside != null
+                ? "It touched " + beside + ". A robot that turns needs more room than one that goes straight."
+                : unlessLame("Something pushed it or was in its way, or its wheels slipped. If that happens at the same place every time,"
+                + " let it drive slower there with `maxSpeed(...)`."));
+    }
+
+    private String unlessLame(String advice) {
+        return lame ? "Its weak wheel is the most likely reason." : advice;
+    }
+
+    private void tell(List<int[]> places, String what, String advice) {
+        if (places.isEmpty()) return;
+        double worst = 0;
+        for (int[] each : places) for (int i = each[0]; i <= each[1]; i++) worst = Math.max(worst, off(i));
+        add(worst > FAR_OFF ? Kind.BAD : Kind.LOOK, places, say(what, worst) + (places.size() == 1 ? ""
+                : say(". That was the worst of %d times", places.size())), advice);
+    }
+
+    /** True if the robot had been on a path just before this row, and now holds its end. */
+    private boolean hasArrived(int row) {
+        for (int i = row; i >= 0 && time[row] - time[i] < 0.6; i--) {
+            if (mode[i] == RunReport.PATH) return mode[row] == RunReport.HOLD;
+        }
+        return false;
+    }
+
+    /** True if it is clear why the robot was off its path from one row to another, and that is told. */
+    private boolean isExplained(int from, int to) {
+        if (isNear(silences, from, to, 2) || isNear(hits, from, to, 1)) return true;
+        for (int i = Math.max(start + 1, rowAt(time[from] - 0.7)); i <= from; i++) {
+            if (time[i] - time[i - 1] > VERY_SLOW) return true;
+        }
+        double jumped = jumpBefore(from, off(from));
+        if (jumped > 0) {
+            add(Kind.NOTE, from, to, say("The robot found out that it was %.1f in from where it thought", jumped),
+                    "A camera, or the correction of the gyro at a stop, does that. It then drove to the right place.");
+            return true;
+        }
+        if (isNear(beginnings, from, to, 0)) return true;
+        RunReport.Drive on = null;
+        for (RunReport.Drive d : run.drives) if (d.command.from <= from) on = d;
+        if (on == null) return false;
+        return on.command.how.equals("gave up") && to >= on.command.to - 3;
+    }
+
+    private void driving() {
+        for (RunReport.Drive d : run.drives) {
+            RunReport.Span c = d.command;
+            double took = d.seconds(time);
+            String at = neighbor(c.to);
+            boolean silent = isNear(silences, c.from, c.to, 0), shook = isNear(shakes, c.from, c.to, 0);
+            if (c.how.equals("refused")) {
+                tell(Kind.BAD, c.from, c.to, "The robot did not drive, because it did not know where it is", c.what,
+                        "Say where it starts with `startPose()`, or let its camera see an AprilTag first.");
+            } else if (c.how.equals("time up")) {
+                String had = d.planned > 0 ? say("It should have taken %.1f s, and it had %.1f s.", d.planned, took)
+                        : say("It had %.1f s.", took);
+                tell(at == null ? Kind.LOOK : Kind.NOTE, c.to, c.to, "A time limit stopped the robot on its way", c.what, had
+                        + (at == null ? " If that is too short, change the number in `timeout(...)`."
+                        : " It stood at " + at + ". That is fine if it was meant to push against that."));
+            } else if (c.how.equals("gave up") && !silent && d.missed > 1) {
+                boolean slow = d.planned > 0 && took > 2 * d.planned + 2.4; // PathFollower waits no longer than that
+                String then = (slow ? say("After %.1f s instead of %.1f s", took, d.planned) : "It had not got any closer for a second, so")
+                        + (run.byHand ? " it stopped trying. " : " the program went on with its next step. ");
+                String why = at == null ? shook ? "It shook instead of driving on."
+                        : unlessLame("Something was in its way, or its wheels had no grip.")
+                        : "It stood at " + at + (d.path ? ". If it is not meant to push against that, end the path further away. If it is,"
+                        + " `.timeout(...)` saves time." : ". `goTo` drives straight. A path can go around something.");
+                tell(at == null ? Kind.BAD : Kind.LOOK, Math.max(c.from, rowAt(time[c.to] - 1)), c.to,
+                        say("The robot gave up %.1f in before it was there", d.missed), c.what, then + why);
+            } else if ((c.how.equals("done") || c.how.equals("gave up")) && !silent && (d.missed > 0.7 || d.missedTurn > 2.5)) {
+                String missed = say("The robot stopped %.1f in and %.1f degrees from where it should", d.missed, d.missedTurn);
+                tell(Kind.LOOK, c.to, c.to, missed, c.what,
+                        unlessLame("Something may have been in its way. If it always does that, run Auto Tune again."));
+            } else if (c.how.equals("done") && !silent && !lame && usualGrip > SLIPPERY && took > 1.3 * d.planned + 0.8) {
+                tell(Kind.LOOK, c.from, c.to, say("This drive took %.1f s instead of %.1f s", took, d.planned), c.what, shook
+                        ? "It shook on the way." : "Something held the robot back, such as another robot or a weak battery.");
+            }
+        }
+    }
+
+    private final Map<String, Finding> told = new HashMap<>();
+
+    /** Something about a drive. If the same drive had the same trouble before, that finding only gets one more place. */
+    private void tell(Kind kind, int from, int to, String trouble, String drive, String advice) {
+        String same = kind + trouble.replaceAll("[0-9]", "") + drive;
+        Finding before = told.get(same);
+        if (before != null) {
+            before.places.add(new int[] {from, to});
+            return;
+        }
+        List<int[]> places = new ArrayList<>();
+        places.add(new int[] {from, to});
+        add(kind, places, trouble + ": " + drive, advice);
+        told.put(same, all.get(all.size() - 1));
+    }
+
+    /** What stood right beside the robot, such as "the wall", or null. */
+    private String neighbor(int row) {
+        if (Double.isNaN(table.length)) return null;
+        return PathMaker.neighbor(Pose.of(x[row], y[row], heading[row]), table.length, table.width, run.game);
+    }
+
+    /** The robot finds out how much grip the floor has whenever it takes off. Half of what it found was less than this. */
+    private double usualGrip = 1;
+
+    private void floor() {
+        float[] grip = table.column("floorGrip");
+        if (grip == null) return;
+        float[] found = new float[table.rows];
+        int n = 0;
+        // It does not know before its first drive. After that, every drive counts for as long as it takes. A robot that
+        // scrapes along a wall, or that lacks a wheel, is slow for other reasons.
+        boolean knows = false;
+        for (int i = start + 1; i <= last; i++) {
+            if (grip[i] != grip[i - 1]) knows = neighbor(i) == null;
+            if (knows && mode[i] == RunReport.PATH) found[n++] = grip[i];
+        }
+        if (n < 50 || lame) return;
+        Arrays.sort(found, 0, n);
+        usualGrip = found[n / 2];
+        if (usualGrip > SLIPPERY) return;
+        add(Kind.LOOK, start, last, say("This floor is slippery. It has only %.0f%% of the grip of the floor where the robot was"
+                + " tuned", 100 * usualGrip), "Lodestar noticed and drives slower on it. If it is the same floor, clean the rollers of"
+                + " the wheels and the tiles. If you compete on this one, run Auto Tune here.");
+    }
+
+    // ---- Shaking -----------------------------------------------------------------------------------------
+
+    private void shaking() {
+        float[] turning = table.column("turnSpeed", 0);
+        float[][] p = new float[4][];
+        for (int i = 0; i < 4; i++) p[i] = table.column(RunReport.WHEELS[i], 0);
+        float[][] speed = new float[3][table.rows], power = new float[3][table.rows];
+        for (int i = start; i <= last; i++) {
+            speed[0][i] = vx[i];
+            speed[1][i] = vy[i];
+            speed[2][i] = (float) (8 * Math.toRadians(turning[i])); // at the corners of the robot
+            power[0][i] = (p[0][i] + p[1][i] + p[2][i] + p[3][i]) / 4;
+            power[1][i] = (-p[0][i] + p[1][i] + p[2][i] - p[3][i]) / 4;
+            power[2][i] = (-p[0][i] + p[1][i] - p[2][i] + p[3][i]) / 4;
+        }
+        double total = 0, sum = 0, times = 0;
+        for (double t = time[start]; t + 0.5 < time[last]; t += 0.25) {
+            int a = rowAt(t), b = rowAt(t + 0.5), later = rowAt(t + 1);
+            boolean sticks = mode[a] == RunReport.IDLE || mode[b] == RunReport.IDLE || mode[later] == RunReport.IDLE;
+            Swing worst = standsStill(a, b) ? Swing.standing(time, speed, power, a, b) : null;
+            for (int k = 0; k < 3; k++) {
+                Swing quick = Swing.of(time, speed[k], a, b, 4, 16);
+                // One that is slower than this looks like speeding up and braking.
+                if (quick != null && quick.often > (sticks ? BY_HAND : 6) && quick.share > 0.4 && quick.isWorseThan(worst)
+                        && Swing.of(time, power[k], a, b, quick.often, quick.often).size > SHAKES_POWER) worst = quick;
+                // Sideways and in turning, a robot also swings slowly. Curves do that to it, too, but with far less power.
+                Swing slow = k == 0 || sticks || t + 1 > time[last] ? null : Swing.of(time, speed[k], a, later, 2, 8);
+                if (slow == null || slow.share < 0.5 || !slow.isWorseThan(worst)
+                        || Swing.of(time, power[k], a, later, slow.often, slow.often).size < 2 * SHAKES_POWER) continue;
+                worst = slow;
+                b = later;
+            }
+            if (worst == null) continue;
+            sum += worst.often * worst.size;
+            times += worst.size;
+            int[] latest = shakes.isEmpty() ? null : shakes.get(shakes.size() - 1);
+            total += Math.max(0, time[b] - (latest == null ? time[a] : Math.max(time[a], time[latest[1]])));
+            if (latest != null && time[a] - time[latest[1]] < 1) latest[1] = Math.max(b, latest[1]);
+            else shakes.add(new int[] {a, b});
+        }
+        if (total < SHAKES_FOR || total * sum / times < 4) { // once or twice back and forth can have many reasons
+            shakes.clear();
+            return;
+        }
+        String what = say("The robot shook for %.1f s, about %.0f times a second", total, sum / times);
+        if (usualGrip < SLIPPERY) {
+            add(Kind.LOOK, shakes, what, "Its wheels slip on this floor. Run Auto Tune here. If it still shakes, lower"
+                    + " **Responsiveness**.");
+        } else {
+            add(Kind.BAD, shakes, what, "Lower **Responsiveness** on the dashboard step by step, to 0.8 for example, until it stops."
+                    + " Then write the number in `Robot.java`: `tuning().responsiveness = 0.8;`. A loose odometry wheel can be the"
+                    + " reason, too.");
+        }
+    }
+
+    /** True if the robot has been where it should stay for half a second already. */
+    private boolean standsStill(int from, int to) {
+        float[] tx = table.column("targetX", 0), ty = table.column("targetY", 0), turned = table.column("headingError", 0);
+        for (int i = Math.max(start, rowAt(time[from] - 0.5)); i <= to; i++) {
+            if (!holds(i) || Math.abs(off[i]) > OFF || Math.abs(turned[i]) > 5) return false;
+            if (Math.hypot(tx[i] - tx[to], ty[i] - ty[to]) > 0.01) return false;
+        }
+        return true;
+    }
+
+    /** Something that swings back and forth: how strongly, how often in a second, and its share of all that happens then. */
+    static final class Swing {
+        final double size, often, share;
+
+        private Swing(double size, double often, double share) {
+            this.size = size;
+            this.often = often;
+            this.share = share;
+        }
+
+        private boolean isWorseThan(Swing other) {
+            return size > SHAKES && (other == null || size > other.size);
+        }
+
+        /** How much a robot moves that should stand still. Null if it is quiet, or if something else moves it. */
+        static Swing standing(float[] time, float[][] speed, float[][] power, int from, int to) {
+            double moves = 0, pushes = 0;
+            int most = 0, turns = 0;
+            double[] each = new double[3];
+            for (int k = 0; k < 3; k++) {
+                for (int i = from; i < to; i++) {
+                    each[k] += speed[k][i] * speed[k][i] / (to - from);
+                    pushes += power[k][i] * power[k][i] / (to - from);
+                }
+                moves += each[k];
+                if (each[k] > each[most]) most = k;
+            }
+            if (Math.sqrt(moves) < RESTLESS || Math.sqrt(pushes) < RESTLESS_POWER) return null;
+            for (int i = from + 1; i < to; i++) if (speed[most][i] * speed[most][i - 1] < 0) turns++;
+            return turns < 2 ? null : new Swing(Math.sqrt(2 * moves), turns / 2.0 / (time[to] - time[from]), 1);
+        }
+
+        /**
+         * Finds the swing that explains most of what happens in some rows, after slow changes are taken out. Null if there
+         * are too few.
+         *
+         * @param low look for this many swings a second and more
+         */
+        static Swing of(float[] time, float[] values, int from, int to, double low, double high) {
+            int n = to - from;
+            if (n < 15) return null;
+            double middle = (time[from] + time[to - 1]) / 2, half = Math.max(1e-6, (time[to - 1] - time[from]) / 2);
+            // Slow changes are a curve of the third degree. These four are at right angles to each other.
+            double[][] slow = new double[4][n];
+            for (int k = 0; k < 4; k++) {
+                for (int i = 0; i < n; i++) slow[k][i] = Math.pow((time[from + i] - middle) / half, k);
+                flatten(slow[k], slow, k);
+                double size = Math.sqrt(dot(slow[k], slow[k]));
+                for (int i = 0; i < n; i++) slow[k][i] /= size;
+            }
+            double[] v = new double[n], c = new double[n], s = new double[n];
+            for (int i = 0; i < n; i++) v[i] = values[from + i];
+            flatten(v, slow, 4);
+            double all = Math.max(1e-12, dot(v, v)), size = 0, often = low, share = 0;
+            for (double f = low; f <= high; f += 0.5) {
+                for (int i = 0; i < n; i++) {
+                    double angle = 2 * Math.PI * f * (time[from + i] - middle);
+                    c[i] = Math.cos(angle);
+                    s[i] = Math.sin(angle);
+                }
+                flatten(c, slow, 4);
+                flatten(s, slow, 4);
+                double cc = dot(c, c), ss = dot(s, s), cs = dot(c, s), vc = dot(v, c), vs = dot(v, s), d = cc * ss - cs * cs;
+                if (d < 1e-9) continue;
+                double a = (vc * ss - vs * cs) / d, b = (vs * cc - vc * cs) / d, its = (a * vc + b * vs) / all;
+                if (its <= share) continue;
+                share = its;
+                size = Math.hypot(a, b);
+                often = f;
+            }
+            return new Swing(size, often, share);
+        }
+
+        private static void flatten(double[] v, double[][] slow, int count) {
+            for (int k = 0; k < count; k++) {
+                double part = dot(v, slow[k]);
+                for (int i = 0; i < v.length; i++) v[i] -= part * slow[k][i];
+            }
+        }
+
+        private static double dot(double[] a, double[] b) {
+            double sum = 0;
+            for (int i = 0; i < a.length; i++) sum += a[i] * b[i];
+            return sum;
+        }
+    }
+
+    // ---- Commands and mechanisms ---------------------------------------------------------------------------
+
+    private void wheels() {
+        // Leave out the moments in which something else pushed the robot, too.
+        boolean[] free = new boolean[table.rows];
+        for (int i = start; i <= last; i++) free[i] = Math.abs(off(i)) < 1 && neighbor(i) == null;
+        for (int[] hit : hits) Arrays.fill(free, hit[0], Math.min(last, hit[1]) + 1, false);
+        pushes = WheelCheck.strengths(table, start, last, free);
+        if (pushes == null) return;
+        int weakest = 0;
+        for (int k = 1; k < 4; k++) if (pushes[k] < pushes[weakest]) weakest = k;
+        double share = pushes[weakest] / ((4 - pushes[weakest]) / 3);
+        lame = share < 0.6;
+        if (!lame) return;
+        String wheel = "The " + new String[] {"front left", "front right", "back left", "back right"}[weakest] + " wheel ";
+        String pushed = share < 0.2 ? "did not push" : say("pushed only %.0f%% as hard as the others", 100 * share);
+        add(share < 0.35 ? Kind.BAD : Kind.LOOK, start, last, wheel + pushed, "Its motor was told to. Check both ends of its cable,"
+                + " the set screws of the wheel and the gears, and whether enough of the robot's weight is on it.");
+    }
+
+    /** Waits that ended only because of their time limit. */
+    private void waiting() {
+        Map<String, List<RunReport.Span>> late = new LinkedHashMap<>();
+        for (RunReport.Span s : run.spans) {
+            if (!s.how.equals("time up") || !(s.lane.isEmpty() || s.lane.equals("steps"))) continue;
+            List<RunReport.Span> same = late.get(s.what);
+            if (same == null) late.put(s.what, same = new ArrayList<>());
+            same.add(s);
+        }
+        for (Map.Entry<String, List<RunReport.Span>> each : late.entrySet()) {
+            List<int[]> places = new ArrayList<>();
+            StringBuilder also = new StringBuilder();
+            double longest = 0;
+            for (RunReport.Span s : each.getValue()) {
+                places.add(new int[] {s.from, s.to});
+                longest = Math.max(longest, time[s.to] - time[s.from]);
+                for (RunTable.Part p : table.parts) {
+                    if (p.ready == null || p.ready[s.to] == 1 || Float.isNaN(p.goal[s.to]) || p.goal[s.to] == 0) continue;
+                    if (also.indexOf(p.name + " was") >= 0) continue;
+                    also.append(say(" %s was at %s then, and its goal was %s.", p.name, plain(p.value[s.to]),
+                            plain(p.goal[s.to]) + unit(p)));
+                }
+            }
+            String what = "\"" + each.getKey() + "\" ended " + (places.size() == 1 ? say("after %.1f s", longest)
+                    : say("%d times", places.size())) + " only because its time was up";
+            add(also.length() > 0 ? Kind.LOOK : Kind.NOTE, places, what, "What it waited for did not happen in time." + also
+                    + (each.getKey().equals("wait until") ? " Give each wait a name to tell them apart:"
+                    + " `waitUntil(...).named(\"ball is in\")`." : ""));
+        }
+    }
+
+    private static String unit(RunTable.Part p) {
+        if (p.kind.equals("arm") || p.kind.equals("turret")) return " degrees";
+        return p.kind.equals("wheel") ? " RPM" : p.kind.equals("lift") ? " in" : "";
+    }
+
+    /** A number the way people write it, such as 3150, 12.4 or 0.55. */
+    private static String plain(double value) {
+        double size = Math.abs(value);
+        return say(size >= 100 ? "%.0f" : size >= 2 ? "%.1f" : "%.2f", value);
+    }
+
+    private void mechanisms() {
+        for (RunTable.Part p : table.parts) {
+            if (p.value == null || p.goal == null || p.power == null) continue;
+            double low = Double.MAX_VALUE, high = -Double.MAX_VALUE;
+            for (int i = start; i <= last; i++) {
+                for (float v : new float[] {p.value[i], p.goal[i]}) {
+                    if (Float.isNaN(v)) continue;
+                    low = Math.min(low, v);
+                    high = Math.max(high, v);
+                }
+            }
+            double range = high - low;
+            if (range <= 0) continue;
+            if (!p.kind.equals("wheel") && swings(p)) continue; // a wheel gives a push for each ball that it launches
+            for (int i = start; i <= last; i++) {
+                if (Float.isNaN(p.goal[i])) continue;
+                int from = i;
+                while (i < last && Math.abs(p.goal[i + 1] - p.goal[from]) < 0.002 * range) i++;
+                arrives(p, from, i, range);
+            }
+        }
+    }
+
+    /** True if its motor kept changing between forward and backward. To go somewhere and stop there, two changes are enough. */
+    private boolean swings(RunTable.Part p) {
+        List<int[]> places = new ArrayList<>();
+        double seconds = 0, changes = 0;
+        int first = start, latest = start, count = 0, peak = start;
+        boolean up = true;
+        for (int i = start; i <= last; i++) {
+            if (up ? p.power[i] >= p.power[peak] : p.power[i] <= p.power[peak]) peak = i;
+            boolean turned = Math.abs(p.power[i] - p.power[peak]) > SWINGS_POWER && !Float.isNaN(p.goal[i]);
+            if (turned) {
+                if (count == 0) first = peak;
+                latest = peak;
+                count++;
+                peak = i;
+                up = !up;
+            }
+            if (time[i] - time[latest] < 0.3 && i < last) continue;
+            if (count >= SWINGS) {
+                places.add(new int[] {first, latest});
+                seconds += time[latest] - time[first];
+                changes += count - 1;
+            }
+            count = 0;
+            latest = i;
+        }
+        if (places.isEmpty()) return false;
+        add(Kind.BAD, places, say("%s shook for %.1f s: its motor went back and forth about %.0f times a second", p.name, seconds,
+                changes / 2 / seconds), "Run \"Lodestar 5: Tune Mechanisms\" for it, also when its weight or its gears have changed since"
+                + " the last time. If `Robot.java` gives it a `stiffness(...)`, use a smaller number.");
+        return true;
+    }
+
+    /** Checks one time that a mechanism had to go somewhere and stay there. */
+    private void arrives(RunTable.Part p, int from, int to, double range) {
+        double goal = p.goal[from];
+        if (goal == 0 && p.power[to] == 0) return; // switched off
+        int closest = from, moved = from;
+        boolean wheel = p.kind.equals("wheel");
+        for (int i = from; i <= to; i++) {
+            if (Math.abs(p.value[i] - goal) < Math.abs(p.value[closest] - goal)) closest = i;
+            boolean moves = wheel ? Math.abs(p.value[i]) > 0.2 * Math.abs(goal)
+                    : Math.abs(p.value[i] - p.value[moved]) > 0.02 * range;
+            if (moves || Math.abs(p.power[i]) < 0.4 || Math.abs(p.value[i] - goal) < 0.05 * range) moved = i;
+            if (time[i] - time[moved] < 0.8) continue;
+            double percent = 100 * Math.abs(p.power[i]);
+            if (wheel) {
+                add(Kind.BAD, moved, i, say("%s got %.0f%% power and hardly turned", p.name, percent), "Check both ends of its"
+                        + " motor's cable, its encoder cable, and that it turns freely by hand.");
+            } else {
+                add(Kind.BAD, moved, i, say("%s pushed with %.0f%% of its power and did not move, at %s of %s", p.name, percent,
+                        plain(p.value[i]), plain(goal) + unit(p)), "Something blocks it, or its encoder does not count. Motors that"
+                        + " push without moving get hot quickly.");
+            }
+            return;
+        }
+        boolean arrived = false;
+        for (int i = from; i <= to && !arrived; i++) {
+            arrived = p.ready != null ? p.ready[i] == 1 : Math.abs(p.value[i] - goal) < 0.03 * range;
+        }
+        if (arrived || time[to] - time[from] < 2) return;
+        double power = 0;
+        for (int i = from; i <= to; i++) power += Math.abs(p.power[i]) / (to - from + 1);
+        add(Kind.LOOK, from, to, say("%s did not get to %s in %.1f s. The closest was %s", p.name, plain(goal) + unit(p),
+                time[to] - time[from], plain(p.value[closest])), power > 0.9 ? "Its motor already gave all it has. The goal is too far"
+                + " for it, or the battery is low." : "Run \"Lodestar 5: Tune Mechanisms\" for it.");
+    }
+
+    private void unfinished() {
+        RunReport.Span plan = run.plan();
+        if (run.byHand || (plan == null ? !table.events.isEmpty() : plan.how.equals("done"))) return;
+        // What it was doing in the end. A drive says the most, and what goes on forever does not matter.
+        RunReport.Span left = null;
+        for (RunReport.Span s : run.spans) {
+            if (s == plan || s.to < last - 1 || !(s.how.equals("stopped") || s.how.equals("running"))) continue;
+            if (s.lane.equals("steps") || s.what.equals("hold position")) continue;
+            if (left == null || s.lane.equals("drive") || s.lane.isEmpty() && !left.lane.equals("drive")) left = s;
+        }
+        if (left == null && plan == null) return;
+        double seconds = time[last] - time[start];
+        boolean over = seconds > 29 && seconds < 32;
+        String what = over ? "The 30 seconds were over before the program was done"
+                : say("The program was stopped after %.1f s, before it was done", seconds);
+        add(over ? Kind.LOOK : Kind.NOTE, left == null ? last : left.from, last, what,
+                left == null ? "" : "This was not finished: " + left.what + ".");
+    }
+
+    private void warnings() {
+        for (RunTable.Event e : table.events) {
+            if (!e.verb.equals("warning")) continue;
+            if (!silences.isEmpty() && e.what.startsWith("The odometry stopped")) continue; // that is told
+            int row = Math.min(e.row, last), point = e.what.indexOf(". ");
+            String first = point < 0 ? e.what : e.what.substring(0, point);
+            if (first.endsWith(".")) first = first.substring(0, first.length() - 1);
+            add(Kind.LOOK, row, row, first, point < 0 ? "" : e.what.substring(point + 2));
+        }
+    }
+
+    // ---- The hub and the battery ---------------------------------------------------------------------------
+
+    private void loops() {
+        int n = last - start;
+        if (n < 20) return;
+        float[] took = new float[n];
+        int longest = start + 1, many = 0;
+        for (int i = start + 1; i <= last; i++) {
+            took[i - start - 1] = time[i] - time[i - 1];
+            if (time[i] - time[i - 1] > SLOW_LOOP) many++;
+            if (time[i] - time[i - 1] > time[longest] - time[longest - 1]) longest = i;
+        }
+        Arrays.sort(took);
+        double usual = took[n / 2], worst = took[n - 1];
+        if (usual > SLOW_LOOPS) {
+            add(Kind.LOOK, start, last, say("Only %.0f loops a second", 1 / usual), "A robot is more exact with 50 or more. "
+                    + blame(start + 1, last));
+        } else if (many > 2 || worst > VERY_SLOW) {
+            String what = many == 1 ? say("One loop took %.0f ms", 1000 * worst)
+                    : say("%d loops took longer than %.0f ms, the longest %.0f ms", many, 1000 * SLOW_LOOP, 1000 * worst);
+            add(worst > VERY_SLOW ? Kind.BAD : Kind.LOOK, longest - 1, longest, what,
+                    "The robot cannot steer during such a loop. " + blame(longest, longest));
+        }
+    }
+
+    /** Says what took the most time in these loops. */
+    private String blame(int from, int to) {
+        String[] names = {"commandsMs", "mechanismsMs", "motorsMs", "sensorsMs"};
+        String[] who = {
+            "Most of the time went into the commands. Code in a command or a button must not wait: use `waitSeconds(...)`"
+                    + " instead of `sleep(...)`.",
+            "Most of the time went into the mechanisms. Their code must not wait or sleep.",
+            "Most of the time went into the drive motors. The hub was busy.",
+            "Most of the time went into reading the sensors. A cable may be loose, or the hub was busy.",
+            "Most of the time went into code outside of the commands, such as `everyLoop()`, `show(...)` or telemetry."};
+        double[] spent = new double[5];
+        for (int i = from; i <= to; i++) {
+            double rest = 1000 * (time[i] - time[i - 1]);
+            for (int k = 0; k < 4; k++) {
+                float[] part = table.column(names[k]);
+                if (part == null) return "";
+                double its = part[k == 3 ? i : i - 1]; // a row is written before the next loop reads the sensors
+                spent[k] += its;
+                rest -= its;
+            }
+            spent[4] += Math.max(0, rest);
+        }
+        int most = 0;
+        for (int k = 1; k < 5; k++) if (spent[k] > spent[most]) most = k;
+        return who[most];
+    }
+
+    private void battery() {
+        float[] volts = table.column("volts");
+        double full = 0, sum = 0, lowest = Double.MAX_VALUE;
+        int at = start;
+        for (int i = 0; i <= last; i++) {
+            if (i <= Math.min(last, start + 5)) full = Math.max(full, volts[i]);
+            sum += volts[i] - (i >= 5 ? volts[i - 5] : 0);
+            if (i < start + 5 || sum / 5 >= lowest) continue;
+            lowest = sum / 5;
+            at = i;
+        }
+        if (lowest < WEAK) {
+            add(Kind.LOOK, at, at, say("The battery fell to %.1f V", lowest), "At 9 V or less the hub may shut down in the middle"
+                    + " of a match. Charge the battery, or use another one. An old one falls that far even when it is full.");
+        } else if (full < EMPTY) {
+            add(Kind.LOOK, 0, start, say("The battery had only %.1f V before the robot moved", full),
+                    "The robot is slower with it. Charge it.");
+        }
+    }
+}

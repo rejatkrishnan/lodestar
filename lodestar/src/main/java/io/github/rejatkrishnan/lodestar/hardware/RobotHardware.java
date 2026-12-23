@@ -9,7 +9,6 @@ import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import java.util.Properties;
 import java.util.function.DoubleSupplier;
-import java.util.function.Supplier;
 
 /** Makes the parts of a robot. One version talks to the real hubs and another to the simulator. */
 public interface RobotHardware extends Devices {
@@ -63,8 +62,10 @@ public interface RobotHardware extends Devices {
     /** Takes back every {@link #warn}. */
     default void clearWarnings() {}
 
-    /** Keeps what happened during a run, as a table. The text is only asked for if it will be kept. */
-    default void saveLog(String kind, Supplier<String> table) {}
+    /** Where to keep what happens during a run, or null if nobody wants to know. */
+    default Logs logs() {
+        return null;
+    }
 
     default boolean isSimulated() {
         return false;

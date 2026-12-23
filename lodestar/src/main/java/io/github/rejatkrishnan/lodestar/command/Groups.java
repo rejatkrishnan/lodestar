@@ -33,7 +33,7 @@ final class Groups {
         Sequence(Command... steps) {
             this.steps = steps.clone();
             for (Command c : steps) needs(c.needs().toArray());
-            named("sequence");
+            groupNamed("sequence");
         }
 
         @Override
@@ -60,14 +60,18 @@ final class Groups {
 
         @Override
         protected void end(boolean interrupted) {
-            if (interrupted && index < steps.length) steps[index].finish(true);
+            if (interrupted && index < steps.length) cut(steps[index]);
+        }
+
+        @Override
+        boolean isEndless() {
+            return index < steps.length && steps[index].isEndless();
         }
 
         @Override
         public String toString() {
-            return index < steps.length && isRunning()
-                    ? "step " + (index + 1) + " of " + steps.length + ": " + steps[index]
-                    : name();
+            if (index >= steps.length || !isRunning()) return name();
+            return steps.length == 1 ? steps[0].toString() : "step " + (index + 1) + " of " + steps.length + ": " + steps[index];
         }
     }
 
@@ -77,7 +81,7 @@ final class Groups {
         Repeat(Command inner) {
             this.inner = inner;
             needs(inner.needs().toArray());
-            named(inner.name() + ", again and again");
+            groupNamed(inner.name() + ", again and again");
         }
 
         @Override
@@ -88,14 +92,21 @@ final class Groups {
         @Override
         protected void run() {
             if (inner.step()) {
+                inner.quiet = true;
                 inner.finish(false);
                 inner.begin(scheduler());
+                inner.quiet = false;
             }
         }
 
         @Override
+        boolean isEndless() {
+            return true;
+        }
+
+        @Override
         protected void end(boolean interrupted) {
-            inner.finish(true);
+            inner.finish(true); // not for lack of time: it was to start over until something ends all of it
         }
     }
 
@@ -107,7 +118,7 @@ final class Groups {
             noShared("together", all);
             this.all = all.clone();
             for (Command c : all) needs(c.needs().toArray());
-            named("together");
+            groupNamed("together");
         }
 
         @Override
@@ -132,8 +143,14 @@ final class Groups {
         }
 
         @Override
+        boolean isEndless() {
+            for (Command c : all) if (c.isRunning() && !c.isEndless()) return false;
+            return true;
+        }
+
+        @Override
         protected void end(boolean interrupted) {
-            for (Command c : all) c.finish(true);
+            for (Command c : all) cut(c);
         }
     }
 
@@ -145,7 +162,7 @@ final class Groups {
             noShared("race", all);
             this.all = all.clone();
             for (Command c : all) needs(c.needs().toArray());
-            named("race");
+            groupNamed("race");
         }
 
         @Override
@@ -171,8 +188,14 @@ final class Groups {
         }
 
         @Override
+        boolean isEndless() {
+            for (Command c : all) if (!c.isEndless()) return false;
+            return true;
+        }
+
+        @Override
         protected void end(boolean interrupted) {
-            for (Command c : all) c.finish(true);
+            for (Command c : all) cut(c);
         }
     }
 
@@ -189,7 +212,7 @@ final class Groups {
             this.main = main;
             this.others = others.clone();
             for (Command c : all) needs(c.needs().toArray());
-            named(main.name());
+            groupNamed(main.name());
         }
 
         @Override
@@ -216,9 +239,14 @@ final class Groups {
         }
 
         @Override
+        boolean isEndless() {
+            return main.isEndless();
+        }
+
+        @Override
         protected void end(boolean interrupted) {
-            main.finish(true);
-            for (Command c : others) c.finish(true);
+            cut(main);
+            for (Command c : others) cut(c);
         }
     }
 
@@ -233,7 +261,7 @@ final class Groups {
             this.condition = condition;
             this.seconds = seconds;
             needs(inner.needs().toArray());
-            named(inner.name());
+            groupNamed(inner.name());
         }
 
         @Override
@@ -250,6 +278,7 @@ final class Groups {
                 return;
             }
             done = condition != null ? condition.getAsBoolean() : elapsed() >= seconds.getAsDouble();
+            late |= done && condition == null;
         }
 
         @Override
@@ -258,8 +287,14 @@ final class Groups {
         }
 
         @Override
+        boolean isEndless() {
+            return condition == null && inner.isEndless();
+        }
+
+        @Override
         protected void end(boolean interrupted) {
-            if (!innerDone) inner.finish(true);
+            if (condition != null) inner.endless = false; // it was to go on until something happens
+            if (!innerDone) cut(inner);
         }
 
         @Override
@@ -280,7 +315,7 @@ final class Groups {
             this.no = no;
             needs(yes.needs().toArray());
             needs(no.needs().toArray());
-            named("either");
+            groupNamed("either");
         }
 
         @Override
@@ -304,8 +339,13 @@ final class Groups {
         }
 
         @Override
+        boolean isEndless() {
+            return chosen.isEndless();
+        }
+
+        @Override
         protected void end(boolean interrupted) {
-            chosen.finish(true);
+            cut(chosen);
         }
     }
 
@@ -316,7 +356,7 @@ final class Groups {
 
         Deferred(Supplier<Command> maker) {
             this.maker = maker;
-            named("deferred");
+            groupNamed("deferred");
         }
 
         @Override
@@ -346,8 +386,13 @@ final class Groups {
         }
 
         @Override
+        boolean isEndless() {
+            return inner != null && inner.isEndless();
+        }
+
+        @Override
         protected void end(boolean interrupted) {
-            if (inner != null) inner.finish(true);
+            if (inner != null) cut(inner);
         }
 
         @Override
