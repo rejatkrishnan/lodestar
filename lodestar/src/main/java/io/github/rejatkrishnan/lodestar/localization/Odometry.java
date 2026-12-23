@@ -22,6 +22,14 @@ public interface Odometry {
         return false;
     }
 
+    /**
+     * What is wrong with a part of the sensor that the rest makes up for, in a sentence or two for the drivers. Null when
+     * all is well.
+     */
+    default String problem() {
+        return null;
+    }
+
     /** Position since start-up, in inches and radians. */
     Pose pose();
 

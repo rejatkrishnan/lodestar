@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.ftc;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.hardware.ImuOrientationOnRobot;
@@ -59,10 +60,11 @@ public class HubLevelTest {
         if (failures-- > 0) return Quaternion.identityQuaternion(); // what the SDK gives after a failed read
         double[][] r = hub();
         double w = Math.sqrt(Math.max(0, 1 + r[0][0] + r[1][1] + r[2][2])) / 2;
-        Quaternion raw = w > 0.1
-                ? new Quaternion((float) w, (float) ((r[2][1] - r[1][2]) / (4 * w)),
-                        (float) ((r[0][2] - r[2][0]) / (4 * w)), (float) ((r[1][0] - r[0][1]) / (4 * w)), 0)
-                : null;
+        double x = Math.sqrt(Math.max(0, 1 + r[0][0] - r[1][1] - r[2][2])) / 2;
+        double y = Math.sqrt(Math.max(0, 1 - r[0][0] + r[1][1] - r[2][2])) / 2;
+        double z = Math.sqrt(Math.max(0, 1 - r[0][0] - r[1][1] + r[2][2])) / 2;
+        Quaternion raw = new Quaternion((float) w, (float) Math.copySign(x, r[2][1] - r[1][2]),
+                (float) Math.copySign(y, r[0][2] - r[2][0]), (float) Math.copySign(z, r[1][0] - r[0][1]), 0);
         return sdk.getRobotOrientationAsQuaternion("test", () -> raw, true);
     }
 
@@ -79,15 +81,19 @@ public class HubLevelTest {
                 (float) (turn[0][2] / step), (float) (turn[1][0] / step), 0), unit);
     }
 
-    private void leansTheSame(double[][] mounting) {
+    private IMU hub(double[][] mounting) {
         mounted = mounting;
         now = 0.5;
-        IMU imu = (IMU) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {IMU.class},
+        return (IMU) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {IMU.class},
                 (proxy, method, arguments) -> {
                     if (method.getName().equals("getRobotAngularVelocity")) return turning((AngleUnit) arguments[0]);
                     if (method.getName().equals("getRobotOrientationAsQuaternion")) return orientation();
                     throw new AssertionError(method.getName());
                 });
+    }
+
+    private void leansTheSame(double[][] mounting) {
+        IMU imu = hub(mounting);
         HubLevel level = new HubLevel(imu, () -> now);
         failures = 2;
         level.reset();
@@ -95,6 +101,27 @@ public class HubLevelTest {
             now += 0.012;
             assertEquals("at " + now, Math.toDegrees(leaning()), level.lean(), 0.5);
         }
+    }
+
+    private void turnsTheSame(double[][] mounting) {
+        HubGyro gyro = new HubGyro(hub(mounting));
+        double before = heading(), said = gyro.getAsDouble();
+        while (now < 12) {
+            now += 0.1;
+            failures = now > 5 && now < 6 ? 1 : 0;
+            double says = gyro.getAsDouble();
+            if (now > 5 && now < 6) assertTrue("it made up an answer", Double.isNaN(says));
+            else if (now > 1.5) assertEquals("at " + now, heading() - before, says - said, 1e-3);
+        }
+    }
+
+    /** It also counts on past a half turn, and it says so when it cannot be read. */
+    @Test
+    public void knowsTheHeadingHoweverTheHubIsMounted() {
+        turnsTheSame(FLAT);
+        turnsTheSame(about(0, Math.PI / 2));
+        turnsTheSame(about(1, -Math.PI / 2));
+        turnsTheSame(times(about(0, 0.5), times(about(1, 0.7), about(2, 0.9))));
     }
 
     @Test

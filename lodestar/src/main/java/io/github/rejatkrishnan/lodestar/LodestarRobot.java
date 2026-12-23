@@ -76,7 +76,7 @@ public abstract class LodestarRobot {
     private String notReady;
     private RunLog log;
     private final List<Object> liveOwners = new ArrayList<>();
-    private boolean started, blindSaid;
+    private boolean started, blindSaid, problemSaid;
 
     private RobotHardware hardware;
     private RobotCalibration calibration;
@@ -107,7 +107,10 @@ public abstract class LodestarRobot {
         odometry("two wheels", (h, c) -> h.twoWheels(forward, strafe, pod, c));
     }
 
-    /** Three odometry wheels plugged into motor encoder ports: two front-to-back and one side-to-side. */
+    /**
+     * Three odometry wheels plugged into motor encoder ports: two front-to-back and one side-to-side. The Control Hub's
+     * gyro keeps the heading right, and helps out if one of the first two fails.
+     */
     protected final void threeWheels(String left, String right, String strafe, OdometryPod pod) {
         odometry("three wheels", (h, c) -> h.threeWheels(left, right, strafe, pod, c));
     }
@@ -242,7 +245,7 @@ public abstract class LodestarRobot {
         lastLoop = clock.seconds();
         loops = 0;
         slowest = 0;
-        started = blindSaid = false;
+        started = blindSaid = problemSaid = false;
         log = from.isSimulated() ? null : new RunLog(mechanisms);
         if (liveOwners.isEmpty()) liveOwners.add(this);
         if (dashboardOn) Dashboard.attach(this);
@@ -298,6 +301,11 @@ public abstract class LodestarRobot {
         if (drive.isBlind() && !blindSaid) {
             blindSaid = true;
             hardware.warn("The odometry stopped sending readings. Check its cables.");
+        }
+        String problem = problemSaid ? null : gyro.problem();
+        if (problem != null) {
+            problemSaid = true;
+            hardware.warn(problem);
         }
         double now = clock.seconds();
         double dt = now - lastLoop;

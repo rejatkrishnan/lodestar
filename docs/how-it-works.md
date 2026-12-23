@@ -13,6 +13,16 @@ read sensors -> where am I? -> where will I be when this command lands? -> what 
 **Odometry.** Two or three wheels and a gyro give a small move each loop. It is added up along an arc, not a straight line,
 which matters when the robot turns while it drives.
 
+**Three wheels.** The left and the right one tell the heading without a gyro, but a wheel slips a tiny bit while it rolls. If
+one side slips by a hundredth of an inch, that looks like a turn of a twentieth of a degree, and such turns add up to half a
+degree and more in an autonomous. So ten times a second Lodestar also asks the hub's gyro, and a Kalman filter weighs the two.
+Whenever the robot stands still, it learns how quickly the gyro creeps.
+
+If one of these two wheels jams, loses its cable or leaves the floor in a crash, that looks like a turn that starts in an
+instant. No robot can do that. Lodestar then asks the gyro on every loop, finds out which wheel is wrong, and goes on with the
+other wheels and the gyro. In 400 simulated drives with such a wheel, the robot ended half an inch from its place in the
+middle case, and 1.5 inches in the worst.
+
 **Failed readings.** A loose cable or a busy hub makes a reading fail, and the FTC SDK then hands over zeros as if they had
 been measured. Lodestar ignores those, and any jump that no robot could make. Meanwhile it goes by its motors. After a
 quarter of a second without a reading it stops, and after a second it gives up the path.
@@ -131,6 +141,7 @@ adds that up while it starts, and so it knows how heavy it is before it gets to 
 | `control/MotionObserver.java`, `AxisFilter.java`, `RockFinder.java` | Prediction, disturbances and rocking |
 | `control/MotorDriver.java`, `BatteryModel.java` | What a hub motor and the battery really do |
 | `localization/PoseEstimator.java` | The Kalman filter for the position |
+| `localization/WheelOdometry.java`, `HeadingFilter.java` | Two or three wheels, and one of them failing |
 | `localization/SafeOdometry.java`, `JumpCheck.java` | Failed readings |
 | `localization/ReadyCheck.java`, `SteadyGyro.java` | A gyro that creeps |
 | `tuning/AutoTuner.java` | The tuning procedure |

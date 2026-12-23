@@ -20,10 +20,11 @@ final class HubGyro implements DoubleSupplier {
         this.imu = imu;
     }
 
+    /** The heading in radians, or NaN if the gyro did not answer. */
     @Override
     public double getAsDouble() {
         Quaternion q = imu.getRobotOrientationAsQuaternion();
-        if (failed(q)) return heading; // keep the last heading instead of jumping
+        if (failed(q)) return Double.NaN;
         if (first == null) first = q;
         // The turn since the start is q times the inverse of the first reading; keep its part about vertical.
         double w = q.w * first.w + q.x * first.x + q.y * first.y + q.z * first.z;

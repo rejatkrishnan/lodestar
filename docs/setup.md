@@ -70,7 +70,7 @@ public class Robot extends LodestarRobot {
 | `motors(fl, fr, bl, br)` | The four drive motors. Their directions are found by Auto Tune. |
 | `pinpoint(name, wheel)` | A goBILDA Pinpoint with two odometry wheels. |
 | `twoWheels(forward, strafe, wheel)` | Two odometry wheels in motor encoder ports. The Control Hub's gyro gives the heading. |
-| `threeWheels(left, right, strafe, wheel)` | Three odometry wheels in motor encoder ports. |
+| `threeWheels(left, right, strafe, wheel)` | Three odometry wheels in motor encoder ports. The Control Hub's gyro keeps the heading right, and helps out if the left or the right wheel fails. |
 | `odometryWheelsAt(left, inFront)` | Only if the drive wheels are not centered in the frame. See [below](#if-the-drive-wheels-are-not-centered-in-the-frame). |
 | `webcam(name, mount)`, `limelight(name, mount)` | A camera. You can have several. See [Cameras](cameras.md). |
 | `game(new Biobuzz())` | This season's AprilTags and field picture. |
@@ -95,7 +95,8 @@ port. If nothing else is plugged into the port, add a motor with that name to th
 **Pinpoint wiring:** the forward wheel goes in the X port and the strafe wheel in the Y port. Connect the Pinpoint to an
 I2C port, and choose "goBILDA Pinpoint Odometry Computer" in the configuration.
 
-The Control Hub may be mounted any way you like. There is nothing to tell Lodestar about it.
+The Control Hub may be mounted any way you like. There is nothing to tell Lodestar about it. Just leave its gyro alone: your
+own code should not call `resetYaw()`.
 
 ### If the drive wheels are not centered in the frame
 

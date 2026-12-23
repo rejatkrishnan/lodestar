@@ -185,6 +185,11 @@ public final class SteadyGyro implements Odometry {
     }
 
     @Override
+    public String problem() {
+        return sensor.problem();
+    }
+
+    @Override
     public Pose pose() {
         return pose;
     }

@@ -65,6 +65,11 @@ public final class SafeOdometry implements Odometry {
         return failed;
     }
 
+    @Override
+    public String problem() {
+        return sensor.problem();
+    }
+
     /** True if the last update showed that the sensor has started again from zero. */
     boolean restarted() {
         return restarted;

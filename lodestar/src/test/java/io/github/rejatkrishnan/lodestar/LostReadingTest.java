@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
+import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
@@ -149,6 +150,40 @@ public class LostReadingTest {
             }
             assertFalse(robot.drive.follower().gaveUp());
         }
+    }
+
+    /** Two wheels alone cannot tell that the robot turns. If it believed them, it might turn round and round. */
+    @Test
+    public void stopsWhenTheGyroOfTwoWheelsFails() {
+        hardware = new SimHardware(new SimConfig(), 5);
+        hardware.saveCalibration(TestRobot.tunedOnce());
+        hardware.place(START);
+        double[] failsAt = {1e9};
+        robot = new LodestarRobot() {
+            {
+                motors("fl", "fr", "bl", "br");
+                odometry("two wheels", (h, c) -> WheelOdometry.twoWheels(hardware.pods::forward, hardware.pods::strafe,
+                        () -> hardware.sim.seconds() > failsAt[0] ? Double.NaN : hardware.pods.gyro(), c.pods, h.clock()));
+                hideDashboard();
+            }
+        };
+        robot.connect(hardware);
+        robot.drive.setPose(START);
+        robot.run(robot.drive.follow(sCurve()));
+        while (robot.pose().distanceTo(START) < 50) {
+            robot.loop();
+            hardware.advance(0.012);
+        }
+        double heading = hardware.sim.truePose().headingDegrees();
+        failsAt[0] = hardware.sim.seconds();
+        while (hardware.sim.seconds() < failsAt[0] + 1.2) {
+            robot.loop();
+            hardware.advance(0.012);
+        }
+        assertTrue(robot.drive.isBlind());
+        assertEquals("it kept driving", 0, hardware.sim.trueVelocity().speed(), 0.5);
+        assertEquals("it kept turning", 0, hardware.sim.trueVelocity().omega, 0.05);
+        assertEquals(heading, hardware.sim.truePose().headingDegrees(), 90);
     }
 
     /** Once STOP is pressed the SDK interrupts the program, and hands over zeros instead of readings. */
