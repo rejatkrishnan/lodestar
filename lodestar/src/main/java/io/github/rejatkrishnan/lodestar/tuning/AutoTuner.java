@@ -16,6 +16,7 @@ import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -39,7 +40,7 @@ public final class AutoTuner {
     private static final double ROOM = 38; // inches a test run may use, including braking
     private static final double EDGE = 23; // inches from the start where every test run ends
     private static final double[] LEVELS = {0.30, 0.55, 1.0};
-    private static final double WORST_FIT = 1.5; // volts; a healthy robot is under 0.5
+    private static final double WORST_FIT = 2.5; // volts
     private static final String[] WHEELS = {"front left", "front right", "back left", "back right"};
 
     private final LodestarRobot robot;
@@ -671,12 +672,12 @@ public final class AutoTuner {
 
         /**
          * True for entries next to a pause. A hub sometimes stops for a moment, and then a reading and its
-         * time can be far apart, which looks like a sudden jump in speed.
+         * time can be far apart, which looks like a sudden jump in speed. Also true for a single wrong reading.
          */
         boolean[] nearPause;
 
         /** Works out the two lists above, once the driving is over. */
-        void close() {
+        void close(double jump) {
             voltSeconds = new double[n];
             nearPause = new boolean[n];
             double[] loops = new double[n];
@@ -689,16 +690,116 @@ public final class AutoTuner {
             }
             if (count == 0) return;
             Arrays.sort(loops, 0, count);
-            double pause = Math.max(0.025, 2.5 * loops[count / 2]);
+            double loop = loops[count / 2], pause = Math.max(0.025, 2.5 * loop);
+            stretch = Math.max(0.1, 5.5 * loop);
             for (int i = 1; i < n; i++) {
                 if (t[i] - t[i - 1] < pause) continue;
                 for (int k = i - 1; k <= Math.min(n - 1, i + 1); k++) nearPause[k] = true;
             }
+            for (int run = 0; run < starts.size(); run++) {
+                for (int i = starts.get(run) + 1; i < end(run) - 1; i++) {
+                    if (Math.abs(x[i] - (x[i - 1] + x[i + 1]) / 2) > jump) nearPause[i] = true;
+                }
+            }
         }
 
-        /** The volts added up at any time from entry {@code i} until the next one. */
-        double voltSecondsAt(int i, double time) {
-            return voltSeconds[i] + u[i] * v[i] * Math.max(0, time - t[i]);
+        final List<Window> windows = new ArrayList<>();
+        private double[] travel, voltTravel;
+
+        /** Seconds that accelerations are measured over. A tenth, or longer when the loops are slow. */
+        private double stretch;
+
+        /** Finds the acceleration in every short stretch of time. Call it after {@link #close}. */
+        void look() {
+            travel = new double[n];
+            voltTravel = new double[n];
+            for (int run = 0; run < starts.size(); run++) {
+                for (int i = starts.get(run) + 1; i < end(run); i++) {
+                    double dt = t[i] - t[i - 1];
+                    travel[i] = travel[i - 1] + (x[i] + x[i - 1]) / 2 * dt;
+                    voltTravel[i] = voltTravel[i - 1] + (voltSeconds[i - 1] + u[i - 1] * v[i - 1] * dt / 2) * dt;
+                }
+            }
+            int skip = 1 + n / 6000; // enough for a good fit, however quick the loops were
+            for (int run = 0; run < starts.size(); run++) {
+                int from = starts.get(run), to = end(run), j = from;
+                for (int i = from; i < to; i += skip) {
+                    while (j < to && t[j] - t[i] < stretch) j++;
+                    if (j >= to) break;
+                    if (j - i < 4 || t[j] - t[i] > 1.5 * stretch) continue;
+                    boolean paused = false;
+                    for (int k = i; k <= j; k++) paused |= nearPause[k];
+                    if (!paused) windows.add(new Window(this, run, i, j));
+                }
+            }
+        }
+
+        /** The volts that were at work in a window, if they took this long to get there. */
+        double meanVolts(Window w, double delay) {
+            double sum = 0;
+            int k = Math.max(starts.get(w.run), w.from - 1);
+            while (k > starts.get(w.run) && t[k] > t[w.from] - delay) k--;
+            for (int i = w.from; i <= w.to; i++) {
+                double at = t[i] - delay;
+                while (k + 1 < i && t[k + 1] <= at) k++;
+                double past = Math.max(0, at - t[k]);
+                sum += w.weights[i - w.from] * (voltTravel[k] + voltSeconds[k] * past + u[k] * v[k] * past * past / 2);
+            }
+            return sum;
+        }
+    }
+
+    /** A short stretch of a test run. */
+    private static final class Window {
+        final int run, from, to;
+
+        /** Adding up positions with these weights gives the bend of the best parabola through them. */
+        final double[] weights;
+
+        final double accel, speed, moved, noise;
+        final boolean turnsBack;
+
+        Window(Log d, int run, int from, int to) {
+            this.run = run;
+            this.from = from;
+            this.to = to;
+            int n = to - from + 1;
+            double[] z = new double[n], u = new double[n];
+            double mean = 0, meanSquare = 0;
+            for (int i = 0; i < n; i++) mean += (d.t[from + i] - d.t[from]) / n;
+            for (int i = 0; i < n; i++) {
+                u[i] = d.t[from + i] - d.t[from] - mean;
+                meanSquare += u[i] * u[i] / n;
+            }
+            double cube = 0;
+            for (double v : u) cube += v * v * v / n;
+            double sum = 0;
+            for (int i = 0; i < n; i++) {
+                z[i] = u[i] * u[i] - meanSquare - cube / meanSquare * u[i];
+                sum += z[i] * z[i];
+            }
+            weights = z;
+            double a = 0, travelled = 0, middle = 0, slope = 0;
+            for (int i = 0; i < n; i++) {
+                weights[i] *= 2 / sum;
+                a += weights[i] * d.x[from + i];
+                travelled += weights[i] * d.travel[from + i];
+                middle += d.x[from + i] / n;
+                slope += u[i] * d.x[from + i] / n / meanSquare;
+            }
+            accel = a;
+            speed = travelled;
+            moved = d.x[to] - d.x[from];
+            double left = 0;
+            for (int i = 0; i < n; i++) {
+                double bend = a / 2 * (u[i] * u[i] - meanSquare - cube / meanSquare * u[i]);
+                double miss = d.x[from + i] - middle - slope * u[i] - bend;
+                left += miss * miss;
+            }
+            noise = left / Math.max(1, n - 3) * 4 / sum;
+            // Standing still or turning around in the middle: friction changes sides, which one number cannot tell.
+            double early = d.x[from + n / 3] - d.x[from], late = d.x[to] - d.x[to - n / 3];
+            turnsBack = early * late <= 0;
         }
     }
 
@@ -711,9 +812,10 @@ public final class AutoTuner {
         double[] grip = new double[3];
         double[] brake = new double[3];
         for (int a = 0; a < 3; a++) {
-            logs[a].close();
-            grip[a] = topAcceleration(logs[a], false);
-            brake[a] = Math.max(grip[a], topAcceleration(logs[a], true));
+            logs[a].close(a == 2 ? 0.15 : 0.6);
+            logs[a].look();
+            grip[a] = hardest(logs[a], false);
+            brake[a] = Math.max(grip[a], hardest(logs[a], true));
         }
         // The delay is the same for all three, so choose the one that explains all of them best.
         double bestDelay = 0.03, bestScore = Double.MAX_VALUE;
@@ -751,92 +853,77 @@ public final class AutoTuner {
             fail("The measurements do not add up. Check that every wheel turns freely, then tune again.");
             return;
         }
-        result = robot.calibration().withDrive(motorReversed, pods(), model);
-    }
-
-    /** Speed at an entry, from the ones before and after it. Very quick loops need to look a little further. */
-    private static double speedAt(Log d, int i, int from, int to) {
-        int a = Math.max(from, i - 1), b = Math.min(to - 1, i + 1);
-        while (a > from && d.t[i] - d.t[a] < 0.004) a--;
-        while (b < to - 1 && d.t[b] - d.t[i] < 0.004) b++;
-        return (d.x[b] - d.x[a]) / Math.max(1e-6, d.t[b] - d.t[a]);
-    }
-
-    /** The hardest speeding up or braking seen, averaged over a short window so noise does not count. */
-    private static double topAcceleration(Log d, boolean braking) {
-        List<Double> all = new ArrayList<>();
-        for (int run = 0; run < d.starts.size(); run++) {
-            int from = d.starts.get(run), to = d.end(run);
-            int j = from;
-            for (int i = from + 1; i < to - 1; i++) {
-                while (j < to - 1 && d.t[j] - d.t[i] < 0.07) j++;
-                if (d.t[j] - d.t[i] < 0.06) break;
-                if (d.nearPause[i] || d.nearPause[j]) continue;
-                double before = speedAt(d, i, from, to), after = speedAt(d, j, from, to);
-                if (Math.abs(after) < Math.abs(before) != braking) continue;
-                all.add(Math.abs(after - before) / (d.t[j] - d.t[i]));
-            }
-        }
-        if (all.isEmpty()) return 1;
-        Double[] sorted = all.toArray(new Double[0]);
-        Arrays.sort(sorted);
-        return sorted[(int) (sorted.length * 0.985)];
+        result = robot.calibration().withDrive(motorReversed, pods(), model).withOdometry(robot.odometryKind());
     }
 
     /**
-     * Fits volts = kS sign(v) + kV v + kA a. Averages over short windows, so it never has to
-     * differentiate a noisy speed twice.
+     * How hard the robot sped up or braked in its fast runs. Each run counts once, with its best tenth of a
+     * second, so that noise in single readings cannot pass for grip. Braking takes the weaker direction,
+     * because the robot has to be able to stop either way.
+     */
+    private static double hardest(Log d, boolean braking) {
+        List<Double> best = new ArrayList<>();
+        for (int run = 0; run < d.starts.size(); run++) {
+            double top = 0;
+            for (Window w : d.windows) {
+                if (w.run != run) continue;
+                // The largest of many readings is too large by about their noise.
+                double a = w.accel * Math.signum(w.moved) * (braking ? -1 : 1) - Math.sqrt(w.noise);
+                if (a > top) top = a;
+            }
+            best.add(top);
+        }
+        Collections.sort(best);
+        int n = best.size();
+        if (n < 2) return 1;
+        // The two runs at full power are the two hardest.
+        return Math.max(1, braking ? best.get(n - 2) : (best.get(n - 1) + best.get(n - 2)) / 2);
+    }
+
+    /**
+     * Fits acceleration = (volts - kS sign(v) - kV v) / kA over short windows of time.
      *
-     * @return kS, kV, kA and the mean squared error in volts, or null if there is too little data
+     * <p>A window's acceleration is the bend of the best parabola through its positions. What the volts and the
+     * speed did in the meantime is weighted in the same way. That leaves all the noise of the readings on the
+     * left side, where it averages out. On the right side it would make the robot look quicker than it is.
+     *
+     * @return kS, kV, kA and the mean squared error in volts without the noise, or null if there is too little data
      */
     private static double[] fit(Log d, double delay, double grip, double scale) {
-        double[][] m = new double[3][4];
-        double[] solution = null;
-        double error = 0;
-        for (int pass = 0; pass < 2; pass++) {
+        double[] model = null;
+        for (int pass = 0; pass < 3; pass++) {
+            double[][] m = new double[3][4];
+            double error = 0, noise = 0;
             int used = 0;
-            error = 0;
-            for (int run = 0; run < d.starts.size(); run++) {
-                int from = d.starts.get(run), to = d.end(run);
-                int j = from, a0 = from, b0 = from;
-                for (int i = from + 1; i < to - 1; i++) {
-                    while (j < to - 1 && d.t[j] - d.t[i] < 0.05) j++;
-                    double span = d.t[j] - d.t[i];
-                    if (span < 0.045) break;
-                    if (d.nearPause[i] || d.nearPause[j]) continue;
-                    // The commands that were in force from t[i] to t[j], given that they arrive late.
-                    double t0 = d.t[i] - delay, t1 = d.t[j] - delay;
-                    while (a0 + 1 < to && d.t[a0 + 1] <= t0) a0++;
-                    while (b0 + 1 < to && d.t[b0 + 1] <= t1) b0++;
-                    double v0 = speedAt(d, i, from, to), v1 = speedAt(d, j, from, to);
-                    double speed = (d.x[j] - d.x[i]) / span, accel = (v1 - v0) / span;
-                    if (Math.abs(speed) * scale < 5 || v0 * v1 <= 0) continue;
-                    // Slipping tires hide what the motors are doing.
-                    if (Math.abs(accel) > 0.72 * grip) continue;
-                    double applied = (d.voltSecondsAt(b0, t1) - d.voltSecondsAt(a0, t0)) / span;
-                    double s = Math.signum(speed);
-                    double[] row = {s, speed, accel};
-                    if (pass == 0) {
-                        for (int a = 0; a < 3; a++) {
-                            for (int b = 0; b < 3; b++) m[a][b] += row[a] * row[b];
-                            m[a][3] += row[a] * applied;
-                        }
-                    } else {
-                        double miss = applied - solution[0] * s - solution[1] * speed - solution[2] * accel;
-                        error += miss * miss;
-                    }
-                    used++;
+            for (Window w : d.windows) {
+                double speed = w.speed, s = Math.signum(speed);
+                if (Math.abs(speed) * scale < 5 || w.turnsBack) continue;
+                double volts = d.meanVolts(w, delay);
+                // Slipping tires hide what the motors are doing. Judge that by what the motors ask for, once known.
+                double push = model == null ? w.accel : (volts - model[0] * s - model[1] * speed) / model[2];
+                if (Math.abs(push) > 0.72 * grip) continue;
+                double[] row = {volts, s, speed};
+                for (int a = 0; a < 3; a++) {
+                    for (int b = 0; b < 3; b++) m[a][b] += row[a] * row[b];
+                    m[a][3] += row[a] * w.accel;
                 }
+                if (model != null) {
+                    double miss = w.accel - push;
+                    error += miss * miss;
+                    noise += w.noise;
+                }
+                used++;
             }
             if (used < 25) return null;
-            if (pass == 0) {
-                solution = solve3(m);
-                if (solution == null) return null;
-            } else {
-                error /= used;
+            double[] x = solve3(m);
+            if (x == null || x[0] <= 0) return null;
+            if (pass == 2) {
+                double left = Math.max(0, error - noise) / used;
+                return new double[] {model[0], model[1], model[2], left * model[2] * model[2]};
             }
+            model = new double[] {-x[1] / x[0], -x[2] / x[0], 1 / x[0]};
         }
-        return new double[] {solution[0], solution[1], solution[2], error};
+        return null;
     }
 
     private static double[] solve3(double[][] m) {

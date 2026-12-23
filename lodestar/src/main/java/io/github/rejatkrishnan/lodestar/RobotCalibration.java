@@ -41,15 +41,22 @@ public final class RobotCalibration {
     /** How far the robot really turns for each degree its sensors count. Test Drive measures it. */
     public final double headingScale;
 
+    /** The odometry the robot had when Auto Tune ran, such as "Pinpoint", or null if that was not saved. */
+    public final String odometry;
+
+    /** True when an earlier version of Auto Tune, which measured less exactly, wrote these numbers. */
+    public final boolean outdated;
+
     public RobotCalibration(
             boolean[] motorReversed, PodCalibration pods, DriveModel model,
             Map<String, CameraMount> cameras, Map<String, Map<String, Double>> mechanisms, boolean tuned) {
-        this(motorReversed, pods, model, cameras, mechanisms, tuned, 1);
+        this(motorReversed, pods, model, cameras, mechanisms, tuned, 1, null, false);
     }
 
     private RobotCalibration(
             boolean[] motorReversed, PodCalibration pods, DriveModel model, Map<String, CameraMount> cameras,
-            Map<String, Map<String, Double>> mechanisms, boolean tuned, double headingScale) {
+            Map<String, Map<String, Double>> mechanisms, boolean tuned, double headingScale, String odometry,
+            boolean outdated) {
         this.motorReversed = motorReversed.clone();
         this.pods = pods;
         this.model = model;
@@ -57,6 +64,8 @@ public final class RobotCalibration {
         this.mechanisms = new LinkedHashMap<>(mechanisms);
         this.tuned = tuned;
         this.headingScale = headingScale;
+        this.odometry = odometry;
+        this.outdated = outdated;
     }
 
     /** What a robot uses before it has been tuned: left motors reversed, and typical numbers. */
@@ -80,18 +89,26 @@ public final class RobotCalibration {
         for (Map.Entry<String, CameraMount> e : cameras.entrySet()) {
             all.put(e.getKey(), e.getValue().movedBy(forward, left));
         }
-        return new RobotCalibration(
-                motorReversed, moved, model.withPivot(forward, left), all, mechanisms, tuned, headingScale);
+        return new RobotCalibration(motorReversed, moved, model.withPivot(forward, left), all, mechanisms, tuned,
+                headingScale, odometry, outdated);
     }
 
     public RobotCalibration withDrive(boolean[] reversed, PodCalibration newPods, DriveModel newModel) {
-        return new RobotCalibration(reversed, newPods, newModel, cameras, mechanisms, true, headingScale);
+        return new RobotCalibration(
+                reversed, newPods, newModel, cameras, mechanisms, true, headingScale, odometry, false);
+    }
+
+    /** @param kind what the robot measures its position with, such as "Pinpoint" */
+    public RobotCalibration withOdometry(String kind) {
+        return new RobotCalibration(motorReversed, pods, model, cameras, mechanisms, tuned, headingScale,
+                kind.replace(';', ',').replace('=', ' ').trim(), outdated);
     }
 
     public RobotCalibration withCamera(String name, CameraMount mount) {
         Map<String, CameraMount> all = new LinkedHashMap<>(cameras);
         all.put(name, mount);
-        return new RobotCalibration(motorReversed, pods, model, all, mechanisms, tuned, headingScale);
+        return new RobotCalibration(
+                motorReversed, pods, model, all, mechanisms, tuned, headingScale, odometry, outdated);
     }
 
     /** @param numbers what the mechanism's tuning returned, or null to forget it */
@@ -99,19 +116,22 @@ public final class RobotCalibration {
         Map<String, Map<String, Double>> all = new LinkedHashMap<>(mechanisms);
         if (numbers == null) all.remove(name);
         else all.put(name, new LinkedHashMap<>(numbers));
-        return new RobotCalibration(motorReversed, pods, model, cameras, all, tuned, headingScale);
+        return new RobotCalibration(
+                motorReversed, pods, model, cameras, all, tuned, headingScale, odometry, outdated);
     }
 
     /** @param scale how far the robot really turns for each degree its sensors count */
     public RobotCalibration withHeadingScale(double scale) {
-        return new RobotCalibration(motorReversed, pods, model, cameras, mechanisms, tuned, scale);
+        return new RobotCalibration(
+                motorReversed, pods, model, cameras, mechanisms, tuned, scale, odometry, outdated);
     }
 
     // ---- Saving --------------------------------------------------------------------------------
 
     public Properties toProperties() {
         Properties p = new Properties();
-        p.setProperty("version", "1");
+        p.setProperty("version", outdated ? "1" : "2");
+        if (odometry != null) p.setProperty("odometry", odometry);
         p.setProperty("tuned", Boolean.toString(tuned));
         String[] wheels = {"frontLeft", "frontRight", "backLeft", "backRight"};
         for (int i = 0; i < 4; i++) p.setProperty("motor." + wheels[i] + ".reversed", Boolean.toString(motorReversed[i]));
@@ -192,7 +212,9 @@ public final class RobotCalibration {
         }
         double scale = p.getProperty("heading.scale") == null ? 1 : number(p, "heading.scale");
         if (!(Math.abs(scale - 1) < 0.05)) throw new IllegalArgumentException("the heading correction makes no sense");
-        return new RobotCalibration(reversed, pods, model, cameras, mechanisms, flag(p, "tuned"), scale);
+        boolean tuned = flag(p, "tuned");
+        return new RobotCalibration(reversed, pods, model, cameras, mechanisms, tuned, scale,
+                p.getProperty("odometry"), tuned && !"2".equals(p.getProperty("version")));
     }
 
     /** All of it on one line, to paste into {@code calibration("...")} in Robot.java. */

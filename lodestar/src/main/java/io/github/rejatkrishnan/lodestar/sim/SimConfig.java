@@ -18,6 +18,12 @@ public class SimConfig {
     public double wheelInertia = 0.0055;
     public double gearFriction = 0.07;
 
+    /**
+     * Share of the motor's torque that is lost in the gears and rollers. It weakens the motor when it drives the
+     * robot and helps it when it brakes.
+     */
+    public double gearLoss = 0.15;
+
     /** Grip of the rollers on the foam tiles. */
     public double grip = 0.85;
 
@@ -33,8 +39,17 @@ public class SimConfig {
     /** Seconds from "set power" to the motor seeing it. */
     public double commandDelay = 0.008;
 
+    /**
+     * True for the motor drivers in a REV hub: a turning motor that gets less power than it makes by itself
+     * coasts. False for drivers that brake it down to the speed that fits the power.
+     */
+    public boolean coastsAtLowPower = true;
+
     /** When true a motor given exactly zero power spins freely instead of braking. */
     public boolean floatAtZero = false;
+
+    /** How noisy the sensors are. 1 is like a real robot, 0 is perfect. */
+    public double sensorNoise = 1;
 
     /** A steady push on the robot in the field frame, newtons, such as a tilted floor. */
     public double pushX = 0, pushY = 0;

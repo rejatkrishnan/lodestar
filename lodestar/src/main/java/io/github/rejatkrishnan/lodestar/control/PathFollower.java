@@ -33,6 +33,8 @@ public final class PathFollower {
     private final WheelSolver solver;
     private final PathSample at = new PathSample();
     private final double[] out = new double[4];
+    private final MotorDriver[] drivers = {new MotorDriver(), new MotorDriver(), new MotorDriver(), new MotorDriver()};
+    private final BatteryModel battery = new BatteryModel();
 
     private Mode mode = Mode.IDLE;
     private Path path;
@@ -48,6 +50,7 @@ public final class PathFollower {
     private double startedAt, arrivedAt, expected, pathSpeedCap = Double.MAX_VALUE;
     private boolean finished = true;
     private boolean timedOut;
+    private boolean resting;
     private double slowSince = Double.NaN;
     private double loop = 0.012, lastTime = Double.NaN;
     private double crossTrack, headingError, targetSpeed;
@@ -98,6 +101,7 @@ public final class PathFollower {
         slowSince = Double.NaN;
         finished = false;
         timedOut = false;
+        resting = false;
         mode = Mode.PATH;
         target = newPath.end();
     }
@@ -109,6 +113,7 @@ public final class PathFollower {
         path = null;
         finished = false;
         timedOut = false;
+        resting = false;
         startedAt = now;
         arrivedAt = now;
         expected = 0;
@@ -150,15 +155,18 @@ public final class PathFollower {
         }
         lastTime = now;
         observer.measure(sensed, measured);
+        // The motors still run on the powers of the last loop.
+        double load = observer.load(out, volts);
+        battery.read(volts, load);
         if (mode == Mode.IDLE) {
             out[0] = out[1] = out[2] = out[3] = 0;
             return out;
         }
-        double safeVolts = Math.max(7, Math.min(volts, 14.5));
+        double safeVolts = battery.under(load);
         observer.predict(pose, sensed, now + model.latency + loop / 2);
         if (mode == Mode.PATH) followPath(safeVolts, now);
         if (mode == Mode.HOLD) holdTarget(safeVolts, pose, now);
-        observer.sent(now, out, safeVolts);
+        observer.sent(now, out, battery.under(observer.load(out, safeVolts)));
         return out;
     }
 
@@ -231,7 +239,7 @@ public final class PathFollower {
             accel = Math.min(0, wantAccel);
             scale *= 0.85;
         }
-        solver.powers(accel, volts, out);
+        solver.powers(accel, volts, drivers, out);
         feelTheFloor(now, along, scale == 1 && solver.gripLimited && accel >= solver.hi * 0.98);
 
         watch(now, Math.abs(along) + Math.abs(across), expected * 2 + 2.5);
@@ -294,17 +302,28 @@ public final class PathFollower {
         }
         watch(now, speed + 6 * Math.abs(observer.pw), Double.MAX_VALUE);
 
-        if (distance < 0.12 && Math.abs(headingError) < 0.006 && speed < 1.5 && Math.abs(observer.pw) < 0.08) {
+        // Close the last bit exactly, then rest with the motors off until something moves the robot. A robot
+        // that cannot get that close soon rests a little earlier, so that it never keeps twitching.
+        double off = Math.abs(headingError);
+        double patience = Math.max(0, Math.min(1, now - arrivedAt - 0.3));
+        boolean still = speed < 1.5 && Math.abs(observer.pw) < 0.08;
+        resting = resting
+                ? distance < 0.16 && off < 0.009
+                : still && distance < 0.04 + 0.08 * patience && off < 0.003 + 0.004 * patience;
+        if (resting) {
             out[0] = out[1] = out[2] = out[3] = 0;
             return;
         }
         double room = tuning.grip * Math.min(model.maxAccelX, model.maxAccelY);
         double want = approach(distance, tuning.positionGain(), room);
+        // Slower than this, the wheels would stick before the robot gets there.
+        if (distance > 0.03) want = Math.max(want, 1.2);
         want = Math.min(want, pathSpeedCap);
         double dirX = distance < 1e-6 ? 0 : ex / distance, dirY = distance < 1e-6 ? 0 : ey / distance;
         double wantVx = dirX * want, wantVy = dirY * want;
         double turnRoom = 0.8 * model.maxAccelW;
         double wantW = approach(headingError, tuning.headingGain(), turnRoom);
+        if (off > 0.002) wantW = Math.signum(headingError) * Math.max(Math.abs(wantW), 0.12);
         double ax = (wantVx - fieldVx) * tuning.velocityGain();
         double ay = (wantVy - fieldVy) * tuning.velocityGain();
         double norm = Math.hypot(ax, ay);
@@ -325,7 +344,7 @@ public final class PathFollower {
             if (solver.range(volts, 1.0, 1.0)) break;
             scale *= 0.75;
         }
-        solver.powers(0, volts, out);
+        solver.powers(0, volts, drivers, out);
     }
 
     /** Ends a path that is blocked or taking far too long, so an autonomous never freezes. */

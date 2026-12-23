@@ -27,11 +27,11 @@
         {
           "name": "lodestar-0.1.0.jar",
           "url": "lodestar-0.1.0.jar",
-          "size": 323211,
-          "sha512": "7bc0af704b5e2cd70eac5425921f85002c8057a8fcbe318802db18a40a21ecc02b153a61467c2e9524d73dabe3540090c2f6df848aab80376e267e04d730ef51",
-          "sha256": "ff94e52feca0072638d07a3ce51bbc51a10f2b9a6f786d241488718b61866e00",
-          "sha1": "a094fbc87d6c1e03a2b556e9054c4d32320d4248",
-          "md5": "f8f2831d8b72dabb12b53c059042cc06"
+          "size": 332117,
+          "sha512": "86a37fe2332fa90c4ec34aac301e319ce212d6a848b66d3495af876d37d6f91bfded5b5d4d52d8a322754ecfcb86761aa2282f6a39cf9a40f522f594bb0bd595",
+          "sha256": "88a6b775e3d4459a9385b97c31360903c5a83280200ff0c7116dfb072cbda8b5",
+          "sha1": "5bac9b320df4c94f5fca9a03afc6cbdcccd46eb8",
+          "md5": "5245e4546f6efc3594f851ceac33b242"
         }
       ]
     },
@@ -48,11 +48,11 @@
         {
           "name": "lodestar-0.1.0.jar",
           "url": "lodestar-0.1.0.jar",
-          "size": 323211,
-          "sha512": "7bc0af704b5e2cd70eac5425921f85002c8057a8fcbe318802db18a40a21ecc02b153a61467c2e9524d73dabe3540090c2f6df848aab80376e267e04d730ef51",
-          "sha256": "ff94e52feca0072638d07a3ce51bbc51a10f2b9a6f786d241488718b61866e00",
-          "sha1": "a094fbc87d6c1e03a2b556e9054c4d32320d4248",
-          "md5": "f8f2831d8b72dabb12b53c059042cc06"
+          "size": 332117,
+          "sha512": "86a37fe2332fa90c4ec34aac301e319ce212d6a848b66d3495af876d37d6f91bfded5b5d4d52d8a322754ecfcb86761aa2282f6a39cf9a40f522f594bb0bd595",
+          "sha256": "88a6b775e3d4459a9385b97c31360903c5a83280200ff0c7116dfb072cbda8b5",
+          "sha1": "5bac9b320df4c94f5fca9a03afc6cbdcccd46eb8",
+          "md5": "5245e4546f6efc3594f851ceac33b242"
         }
       ]
     },
@@ -68,11 +68,11 @@
         {
           "name": "lodestar-0.1.0-sources.jar",
           "url": "lodestar-0.1.0-sources.jar",
-          "size": 171011,
-          "sha512": "50d3fdb48c69024a2f91577221f2bf81157b4a62a3a6417592cf14c6ed27c5adef005c5d8739f55e235fa79c4705ef7137b4089c02f145325dd7b2e6b15108b3",
-          "sha256": "e2fc11a8e2918bf03e3653b1443d1f1fa74dcceaddd8ffc9d6f00eff36c4703e",
-          "sha1": "6395bdd1b1583dd3d59812009c5a918deba6a44a",
-          "md5": "852b890ec73fde71a4260147412fbc3c"
+          "size": 177424,
+          "sha512": "4c28ebe8e01d948d5b4a02ad8b1e62931f1775c31d29e756b12123eee283ee92db1988f88ad14a89ffd5af7a48f5cdd7532fd2a2f722c4e3f86b3296babce1c7",
+          "sha256": "77cf06b15efc23db955aa51a7b5cfd6bf6961a398539e807005db32034243043",
+          "sha1": "75b52ba776ce88a5e8c1e1d07dacacd92ee7de66",
+          "md5": "1aa9ecc14bafaea0a57f9d690fe415c1"
         }
       ]
     }

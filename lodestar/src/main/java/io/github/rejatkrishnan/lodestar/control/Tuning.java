@@ -15,7 +15,7 @@ public final class Tuning {
      * How much of the tire grip to use when planning speeds, from 0 to 1. Lower it if the robot slides
      * past the end of paths.
      */
-    public double grip = 0.8;
+    public double grip = 0.65;
 
     /** A path counts as finished when the robot is this close, in inches. */
     public double positionTolerance = 0.5;

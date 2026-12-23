@@ -54,6 +54,10 @@ public final class Drive {
     private int inView;
     private double inViewAt = -1;
     private boolean useCameras = true;
+
+    /** False while the robot's tuning does not fit the robot. It then only follows the sticks. */
+    boolean trusted = true;
+
     private boolean byHand;
     private double handForward, handLeft, handTurn;
     private double lockedHeading = Double.NaN;
@@ -148,6 +152,7 @@ public final class Drive {
         return new DriveCommand() {
             @Override
             protected void start() {
+                if (!trusted) return;
                 byHand = false;
                 follower.hold(target.get(), clock.seconds());
             }
@@ -172,6 +177,7 @@ public final class Drive {
         return new Command() {
             @Override
             protected void start() {
+                if (!trusted) return;
                 byHand = false;
                 follower.hold(pose(), clock.seconds());
             }
@@ -246,7 +252,8 @@ public final class Drive {
             next = 0;
             reached = 0;
             going.clear();
-            follower.follow(source.get(), clock.seconds(), volts);
+            if (trusted) follower.follow(source.get(), clock.seconds(), volts);
+            else next = events.size();
         }
 
         @Override
@@ -367,7 +374,9 @@ public final class Drive {
             handTurn = t;
             double now = clock.seconds();
             if (f != 0 || l != 0 || t != 0) stickMovedAt = now;
-            if (aim != null) {
+            if (!trusted) {
+                lockedHeading = Double.NaN;
+            } else if (aim != null) {
                 lockedHeading = p.angleTo(aim.get()) - aimOffset;
                 handTurn = 0;
             } else if (now - stickMovedAt > 0.5) {

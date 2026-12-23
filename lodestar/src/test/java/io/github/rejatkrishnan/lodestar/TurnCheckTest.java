@@ -19,7 +19,7 @@ public class TurnCheckTest {
         double goal = hardware.sim.truePose().heading - 2 * Math.PI * times;
         for (int i = 0; i < 6000; i++) {
             double left = goal - hardware.sim.truePose().heading;
-            stick = Math.abs(left) < 0.003 ? 0 : Math.max(-0.8, Math.min(0.8, left * 0.7 + Math.signum(left) * 0.1));
+            stick = Math.abs(left) < 0.003 ? 0 : Math.max(-0.8, Math.min(0.8, left * 0.7 + Math.signum(left) * 0.2));
             robot.loop();
             hardware.advance(0.012);
         }

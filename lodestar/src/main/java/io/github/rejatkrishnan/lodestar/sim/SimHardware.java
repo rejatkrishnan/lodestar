@@ -39,6 +39,7 @@ public final class SimHardware implements RobotHardware {
 
     private final Map<String, SimMotor> motors = new HashMap<>();
     private final List<SimCamera> cameras = new ArrayList<>();
+    private SimPinpoint pinpoint;
     private RobotCalibration calibration;
     private Properties values;
     private final Random random;
@@ -64,6 +65,7 @@ public final class SimHardware implements RobotHardware {
             double dt = Math.min(0.001, left);
             sim.advance(dt);
             pods.roll(dt);
+            if (pinpoint != null) pinpoint.step(dt);
             for (SimMotor m : motors.values()) m.advance(dt, sim.voltage());
             for (SimCamera c : cameras) c.advance();
             left -= dt;
@@ -119,7 +121,8 @@ public final class SimHardware implements RobotHardware {
 
     @Override
     public Odometry pinpoint(String name, OdometryPod pod, RobotCalibration c) {
-        return WheelOdometry.twoWheels(pods::forward, pods::strafe, pods::gyro, c.pods, sim);
+        pinpoint = new SimPinpoint(pods, c.pods, seed + 5, sim.config);
+        return pinpoint;
     }
 
     @Override

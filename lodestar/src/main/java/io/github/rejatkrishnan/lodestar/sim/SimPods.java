@@ -23,7 +23,15 @@ public final class SimPods {
     /** Gyro drift in radians per second, and scale error. */
     public double gyroDrift = 0.00006, gyroScale = 0.0008;
 
+    /**
+     * How exactly the moment of a reading is known, in seconds. On a real robot readings arrive a little early
+     * or late, and the frame shakes, so speeds worked out from them are noisy. This much matches a real robot.
+     */
+    public double readJitter = 0.0006;
+
     private double forward, forwardRight, strafe, gyro;
+    private double forwardRate, forwardRightRate, strafeRate, gyroRate;
+    private double readAt = Double.NaN, early;
     private Pose last;
 
     public SimPods(MecanumSim sim, long seed) {
@@ -45,34 +53,63 @@ public final class SimPods {
         double c = Math.cos(middle), s = Math.sin(middle);
         double gx = now.x - last.x, gy = now.y - last.y;
         double dx = gx * c + gy * s, dy = -gx * s + gy * c;
-        forward += noisy(dx - forwardLeft * turn);
-        forwardRight += noisy(dx - forwardRightLeft * turn);
-        strafe += noisy(dy + strafeForward * turn);
-        gyro += turn * (1 + gyroScale) + gyroDrift * dt;
+        double f = noisy(dx - forwardLeft * turn), r = noisy(dx - forwardRightLeft * turn);
+        double st = noisy(dy + strafeForward * turn), g = turn * (1 + gyroScale) + gyroDrift * dt;
+        forward += f;
+        forwardRight += r;
+        strafe += st;
+        gyro += g;
+        double k = Math.min(1, dt / 0.004);
+        forwardRate += k * (f / dt - forwardRate);
+        forwardRightRate += k * (r / dt - forwardRightRate);
+        strafeRate += k * (st / dt - strafeRate);
+        gyroRate += k * (g / dt - gyroRate);
         last = now;
     }
 
+    /** All wheels and the gyro are read at the same moment, which is not exactly the moment the code thinks. */
+    private double early() {
+        if (sim.seconds() != readAt) {
+            readAt = sim.seconds();
+            early = random.nextGaussian() * readJitter * sim.config.sensorNoise;
+        }
+        return early;
+    }
+
     private double noisy(double inches) {
-        return inches * (1 + scaleError) + random.nextGaussian() * slip * Math.sqrt(Math.abs(inches));
+        double skid = slip * sim.config.sensorNoise * Math.sqrt(Math.abs(inches));
+        return inches * (1 + scaleError) + random.nextGaussian() * skid;
     }
 
     private double ticks(double inches, boolean reversed) {
         return Math.rint(inches * ticksPerInch) / ticksPerInch * (reversed ? -1 : 1);
     }
 
-    public double forward() {
+    double exactForward() {
         return ticks(forward, forwardReversed);
     }
 
-    public double forwardRight() {
-        return ticks(forwardRight, forwardRightReversed);
-    }
-
-    public double strafe() {
+    double exactStrafe() {
         return ticks(strafe, strafeReversed);
     }
 
-    public double gyro() {
+    double exactGyro() {
         return gyro;
+    }
+
+    public double forward() {
+        return ticks(forward + forwardRate * early(), forwardReversed);
+    }
+
+    public double forwardRight() {
+        return ticks(forwardRight + forwardRightRate * early(), forwardRightReversed);
+    }
+
+    public double strafe() {
+        return ticks(strafe + strafeRate * early(), strafeReversed);
+    }
+
+    public double gyro() {
+        return gyro + gyroRate * early();
     }
 }

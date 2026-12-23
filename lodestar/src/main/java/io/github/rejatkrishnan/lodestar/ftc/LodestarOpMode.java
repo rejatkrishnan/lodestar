@@ -106,9 +106,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
             while (opModeInInit()) {
                 r.loop();
                 if (telemetryDue()) {
-                    telemetry.addLine(r.calibration().tuned
-                            ? "Ready. Press START."
-                            : "This robot has not been tuned. Run \"Lodestar 1: Auto Tune\" first.");
+                    telemetry.addLine(r.notReady() == null ? "Ready. Press START." : r.notReady());
                     describe(r);
                     telemetry.update();
                 }
@@ -119,6 +117,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
             while (opModeIsActive()) {
                 tick();
                 if (telemetryDue()) {
+                    if (r.notReady() != null) telemetry.addLine(r.notReady());
                     show(telemetry);
                     describe(r);
                     telemetry.update();

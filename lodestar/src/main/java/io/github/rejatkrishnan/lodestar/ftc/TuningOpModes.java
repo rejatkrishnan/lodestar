@@ -167,8 +167,8 @@ public final class TuningOpModes {
             Path out = Path.from(startPose()).curveTo(0, 24, 24, 24).lineTo(44, 24).turnTo(180).build();
             Path back = Path.from(out.end()).lineTo(24, 24).curveTo(0, 24, 0, 0).turnTo(90).build();
             return sequence(
-                    robot.drive.follow(out), waitSeconds(0.5), run(() -> measure(out)),
-                    robot.drive.follow(back), waitSeconds(0.5), run(() -> measure(back)),
+                    robot.drive.follow(out), waitSeconds(2), run(() -> measure(out)),
+                    robot.drive.follow(back), waitSeconds(2), run(() -> measure(back)),
                     run(() -> laps++)).repeatedly();
         }
 
@@ -187,11 +187,12 @@ public final class TuningOpModes {
 
         @Override
         protected void show(Telemetry telemetry) {
-            telemetry.addLine("Needs 5 feet to the right and 3 feet ahead. B: start measuring again.");
+            telemetry.addLine("Needs 5 feet to the right and 3 feet ahead. It stops for 2 seconds at each end.");
+            telemetry.addLine("B: start measuring again.");
             telemetry.addData("Laps", laps);
             telemetry.addData("Furthest from the path", "%.2f in", worst);
             telemetry.addData("Furthest from the heading", "%.1f deg", worstHeading);
-            telemetry.addData("Last stop was off by", "%.2f in", end);
+            telemetry.addData("Last stop, by its own measurement", "%.2f in off", end);
         }
     }
 

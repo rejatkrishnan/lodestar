@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
@@ -10,6 +11,7 @@ import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import java.util.Random;
 import org.junit.Test;
 
 public class FollowingTest {
@@ -51,6 +53,70 @@ public class FollowingTest {
         assertTrue(follow(sCurve()) < 0.4);
         assertTrue(hardware.sim.truePose().distanceTo(sCurve().end()) < 0.8);
         assertEquals(0, hardware.sim.truePose().headingErrorDegrees(sCurve().end()), 2);
+    }
+
+    /** Hub motors do not brake at low power, readings are noisy and tuning is never perfect. It must still stop. */
+    @Test
+    public void stopsWithoutSlidingPast() {
+        for (int i = 0; i < 12; i++) {
+            Random r = new Random(40 + i);
+            SimConfig c = new SimConfig();
+            c.mass *= between(r, 0.8, 1.2);
+            c.inertia *= between(r, 0.7, 1.4);
+            c.batteryVolts = between(r, 12.2, 13.5);
+            begin(c, Pose.of(0, -50, 90), false);
+            Path path = Path.from(0, -50, 90).lineTo(0, 0).turnTo(i % 2 == 0 ? 90 : 180).build();
+            Command drive = robot.drive.follow(path);
+            robot.run(drive);
+            double past = 0, arrived = Double.NaN;
+            while (Double.isNaN(arrived) || hardware.sim.seconds() < arrived + 1) {
+                robot.loop();
+                hardware.advance(between(r, 0.007, 0.014));
+                past = Math.max(past, hardware.sim.truePose().y);
+                if (Double.isNaN(arrived) && !robot.scheduler().isRunning(drive)) arrived = hardware.sim.seconds();
+                assertTrue("took too long", hardware.sim.seconds() < 5);
+            }
+            assertTrue("slid " + past + " in past the end", past < 0.7);
+            // A second later it stands exactly there, with the motors off.
+            assertEquals(0, robot.pose().distanceTo(path.end()), 0.13);
+            assertEquals(0, robot.pose().headingErrorDegrees(path.end()), 0.5);
+            for (double power : robot.drive.lastPowers()) assertEquals(0, power, 0);
+        }
+    }
+
+    private static double between(Random r, double low, double high) {
+        return low + (high - low) * r.nextDouble();
+    }
+
+    /** With the wrong numbers a robot could drive anywhere, so it must not move until it has been tuned. */
+    @Test
+    public void staysPutUntilItIsTuned() {
+        RobotCalibration tuned = TestRobot.tunedOnce();
+        RobotCalibration[] saved = {
+            RobotCalibration.untuned(), tuned.withOdometry("two wheels"), tuned.withOdometry("Pinpoint"),
+        };
+        for (int i = 0; i < saved.length; i++) {
+            hardware = new SimHardware(new SimConfig(), 5);
+            hardware.saveCalibration(saved[i]);
+            robot = new TestRobot(false, false);
+            robot.connect(TestRobot.notSimulated(hardware));
+            robot.drive.setPose(Pose.of(0, 0, 90));
+            boolean ready = i == 2;
+            assertEquals(ready, robot.notReady() == null);
+            boolean[] fired = {false};
+            for (Command c : new Command[] {
+                robot.drive.follow(Path.from(0, 0, 90).lineTo(0, 30).doAt(0.5, () -> fired[0] = true).build()),
+                robot.drive.goTo(20, 0, 90), robot.drive.holdPosition(),
+            }) {
+                robot.run(c);
+                for (int k = 0; k < 60; k++) {
+                    robot.loop();
+                    hardware.advance(0.012);
+                }
+            }
+            assertEquals(ready, fired[0]);
+            assertEquals(ready, hardware.sim.truePose().distanceTo(Pose.of(0, 0, 90)) > 2);
+        }
     }
 
     /** Drive wheels 2 inches further back than the frame make the robot turn around a point behind its middle. */

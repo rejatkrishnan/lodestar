@@ -112,8 +112,12 @@ public final class MecanumSim implements Drivetrain, Clock {
                     - c.mass * c.comHeight * (FRONT[i] * ax / (4 * c.halfWheelbase) + SIDE[i] * ay / (4 * c.halfTrack));
             load = Math.max(0, load);
 
-            double back = voltsPerSpeed * wheel[i];
-            double amps = power[i] == 0 && c.floatAtZero ? 0 : (power[i] * volts - back) / resistance;
+            double back = voltsPerSpeed * wheel[i], given = power[i] * volts;
+            double amps = (given - back) / resistance;
+            // A REV hub lets go of the motor between pulses. Less power than the turning motor makes by itself
+            // does not brake it then: it coasts. No power at all does brake it.
+            boolean coasts = given == 0 ? c.floatAtZero : c.coastsAtLowPower && amps * given < 0 && given * back > 0;
+            if (coasts) amps = 0;
             current += power[i] * amps;
             double drive = amps * torquePerAmp * c.motorStrength[i];
 
@@ -132,7 +136,7 @@ public final class MecanumSim implements Drivetrain, Clock {
             torque += (px - c.comForward) * wy - (py - c.comLeft) * wx;
 
             double net = drive - push * ex * c.wheelRadius;
-            double friction = c.gearFriction;
+            double friction = c.gearFriction + c.gearLoss * Math.abs(drive);
             double next = wheel[i] + net / c.wheelInertia * STEP;
             double stop = friction / c.wheelInertia * STEP;
             wheel[i] = Math.abs(next) <= stop ? 0 : next - Math.signum(next) * stop;

@@ -14,7 +14,7 @@ drives the paths you write.
 - **A simulator**: run your real autonomous on your laptop, with no robot
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.1.0, new.** Everything here has been tested in simulation. It has not driven a real robot yet.
+> **Status: 0.1.0, new.** Everything here has been tested in simulation. The first real robot is being tuned with it now.
 > Start with [your first robot test](docs/first-test.md).
 
 ## Start here
@@ -91,9 +91,8 @@ public class MyAuto extends LodestarAuto {
 ## How well does it follow?
 
 The benchmark drives Lodestar and the real Pedro Pathing 3.0.2 code in the same simulated robot, each tuned by
-its own tuner. This is simulation, not a real field. [Method, all results and limits](docs/comparison.md).
-
-![How far each library strays from its path in four kinds of conditions](benchmarks/results/off-the-path.svg)
+its own tuner. This is simulation, not a real field, and the numbers are being redone because the
+first test on a real robot corrected the simulator. [Method, all results and limits](docs/comparison.md).
 
 ## Help make it better
 

@@ -1,5 +1,9 @@
 # Lodestar and Pedro Pathing compared
 
+> **These numbers are being redone. Please do not quote them.** The first test on a real robot showed that the motor drivers in
+> a REV hub coast at low power, where the simulator let them brake. That changes how both libraries stop, so the whole
+> comparison is being run again with the corrected simulator.
+
 **In simulation, Lodestar stays 3 to 6 times closer to its path than Pedro Pathing 3.0.2, and arrives up to 5% sooner.** The
 5% is on a heavy robot with a tired battery and a slippery floor. There it slides 0.1 inches past the end where Pedro slides
 0.8. On a normal day the two are equally fast, and after a hard shove they are about equal.

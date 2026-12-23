@@ -1,0 +1,40 @@
+package io.github.rejatkrishnan.lodestar.control;
+
+/**
+ * Turns the volts a controller wants at a motor into the power to send to a REV hub.
+ *
+ * <p>A hub lets go of the motor between its pulses. Power in the direction the motor already turns, but less than
+ * the turning motor makes by itself, therefore does not slow it down: it coasts. No power at all brakes it, and
+ * power the other way brakes it harder. Anything in between has to be done by taking turns, coasting in one loop
+ * and braking in the next, so that it is right on average.
+ *
+ * <p>Make one of these for each motor.
+ */
+public final class MotorDriver {
+    /** Enough for the hub to count as power, and not nearly enough to turn anything. */
+    private static final double COAST = 0.02;
+
+    private double owed; // braking still to be done, in loops
+
+    /**
+     * @param wanted the volts the controller wants
+     * @param back the volts the motor makes by itself at its present speed
+     * @param battery the battery's voltage
+     */
+    public double power(double wanted, double back, double battery) {
+        double power = wanted / battery;
+        if (wanted * back <= 0 || Math.abs(wanted) >= Math.abs(back) || Math.abs(back) < 2 * COAST * battery) return power;
+        owed += 1 - wanted / back;
+        if (owed >= 0.5) {
+            owed -= 1;
+            return 0;
+        }
+        return Math.abs(power) > COAST ? power : Math.signum(back) * COAST;
+    }
+
+    /** The volts that push the motor when it gets this power: what is left after its own. */
+    public static double push(double power, double battery, double back) {
+        double given = power * battery;
+        return given * back > 0 && Math.abs(given) < Math.abs(back) ? 0 : given - back;
+    }
+}

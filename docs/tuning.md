@@ -66,7 +66,7 @@ The defaults suit almost every robot. These are the only numbers to think about.
 | Number | Default | Change it when |
 |---|---|---|
 | `tuning().responsiveness` | 1.0 | The robot shakes: try 0.8. It is steady but slow to correct: try 1.2. |
-| `tuning().grip` | 0.8 | The robot slides past the end of paths: try 0.7. Lower is slower and safer. |
+| `tuning().grip` | 0.65 | You want to save the last tenth of a second and it stops well: up to 0.8. It slides past the end of paths: try 0.5. |
 | `tuning().positionTolerance` | 0.5 in | A path should count as finished sooner (bigger) or only when closer (smaller). |
 | `tuning().headingTolerance` | 1.5° | The same, for the heading. |
 | `tuning().settleTimeout` | 0.6 s | The robot waits too long at the end of a path before moving on. |

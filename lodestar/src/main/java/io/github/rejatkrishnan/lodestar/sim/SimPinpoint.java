@@ -1,0 +1,98 @@
+package io.github.rejatkrishnan.lodestar.sim;
+
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.localization.Odometry;
+import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
+import java.util.Random;
+
+/**
+ * A simulated goBILDA Pinpoint. It adds up its wheels and gyro a thousand times a second by itself, so its
+ * position is exact, but the moment each reading was taken is not known exactly, and its speeds are noisy.
+ */
+final class SimPinpoint implements Odometry {
+    private final SimPods pods;
+    private final Random random;
+    private final SimConfig config;
+    private PodCalibration calibration;
+
+    /** How exactly the moment of a reading is known, in seconds. */
+    double jitter = 0.0009;
+
+    /** Noise of its speeds, in inches per second. */
+    double speedNoise = 1.0;
+
+    private double x, y, h, vx, vy, w;
+    private double forward, strafe, gyro;
+    private double[] last;
+
+    private Pose pose = Pose.ZERO;
+    private Twist velocity = Twist.ZERO;
+    private final RawPods raw = new RawPods();
+
+    SimPinpoint(SimPods pods, PodCalibration calibration, long seed, SimConfig config) {
+        this.pods = pods;
+        this.config = config;
+        this.calibration = calibration;
+        random = new Random(seed);
+        update();
+    }
+
+    /** What happens inside it. */
+    void step(double dt) {
+        double[] now = {pods.exactForward(), pods.exactStrafe(), pods.exactGyro()};
+        if (last != null) {
+            double df = now[0] - last[0], ds = now[1] - last[1], turn = now[2] - last[2];
+            double k = Math.min(1, dt / 0.005);
+            forward += k * (df / dt - forward);
+            strafe += k * (ds / dt - strafe);
+            gyro += k * (turn / dt - gyro);
+            double dx = (calibration.forwardReversed ? -df : df) + calibration.forwardLeft * turn;
+            double dy = (calibration.strafeReversed ? -ds : ds) - calibration.strafeForward * turn;
+            double c = Math.cos(h + turn / 2), s = Math.sin(h + turn / 2);
+            double gx = dx * c - dy * s, gy = dx * s + dy * c;
+            x += gx;
+            y += gy;
+            h += turn;
+            vx += k * (gx / dt - vx);
+            vy += k * (gy / dt - vy);
+            w += k * (turn / dt - w);
+        }
+        last = now;
+    }
+
+    @Override
+    public void update() {
+        double early = random.nextGaussian() * jitter * config.sensorNoise;
+        pose = new Pose(x + vx * early, y + vy * early, h + w * early);
+        double noise = speedNoise * config.sensorNoise * Math.min(1, (Math.abs(vx) + Math.abs(vy) + 6 * Math.abs(w)) / 5);
+        double nx = vx + noise * random.nextGaussian(), ny = vy + noise * random.nextGaussian();
+        double c = Math.cos(h), s = Math.sin(h);
+        velocity = new Twist(nx * c + ny * s, -nx * s + ny * c, w + noise * random.nextGaussian() / 40);
+        raw.forward = pods.exactForward() + forward * early;
+        raw.strafe = pods.exactStrafe() + strafe * early;
+        raw.heading = pods.exactGyro() + gyro * early;
+    }
+
+    @Override
+    public Pose pose() {
+        return pose;
+    }
+
+    @Override
+    public Twist velocity() {
+        return velocity;
+    }
+
+    @Override
+    public RawPods raw() {
+        return raw;
+    }
+
+    @Override
+    public void calibrate(PodCalibration newCalibration) {
+        calibration = newCalibration;
+        x = y = h = vx = vy = w = 0;
+        update();
+    }
+}

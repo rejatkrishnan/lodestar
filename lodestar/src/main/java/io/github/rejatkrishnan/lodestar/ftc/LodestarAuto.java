@@ -46,7 +46,8 @@ public abstract class LodestarAuto extends LodestarOpMode {
 
     @Override
     public final void begin() {
-        robot().run(plan);
+        // Without the right numbers the robot could drive anywhere. The screen says what to do.
+        if (robot().notReady() == null) robot().run(plan);
     }
 
     /** True once the whole plan has finished. */

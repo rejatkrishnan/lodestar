@@ -86,10 +86,11 @@ drive, its motors hold the heading and push back.
 ## 6. Test Path (5 minutes)
 
 Run **Lodestar 3: Test Path**. It needs 5 feet to the right of the robot and 3 feet ahead of it, and it drives a
-loop again and again.
+loop again and again. It stops for 2 seconds at each end, so that you can look.
 
+- [ ] Before you press START, put tape on the floor at a front and a back corner of the robot.
 - [ ] "Furthest from the path" stays under 1 inch.
-- [ ] After ten laps the robot still stops on the same spot. Put tape under it to see.
+- [ ] After ten laps the robot still stops at the tape. Look without touching it.
 
 This number is the robot's own opinion, so the tape matters most. Write both down.
 

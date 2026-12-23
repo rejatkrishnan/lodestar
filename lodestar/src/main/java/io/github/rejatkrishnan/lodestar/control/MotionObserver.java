@@ -135,6 +135,11 @@ public final class MotionObserver {
         pvy -= pw * model.pivotForward;
     }
 
+    /** What the motors take from the battery with these powers at the present speed. */
+    double load(double[] wheelPowers, double batteryVolts) {
+        return WheelSolver.load(model, wheelPowers, batteryVolts, vx, vy, w);
+    }
+
     /** From the robot's position to the point it turns around, in field directions. */
     private double pivotX(double heading) {
         return model.pivotForward * Math.cos(heading) - model.pivotLeft * Math.sin(heading);

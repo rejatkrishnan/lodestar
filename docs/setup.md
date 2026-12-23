@@ -77,7 +77,7 @@ public class Robot extends LodestarRobot {
 | `size(length, width)` | Inches, for the dashboard and the simulator. |
 | `add(...)` | A mechanism. See [Mechanisms](mechanisms.md). |
 | `noDashboard()` | Turns the dashboard off, for example at a competition. |
-| `tuning().grip = 0.7` | One of the few numbers you may want to set yourself. See [Tuning](tuning.md#if-you-want-to-change-how-it-drives). |
+| `tuning().grip = 0.5` | One of the few numbers you may want to set yourself. See [Tuning](tuning.md#if-you-want-to-change-how-it-drives). |
 
 ### Odometry wheels
 

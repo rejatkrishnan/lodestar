@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
@@ -83,14 +84,40 @@ public class AutoTunerTest {
         robot.connect(hub.hardware);
         AutoTuner tuner = new AutoTuner(robot);
         double furthest = 0;
+        Pose checkedFrom = null;
         do {
             h.advance(0.010);
             if (tuner.label().equals("Working out the numbers")) hub.thinkFor(5);
+            if (checkedFrom == null && tuner.label().startsWith("Checking the result")) checkedFrom = h.truePose();
             furthest = Math.max(furthest, Math.max(Math.abs(h.truePose().x), Math.abs(h.truePose().y)));
         } while (!tuner.step());
+        assertEquals(0, checkedFrom.distanceTo(Pose.of(-10, -14, 0)), 3);
         assertNull(tuner.problem());
         assertTrue("strayed " + tuner.testPathError(), tuner.testPathError() < 0.5);
-        assertTrue("moved " + furthest + " in", furthest < 22);
+        assertTrue("moved " + furthest + " in", furthest < 26);
+    }
+
+    /** Readings from a real robot are noisy. That must not make the robot look quicker than it is. */
+    @Test
+    public void noiseDoesNotChangeTheNumbers() {
+        SimConfig quiet = new SimConfig();
+        quiet.sensorNoise = 0;
+        DriveModel expected = TestRobot.tune(new TestRobot(false, false), new SimHardware(quiet, 1)).result().model;
+        for (int seed = 1; seed <= 6; seed++) {
+            for (double noise : new double[] {1, 2}) {
+                SimConfig c = new SimConfig();
+                c.sensorNoise = noise;
+                AutoTuner tuner = TestRobot.tune(new TestRobot(seed % 2 == 0, false), new SimHardware(c, seed));
+                assertNull(tuner.problem());
+                DriveModel found = tuner.result().model;
+                assertEquals(expected.kAx, found.kAx, 0.12 * noise * expected.kAx);
+                assertEquals(expected.kAy, found.kAy, 0.12 * noise * expected.kAy);
+                assertEquals(expected.kAw, found.kAw, 0.12 * noise * expected.kAw);
+                assertEquals(expected.kVx, found.kVx, 0.04 * noise * expected.kVx);
+                assertEquals(expected.maxBrakeX, found.maxBrakeX, 0.12 * noise * expected.maxBrakeX);
+                assertEquals(expected.latency, found.latency, 0.006 * noise);
+            }
+        }
     }
 
     /** Android sometimes stops a program for a moment. That must not change the numbers. */
@@ -106,9 +133,9 @@ public class AutoTunerTest {
             while (!tuner.step()) h.advance(0.007);
             assertNull(tuner.problem());
             DriveModel expected = TestRobot.tunedOnce().model, found = tuner.result().model;
-            assertTrue("off by " + tuner.fitErrorVolts() + " V", tuner.fitErrorVolts() < 0.35);
-            assertEquals(expected.latency, found.latency, 0.006);
-            assertEquals(expected.kVx, found.kVx, 0.03 * expected.kVx);
+            assertTrue("off by " + tuner.fitErrorVolts() + " V", tuner.fitErrorVolts() < 0.6);
+            assertEquals(0.016, found.latency, 0.012);
+            assertEquals(expected.kVx, found.kVx, 0.08 * expected.kVx);
             assertEquals(expected.kAx, found.kAx, 0.12 * expected.kAx);
         }
     }

@@ -68,6 +68,7 @@ public abstract class LodestarRobot {
     private double[] wheelsAt; // forward wheel left, strafe wheel in front, right-hand forward wheel left
     private RobotCalibration placed; // the calibration as seen from the robot's position
     private HeadingCorrection heading;
+    private String notReady;
     private RunLog log;
     private final List<Object> liveOwners = new ArrayList<>();
     private boolean started;
@@ -225,6 +226,11 @@ public abstract class LodestarRobot {
         heading = new HeadingCorrection(odometryMaker.make(from, placed), placed.headingScale);
         drive = new Drive(from.drivetrain(motorNames, placed.motorReversed),
                 heading, cameras, map, placed, tuning, clock);
+        notReady = whyNotReady();
+        drive.trusted = notReady == null;
+        if (notReady == null && calibration.outdated && !from.isSimulated()) {
+            from.warn("Auto Tune measures more exactly than it did when it tuned this robot. Run it again.");
+        }
         lastLoop = clock.seconds();
         loops = 0;
         slowest = 0;
@@ -232,6 +238,30 @@ public abstract class LodestarRobot {
         log = from.isSimulated() ? null : new RunLog();
         if (liveOwners.isEmpty()) liveOwners.add(this);
         if (dashboardOn) Dashboard.attach(this);
+    }
+
+    private String whyNotReady() {
+        if (hardware.isSimulated()) return null;
+        if (!calibration.tuned) return "This robot has not been tuned. Run \"Lodestar 1: Auto Tune\" first.";
+        String before = calibration.odometry;
+        if (before != null && !before.equals(odometryKind)) {
+            return "The robot was tuned with " + before + " odometry, and Robot.java now says " + odometryKind
+                    + ". Run \"Lodestar 1: Auto Tune\" again.";
+        }
+        // Older files do not say what the odometry was, but two of three wheels are never in one place.
+        if (before == null && odometryKind.equals("three wheels")
+                && Math.abs(calibration.pods.forwardLeft - calibration.pods.forwardRightLeft) < 3) {
+            return "The robot was not tuned with three odometry wheels. Run \"Lodestar 1: Auto Tune\" again.";
+        }
+        return null;
+    }
+
+    /**
+     * Why the robot must not drive by itself, in words, or null when all is well. It then only follows the
+     * driver's sticks, and paths end without moving it.
+     */
+    public final String notReady() {
+        return notReady;
     }
 
     /** The calibration, with the position of the robot at its middle if Robot.java says where that is. */

@@ -38,7 +38,9 @@ A small observer also estimates pushes the model does not explain, such as a slo
 volts = kS * sign(v) + kV * v + kA * a
 ```
 
-Auto Tune fits these nine numbers, and how hard the tires can push and brake, from about 40 seconds of driving.
+Auto Tune fits these nine numbers, and how hard the tires can push and brake, from about 40 seconds of driving. It compares
+the bend in the measured positions over a tenth of a second with what the volts did in that time. Speeds and accelerations
+worked out from one reading to the next would be too noisy, and would make the robot look quicker than it is.
 
 **Before the path.** Going backward from the end, Lodestar works out the fastest speed at every inch from which the robot can
 still slow down for everything ahead. The limits are each wheel's voltage and grip, not one top speed for the whole robot.
@@ -59,6 +61,11 @@ So the robot is always as fast as its wheels allow, and steering never has to co
 **Closing an error.** Close to the line, the correction is proportional. Far away, it is the highest speed from which the
 robot can still stop on the line, `v = sqrt(2 a d)`. That is why big corrections do not overshoot.
 
+**Braking.** A motor driver in a REV hub does not brake a wheel that gets a little power in the direction it is turning
+already. The wheel just coasts. Only zero power and reverse power brake it. When a wheel needs less braking than zero power
+gives, Lodestar takes turns between coasting and braking from loop to loop, so that the average is right. The model of the
+robot knows this too, and it knows how far the battery sags under the load of the moment.
+
 **Floors differ.** When the robot takes off at full push, Lodestar compares its real acceleration with the tuned one. On a
 slippery floor it then brakes earlier, by itself.
 
@@ -77,6 +84,7 @@ coarse steps.
 | `control/WheelSolver.java` | The exact interval |
 | `control/SpeedPlan.java` | The backward pass |
 | `control/MotionObserver.java` | Prediction and disturbances |
+| `control/MotorDriver.java`, `BatteryModel.java` | What a hub motor and the battery really do |
 | `localization/PoseEstimator.java` | The Kalman filter |
 | `tuning/AutoTuner.java` | The tuning procedure |
 | `mechanism/PositionMotorTuner.java`, `MotorFit.java` | Mechanism tuning |

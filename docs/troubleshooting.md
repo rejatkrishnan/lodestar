@@ -14,7 +14,7 @@
 | You see | Do this |
 |---|---|
 | There is no motor called "..." | The name in `Robot.java` is not in the robot configuration. The message lists the names that are. |
-| This robot has not been tuned | Run **Lodestar 1: Auto Tune**. |
+| This robot has not been tuned, or was tuned with other odometry | Run **Lodestar 1: Auto Tune**. Until then only the sticks move the robot. |
 | The Pinpoint says that the wheel on its X (or Y) port is missing | Check that cable. |
 | The robot configuration has no IMU | Add the Control Hub's IMU on I2C bus 0. |
 
@@ -36,8 +36,9 @@
 
 | The robot | Try |
 |---|---|
-| shakes or buzzes on the path or at the end | `tuning().responsiveness = 0.8`. Check for a loose odometry wheel. |
-| slides past the end | `tuning().grip = 0.7`. Clean the mecanum rollers. |
+| shakes or buzzes on the path or at the end | Run Auto Tune again, then `tuning().responsiveness = 0.8`. Check for a loose odometry wheel. |
+| slides past the end | Run Auto Tune again, then `tuning().grip = 0.5`. Clean the mecanum rollers. |
+| does not move in an autonomous or in Test Path | Read the first line on the Driver Station. The robot has not been tuned, or its odometry has changed since. |
 | stops in the right place on the dashboard but the wrong place on the floor | [Correct the distance](tuning.md#correct-the-distance). Check that the odometry wheels keep touching the floor. |
 | ends every path turned a little | An odometry wheel is loose, or the robot was not still during INIT. |
 | is turned more and more the longer it drives | [Make the heading exact](tuning.md#make-the-heading-exact). |

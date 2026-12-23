@@ -22,6 +22,7 @@ public final class WheelSolver {
     /** True when tire grip, and not the battery, is what limits {@link #hi}. */
     public boolean gripLimited;
 
+    private final double[] back = new double[4];
     private final double[] c0 = new double[4];
     private final double[] c1 = new double[4];
     private final double[] t0 = new double[4];
@@ -64,10 +65,10 @@ public final class WheelSolver {
         double sum = ex + ey + ew;
         double ks = sum < 1e-6 ? m.kSx : (ex * m.kSx + ey * m.kSy + ew * m.kSw) / sum;
         for (int i = 0; i < 4; i++) {
-            double back = m.kVx * vx + SY[i] * m.kVy * vy + SW[i] * m.kVw * w;
+            back[i] = m.kVx * vx + SY[i] * m.kVy * vy + SW[i] * m.kVw * w;
             double wanted = m.kVx * fx + SY[i] * m.kVy * fy + SW[i] * m.kVw * fw;
             double friction = ks * smoothSign(wanted / 0.3);
-            c0[i] = back + friction
+            c0[i] = back[i] + friction
                     + m.kAx * (ax - dx) + SY[i] * m.kAy * (ay - dy) + SW[i] * m.kAw * (aw - dw);
             c1[i] = m.kAx * ux + SY[i] * m.kAy * uy + SW[i] * m.kAw * uw;
             t0[i] = ax / m.maxAccelX + SY[i] * ay / m.maxAccelY + SW[i] * aw / m.maxAccelW;
@@ -117,13 +118,23 @@ public final class WheelSolver {
     }
 
     /** Wheel powers for a chosen along-path acceleration, scaled together if any would pass 1. */
-    public void powers(double alongAccel, double volts, double[] out) {
-        double max = 1;
+    public void powers(double alongAccel, double volts, MotorDriver[] drivers, double[] out) {
+        double max = volts;
         for (int i = 0; i < 4; i++) {
-            out[i] = (c0[i] + c1[i] * alongAccel) / volts;
+            out[i] = c0[i] + c1[i] * alongAccel;
             max = Math.max(max, Math.abs(out[i]));
         }
-        for (int i = 0; i < 4; i++) out[i] /= max;
+        for (int i = 0; i < 4; i++) out[i] = drivers[i].power(out[i] * volts / max, back[i], volts);
+    }
+
+    /** What the motors take from the battery with these powers, for {@link BatteryModel}. */
+    public static double load(DriveModel m, double[] powers, double volts, double vx, double vy, double w) {
+        double sum = 0;
+        for (int i = 0; i < 4; i++) {
+            double back = m.kVx * vx + SY[i] * m.kVy * vy + SW[i] * m.kVw * w;
+            sum += Math.max(0, powers[i] * MotorDriver.push(powers[i], volts, back));
+        }
+        return sum;
     }
 
     /** What the model says the robot will do with these wheel powers: robot-frame acceleration. */
@@ -135,7 +146,7 @@ public final class WheelSolver {
         double fx = 0, fy = 0, fw = 0;
         for (int i = 0; i < 4; i++) {
             double back = m.kVx * vx + SY[i] * m.kVy * vy + SW[i] * m.kVw * w;
-            double net = powers[i] * volts - back;
+            double net = MotorDriver.push(powers[i], volts, back);
             double friction = ks * smoothSign(back / 0.6);
             // Standing still, friction only cancels as much as the motor pushes.
             if (Math.abs(back) < 0.6) {
@@ -149,7 +160,9 @@ public final class WheelSolver {
             fw += SW[i] * net;
         }
         double ax = fx / 4 / m.kAx, ay = fy / 4 / m.kAy, aw = fw / 4 / m.kAw;
-        double use = Math.abs(ax) / m.maxAccelX + Math.abs(ay) / m.maxAccelY + Math.abs(aw) / m.maxAccelW;
+        // Tires hold better when they slow the robot down than when they speed it up.
+        double use = Math.abs(ax) / (ax * vx < 0 ? m.maxBrakeX : m.maxAccelX)
+                + Math.abs(ay) / (ay * vy < 0 ? m.maxBrakeY : m.maxAccelY) + Math.abs(aw) / m.maxAccelW;
         double k = use > 1 ? 1 / use : 1;
         out[0] = ax * k;
         out[1] = ay * k;
