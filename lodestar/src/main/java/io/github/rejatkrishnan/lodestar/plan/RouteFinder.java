@@ -47,15 +47,16 @@ public final class RouteFinder {
     private final double length, width, wall, margin;
     private final List<Obstacle> fixed;
     private final DriveModel model;
-    private final double grip;
+    private final double grip, most;
     private double lookAhead;
 
     /**
      * @param wall inches from the middle of the field to a wall
      * @param margin inches to stay clear of everything on the way
+     * @param most the hardest push the robot may get, in in/s^2
      */
     public RouteFinder(double length, double width, double wall, double margin, List<Obstacle> fixed,
-            DriveModel model, double grip) {
+            DriveModel model, double grip, double most) {
         this.length = length;
         this.width = width;
         this.wall = wall;
@@ -63,6 +64,7 @@ public final class RouteFinder {
         this.fixed = new ArrayList<>(fixed);
         this.model = model;
         this.grip = grip;
+        this.most = most;
     }
 
     /**
@@ -129,8 +131,8 @@ public final class RouteFinder {
         for (double corner : way.size() == 2 ? new double[] {0} : style == EARLY || style == LATE ? new double[] {6, 3, 1} : new double[] {16, 9, 4}) {
             Path path = build(from, to, way, corner, style);
             if (path == null || !clear(path, from, to, all)) continue;
-            SpeedPlan plan = SpeedPlan.compute(path, model, volts, grip, 8);
-            double seconds = SpeedPlan.estimateSeconds(path, plan, model, volts, grip);
+            SpeedPlan plan = SpeedPlan.compute(path, model, volts, grip, most, 8);
+            double seconds = SpeedPlan.estimateSeconds(path, plan, model, volts, grip, most);
             double head = (style >= FORWARD ? lookAhead : 0) - (best != null && best.forward ? lookAhead : 0);
             if (best == null || seconds < best.seconds + head) best = new Route(path, seconds, style >= FORWARD);
         }

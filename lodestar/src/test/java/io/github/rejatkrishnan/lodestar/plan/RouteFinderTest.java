@@ -23,7 +23,7 @@ public class RouteFinderTest {
     private static RouteFinder finder() {
         List<Obstacle> field = new ArrayList<>(new Biobuzz().obstacles());
         field.add(Biobuzz.otherHalf(Alliance.RED));
-        return new RouteFinder(SIZE, SIZE, Biobuzz.WALL, 1.5, field, TestRobot.tunedOnce().model, 0.8);
+        return new RouteFinder(SIZE, SIZE, Biobuzz.WALL, 1.5, field, TestRobot.tunedOnce().model, 0.8, 400);
     }
 
     private static void assertClear(RouteFinder.Route r, List<Obstacle> all) {

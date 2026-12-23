@@ -135,9 +135,9 @@ public final class BiobuzzAuto extends Command {
         field.add(Obstacle.box(half.name, half.x - half.halfX, half.y - half.halfY + side,
                 half.x + half.halfX, half.y + half.halfY + side));
         routes = new RouteFinder(robot.length(), robot.width(), Biobuzz.WALL, settings.margin, field,
-                robot.drive.model(), robot.tuning().grip);
+                robot.drive.model(), robot.tuning().grip, robot.tuning().maxAcceleration);
         tightRoutes = new RouteFinder(robot.length(), robot.width(), Biobuzz.WALL, Math.min(0.5, settings.margin), field,
-                robot.drive.model(), robot.tuning().grip);
+                robot.drive.model(), robot.tuning().grip, robot.tuning().maxAcceleration);
         // A camera only helps when it looks where the robot goes.
         if (!watchers.isEmpty()) routes.lookAhead(0.4);
         findPlaces(start);
