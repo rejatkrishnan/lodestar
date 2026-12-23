@@ -301,7 +301,12 @@ public final class Flywheel extends Mechanism {
 
     /** Turns of the wheel's shaft so far. */
     double turns() {
-        return motors[0].ticks() / ticksPerTurn;
+        return lastTicks / ticksPerTurn;
+    }
+
+    /** When {@link #turns} was read. */
+    double readAt() {
+        return time;
     }
 
     void useModel(double newS, double newV, double newA) {

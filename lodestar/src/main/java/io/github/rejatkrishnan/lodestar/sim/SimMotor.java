@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.sim;
 
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
+import java.util.Arrays;
 
 /** A simulated motor with an encoder, for mechanisms. The drive motors are part of {@link MecanumSim}. */
 public final class SimMotor implements MotorIO {
@@ -33,6 +34,8 @@ public final class SimMotor implements MotorIO {
     private double asked, power, time, position, speed, others;
     private final double[] sentPower = new double[64], sentAt = new double[64]; // on their way to the motor
     private int oldest, newest;
+    private final double[] past = new double[100]; // positions over the last 50 ms
+    private int pastSteps;
     private boolean reversed;
 
     /** Turns the same shaft as another motor, whose encoder is the one that counts. */
@@ -52,6 +55,7 @@ public final class SimMotor implements MotorIO {
     public void moveTo(double ticks) {
         position = Math.max(lowestTicks, Math.min(highestTicks, ticks));
         speed = 0;
+        Arrays.fill(past, position);
     }
 
     /** Where the mechanism really is. */
@@ -85,16 +89,18 @@ public final class SimMotor implements MotorIO {
         return Math.rint(shaft == null ? position : shaft.position) * sign();
     }
 
+    /** The hub counts the ticks of the last 50 ms. So its speed comes in steps of 20, and a little late. */
     @Override
     public double ticksPerSecond() {
-        // The hub reports speed in steps of 20 ticks per second.
-        return Math.rint((shaft == null ? speed : shaft.speed) / 20) * 20 * sign();
+        SimMotor m = shaft == null ? this : shaft;
+        return (Math.rint(m.position) - Math.rint(m.past[m.pastSteps % past.length])) * 20 * sign();
     }
 
     void advance(double dt, double volts) {
         int steps = (int) Math.max(1, Math.round(dt / STEP)); // the same rounding as the clock in MecanumSim
         for (int i = 0; i < steps; i++) {
             time += STEP;
+            past[pastSteps++ % past.length] = position;
             while (oldest < newest && time - sentAt[oldest % 64] >= delay) power = sentPower[oldest++ % 64];
             if (shaft != null) continue;
             double total = (power + others) / motorsOnShaft;

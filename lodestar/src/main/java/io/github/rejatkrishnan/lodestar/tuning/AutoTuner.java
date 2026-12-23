@@ -729,8 +729,11 @@ public final class AutoTuner {
         result = robot.calibration().withDrive(motorReversed, pods(), model);
     }
 
+    /** Speed at an entry, from the ones before and after it. Very quick loops need to look a little further. */
     private static double speedAt(Log d, int i, int from, int to) {
         int a = Math.max(from, i - 1), b = Math.min(to - 1, i + 1);
+        while (a > from && d.t[i] - d.t[a] < 0.004) a--;
+        while (b < to - 1 && d.t[b] - d.t[i] < 0.004) b++;
         return (d.x[b] - d.x[a]) / Math.max(1e-6, d.t[b] - d.t[a]);
     }
 

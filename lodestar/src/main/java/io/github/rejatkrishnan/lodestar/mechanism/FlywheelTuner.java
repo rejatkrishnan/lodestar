@@ -39,8 +39,8 @@ final class FlywheelTuner {
         double until = c.seconds() + seconds;
         while (c.seconds() < until) {
             m.testVolts(volts);
-            if (record) fit.add(c.seconds(), m.turns() * 60, m.testedVolts(), 0); // so speed comes out in RPM
             c.loop(title, "", doing, String.format(Locale.US, "%.0f RPM", m.rpm()), "", "Press STOP to end it.");
+            if (record) fit.add(m.readAt(), m.turns() * 60, m.testedVolts(), 0); // so speed comes out in RPM
         }
     }
 

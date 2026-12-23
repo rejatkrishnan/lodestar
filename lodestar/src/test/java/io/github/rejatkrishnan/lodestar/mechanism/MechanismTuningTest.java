@@ -30,6 +30,7 @@ public class MechanismTuningTest {
         }
     }
 
+    private final Random uneven = new Random(7);
     private SimHardware hardware;
     private Robot robot;
 
@@ -58,6 +59,13 @@ public class MechanismTuningTest {
         hardware.simMotor("wheel2").joinShaft(wheel, false);
     }
 
+    /** One loop of a real hub: each takes a different time, and now and then Android pauses the program. */
+    private void loopOnce() {
+        robot.loop();
+        double pause = uneven.nextInt(100) == 0 ? 0.05 : 0;
+        hardware.advance(0.001 * (7 + uneven.nextInt(11)) + pause);
+    }
+
     /** Moves the mechanism by hand to each place in turn, and presses A when the screen asks. */
     private final class Person extends TuningConsole {
         final SimMotor hand;
@@ -73,8 +81,7 @@ public class MechanismTuningTest {
 
         @Override
         public Keys loop(String... lines) {
-            robot.loop();
-            hardware.advance(0.012);
+            loopOnce();
             if (!lines[0].equals(title)) {
                 title = lines[0];
                 looked = 0;
@@ -107,8 +114,7 @@ public class MechanismTuningTest {
         assertEquals(1.44, t.get("kG"), 0.2);
         robot.lift.aim(15);
         for (int i = 0; i < 200; i++) {
-            robot.loop();
-            hardware.advance(0.012);
+            loopOnce();
         }
         assertEquals(15 * 132, hardware.simMotor("lift").truePosition(), 60);
     }
@@ -129,14 +135,12 @@ public class MechanismTuningTest {
         assertEquals(6000, t.get("maxRpm"), 300);
         robot.wheel.set(3000);
         for (int i = 0; i < 300; i++) {
-            robot.loop();
-            hardware.advance(0.012);
+            loopOnce();
         }
         assertTrue(robot.wheel.ready());
         double before = hardware.simMotor("wheel").truePosition(), then = hardware.sim.seconds();
         for (int i = 0; i < 100; i++) {
-            robot.loop();
-            hardware.advance(0.012);
+            loopOnce();
         }
         double turns = (hardware.simMotor("wheel").truePosition() - before) / 28;
         assertEquals(3000, turns / (hardware.sim.seconds() - then) * 60, 30);
@@ -207,8 +211,7 @@ public class MechanismTuningTest {
             robot.turret.aim(45);
             robot.wheel.set(3000);
             for (int k = 0; k < 600; k++) {
-                robot.loop();
-                hardware.advance(0.012);
+                loopOnce();
             }
             assertEquals(which, 15, lift.truePosition() / top * 20, 0.5);
             assertEquals(which, 60, arm.truePosition() / perDegree, 2);

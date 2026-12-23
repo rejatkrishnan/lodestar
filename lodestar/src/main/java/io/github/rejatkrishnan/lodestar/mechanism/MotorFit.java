@@ -26,6 +26,10 @@ final class MotorFit {
         half = window / 2;
     }
 
+    /**
+     * @param time when the encoder was read
+     * @param volts what was sent to the motor right after that
+     */
     void add(double time, double position, double volts, double gravity) {
         Sample s = new Sample();
         s.time = time;
@@ -66,15 +70,27 @@ final class MotorFit {
         return kV > 0;
     }
 
-    private double voltsAt(int i, double time) {
-        while (i > 0 && samples.get(i).time > time && !samples.get(i).start) i--;
-        return samples.get(i).volts;
+    /** Average volts that reached the motor between sample i and the next one, when they arrive late. */
+    private double voltsAfter(int i, double lag) {
+        double from = samples.get(i).time - lag, to = samples.get(i + 1).time - lag, end = to, sum = 0;
+        for (int k = i + 1; end > from; k--) {
+            Sample s = samples.get(k);
+            boolean first = k == 0 || s.start && k <= i;
+            double begin = first ? from : Math.max(from, Math.min(end, s.time));
+            sum += s.volts * (end - begin);
+            end = begin;
+        }
+        return to > from ? sum / (to - from) : samples.get(i).volts;
     }
 
     private double[] solve(boolean withGravity, double slow, double lag) {
         double[][] a = new double[4][5];
         double sumSquares = 0;
         int used = 0;
+        double[] arrived = new double[samples.size()];
+        for (int i = 0; i + 1 < arrived.length; i++) {
+            if (!samples.get(i + 1).start) arrived[i] = voltsAfter(i, lag);
+        }
         for (int i = 0; i < samples.size(); i++) {
             Sample middle = samples.get(i);
             // Walk out to both ends of the window without leaving this run.
@@ -96,7 +112,7 @@ final class MotorFit {
                         : (samples.get(to).time - t) / after);
                 double v = (q.position - p.position) / Math.max(1e-6, dt);
                 weight += w;
-                volts += w * voltsAt(k + 1, t - lag);
+                volts += w * arrived[k];
                 gravity += w * (p.gravity + q.gravity) / 2;
                 speed += w * v;
             }

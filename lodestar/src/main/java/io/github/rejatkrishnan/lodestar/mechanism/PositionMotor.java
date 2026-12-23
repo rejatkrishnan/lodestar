@@ -48,7 +48,7 @@ public final class PositionMotor extends Mechanism {
 
     private Devices devices;
     private MotorIO[] motors = new MotorIO[0];
-    private double zeroTicks, position, speed;
+    private double zeroTicks, position, speed, time;
     private double goal, planned, plannedSpeed;
     private double manual;
     private boolean holding, byHand;
@@ -330,6 +330,7 @@ public final class PositionMotor extends Mechanism {
 
     @Override
     protected void update(double dt) {
+        time += dt;
         if (motors.length == 0) return;
         position = (motors[0].ticks() - zeroTicks) / unit();
         speed = motors[0].ticksPerSecond() / unit();
@@ -430,6 +431,11 @@ public final class PositionMotor extends Mechanism {
 
     double rawTicks() {
         return motors[0].ticks();
+    }
+
+    /** When {@link #position} was read. */
+    double readAt() {
+        return time;
     }
 
     /** Positions follow from here on. If the encoder counts down when it should count up, turn it around. */

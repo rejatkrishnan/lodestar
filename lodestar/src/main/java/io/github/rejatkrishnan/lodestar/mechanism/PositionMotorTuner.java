@@ -189,11 +189,9 @@ final class PositionMotorTuner {
         double end = way > 0 ? 0.68 : 0.32;
         fit.newRun();
         while ((way > 0 ? fraction() < end : fraction() > end) && c.seconds() - began < 6) {
-            double volts = way * Math.min(11, startVolts + voltsPerSecond * (c.seconds() - began));
-            m.testVolts(volts);
-            double time = c.seconds();
-            fit.add(time, m.position(), m.testedVolts(), m.gravityShape(m.position()));
-            status(doing);
+            m.testVolts(way * Math.min(11, startVolts + voltsPerSecond * (c.seconds() - began)));
+            status(doing); // this reads the encoder and then sends those volts
+            fit.add(m.readAt(), m.position(), m.testedVolts(), m.gravityShape(m.position()));
         }
         m.testVolts(0);
         double until = c.seconds() + 0.25;
