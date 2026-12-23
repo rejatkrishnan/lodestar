@@ -31,6 +31,7 @@ public class MechanismTuningTest {
     }
 
     private final Random uneven = new Random(7);
+    private int quickestLoop = 7; // milliseconds
     private SimHardware hardware;
     private Robot robot;
 
@@ -63,7 +64,7 @@ public class MechanismTuningTest {
     private void loopOnce() {
         robot.loop();
         double pause = uneven.nextInt(100) == 0 ? 0.05 : 0;
-        hardware.advance(0.001 * (7 + uneven.nextInt(11)) + pause);
+        hardware.advance(0.001 * (quickestLoop + uneven.nextInt(11)) + pause);
     }
 
     /** Moves the mechanism by hand to each place in turn, and presses A when the screen asks. */
@@ -119,6 +120,20 @@ public class MechanismTuningTest {
         assertEquals(15 * 132, hardware.simMotor("lift").truePosition(), 60);
     }
 
+    /** Also on a hub that is busy with many other devices. */
+    @Test
+    public void stopsWithoutSwingingPast() {
+        quickestLoop = 25;
+        robot.lift.doTune(new Person(hardware.simMotor("lift"), 0, 2640, 0));
+        double highest = 0;
+        for (int i = 0; i < 400; i++) {
+            if (i % 100 == 0) robot.lift.aim(i % 200 == 0 ? 15 : 3);
+            loopOnce();
+            highest = Math.max(highest, hardware.simMotor("lift").truePosition() / 132);
+        }
+        assertEquals(15, highest, 0.15);
+    }
+
     @Test
     public void tunesAnArmAgainstGravity() {
         Map<String, Double> t =
@@ -144,6 +159,20 @@ public class MechanismTuningTest {
         }
         double turns = (hardware.simMotor("wheel").truePosition() - before) / 28;
         assertEquals(3000, turns / (hardware.sim.seconds() - then) * 60, 30);
+    }
+
+    /** Android can stop the program for a moment. The wheel must not change its speed because of that. */
+    @Test
+    public void aPauseDoesNotSlowTheLauncher() {
+        robot.wheel.doTune(new Person(hardware.simMotor("wheel")));
+        robot.wheel.set(3000);
+        for (int i = 0; i < 300; i++) loopOnce();
+        robot.loop();
+        hardware.advance(0.15);
+        for (int i = 0; i < 60; i++) {
+            loopOnce();
+            assertEquals(3000, Math.abs(hardware.simMotor("wheel").ticksPerSecond()) / 28 * 60, 70);
+        }
     }
 
     @Test

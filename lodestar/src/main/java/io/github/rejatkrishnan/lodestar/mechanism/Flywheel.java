@@ -208,7 +208,7 @@ public final class Flywheel extends Mechanism {
         time += dt;
         if (motors.length == 0) return;
         double battery = Math.max(8, devices.voltage());
-        measure(Math.min(dt, 0.1), battery);
+        measure(dt, battery);
         if (tuningNow) {
             send(testVolts / battery);
             return;
@@ -239,11 +239,16 @@ public final class Flywheel extends Mechanism {
     private void measure(double dt, double battery) {
         double ticks = motors[0].ticks(), perTurn = ticksPerTurn / 60;
         if (dt <= 0) return;
-        double drive = tuningNow ? testVolts : power * battery - (Math.abs(rpm) > 1 ? kS * Math.signum(rpm) : 0) - trim;
-        double coasting = power == 0 ? -kV * rpm * 0.3 : drive - kV * rpm; // off means coasting, not braking
-        double fade = tuningNow ? 0 : coasting / kA;
-        rpm += fade * dt;
-        angle += rpm * perTurn * dt;
+        double average = rpm;
+        if (!tuningNow) { // follow the model through this loop, however long it was
+            boolean coasting = power == 0; // off means coasting, not braking
+            double volts = power * battery - (Math.abs(rpm) > 1 ? kS * Math.signum(rpm) : 0) - trim;
+            double lasting = coasting ? 0 : volts / kV, settling = kA / kV / (coasting ? 0.3 : 1);
+            double faded = Math.exp(-dt / settling), after = lasting + (rpm - lasting) * faded;
+            average = lasting + (rpm - lasting) * settling / dt * (1 - faded);
+            rpm = after;
+        }
+        angle += average * perTurn * dt;
         double missed = ticks - angle, rate = tuningNow ? 40 : 25;
         double k = 1 - Math.exp(-2 * rate * dt);
         angle += k * missed;

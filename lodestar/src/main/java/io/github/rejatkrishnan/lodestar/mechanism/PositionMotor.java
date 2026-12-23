@@ -28,6 +28,8 @@ import java.util.function.DoubleSupplier;
  * and {@link #gravity}. Moves speed up and slow down smoothly instead of slamming.
  */
 public final class PositionMotor extends Mechanism {
+    private static final double PLAN_STEP = 0.002; // seconds
+
     private final String[] names;
     private final boolean[] opposed;
     private boolean reversed;
@@ -48,8 +50,9 @@ public final class PositionMotor extends Mechanism {
 
     private Devices devices;
     private MotorIO[] motors = new MotorIO[0];
-    private double zeroTicks, position, speed, time;
-    private double goal, planned, plannedSpeed;
+    private double zeroTicks, position, speed, time, loopTime = 0.015;
+    private final MotorObserver motion = new MotorObserver();
+    private double goal, planned, plannedSpeed, speedAhead;
     private double manual;
     private boolean holding, byHand;
     private double extra; // volts learned at rest, for friction or weight that the measurements missed
@@ -193,7 +196,8 @@ public final class PositionMotor extends Mechanism {
         }
         zeroTicks = motors[0].ticks() - start * unit();
         position = goal = planned = start;
-        plannedSpeed = extra = 0;
+        plannedSpeed = speedAhead = extra = 0;
+        motion.reset(time, position);
         holding = byHand = false;
         if (kP < 0 && isSetUp()) kP = 6 / topSpeed;
     }
@@ -282,6 +286,7 @@ public final class PositionMotor extends Mechanism {
                 if (!interrupted) {
                     zeroTicks += (position - value) * unit();
                     position = value;
+                    motion.reset(time, position);
                 }
                 aim(position);
             }
@@ -292,7 +297,7 @@ public final class PositionMotor extends Mechanism {
     public void aim(double value) {
         if (!holding || byHand) {
             planned = position;
-            plannedSpeed = 0;
+            plannedSpeed = speedAhead = 0;
         }
         goal = Math.max(min, Math.min(max, value));
         holding = true;
@@ -331,44 +336,46 @@ public final class PositionMotor extends Mechanism {
     @Override
     protected void update(double dt) {
         time += dt;
+        loopTime += 0.05 * (Math.min(dt, 0.06) - loopTime);
         if (motors.length == 0) return;
         position = (motors[0].ticks() - zeroTicks) / unit();
         speed = motors[0].ticksPerSecond() / unit();
+        if (modelled) motion.read(time, position);
         double battery = Math.max(8, devices.voltage());
         if (tuningNow && !Double.isNaN(testVolts)) {
-            send(testVolts / battery);
+            send(testVolts, battery);
             return;
         }
         double hold = modelled ? kG * gravityShape() : 12 * gravity * gravityShape();
         if (byHand) {
             boolean blocked = (manual > 0 && position >= max) || (manual < 0 && position <= min);
-            send((blocked ? 0 : manual) + hold / battery);
+            send((blocked ? 0 : manual * battery) + hold, battery);
             return;
         }
         if (!holding || !isSetUp()) {
-            send(0);
+            send(0, battery);
             return;
         }
         dt = Math.min(dt, 0.05);
-        double before = plannedSpeed;
         advancePlan(dt);
-        double pushing = dt > 0 ? (plannedSpeed - before) / dt : 0;
+        double pushing = plannedPush(dt);
         double volts;
         if (modelled) {
-            // Look ahead by the measured delay, then correct like a spring and damper tuned to the model.
-            double soon = position + speed * delay;
+            // Look ahead to the middle of the time this power will be in charge. Then correct like a spring
+            // and damper that fit the model.
+            motion.lookAhead(time + delay + loopTime / 2);
             double spring = kA * rate * rate + 0.6 * kV * rate, damper = Math.max(0, 2 * rate * kA - kV);
-            double error = planned - soon;
+            double error = planned - motion.soon;
             double friction = plannedSpeed != 0 ? Math.signum(plannedSpeed)
                     : Math.max(-1, Math.min(1, error / (0.2 * tolerance)));
             learnExtra(spring, dt);
-            volts = spring * error + damper * (plannedSpeed - speed)
+            volts = spring * error + damper * (plannedSpeed - motion.soonSpeed)
                     + kV * plannedSpeed + kA * pushing + 0.9 * kS * friction + hold + extra;
         } else {
             volts = 12 * (kP * (planned - position) + 0.12 * kP * (plannedSpeed - speed)
                     + 0.5 * plannedSpeed / topSpeed) + hold;
         }
-        send(volts / battery);
+        send(volts, battery);
     }
 
     /** Stuck just short of the goal? Then push a little harder, bit by bit, until it gets there. */
@@ -385,6 +392,10 @@ public final class PositionMotor extends Mechanism {
 
     /** Moves the planned position toward the goal at a speed it can follow and stop from. */
     private void advancePlan(double dt) {
+        for (double t = dt; t > 1e-9; t -= PLAN_STEP) stepPlan(Math.min(t, PLAN_STEP));
+    }
+
+    private void stepPlan(double dt) {
         double left = goal - planned;
         double fastest = Math.min(topSpeed, Math.sqrt(2 * accel * Math.abs(left)));
         double want = Math.signum(left) * fastest;
@@ -398,8 +409,19 @@ public final class PositionMotor extends Mechanism {
         }
     }
 
-    private void send(double power) {
-        double p = Math.max(-1, Math.min(1, power));
+    /** The acceleration the plan asks for, averaged over the time this power will be in charge. */
+    private double plannedPush(double dt) {
+        double nowPlanned = planned, nowSpeed = plannedSpeed, last = speedAhead;
+        advancePlan(loopTime / 2);
+        speedAhead = plannedSpeed;
+        planned = nowPlanned;
+        plannedSpeed = nowSpeed;
+        return dt > 0 ? (speedAhead - last) / dt : 0;
+    }
+
+    private void send(double volts, double battery) {
+        double p = Math.max(-1, Math.min(1, volts / battery));
+        if (modelled) motion.sent(time, p * battery - kG * gravityShape() - extra);
         for (int i = 0; i < motors.length; i++) {
             boolean on = !tuningNow || testMotor < 0 || testMotor == i;
             motors[i].setPower(!on ? 0 : powerFlipped[i] ? -p : p);
@@ -426,7 +448,7 @@ public final class PositionMotor extends Mechanism {
         tuningNow = false;
         testMotor = -1;
         holding = false;
-        send(0);
+        send(0, 12);
     }
 
     double rawTicks() {
@@ -488,6 +510,8 @@ public final class PositionMotor extends Mechanism {
         kA = newA;
         delay = newDelay;
         modelled = true;
+        motion.useModel(kS, kV, kA, delay);
+        motion.reset(time, position);
         if (rate <= 0) rate = 6;
     }
 
@@ -594,7 +618,7 @@ public final class PositionMotor extends Mechanism {
     @Override
     protected void stop() {
         holding = byHand = false;
-        send(0);
+        send(0, 12);
     }
 
     @Override
