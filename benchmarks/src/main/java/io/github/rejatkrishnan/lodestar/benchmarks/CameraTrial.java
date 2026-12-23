@@ -91,9 +91,9 @@ final class CameraTrial {
                 Biobuzz.lean(h.field, true, false);
             }
             robot.loop();
-            h.advance(0.012);
             int slot = (int) (t * 10);
             if (slot < error.length) error[slot] = robot.pose().distanceTo(h.sim.truePose());
+            h.advance(0.012);
         }
         for (int i = 1; i < error.length; i++) if (error[i] == 0) error[i] = error[i - 1];
         robot.close();
