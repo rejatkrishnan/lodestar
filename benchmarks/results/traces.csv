@@ -1,0 +1,1734 @@
+library,route,seconds,x,y,heading_deg,speed,off_in
+"Lodestar","Start to launch",0.012,61.599,-12.750,180.00,0.39,-0.000
+"Lodestar","Start to launch",0.038,61.532,-12.748,179.99,4.88,-0.002
+"Lodestar","Start to launch",0.063,61.347,-12.743,179.97,9.50,-0.007
+"Lodestar","Start to launch",0.083,61.121,-12.736,179.94,12.98,-0.014
+"Lodestar","Start to launch",0.108,60.754,-12.724,179.89,16.94,-0.026
+"Lodestar","Start to launch",0.128,60.384,-12.712,179.83,19.95,-0.038
+"Lodestar","Start to launch",0.154,59.817,-12.696,179.76,23.50,-0.054
+"Lodestar","Start to launch",0.178,59.217,-12.687,179.72,26.48,-0.063
+"Lodestar","Start to launch",0.198,58.663,-12.685,179.73,28.82,-0.065
+"Lodestar","Start to launch",0.220,57.985,-12.691,179.78,31.37,-0.059
+"Lodestar","Start to launch",0.253,56.907,-12.707,179.89,34.88,-0.043
+"Lodestar","Start to launch",0.278,56.003,-12.721,179.96,37.40,-0.029
+"Lodestar","Start to launch",0.302,55.077,-12.732,180.01,39.65,-0.018
+"Lodestar","Start to launch",0.324,54.183,-12.742,180.04,41.58,-0.008
+"Lodestar","Start to launch",0.349,53.118,-12.751,180.07,43.60,0.001
+"Lodestar","Start to launch",0.372,52.095,-12.757,180.08,45.30,0.007
+"Lodestar","Start to launch",0.394,51.038,-12.761,180.09,46.27,0.011
+"Lodestar","Start to launch",0.416,50.053,-12.765,180.09,45.08,0.015
+"Lodestar","Start to launch",0.438,49.092,-12.770,180.10,42.16,0.020
+"Lodestar","Start to launch",0.459,48.223,-12.776,180.10,38.67,0.026
+"Lodestar","Start to launch",0.484,47.315,-12.784,180.11,33.97,0.034
+"Lodestar","Start to launch",0.517,46.322,-12.791,180.13,27.18,0.041
+"Lodestar","Start to launch",0.541,45.730,-12.794,180.17,22.20,0.044
+"Lodestar","Start to launch",0.564,45.267,-12.793,180.21,17.40,0.043
+"Lodestar","Start to launch",0.587,44.919,-12.788,180.26,13.04,0.038
+"Lodestar","Start to launch",0.620,44.568,-12.775,180.32,8.68,0.025
+"Lodestar","Start to launch",0.645,44.384,-12.778,180.24,6.59,0.028
+"Lodestar","Start to launch",0.676,44.209,-12.783,180.12,4.52,0.033
+"Lodestar","Start to launch",0.697,44.131,-12.784,180.06,3.23,0.034
+"Lodestar","Start to launch",0.721,44.068,-12.781,179.99,2.05,0.031
+"Lodestar","Start to launch",0.745,44.030,-12.777,179.94,1.21,0.027
+"Lodestar","Start to launch",0.768,44.009,-12.774,179.90,0.71,0.024
+"Lodestar","Start to launch",0.791,43.997,-12.771,179.86,0.37,0.021
+"Lodestar","Start to launch",0.816,43.991,-12.771,179.84,0.13,0.021
+"Lodestar","Start to launch",0.842,43.990,-12.770,179.84,0.01,0.020
+"Lodestar","Start to launch",0.867,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",0.891,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",0.917,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",0.939,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",0.959,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",0.985,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",1.008,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",1.031,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",1.055,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",1.078,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",1.101,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",1.126,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",1.152,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",1.182,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",1.206,43.990,-12.770,179.84,0.00,0.020
+"Lodestar","Start to launch",1.228,43.990,-12.770,179.84,0.00,0.020
+"Pedro, best settings","Start to launch",0.012,61.599,-12.750,180.00,0.49,-0.000
+"Pedro, best settings","Start to launch",0.038,61.521,-12.749,179.98,5.54,-0.001
+"Pedro, best settings","Start to launch",0.063,61.316,-12.744,179.95,10.36,-0.006
+"Pedro, best settings","Start to launch",0.083,61.073,-12.736,179.93,13.84,-0.014
+"Pedro, best settings","Start to launch",0.108,60.684,-12.722,179.88,17.83,-0.028
+"Pedro, best settings","Start to launch",0.128,60.296,-12.707,179.84,20.91,-0.043
+"Pedro, best settings","Start to launch",0.154,59.702,-12.684,179.77,24.67,-0.066
+"Pedro, best settings","Start to launch",0.178,59.071,-12.662,179.71,27.84,-0.088
+"Pedro, best settings","Start to launch",0.198,58.489,-12.646,179.68,30.28,-0.104
+"Pedro, best settings","Start to launch",0.220,57.778,-12.633,179.69,32.84,-0.117
+"Pedro, best settings","Start to launch",0.253,56.655,-12.623,179.73,36.20,-0.127
+"Pedro, best settings","Start to launch",0.278,55.719,-12.619,179.77,38.53,-0.131
+"Pedro, best settings","Start to launch",0.302,54.769,-12.618,179.80,40.58,-0.132
+"Pedro, best settings","Start to launch",0.324,53.857,-12.618,179.82,42.31,-0.132
+"Pedro, best settings","Start to launch",0.349,52.776,-12.620,179.85,44.12,-0.130
+"Pedro, best settings","Start to launch",0.372,51.743,-12.623,179.87,45.67,-0.127
+"Pedro, best settings","Start to launch",0.394,50.675,-12.628,179.88,47.10,-0.122
+"Pedro, best settings","Start to launch",0.416,49.696,-12.634,179.90,43.40,-0.116
+"Pedro, best settings","Start to launch",0.438,48.798,-12.643,179.93,38.37,-0.107
+"Pedro, best settings","Start to launch",0.459,48.023,-12.654,179.98,33.88,-0.096
+"Pedro, best settings","Start to launch",0.484,47.238,-12.666,180.04,29.12,-0.084
+"Pedro, best settings","Start to launch",0.517,46.386,-12.681,180.12,23.50,-0.069
+"Pedro, best settings","Start to launch",0.541,45.869,-12.693,180.14,19.74,-0.057
+"Pedro, best settings","Start to launch",0.564,45.446,-12.708,180.11,16.45,-0.042
+"Pedro, best settings","Start to launch",0.587,45.101,-12.724,180.07,13.69,-0.026
+"Pedro, best settings","Start to launch",0.620,44.709,-12.745,180.03,10.29,-0.005
+"Pedro, best settings","Start to launch",0.645,44.485,-12.759,180.00,8.11,0.009
+"Pedro, best settings","Start to launch",0.676,44.268,-12.774,179.99,6.08,0.024
+"Pedro, best settings","Start to launch",0.697,44.152,-12.783,179.98,5.03,0.033
+"Pedro, best settings","Start to launch",0.721,44.051,-12.792,179.98,3.31,0.042
+"Pedro, best settings","Start to launch",0.745,43.990,-12.798,179.98,1.93,0.048
+"Pedro, best settings","Start to launch",0.768,43.958,-12.801,179.98,0.96,0.051
+"Pedro, best settings","Start to launch",0.791,43.944,-12.802,179.98,0.32,0.052
+"Pedro, best settings","Start to launch",0.816,43.941,-12.802,179.98,0.01,0.052
+"Pedro, best settings","Start to launch",0.842,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",0.867,43.941,-12.802,179.98,0.01,0.052
+"Pedro, best settings","Start to launch",0.891,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",0.917,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",0.939,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",0.959,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",0.985,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",1.008,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",1.031,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",1.055,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",1.078,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",1.101,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",1.126,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",1.152,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",1.182,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",1.206,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",1.228,43.941,-12.802,179.98,0.00,0.052
+"Pedro, best settings","Start to launch",1.250,43.941,-12.802,179.98,0.00,0.052
+"Lodestar","Launch to loading zone",0.012,44.000,-12.750,180.00,0.30,0.000
+"Lodestar","Launch to loading zone",0.038,43.983,-12.800,179.99,3.74,0.004
+"Lodestar","Launch to loading zone",0.063,43.935,-12.932,179.99,7.26,0.011
+"Lodestar","Launch to loading zone",0.083,43.872,-13.094,179.98,10.02,0.016
+"Lodestar","Launch to loading zone",0.108,43.764,-13.360,179.98,13.33,0.021
+"Lodestar","Launch to loading zone",0.128,43.651,-13.631,179.98,15.89,0.024
+"Lodestar","Launch to loading zone",0.154,43.470,-14.048,179.96,19.00,0.023
+"Lodestar","Launch to loading zone",0.178,43.272,-14.494,179.93,21.58,0.020
+"Lodestar","Launch to loading zone",0.198,43.087,-14.906,179.91,23.54,0.017
+"Lodestar","Launch to loading zone",0.220,42.860,-15.410,179.89,25.55,0.015
+"Lodestar","Launch to loading zone",0.253,42.496,-16.205,179.89,28.14,0.012
+"Lodestar","Launch to loading zone",0.278,42.190,-16.864,179.89,29.92,0.011
+"Lodestar","Launch to loading zone",0.302,41.876,-17.531,179.90,31.46,0.011
+"Lodestar","Launch to loading zone",0.324,41.572,-18.170,179.91,32.76,0.012
+"Lodestar","Launch to loading zone",0.349,41.207,-18.922,179.93,34.08,0.014
+"Lodestar","Launch to loading zone",0.372,40.854,-19.636,179.94,35.17,0.015
+"Lodestar","Launch to loading zone",0.394,40.483,-20.368,179.96,36.16,0.016
+"Lodestar","Launch to loading zone",0.416,40.122,-21.067,179.97,37.01,0.017
+"Lodestar","Launch to loading zone",0.438,39.738,-21.796,179.99,37.82,0.019
+"Lodestar","Launch to loading zone",0.459,39.350,-22.519,180.00,38.51,0.021
+"Lodestar","Launch to loading zone",0.484,38.881,-23.371,180.01,39.26,0.024
+"Lodestar","Launch to loading zone",0.517,38.244,-24.493,180.02,40.08,0.027
+"Lodestar","Launch to loading zone",0.541,37.754,-25.328,180.03,40.62,0.030
+"Lodestar","Launch to loading zone",0.564,37.258,-26.150,180.03,41.09,0.032
+"Lodestar","Launch to loading zone",0.587,36.757,-26.957,180.03,41.51,0.034
+"Lodestar","Launch to loading zone",0.620,36.010,-28.116,180.04,42.01,0.037
+"Lodestar","Launch to loading zone",0.645,35.435,-28.974,180.04,42.34,0.038
+"Lodestar","Launch to loading zone",0.676,34.667,-30.072,180.04,42.71,0.038
+"Lodestar","Launch to loading zone",0.697,34.151,-30.782,180.04,42.91,0.036
+"Lodestar","Launch to loading zone",0.721,33.516,-31.624,180.04,43.15,0.034
+"Lodestar","Launch to loading zone",0.745,32.876,-32.441,180.03,43.36,0.032
+"Lodestar","Launch to loading zone",0.768,32.245,-33.216,180.03,43.54,0.030
+"Lodestar","Launch to loading zone",0.791,31.612,-33.966,180.03,43.72,0.029
+"Lodestar","Launch to loading zone",0.816,30.874,-34.805,180.03,43.90,0.026
+"Lodestar","Launch to loading zone",0.842,30.112,-35.629,180.03,44.09,0.025
+"Lodestar","Launch to loading zone",0.867,29.345,-36.423,180.03,44.27,0.025
+"Lodestar","Launch to loading zone",0.891,28.586,-37.169,180.02,44.44,0.024
+"Lodestar","Launch to loading zone",0.917,27.739,-37.959,180.02,44.62,0.024
+"Lodestar","Launch to loading zone",0.939,27.002,-38.610,180.02,44.79,0.024
+"Lodestar","Launch to loading zone",0.959,26.300,-39.204,180.02,44.96,0.027
+"Lodestar","Launch to loading zone",0.985,25.383,-39.935,180.02,45.22,0.031
+"Lodestar","Launch to loading zone",1.008,24.547,-40.559,180.02,45.49,0.033
+"Lodestar","Launch to loading zone",1.031,23.686,-41.159,180.02,45.80,0.034
+"Lodestar","Launch to loading zone",1.055,22.759,-41.758,180.02,46.19,0.034
+"Lodestar","Launch to loading zone",1.078,21.843,-42.305,180.02,46.63,0.032
+"Lodestar","Launch to loading zone",1.101,20.897,-42.824,180.02,47.14,0.029
+"Lodestar","Launch to loading zone",1.126,19.857,-43.344,180.02,47.76,0.026
+"Lodestar","Launch to loading zone",1.152,18.716,-43.857,180.02,48.52,0.024
+"Lodestar","Launch to loading zone",1.182,17.323,-44.403,180.02,49.61,0.022
+"Lodestar","Launch to loading zone",1.206,16.185,-44.786,180.02,50.34,0.021
+"Lodestar","Launch to loading zone",1.228,15.118,-45.095,180.02,50.60,0.020
+"Lodestar","Launch to loading zone",1.250,14.036,-45.360,180.03,50.66,0.018
+"Lodestar","Launch to loading zone",1.272,12.944,-45.580,180.04,50.53,0.018
+"Lodestar","Launch to loading zone",1.299,11.624,-45.785,180.04,50.28,0.018
+"Lodestar","Launch to loading zone",1.320,10.579,-45.901,180.04,49.93,0.018
+"Lodestar","Launch to loading zone",1.344,9.388,-45.984,180.04,49.51,0.018
+"Lodestar","Launch to loading zone",1.367,8.229,-46.016,180.04,49.27,0.017
+"Lodestar","Launch to loading zone",1.392,7.010,-46.020,180.03,50.34,0.020
+"Lodestar","Launch to loading zone",1.413,5.942,-46.018,180.02,51.32,0.018
+"Lodestar","Launch to loading zone",1.435,4.775,-46.014,180.01,52.37,0.014
+"Lodestar","Launch to loading zone",1.458,3.559,-46.008,179.99,53.36,0.008
+"Lodestar","Launch to loading zone",1.485,2.132,-46.002,179.98,54.34,0.002
+"Lodestar","Launch to loading zone",1.511,0.707,-45.999,179.97,55.20,-0.001
+"Lodestar","Launch to loading zone",1.532,-0.487,-45.998,179.96,55.84,-0.002
+"Lodestar","Launch to loading zone",1.557,-1.863,-45.998,179.96,56.51,-0.002
+"Lodestar","Launch to loading zone",1.586,-3.513,-46.001,179.95,57.23,0.001
+"Lodestar","Launch to loading zone",1.617,-5.327,-46.006,179.95,57.95,0.006
+"Lodestar","Launch to loading zone",1.638,-6.519,-46.010,179.96,58.28,0.010
+"Lodestar","Launch to loading zone",1.663,-7.976,-46.016,179.96,58.18,0.016
+"Lodestar","Launch to loading zone",1.684,-9.219,-46.022,179.97,57.19,0.022
+"Lodestar","Launch to loading zone",1.711,-10.723,-46.031,179.98,54.12,0.031
+"Lodestar","Launch to loading zone",1.736,-12.001,-46.040,180.00,50.13,0.040
+"Lodestar","Launch to loading zone",1.758,-13.081,-46.048,180.02,45.95,0.048
+"Lodestar","Launch to loading zone",1.782,-14.107,-46.058,180.06,41.45,0.058
+"Lodestar","Launch to loading zone",1.808,-15.142,-46.070,180.18,36.95,0.070
+"Lodestar","Launch to loading zone",1.834,-16.056,-46.082,180.51,33.62,0.082
+"Lodestar","Launch to loading zone",1.859,-16.851,-46.095,181.12,31.43,0.090
+"Lodestar","Launch to loading zone",1.882,-17.571,-46.113,182.02,30.08,0.094
+"Lodestar","Launch to loading zone",1.904,-18.225,-46.135,183.20,29.48,0.095
+"Lodestar","Launch to loading zone",1.928,-18.926,-46.166,184.89,29.04,0.095
+"Lodestar","Launch to loading zone",1.950,-19.560,-46.203,186.78,28.61,0.096
+"Lodestar","Launch to loading zone",1.975,-20.268,-46.256,189.27,28.21,0.099
+"Lodestar","Launch to loading zone",1.997,-20.868,-46.310,191.66,27.88,0.101
+"Lodestar","Launch to loading zone",2.017,-21.435,-46.366,194.08,27.75,0.101
+"Lodestar","Launch to loading zone",2.038,-22.000,-46.429,196.61,27.73,0.100
+"Lodestar","Launch to loading zone",2.063,-22.689,-46.517,199.78,27.82,0.098
+"Lodestar","Launch to loading zone",2.083,-23.255,-46.598,202.42,27.96,0.094
+"Lodestar","Launch to loading zone",2.109,-23.974,-46.716,205.80,28.14,0.090
+"Lodestar","Launch to loading zone",2.132,-24.599,-46.833,208.73,28.31,0.087
+"Lodestar","Launch to loading zone",2.157,-25.293,-46.981,212.00,28.48,0.084
+"Lodestar","Launch to loading zone",2.183,-26.014,-47.156,215.39,28.65,0.081
+"Lodestar","Launch to loading zone",2.205,-26.637,-47.327,218.32,28.75,0.078
+"Lodestar","Launch to loading zone",2.237,-27.504,-47.599,222.42,28.91,0.074
+"Lodestar","Launch to loading zone",2.257,-28.050,-47.793,225.02,28.97,0.070
+"Lodestar","Launch to loading zone",2.278,-28.617,-48.015,227.75,29.02,0.065
+"Lodestar","Launch to loading zone",2.303,-29.281,-48.307,231.00,29.10,0.060
+"Lodestar","Launch to loading zone",2.326,-29.881,-48.607,234.01,29.17,0.055
+"Lodestar","Launch to loading zone",2.350,-30.491,-48.953,237.15,29.26,0.051
+"Lodestar","Launch to loading zone",2.376,-31.115,-49.359,240.49,29.13,0.047
+"Lodestar","Launch to loading zone",2.397,-31.602,-49.722,243.22,28.69,0.046
+"Lodestar","Launch to loading zone",2.420,-32.111,-50.155,246.23,28.25,0.045
+"Lodestar","Launch to loading zone",2.442,-32.553,-50.586,249.00,27.83,0.045
+"Lodestar","Launch to loading zone",2.465,-32.974,-51.061,251.84,27.39,0.046
+"Lodestar","Launch to loading zone",2.487,-33.336,-51.534,254.47,26.77,0.047
+"Lodestar","Launch to loading zone",2.513,-33.703,-52.097,257.34,25.94,0.049
+"Lodestar","Launch to loading zone",2.535,-33.980,-52.599,259.65,25.03,0.049
+"Lodestar","Launch to loading zone",2.558,-34.218,-53.111,261.77,24.08,0.048
+"Lodestar","Launch to loading zone",2.581,-34.416,-53.617,263.61,23.21,0.046
+"Lodestar","Launch to loading zone",2.604,-34.573,-54.104,265.11,22.24,0.044
+"Lodestar","Launch to loading zone",2.630,-34.711,-54.646,266.48,20.75,0.043
+"Lodestar","Launch to loading zone",2.652,-34.796,-55.076,267.37,19.04,0.043
+"Lodestar","Launch to loading zone",2.674,-34.858,-55.477,268.06,17.09,0.043
+"Lodestar","Launch to loading zone",2.696,-34.900,-55.825,268.58,14.80,0.042
+"Lodestar","Launch to loading zone",2.720,-34.930,-56.147,268.99,12.20,0.040
+"Lodestar","Launch to loading zone",2.743,-34.947,-56.395,269.24,9.95,0.038
+"Lodestar","Launch to loading zone",2.766,-34.958,-56.598,269.42,7.91,0.035
+"Lodestar","Launch to loading zone",2.789,-34.965,-56.759,269.53,6.13,0.032
+"Lodestar","Launch to loading zone",2.815,-34.970,-56.892,269.60,4.16,0.029
+"Lodestar","Launch to loading zone",2.840,-34.974,-56.980,269.65,2.72,0.026
+"Lodestar","Launch to loading zone",2.863,-34.976,-57.027,269.70,1.51,0.024
+"Lodestar","Launch to loading zone",2.887,-34.978,-57.053,269.75,0.80,0.022
+"Lodestar","Launch to loading zone",2.912,-34.979,-57.068,269.79,0.40,0.021
+"Lodestar","Launch to loading zone",2.937,-34.979,-57.074,269.82,0.16,0.021
+"Lodestar","Launch to loading zone",2.959,-34.979,-57.076,269.83,0.02,0.021
+"Lodestar","Launch to loading zone",2.982,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.006,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.028,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.052,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.074,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.105,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.128,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.151,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.174,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.199,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.219,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.243,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.265,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.287,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.312,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.333,-34.979,-57.076,269.83,0.00,0.021
+"Lodestar","Launch to loading zone",3.356,-34.979,-57.076,269.83,0.00,0.021
+"Pedro, best settings","Launch to loading zone",0.012,44.000,-12.751,180.00,0.38,0.000
+"Pedro, best settings","Launch to loading zone",0.038,43.979,-12.809,180.00,4.36,0.004
+"Pedro, best settings","Launch to loading zone",0.063,43.920,-12.958,180.02,8.14,0.008
+"Pedro, best settings","Launch to loading zone",0.083,43.845,-13.134,180.07,10.92,0.007
+"Pedro, best settings","Launch to loading zone",0.108,43.719,-13.415,180.15,14.08,0.001
+"Pedro, best settings","Launch to loading zone",0.128,43.589,-13.691,180.24,16.38,-0.010
+"Pedro, best settings","Launch to loading zone",0.154,43.388,-14.106,180.43,18.95,-0.029
+"Pedro, best settings","Launch to loading zone",0.178,43.176,-14.537,180.70,20.98,-0.050
+"Pedro, best settings","Launch to loading zone",0.198,42.982,-14.928,180.98,22.58,-0.070
+"Pedro, best settings","Launch to loading zone",0.220,42.746,-15.398,181.35,24.15,-0.094
+"Pedro, best settings","Launch to loading zone",0.253,42.374,-16.127,181.99,26.13,-0.131
+"Pedro, best settings","Launch to loading zone",0.278,42.066,-16.725,182.55,27.59,-0.161
+"Pedro, best settings","Launch to loading zone",0.302,41.752,-17.325,183.11,28.84,-0.190
+"Pedro, best settings","Launch to loading zone",0.324,41.450,-17.896,183.66,29.78,-0.216
+"Pedro, best settings","Launch to loading zone",0.349,41.094,-18.564,184.33,30.75,-0.246
+"Pedro, best settings","Launch to loading zone",0.372,40.752,-19.195,184.98,31.63,-0.273
+"Pedro, best settings","Launch to loading zone",0.394,40.397,-19.841,185.63,32.45,-0.300
+"Pedro, best settings","Launch to loading zone",0.416,40.054,-20.457,186.25,33.12,-0.325
+"Pedro, best settings","Launch to loading zone",0.438,39.692,-21.098,186.89,33.73,-0.349
+"Pedro, best settings","Launch to loading zone",0.459,39.330,-21.733,187.53,34.26,-0.371
+"Pedro, best settings","Launch to loading zone",0.484,38.900,-22.482,188.28,34.83,-0.391
+"Pedro, best settings","Launch to loading zone",0.517,38.326,-23.470,189.26,35.43,-0.411
+"Pedro, best settings","Launch to loading zone",0.541,37.893,-24.205,190.02,35.71,-0.421
+"Pedro, best settings","Launch to loading zone",0.564,37.459,-24.929,190.78,36.08,-0.429
+"Pedro, best settings","Launch to loading zone",0.587,37.027,-25.641,191.53,36.34,-0.432
+"Pedro, best settings","Launch to loading zone",0.620,36.393,-26.667,192.62,36.74,-0.429
+"Pedro, best settings","Launch to loading zone",0.645,35.914,-27.432,193.45,36.97,-0.419
+"Pedro, best settings","Launch to loading zone",0.676,35.291,-28.422,194.52,37.29,-0.392
+"Pedro, best settings","Launch to loading zone",0.697,34.879,-29.069,195.22,37.53,-0.366
+"Pedro, best settings","Launch to loading zone",0.721,34.380,-29.846,196.04,37.79,-0.328
+"Pedro, best settings","Launch to loading zone",0.745,33.882,-30.607,196.84,38.04,-0.284
+"Pedro, best settings","Launch to loading zone",0.768,33.393,-31.335,197.62,38.18,-0.239
+"Pedro, best settings","Launch to loading zone",0.791,32.905,-32.044,198.40,38.31,-0.192
+"Pedro, best settings","Launch to loading zone",0.816,32.336,-32.843,199.32,38.60,-0.137
+"Pedro, best settings","Launch to loading zone",0.842,31.749,-33.638,200.24,38.97,-0.080
+"Pedro, best settings","Launch to loading zone",0.867,31.151,-34.414,201.14,39.38,-0.025
+"Pedro, best settings","Launch to loading zone",0.891,30.554,-35.154,202.00,39.81,0.025
+"Pedro, best settings","Launch to loading zone",0.917,29.880,-35.948,202.95,40.32,0.077
+"Pedro, best settings","Launch to loading zone",0.939,29.286,-36.613,203.77,40.73,0.117
+"Pedro, best settings","Launch to loading zone",0.959,28.711,-37.226,204.56,41.24,0.152
+"Pedro, best settings","Launch to loading zone",0.985,27.947,-37.993,205.57,42.08,0.189
+"Pedro, best settings","Launch to loading zone",1.008,27.235,-38.662,206.46,42.87,0.216
+"Pedro, best settings","Launch to loading zone",1.031,26.489,-39.318,207.38,43.32,0.235
+"Pedro, best settings","Launch to loading zone",1.055,25.685,-39.977,208.36,43.27,0.249
+"Pedro, best settings","Launch to loading zone",1.078,24.898,-40.580,209.36,42.98,0.256
+"Pedro, best settings","Launch to loading zone",1.101,24.094,-41.149,210.36,42.69,0.256
+"Pedro, best settings","Launch to loading zone",1.126,23.222,-41.717,211.41,42.27,0.246
+"Pedro, best settings","Launch to loading zone",1.152,22.281,-42.273,212.50,41.76,0.225
+"Pedro, best settings","Launch to loading zone",1.182,21.162,-42.860,213.74,41.11,0.185
+"Pedro, best settings","Launch to loading zone",1.206,20.273,-43.272,214.70,40.63,0.143
+"Pedro, best settings","Launch to loading zone",1.228,19.451,-43.611,215.56,40.24,0.096
+"Pedro, best settings","Launch to loading zone",1.250,18.624,-43.916,216.41,39.92,0.042
+"Pedro, best settings","Launch to loading zone",1.272,17.791,-44.188,217.24,39.70,-0.016
+"Pedro, best settings","Launch to loading zone",1.299,16.782,-44.475,218.21,39.56,-0.090
+"Pedro, best settings","Launch to loading zone",1.320,15.976,-44.674,218.96,39.44,-0.148
+"Pedro, best settings","Launch to loading zone",1.344,15.051,-44.870,219.80,39.38,-0.214
+"Pedro, best settings","Launch to loading zone",1.367,14.141,-45.035,220.62,39.36,-0.275
+"Pedro, best settings","Launch to loading zone",1.392,13.187,-45.178,221.46,39.37,-0.333
+"Pedro, best settings","Launch to loading zone",1.413,12.366,-45.278,222.17,39.47,-0.378
+"Pedro, best settings","Launch to loading zone",1.435,11.480,-45.363,222.89,39.63,-0.420
+"Pedro, best settings","Launch to loading zone",1.458,10.568,-45.434,223.58,39.88,-0.448
+"Pedro, best settings","Launch to loading zone",1.485,9.510,-45.500,224.32,40.13,-0.459
+"Pedro, best settings","Launch to loading zone",1.511,8.468,-45.552,225.06,40.14,-0.444
+"Pedro, best settings","Launch to loading zone",1.532,7.606,-45.588,225.68,40.17,-0.412
+"Pedro, best settings","Launch to loading zone",1.557,6.623,-45.625,226.42,40.13,-0.375
+"Pedro, best settings","Launch to loading zone",1.586,5.460,-45.669,227.33,40.11,-0.331
+"Pedro, best settings","Launch to loading zone",1.617,4.197,-45.721,228.33,40.15,-0.279
+"Pedro, best settings","Launch to loading zone",1.638,3.374,-45.756,228.99,40.20,-0.244
+"Pedro, best settings","Launch to loading zone",1.663,2.371,-45.803,229.81,40.18,-0.197
+"Pedro, best settings","Launch to loading zone",1.684,1.508,-45.847,230.52,40.22,-0.153
+"Pedro, best settings","Launch to loading zone",1.711,0.424,-45.902,231.42,40.23,-0.098
+"Pedro, best settings","Launch to loading zone",1.736,-0.562,-45.955,232.23,40.31,-0.045
+"Pedro, best settings","Launch to loading zone",1.758,-1.468,-46.004,232.96,40.39,0.004
+"Pedro, best settings","Launch to loading zone",1.782,-2.417,-46.054,233.72,40.47,0.054
+"Pedro, best settings","Launch to loading zone",1.808,-3.489,-46.110,234.58,40.54,0.110
+"Pedro, best settings","Launch to loading zone",1.834,-4.542,-46.163,235.43,40.60,0.163
+"Pedro, best settings","Launch to loading zone",1.859,-5.537,-46.212,236.24,40.66,0.212
+"Pedro, best settings","Launch to loading zone",1.882,-6.492,-46.260,237.03,40.73,0.260
+"Pedro, best settings","Launch to loading zone",1.904,-7.388,-46.303,237.78,40.84,0.303
+"Pedro, best settings","Launch to loading zone",1.928,-8.368,-46.349,238.60,40.95,0.349
+"Pedro, best settings","Launch to loading zone",1.950,-9.270,-46.389,239.36,41.06,0.389
+"Pedro, best settings","Launch to loading zone",1.975,-10.297,-46.432,240.22,41.20,0.432
+"Pedro, best settings","Launch to loading zone",1.997,-11.184,-46.468,240.96,41.39,0.468
+"Pedro, best settings","Launch to loading zone",2.017,-12.034,-46.500,241.64,41.64,0.500
+"Pedro, best settings","Launch to loading zone",2.038,-12.889,-46.533,242.29,41.83,0.533
+"Pedro, best settings","Launch to loading zone",2.063,-13.936,-46.573,243.08,41.97,0.573
+"Pedro, best settings","Launch to loading zone",2.083,-14.796,-46.610,243.75,41.96,0.610
+"Pedro, best settings","Launch to loading zone",2.109,-15.884,-46.662,244.64,41.75,0.662
+"Pedro, best settings","Launch to loading zone",2.132,-16.818,-46.716,245.50,41.48,0.710
+"Pedro, best settings","Launch to loading zone",2.157,-17.849,-46.785,246.52,41.19,0.758
+"Pedro, best settings","Launch to loading zone",2.183,-18.913,-46.873,247.65,40.98,0.802
+"Pedro, best settings","Launch to loading zone",2.205,-19.830,-46.964,248.63,40.87,0.837
+"Pedro, best settings","Launch to loading zone",2.237,-21.106,-47.118,249.99,40.80,0.883
+"Pedro, best settings","Launch to loading zone",2.257,-21.913,-47.235,250.85,40.72,0.910
+"Pedro, best settings","Launch to loading zone",2.278,-22.756,-47.375,251.73,40.62,0.937
+"Pedro, best settings","Launch to loading zone",2.303,-23.750,-47.569,252.78,40.43,0.970
+"Pedro, best settings","Launch to loading zone",2.326,-24.654,-47.779,253.74,40.23,1.001
+"Pedro, best settings","Launch to loading zone",2.350,-25.583,-48.031,254.74,40.00,1.036
+"Pedro, best settings","Launch to loading zone",2.376,-26.551,-48.343,255.78,39.76,1.075
+"Pedro, best settings","Launch to loading zone",2.397,-27.330,-48.637,256.63,39.57,1.110
+"Pedro, best settings","Launch to loading zone",2.420,-28.180,-49.008,257.55,39.37,1.150
+"Pedro, best settings","Launch to loading zone",2.442,-28.949,-49.399,258.41,39.16,1.187
+"Pedro, best settings","Launch to loading zone",2.465,-29.722,-49.859,259.28,39.07,1.224
+"Pedro, best settings","Launch to loading zone",2.487,-30.429,-50.348,260.10,39.07,1.252
+"Pedro, best settings","Launch to loading zone",2.513,-31.204,-50.975,261.03,39.18,1.261
+"Pedro, best settings","Launch to loading zone",2.535,-31.845,-51.581,261.84,39.22,1.241
+"Pedro, best settings","Launch to loading zone",2.558,-32.446,-52.247,262.69,38.65,1.186
+"Pedro, best settings","Launch to loading zone",2.581,-32.981,-52.944,263.57,37.59,1.094
+"Pedro, best settings","Launch to loading zone",2.604,-33.442,-53.602,264.45,33.78,0.953
+"Pedro, best settings","Launch to loading zone",2.630,-33.903,-54.272,265.47,28.80,0.735
+"Pedro, best settings","Launch to loading zone",2.652,-34.230,-54.759,266.31,24.68,0.538
+"Pedro, best settings","Launch to loading zone",2.674,-34.509,-55.188,267.08,20.94,0.346
+"Pedro, best settings","Launch to loading zone",2.696,-34.732,-55.546,267.70,17.61,0.177
+"Pedro, best settings","Launch to loading zone",2.720,-34.926,-55.875,268.20,14.30,0.021
+"Pedro, best settings","Launch to loading zone",2.743,-35.066,-56.129,268.55,11.59,-0.097
+"Pedro, best settings","Launch to loading zone",2.766,-35.174,-56.341,268.82,9.23,-0.192
+"Pedro, best settings","Launch to loading zone",2.789,-35.253,-56.511,269.03,7.19,-0.262
+"Pedro, best settings","Launch to loading zone",2.815,-35.316,-56.664,269.24,5.89,-0.321
+"Pedro, best settings","Launch to loading zone",2.840,-35.370,-56.789,269.42,4.53,-0.372
+"Pedro, best settings","Launch to loading zone",2.863,-35.399,-56.869,269.54,3.00,-0.400
+"Pedro, best settings","Launch to loading zone",2.887,-35.410,-56.924,269.64,1.76,-0.410
+"Pedro, best settings","Launch to loading zone",2.912,-35.405,-56.957,269.70,1.06,-0.405
+"Pedro, best settings","Launch to loading zone",2.937,-35.391,-56.975,269.73,0.81,-0.391
+"Pedro, best settings","Launch to loading zone",2.959,-35.377,-56.985,269.75,0.72,-0.377
+"Pedro, best settings","Launch to loading zone",2.982,-35.363,-56.991,269.77,0.67,-0.363
+"Pedro, best settings","Launch to loading zone",3.006,-35.348,-56.996,269.79,0.63,-0.348
+"Pedro, best settings","Launch to loading zone",3.028,-35.335,-56.999,269.80,0.61,-0.335
+"Pedro, best settings","Launch to loading zone",3.052,-35.321,-57.001,269.82,0.58,-0.321
+"Pedro, best settings","Launch to loading zone",3.074,-35.308,-57.001,269.83,0.54,-0.308
+"Pedro, best settings","Launch to loading zone",3.105,-35.293,-57.003,269.84,0.47,-0.293
+"Pedro, best settings","Launch to loading zone",3.128,-35.282,-57.003,269.85,0.44,-0.282
+"Pedro, best settings","Launch to loading zone",3.151,-35.273,-57.004,269.86,0.40,-0.273
+"Pedro, best settings","Launch to loading zone",3.174,-35.264,-57.004,269.86,0.37,-0.264
+"Pedro, best settings","Launch to loading zone",3.199,-35.255,-57.004,269.87,0.34,-0.255
+"Pedro, best settings","Launch to loading zone",3.219,-35.248,-57.004,269.88,0.33,-0.248
+"Pedro, best settings","Launch to loading zone",3.243,-35.240,-57.003,269.89,0.32,-0.240
+"Pedro, best settings","Launch to loading zone",3.265,-35.234,-57.003,269.90,0.30,-0.234
+"Pedro, best settings","Launch to loading zone",3.287,-35.227,-57.002,269.91,0.27,-0.227
+"Pedro, best settings","Launch to loading zone",3.312,-35.221,-57.002,269.91,0.24,-0.221
+"Pedro, best settings","Launch to loading zone",3.333,-35.216,-57.001,269.91,0.22,-0.216
+"Pedro, best settings","Launch to loading zone",3.356,-35.211,-57.001,269.90,0.21,-0.211
+"Pedro, best settings","Launch to loading zone",3.379,-35.207,-57.000,269.89,0.18,-0.207
+"Lodestar","Loading zone to launch",0.012,-35.000,-57.000,-90.00,0.31,-0.000
+"Lodestar","Loading zone to launch",0.038,-35.016,-56.949,-89.99,3.78,-0.005
+"Lodestar","Loading zone to launch",0.063,-35.064,-56.815,-89.99,7.31,-0.014
+"Lodestar","Loading zone to launch",0.083,-35.124,-56.652,-89.98,10.04,-0.022
+"Lodestar","Loading zone to launch",0.108,-35.228,-56.385,-89.96,13.25,-0.030
+"Lodestar","Loading zone to launch",0.128,-35.337,-56.116,-89.90,15.69,-0.035
+"Lodestar","Loading zone to launch",0.154,-35.508,-55.702,-89.76,18.64,-0.036
+"Lodestar","Loading zone to launch",0.178,-35.693,-55.261,-89.55,21.08,-0.033
+"Lodestar","Loading zone to launch",0.198,-35.862,-54.855,-89.32,22.89,-0.029
+"Lodestar","Loading zone to launch",0.220,-36.066,-54.359,-88.98,24.64,-0.025
+"Lodestar","Loading zone to launch",0.253,-36.381,-53.584,-88.29,26.71,-0.016
+"Lodestar","Loading zone to launch",0.278,-36.635,-52.949,-87.56,27.96,-0.009
+"Lodestar","Loading zone to launch",0.302,-36.884,-52.313,-86.68,28.91,-0.002
+"Lodestar","Loading zone to launch",0.324,-37.116,-51.711,-85.70,29.67,0.005
+"Lodestar","Loading zone to launch",0.349,-37.380,-51.008,-84.40,30.41,0.011
+"Lodestar","Loading zone to launch",0.372,-37.625,-50.346,-83.02,30.99,0.018
+"Lodestar","Loading zone to launch",0.394,-37.870,-49.668,-81.49,31.62,0.024
+"Lodestar","Loading zone to launch",0.416,-38.098,-49.020,-79.94,32.27,0.029
+"Lodestar","Loading zone to launch",0.438,-38.330,-48.341,-78.26,32.99,0.032
+"Lodestar","Loading zone to launch",0.459,-38.557,-47.662,-76.54,33.57,0.034
+"Lodestar","Loading zone to launch",0.484,-38.816,-46.857,-74.47,34.04,0.034
+"Lodestar","Loading zone to launch",0.517,-39.145,-45.793,-71.72,34.51,0.031
+"Lodestar","Loading zone to launch",0.541,-39.384,-44.996,-69.66,34.78,0.028
+"Lodestar","Loading zone to launch",0.564,-39.612,-44.209,-67.64,34.93,0.024
+"Lodestar","Loading zone to launch",0.587,-39.829,-43.435,-65.66,34.99,0.019
+"Lodestar","Loading zone to launch",0.620,-40.130,-42.320,-62.83,35.00,0.012
+"Lodestar","Loading zone to launch",0.645,-40.345,-41.491,-60.73,34.92,0.006
+"Lodestar","Loading zone to launch",0.676,-40.609,-40.426,-58.04,34.73,-0.004
+"Lodestar","Loading zone to launch",0.697,-40.773,-39.734,-56.28,34.57,-0.013
+"Lodestar","Loading zone to launch",0.721,-40.958,-38.910,-54.17,34.39,-0.026
+"Lodestar","Loading zone to launch",0.745,-41.130,-38.105,-52.11,34.27,-0.042
+"Lodestar","Loading zone to launch",0.768,-41.288,-37.333,-50.13,34.22,-0.057
+"Lodestar","Loading zone to launch",0.791,-41.438,-36.579,-48.21,34.19,-0.072
+"Lodestar","Loading zone to launch",0.816,-41.605,-35.723,-46.04,34.16,-0.085
+"Lodestar","Loading zone to launch",0.842,-41.767,-34.868,-43.88,34.13,-0.096
+"Lodestar","Loading zone to launch",0.867,-41.920,-34.029,-41.78,34.09,-0.105
+"Lodestar","Loading zone to launch",0.891,-42.063,-33.224,-39.77,34.08,-0.112
+"Lodestar","Loading zone to launch",0.917,-42.214,-32.350,-37.60,34.08,-0.116
+"Lodestar","Loading zone to launch",0.939,-42.340,-31.611,-35.77,34.09,-0.117
+"Lodestar","Loading zone to launch",0.959,-42.458,-30.922,-34.07,34.11,-0.112
+"Lodestar","Loading zone to launch",0.985,-42.613,-30.049,-31.92,34.11,-0.093
+"Lodestar","Loading zone to launch",1.008,-42.752,-29.277,-30.01,34.11,-0.069
+"Lodestar","Loading zone to launch",1.031,-42.888,-28.504,-28.09,34.12,-0.043
+"Lodestar","Loading zone to launch",1.055,-43.025,-27.696,-26.09,34.16,-0.015
+"Lodestar","Loading zone to launch",1.078,-43.148,-26.919,-24.16,34.25,0.010
+"Lodestar","Loading zone to launch",1.101,-43.262,-26.139,-22.22,34.38,0.030
+"Lodestar","Loading zone to launch",1.126,-43.373,-25.301,-20.14,34.59,0.046
+"Lodestar","Loading zone to launch",1.152,-43.476,-24.403,-17.93,34.93,0.055
+"Lodestar","Loading zone to launch",1.182,-43.573,-23.334,-15.35,35.45,0.050
+"Lodestar","Loading zone to launch",1.206,-43.636,-22.481,-13.33,35.85,0.039
+"Lodestar","Loading zone to launch",1.228,-43.688,-21.689,-11.48,36.31,0.027
+"Lodestar","Loading zone to launch",1.250,-43.735,-20.885,-9.66,36.92,0.015
+"Lodestar","Loading zone to launch",1.272,-43.776,-20.066,-7.91,37.53,0.003
+"Lodestar","Loading zone to launch",1.299,-43.819,-19.073,-5.97,37.29,-0.013
+"Lodestar","Loading zone to launch",1.320,-43.844,-18.299,-4.63,36.40,-0.026
+"Lodestar","Loading zone to launch",1.344,-43.864,-17.444,-3.36,34.80,-0.043
+"Lodestar","Loading zone to launch",1.367,-43.875,-16.648,-2.39,32.85,-0.061
+"Lodestar","Loading zone to launch",1.392,-43.877,-15.876,-1.64,30.10,-0.082
+"Lodestar","Loading zone to launch",1.413,-43.873,-15.275,-1.18,27.06,-0.101
+"Lodestar","Loading zone to launch",1.435,-43.864,-14.708,-0.83,23.45,-0.120
+"Lodestar","Loading zone to launch",1.458,-43.853,-14.213,-0.58,19.61,-0.138
+"Lodestar","Loading zone to launch",1.485,-43.843,-13.752,-0.37,15.25,-0.153
+"Lodestar","Loading zone to launch",1.511,-43.836,-13.409,-0.24,11.43,-0.162
+"Lodestar","Loading zone to launch",1.532,-43.835,-13.189,-0.17,9.18,-0.164
+"Lodestar","Loading zone to launch",1.557,-43.839,-12.989,-0.12,7.16,-0.161
+"Lodestar","Loading zone to launch",1.586,-43.846,-12.820,-0.10,4.66,-0.154
+"Lodestar","Loading zone to launch",1.617,-43.861,-12.710,-0.08,2.68,-0.139
+"Lodestar","Loading zone to launch",1.638,-43.876,-12.667,-0.08,1.76,-0.124
+"Lodestar","Loading zone to launch",1.663,-43.896,-12.640,-0.09,1.06,-0.104
+"Lodestar","Loading zone to launch",1.684,-43.908,-12.626,-0.09,0.68,-0.092
+"Lodestar","Loading zone to launch",1.711,-43.918,-12.617,-0.09,0.33,-0.082
+"Lodestar","Loading zone to launch",1.736,-43.921,-12.613,-0.09,0.10,-0.079
+"Lodestar","Loading zone to launch",1.758,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",1.782,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",1.808,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",1.834,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",1.859,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",1.882,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",1.904,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",1.928,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",1.950,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",1.975,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",1.997,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",2.017,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",2.038,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",2.063,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",2.083,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",2.109,-43.922,-12.613,-0.09,0.00,-0.078
+"Lodestar","Loading zone to launch",2.132,-43.922,-12.613,-0.09,0.00,-0.078
+"Pedro, best settings","Loading zone to launch",0.012,-35.000,-56.999,-90.00,0.38,-0.000
+"Pedro, best settings","Loading zone to launch",0.038,-35.021,-56.942,-90.00,4.33,-0.003
+"Pedro, best settings","Loading zone to launch",0.063,-35.080,-56.794,-90.01,8.02,-0.007
+"Pedro, best settings","Loading zone to launch",0.083,-35.153,-56.621,-89.97,10.58,-0.008
+"Pedro, best settings","Loading zone to launch",0.108,-35.271,-56.351,-89.78,13.42,-0.004
+"Pedro, best settings","Loading zone to launch",0.128,-35.390,-56.086,-89.50,15.55,0.003
+"Pedro, best settings","Loading zone to launch",0.154,-35.572,-55.688,-88.96,18.03,0.018
+"Pedro, best settings","Loading zone to launch",0.178,-35.762,-55.271,-88.33,20.06,0.035
+"Pedro, best settings","Loading zone to launch",0.198,-35.934,-54.892,-87.70,21.52,0.051
+"Pedro, best settings","Loading zone to launch",0.220,-36.139,-54.433,-86.89,23.12,0.070
+"Pedro, best settings","Loading zone to launch",0.253,-36.455,-53.712,-85.57,25.19,0.099
+"Pedro, best settings","Loading zone to launch",0.278,-36.711,-53.115,-84.43,26.71,0.121
+"Pedro, best settings","Loading zone to launch",0.302,-36.964,-52.507,-83.25,28.10,0.141
+"Pedro, best settings","Loading zone to launch",0.324,-37.202,-51.922,-82.11,29.32,0.159
+"Pedro, best settings","Loading zone to launch",0.349,-37.478,-51.225,-80.73,30.64,0.177
+"Pedro, best settings","Loading zone to launch",0.372,-37.735,-50.555,-79.39,31.75,0.192
+"Pedro, best settings","Loading zone to launch",0.394,-37.994,-49.857,-77.98,32.90,0.203
+"Pedro, best settings","Loading zone to launch",0.416,-38.236,-49.182,-76.59,33.78,0.212
+"Pedro, best settings","Loading zone to launch",0.438,-38.482,-48.471,-75.10,34.53,0.217
+"Pedro, best settings","Loading zone to launch",0.459,-38.719,-47.762,-73.59,35.01,0.219
+"Pedro, best settings","Loading zone to launch",0.484,-38.986,-46.925,-71.77,35.14,0.216
+"Pedro, best settings","Loading zone to launch",0.517,-39.316,-45.827,-69.31,35.46,0.204
+"Pedro, best settings","Loading zone to launch",0.541,-39.546,-45.005,-67.52,35.66,0.186
+"Pedro, best settings","Loading zone to launch",0.564,-39.760,-44.194,-65.77,35.72,0.162
+"Pedro, best settings","Loading zone to launch",0.587,-39.957,-43.397,-64.05,35.62,0.132
+"Pedro, best settings","Loading zone to launch",0.620,-40.220,-42.252,-61.58,35.65,0.081
+"Pedro, best settings","Loading zone to launch",0.645,-40.403,-41.397,-59.78,35.65,0.038
+"Pedro, best settings","Loading zone to launch",0.676,-40.621,-40.299,-57.45,35.51,-0.024
+"Pedro, best settings","Loading zone to launch",0.697,-40.755,-39.583,-55.96,35.57,-0.066
+"Pedro, best settings","Loading zone to launch",0.721,-40.909,-38.724,-54.21,35.62,-0.117
+"Pedro, best settings","Loading zone to launch",0.745,-41.054,-37.881,-52.52,35.67,-0.166
+"Pedro, best settings","Loading zone to launch",0.768,-41.192,-37.072,-50.93,35.68,-0.207
+"Pedro, best settings","Loading zone to launch",0.791,-41.326,-36.281,-49.39,35.64,-0.244
+"Pedro, best settings","Loading zone to launch",0.816,-41.475,-35.385,-47.65,35.55,-0.280
+"Pedro, best settings","Loading zone to launch",0.842,-41.621,-34.494,-45.88,35.37,-0.311
+"Pedro, best settings","Loading zone to launch",0.867,-41.762,-33.621,-44.16,35.36,-0.336
+"Pedro, best settings","Loading zone to launch",0.891,-41.894,-32.783,-42.53,35.36,-0.356
+"Pedro, best settings","Loading zone to launch",0.917,-42.036,-31.875,-40.78,35.34,-0.373
+"Pedro, best settings","Loading zone to launch",0.939,-42.153,-31.107,-39.31,35.30,-0.383
+"Pedro, best settings","Loading zone to launch",0.959,-42.261,-30.391,-37.93,35.27,-0.389
+"Pedro, best settings","Loading zone to launch",0.985,-42.401,-29.486,-36.18,35.22,-0.387
+"Pedro, best settings","Loading zone to launch",1.008,-42.528,-28.686,-34.63,35.18,-0.375
+"Pedro, best settings","Loading zone to launch",1.031,-42.659,-27.888,-33.08,35.14,-0.353
+"Pedro, best settings","Loading zone to launch",1.055,-42.801,-27.057,-31.46,35.11,-0.318
+"Pedro, best settings","Loading zone to launch",1.078,-42.940,-26.262,-29.90,35.09,-0.276
+"Pedro, best settings","Loading zone to launch",1.101,-43.081,-25.468,-28.34,35.10,-0.226
+"Pedro, best settings","Loading zone to launch",1.126,-43.229,-24.620,-26.69,35.14,-0.168
+"Pedro, best settings","Loading zone to launch",1.152,-43.382,-23.719,-24.94,35.21,-0.105
+"Pedro, best settings","Loading zone to launch",1.182,-43.553,-22.657,-22.87,35.32,-0.030
+"Pedro, best settings","Loading zone to launch",1.206,-43.679,-21.817,-21.23,35.41,0.027
+"Pedro, best settings","Loading zone to launch",1.228,-43.788,-21.045,-19.71,35.54,0.079
+"Pedro, best settings","Loading zone to launch",1.250,-43.890,-20.268,-18.18,35.70,0.129
+"Pedro, best settings","Loading zone to launch",1.272,-43.987,-19.486,-16.62,35.89,0.178
+"Pedro, best settings","Loading zone to launch",1.299,-44.094,-18.538,-14.70,36.03,0.235
+"Pedro, best settings","Loading zone to launch",1.320,-44.172,-17.784,-13.11,36.22,0.279
+"Pedro, best settings","Loading zone to launch",1.344,-44.252,-16.927,-11.26,34.54,0.325
+"Pedro, best settings","Loading zone to launch",1.367,-44.317,-16.168,-9.40,30.30,0.366
+"Pedro, best settings","Loading zone to launch",1.392,-44.363,-15.482,-7.58,25.95,0.394
+"Pedro, best settings","Loading zone to launch",1.413,-44.384,-14.975,-6.21,22.53,0.405
+"Pedro, best settings","Loading zone to launch",1.435,-44.391,-14.507,-4.96,19.26,0.404
+"Pedro, best settings","Loading zone to launch",1.458,-44.386,-14.100,-3.92,16.28,0.393
+"Pedro, best settings","Loading zone to launch",1.485,-44.367,-13.710,-2.98,13.28,0.371
+"Pedro, best settings","Loading zone to launch",1.511,-44.340,-13.394,-2.24,11.60,0.342
+"Pedro, best settings","Loading zone to launch",1.532,-44.319,-13.157,-1.66,10.19,0.319
+"Pedro, best settings","Loading zone to launch",1.557,-44.289,-12.941,-1.15,7.72,0.289
+"Pedro, best settings","Loading zone to launch",1.586,-44.249,-12.760,-0.75,5.23,0.249
+"Pedro, best settings","Loading zone to launch",1.617,-44.203,-12.638,-0.49,3.21,0.203
+"Pedro, best settings","Loading zone to launch",1.638,-44.176,-12.589,-0.39,2.24,0.176
+"Pedro, best settings","Loading zone to launch",1.663,-44.150,-12.554,-0.32,1.36,0.150
+"Pedro, best settings","Loading zone to launch",1.684,-44.132,-12.538,-0.30,0.83,0.132
+"Pedro, best settings","Loading zone to launch",1.711,-44.119,-12.530,-0.28,0.38,0.119
+"Pedro, best settings","Loading zone to launch",1.736,-44.113,-12.529,-0.25,0.19,0.113
+"Pedro, best settings","Loading zone to launch",1.758,-44.109,-12.530,-0.24,0.15,0.109
+"Pedro, best settings","Loading zone to launch",1.782,-44.107,-12.532,-0.24,0.15,0.107
+"Pedro, best settings","Loading zone to launch",1.808,-44.104,-12.535,-0.23,0.15,0.104
+"Pedro, best settings","Loading zone to launch",1.834,-44.101,-12.538,-0.23,0.14,0.101
+"Pedro, best settings","Loading zone to launch",1.859,-44.099,-12.540,-0.23,0.12,0.099
+"Pedro, best settings","Loading zone to launch",1.882,-44.097,-12.542,-0.22,0.10,0.097
+"Pedro, best settings","Loading zone to launch",1.904,-44.095,-12.543,-0.22,0.09,0.095
+"Pedro, best settings","Loading zone to launch",1.928,-44.094,-12.545,-0.22,0.08,0.094
+"Pedro, best settings","Loading zone to launch",1.950,-44.093,-12.546,-0.21,0.08,0.093
+"Pedro, best settings","Loading zone to launch",1.975,-44.091,-12.547,-0.21,0.07,0.091
+"Pedro, best settings","Loading zone to launch",1.997,-44.090,-12.548,-0.21,0.07,0.090
+"Pedro, best settings","Loading zone to launch",2.017,-44.089,-12.549,-0.21,0.07,0.089
+"Pedro, best settings","Loading zone to launch",2.038,-44.088,-12.550,-0.20,0.07,0.088
+"Pedro, best settings","Loading zone to launch",2.063,-44.087,-12.552,-0.20,0.06,0.087
+"Pedro, best settings","Loading zone to launch",2.083,-44.086,-12.552,-0.20,0.05,0.086
+"Pedro, best settings","Loading zone to launch",2.109,-44.086,-12.553,-0.19,0.03,0.086
+"Pedro, best settings","Loading zone to launch",2.132,-44.085,-12.553,-0.19,0.02,0.085
+"Pedro, best settings","Loading zone to launch",2.157,-44.085,-12.554,-0.19,0.01,0.085
+"Lodestar","Launch to park",0.012,-44.000,-12.751,0.00,0.38,0.000
+"Lodestar","Launch to park",0.038,-43.999,-12.816,0.00,4.70,0.001
+"Lodestar","Launch to park",0.063,-43.995,-12.993,-0.00,9.10,0.004
+"Lodestar","Launch to park",0.083,-43.992,-13.210,-0.02,12.47,0.007
+"Lodestar","Launch to park",0.108,-43.986,-13.564,-0.07,16.36,0.011
+"Lodestar","Launch to park",0.128,-43.979,-13.922,-0.14,19.31,0.016
+"Lodestar","Launch to park",0.154,-43.965,-14.472,-0.30,22.90,0.022
+"Lodestar","Launch to park",0.178,-43.948,-15.058,-0.52,25.82,0.030
+"Lodestar","Launch to park",0.198,-43.931,-15.595,-0.81,27.76,0.035
+"Lodestar","Launch to park",0.220,-43.912,-16.240,-1.30,29.43,0.036
+"Lodestar","Launch to park",0.253,-43.885,-17.224,-2.36,31.00,0.031
+"Lodestar","Launch to park",0.278,-43.863,-18.008,-3.46,31.64,0.021
+"Lodestar","Launch to park",0.302,-43.837,-18.771,-4.75,31.96,0.010
+"Lodestar","Launch to park",0.324,-43.810,-19.475,-6.10,32.13,-0.001
+"Lodestar","Launch to park",0.349,-43.775,-20.280,-7.80,32.27,-0.015
+"Lodestar","Launch to park",0.372,-43.737,-21.022,-9.48,32.29,-0.027
+"Lodestar","Launch to park",0.394,-43.691,-21.763,-11.24,32.31,-0.036
+"Lodestar","Launch to park",0.416,-43.642,-22.456,-12.94,32.36,-0.042
+"Lodestar","Launch to park",0.438,-43.585,-23.167,-14.70,32.44,-0.047
+"Lodestar","Launch to park",0.459,-43.523,-23.862,-16.45,32.45,-0.049
+"Lodestar","Launch to park",0.484,-43.438,-24.668,-18.51,32.42,-0.044
+"Lodestar","Launch to park",0.517,-43.309,-25.716,-21.21,32.55,-0.028
+"Lodestar","Launch to park",0.541,-43.206,-26.492,-23.19,32.70,-0.015
+"Lodestar","Launch to park",0.564,-43.100,-27.255,-25.13,32.83,-0.003
+"Lodestar","Launch to park",0.587,-42.992,-28.003,-27.02,32.95,0.007
+"Lodestar","Launch to park",0.620,-42.831,-29.082,-29.72,33.13,0.019
+"Lodestar","Launch to park",0.645,-42.706,-29.885,-31.72,33.24,0.026
+"Lodestar","Launch to park",0.676,-42.536,-30.920,-34.28,33.38,0.035
+"Lodestar","Launch to park",0.697,-42.424,-31.597,-35.94,33.48,0.036
+"Lodestar","Launch to park",0.721,-42.294,-32.407,-37.93,33.56,0.028
+"Lodestar","Launch to park",0.745,-42.169,-33.204,-39.88,33.65,0.011
+"Lodestar","Launch to park",0.768,-42.050,-33.970,-41.76,33.72,-0.012
+"Lodestar","Launch to park",0.791,-41.930,-34.720,-43.61,33.81,-0.036
+"Lodestar","Launch to park",0.816,-41.787,-35.572,-45.72,33.95,-0.063
+"Lodestar","Launch to park",0.842,-41.632,-36.426,-47.84,34.15,-0.086
+"Lodestar","Launch to park",0.867,-41.465,-37.266,-49.93,34.42,-0.101
+"Lodestar","Launch to park",0.891,-41.290,-38.078,-51.96,34.72,-0.108
+"Lodestar","Launch to park",0.917,-41.083,-38.961,-54.17,35.12,-0.108
+"Lodestar","Launch to park",0.939,-40.892,-39.715,-56.04,35.56,-0.098
+"Lodestar","Launch to park",0.959,-40.701,-40.422,-57.80,35.90,-0.084
+"Lodestar","Launch to park",0.985,-40.446,-41.326,-60.05,36.35,-0.062
+"Lodestar","Launch to park",1.008,-40.210,-42.134,-62.06,36.81,-0.040
+"Lodestar","Launch to park",1.031,-39.964,-42.949,-64.10,37.24,-0.018
+"Lodestar","Launch to park",1.055,-39.699,-43.808,-66.25,37.59,0.004
+"Lodestar","Launch to park",1.078,-39.439,-44.635,-68.35,37.77,0.022
+"Lodestar","Launch to park",1.101,-39.175,-45.464,-70.47,37.85,0.037
+"Lodestar","Launch to park",1.126,-38.890,-46.346,-72.74,37.79,0.050
+"Lodestar","Launch to park",1.152,-38.583,-47.277,-75.14,37.65,0.060
+"Lodestar","Launch to park",1.182,-38.215,-48.363,-77.93,37.57,0.070
+"Lodestar","Launch to park",1.206,-37.920,-49.216,-80.05,37.63,0.076
+"Lodestar","Launch to park",1.228,-37.644,-49.996,-81.90,37.49,0.080
+"Lodestar","Launch to park",1.250,-37.366,-50.764,-83.59,36.68,0.085
+"Lodestar","Launch to park",1.272,-37.089,-51.508,-85.06,35.43,0.091
+"Lodestar","Launch to park",1.299,-36.760,-52.362,-86.50,33.69,0.100
+"Lodestar","Launch to park",1.320,-36.507,-53.002,-87.40,31.79,0.110
+"Lodestar","Launch to park",1.344,-36.230,-53.681,-88.17,29.37,0.121
+"Lodestar","Launch to park",1.367,-35.977,-54.289,-88.70,26.68,0.134
+"Lodestar","Launch to park",1.392,-35.735,-54.855,-89.08,23.56,0.146
+"Lodestar","Launch to park",1.413,-35.552,-55.280,-89.29,20.55,0.156
+"Lodestar","Launch to park",1.435,-35.383,-55.668,-89.45,17.12,0.165
+"Lodestar","Launch to park",1.458,-35.242,-55.991,-89.56,13.58,0.170
+"Lodestar","Launch to park",1.485,-35.119,-56.280,-89.63,10.46,0.172
+"Lodestar","Launch to park",1.511,-35.028,-56.506,-89.67,8.35,0.168
+"Lodestar","Launch to park",1.532,-34.971,-56.655,-89.70,6.62,0.162
+"Lodestar","Launch to park",1.557,-34.925,-56.785,-89.73,4.60,0.153
+"Lodestar","Launch to park",1.586,-34.897,-56.884,-89.77,2.76,0.141
+"Lodestar","Launch to park",1.617,-34.886,-56.947,-89.83,1.42,0.125
+"Lodestar","Launch to park",1.638,-34.885,-56.971,-89.86,0.92,0.117
+"Lodestar","Launch to park",1.663,-34.884,-56.988,-89.90,0.47,0.112
+"Lodestar","Launch to park",1.684,-34.883,-56.995,-89.93,0.22,0.109
+"Lodestar","Launch to park",1.711,-34.883,-56.998,-89.94,0.03,0.108
+"Lodestar","Launch to park",1.736,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",1.758,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",1.782,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",1.808,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",1.834,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",1.859,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",1.882,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",1.904,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",1.928,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",1.950,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",1.975,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",1.997,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",2.017,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",2.038,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",2.063,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",2.083,-34.883,-56.998,-89.94,0.00,0.108
+"Lodestar","Launch to park",2.109,-34.883,-56.998,-89.94,0.00,0.108
+"Pedro, best settings","Launch to park",0.012,-44.000,-12.751,0.00,0.49,0.000
+"Pedro, best settings","Launch to park",0.038,-43.999,-12.829,0.00,5.51,0.001
+"Pedro, best settings","Launch to park",0.063,-43.996,-13.030,-0.02,10.10,0.003
+"Pedro, best settings","Launch to park",0.083,-43.990,-13.265,-0.10,13.24,0.008
+"Pedro, best settings","Launch to park",0.108,-43.975,-13.633,-0.29,16.65,0.022
+"Pedro, best settings","Launch to park",0.128,-43.955,-13.990,-0.56,19.08,0.039
+"Pedro, best settings","Launch to park",0.154,-43.927,-14.522,-1.14,21.75,0.060
+"Pedro, best settings","Launch to park",0.178,-43.903,-15.070,-1.92,23.84,0.075
+"Pedro, best settings","Launch to park",0.198,-43.883,-15.560,-2.74,25.06,0.084
+"Pedro, best settings","Launch to park",0.220,-43.859,-16.140,-3.80,26.56,0.092
+"Pedro, best settings","Launch to park",0.253,-43.819,-17.032,-5.48,28.28,0.104
+"Pedro, best settings","Launch to park",0.278,-43.781,-17.753,-6.87,29.36,0.114
+"Pedro, best settings","Launch to park",0.302,-43.738,-18.464,-8.30,30.05,0.125
+"Pedro, best settings","Launch to park",0.324,-43.691,-19.131,-9.66,30.76,0.137
+"Pedro, best settings","Launch to park",0.349,-43.631,-19.907,-11.22,31.44,0.152
+"Pedro, best settings","Launch to park",0.372,-43.567,-20.632,-12.69,31.73,0.170
+"Pedro, best settings","Launch to park",0.394,-43.495,-21.362,-14.21,32.10,0.190
+"Pedro, best settings","Launch to park",0.416,-43.421,-22.053,-15.64,32.48,0.211
+"Pedro, best settings","Launch to park",0.438,-43.338,-22.766,-17.11,32.69,0.234
+"Pedro, best settings","Launch to park",0.459,-43.252,-23.466,-18.56,32.95,0.258
+"Pedro, best settings","Launch to park",0.484,-43.145,-24.287,-20.23,33.27,0.286
+"Pedro, best settings","Launch to park",0.517,-42.999,-25.364,-22.37,33.59,0.319
+"Pedro, best settings","Launch to park",0.541,-42.886,-26.165,-23.94,33.76,0.341
+"Pedro, best settings","Launch to park",0.564,-42.772,-26.951,-25.48,33.85,0.360
+"Pedro, best settings","Launch to park",0.587,-42.657,-27.722,-27.00,33.92,0.376
+"Pedro, best settings","Launch to park",0.620,-42.487,-28.830,-29.18,34.03,0.395
+"Pedro, best settings","Launch to park",0.645,-42.355,-29.653,-30.81,33.97,0.407
+"Pedro, best settings","Launch to park",0.676,-42.181,-30.710,-32.94,34.09,0.418
+"Pedro, best settings","Launch to park",0.697,-42.065,-31.401,-34.31,34.22,0.422
+"Pedro, best settings","Launch to park",0.721,-41.928,-32.229,-35.93,34.31,0.419
+"Pedro, best settings","Launch to park",0.745,-41.797,-33.043,-37.53,34.39,0.406
+"Pedro, best settings","Launch to park",0.768,-41.676,-33.825,-39.07,34.32,0.383
+"Pedro, best settings","Launch to park",0.791,-41.562,-34.589,-40.61,34.35,0.350
+"Pedro, best settings","Launch to park",0.816,-41.437,-35.458,-42.33,34.50,0.303
+"Pedro, best settings","Launch to park",0.842,-41.310,-36.330,-44.04,34.64,0.249
+"Pedro, best settings","Launch to park",0.867,-41.183,-37.188,-45.72,34.78,0.192
+"Pedro, best settings","Launch to park",0.891,-41.055,-38.014,-47.35,34.74,0.135
+"Pedro, best settings","Launch to park",0.917,-40.910,-38.907,-49.16,34.90,0.073
+"Pedro, best settings","Launch to park",0.939,-40.779,-39.666,-50.68,35.18,0.023
+"Pedro, best settings","Launch to park",0.959,-40.648,-40.378,-52.09,35.39,-0.021
+"Pedro, best settings","Launch to park",0.985,-40.472,-41.284,-53.91,35.65,-0.076
+"Pedro, best settings","Launch to park",1.008,-40.307,-42.091,-55.54,35.94,-0.123
+"Pedro, best settings","Launch to park",1.031,-40.132,-42.903,-57.20,36.27,-0.168
+"Pedro, best settings","Launch to park",1.055,-39.939,-43.754,-58.99,36.54,-0.213
+"Pedro, best settings","Launch to park",1.078,-39.741,-44.577,-60.73,37.10,-0.252
+"Pedro, best settings","Launch to park",1.101,-39.529,-45.412,-62.46,37.74,-0.286
+"Pedro, best settings","Launch to park",1.126,-39.285,-46.310,-64.34,38.19,-0.317
+"Pedro, best settings","Launch to park",1.152,-39.009,-47.266,-66.38,38.32,-0.342
+"Pedro, best settings","Launch to park",1.182,-38.662,-48.381,-68.83,38.18,-0.360
+"Pedro, best settings","Launch to park",1.206,-38.374,-49.246,-70.78,37.80,-0.363
+"Pedro, best settings","Launch to park",1.228,-38.097,-50.027,-72.60,37.54,-0.357
+"Pedro, best settings","Launch to park",1.250,-37.808,-50.799,-74.39,37.34,-0.343
+"Pedro, best settings","Launch to park",1.272,-37.507,-51.560,-76.15,37.14,-0.320
+"Pedro, best settings","Launch to park",1.299,-37.128,-52.465,-78.22,36.69,-0.280
+"Pedro, best settings","Launch to park",1.320,-36.828,-53.137,-79.88,33.26,-0.239
+"Pedro, best settings","Launch to park",1.344,-36.504,-53.811,-81.73,29.22,-0.180
+"Pedro, best settings","Launch to park",1.367,-36.208,-54.382,-83.34,25.64,-0.115
+"Pedro, best settings","Launch to park",1.392,-35.929,-54.895,-84.74,22.16,-0.047
+"Pedro, best settings","Launch to park",1.413,-35.717,-55.274,-85.71,19.33,0.006
+"Pedro, best settings","Launch to park",1.435,-35.518,-55.624,-86.52,16.55,0.056
+"Pedro, best settings","Launch to park",1.458,-35.343,-55.928,-87.19,14.01,0.101
+"Pedro, best settings","Launch to park",1.485,-35.170,-56.223,-87.81,12.39,0.147
+"Pedro, best settings","Launch to park",1.511,-35.013,-56.485,-88.37,10.60,0.190
+"Pedro, best settings","Launch to park",1.532,-34.908,-56.659,-88.72,8.39,0.219
+"Pedro, best settings","Launch to park",1.557,-34.816,-56.809,-89.00,6.12,0.244
+"Pedro, best settings","Launch to park",1.586,-34.742,-56.932,-89.23,3.89,0.264
+"Pedro, best settings","Launch to park",1.617,-34.698,-57.012,-89.40,2.01,0.273
+"Pedro, best settings","Launch to park",1.638,-34.686,-57.040,-89.48,1.09,0.273
+"Pedro, best settings","Launch to park",1.663,-34.684,-57.058,-89.55,0.45,0.268
+"Pedro, best settings","Launch to park",1.684,-34.687,-57.064,-89.58,0.28,0.263
+"Pedro, best settings","Launch to park",1.711,-34.694,-57.065,-89.62,0.28,0.255
+"Pedro, best settings","Launch to park",1.736,-34.701,-57.063,-89.65,0.30,0.249
+"Pedro, best settings","Launch to park",1.758,-34.708,-57.062,-89.67,0.29,0.244
+"Pedro, best settings","Launch to park",1.782,-34.714,-57.060,-89.70,0.28,0.239
+"Pedro, best settings","Launch to park",1.808,-34.721,-57.058,-89.72,0.28,0.233
+"Pedro, best settings","Launch to park",1.834,-34.728,-57.056,-89.74,0.27,0.228
+"Pedro, best settings","Launch to park",1.859,-34.734,-57.053,-89.76,0.27,0.223
+"Pedro, best settings","Launch to park",1.882,-34.740,-57.051,-89.78,0.25,0.219
+"Pedro, best settings","Launch to park",1.904,-34.745,-57.049,-89.80,0.22,0.215
+"Pedro, best settings","Launch to park",1.928,-34.749,-57.047,-89.81,0.19,0.212
+"Pedro, best settings","Launch to park",1.950,-34.753,-57.046,-89.82,0.17,0.209
+"Pedro, best settings","Launch to park",1.975,-34.757,-57.044,-89.83,0.16,0.206
+"Pedro, best settings","Launch to park",1.997,-34.760,-57.043,-89.84,0.15,0.204
+"Pedro, best settings","Launch to park",2.017,-34.763,-57.041,-89.84,0.14,0.202
+"Pedro, best settings","Launch to park",2.038,-34.765,-57.040,-89.85,0.14,0.200
+"Pedro, best settings","Launch to park",2.063,-34.768,-57.038,-89.86,0.14,0.198
+"Pedro, best settings","Launch to park",2.083,-34.771,-57.037,-89.86,0.13,0.196
+"Pedro, best settings","Launch to park",2.109,-34.774,-57.035,-89.87,0.13,0.194
+"Pedro, best settings","Launch to park",2.132,-34.776,-57.034,-89.87,0.13,0.192
+"Lodestar","Straight",0.012,-23.999,-0.000,-0.00,0.39,-0.000
+"Lodestar","Straight",0.038,-23.932,-0.002,-0.01,4.88,-0.002
+"Lodestar","Straight",0.063,-23.747,-0.007,-0.03,9.50,-0.007
+"Lodestar","Straight",0.083,-23.521,-0.014,-0.06,12.98,-0.014
+"Lodestar","Straight",0.108,-23.154,-0.026,-0.11,16.94,-0.026
+"Lodestar","Straight",0.128,-22.784,-0.038,-0.17,19.95,-0.038
+"Lodestar","Straight",0.154,-22.217,-0.054,-0.24,23.50,-0.054
+"Lodestar","Straight",0.178,-21.617,-0.063,-0.28,26.48,-0.063
+"Lodestar","Straight",0.198,-21.063,-0.065,-0.27,28.82,-0.065
+"Lodestar","Straight",0.220,-20.385,-0.059,-0.22,31.37,-0.059
+"Lodestar","Straight",0.253,-19.307,-0.043,-0.11,34.88,-0.043
+"Lodestar","Straight",0.278,-18.403,-0.029,-0.04,37.40,-0.029
+"Lodestar","Straight",0.302,-17.477,-0.018,0.01,39.65,-0.018
+"Lodestar","Straight",0.324,-16.583,-0.008,0.04,41.58,-0.008
+"Lodestar","Straight",0.349,-15.518,0.001,0.07,43.60,0.001
+"Lodestar","Straight",0.372,-14.495,0.007,0.08,45.30,0.007
+"Lodestar","Straight",0.394,-13.434,0.011,0.09,46.86,0.011
+"Lodestar","Straight",0.416,-12.412,0.014,0.09,48.21,0.014
+"Lodestar","Straight",0.438,-11.336,0.016,0.08,49.49,0.016
+"Lodestar","Straight",0.459,-10.260,0.017,0.08,50.64,0.017
+"Lodestar","Straight",0.484,-8.977,0.017,0.07,51.88,0.017
+"Lodestar","Straight",0.517,-7.267,0.017,0.06,53.31,0.017
+"Lodestar","Straight",0.541,-5.976,0.016,0.05,54.27,0.016
+"Lodestar","Straight",0.564,-4.690,0.016,0.04,55.11,0.016
+"Lodestar","Straight",0.587,-3.414,0.015,0.03,55.87,0.015
+"Lodestar","Straight",0.620,-1.553,0.014,0.02,56.87,0.014
+"Lodestar","Straight",0.645,-0.151,0.013,0.02,57.52,0.013
+"Lodestar","Straight",0.676,1.673,0.012,0.01,58.29,0.012
+"Lodestar","Straight",0.697,2.873,0.012,0.01,58.74,0.012
+"Lodestar","Straight",0.721,4.318,0.012,0.01,59.25,0.012
+"Lodestar","Straight",0.745,5.746,0.011,0.01,59.71,0.011
+"Lodestar","Straight",0.768,7.124,0.011,0.01,60.10,0.011
+"Lodestar","Straight",0.791,8.481,0.011,0.01,60.46,0.011
+"Lodestar","Straight",0.816,10.023,0.011,0.01,60.43,0.011
+"Lodestar","Straight",0.842,11.558,0.011,0.01,59.90,0.011
+"Lodestar","Straight",0.867,13.046,0.011,0.01,59.11,0.011
+"Lodestar","Straight",0.891,14.451,0.012,0.02,57.78,0.012
+"Lodestar","Straight",0.917,15.913,0.014,0.02,54.58,0.014
+"Lodestar","Straight",0.939,17.075,0.017,0.03,51.05,0.017
+"Lodestar","Straight",0.959,18.081,0.020,0.04,47.08,0.020
+"Lodestar","Straight",0.985,19.233,0.024,0.07,41.64,0.024
+"Lodestar","Straight",1.008,20.134,0.026,0.11,36.83,0.026
+"Lodestar","Straight",1.031,20.927,0.025,0.16,32.21,0.025
+"Lodestar","Straight",1.055,21.641,0.020,0.22,27.38,0.020
+"Lodestar","Straight",1.078,22.216,0.011,0.30,22.77,0.011
+"Lodestar","Straight",1.101,22.686,-0.001,0.39,18.25,-0.001
+"Lodestar","Straight",1.126,23.075,-0.017,0.51,13.67,-0.017
+"Lodestar","Straight",1.152,23.378,-0.033,0.59,9.97,-0.033
+"Lodestar","Straight",1.182,23.632,-0.027,0.46,6.88,-0.027
+"Lodestar","Straight",1.206,23.773,-0.010,0.26,5.02,-0.010
+"Lodestar","Straight",1.228,23.865,0.003,0.12,3.44,0.003
+"Lodestar","Straight",1.250,23.929,0.012,-0.01,2.44,0.012
+"Lodestar","Straight",1.272,23.971,0.016,-0.11,1.54,0.016
+"Lodestar","Straight",1.299,24.003,0.019,-0.19,0.88,0.019
+"Lodestar","Straight",1.320,24.017,0.020,-0.25,0.53,0.020
+"Lodestar","Straight",1.344,24.026,0.020,-0.29,0.28,0.020
+"Lodestar","Straight",1.367,24.031,0.020,-0.30,0.10,0.020
+"Lodestar","Straight",1.392,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.413,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.435,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.458,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.485,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.511,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.532,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.557,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.586,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.617,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.638,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.663,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.684,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.711,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.736,24.032,0.020,-0.31,0.00,0.020
+"Lodestar","Straight",1.758,24.032,0.020,-0.31,0.00,0.020
+"Pedro, best settings","Straight",0.012,-23.999,-0.000,-0.00,0.49,-0.000
+"Pedro, best settings","Straight",0.038,-23.921,-0.001,-0.02,5.54,-0.001
+"Pedro, best settings","Straight",0.063,-23.716,-0.006,-0.05,10.36,-0.006
+"Pedro, best settings","Straight",0.083,-23.473,-0.014,-0.07,13.84,-0.014
+"Pedro, best settings","Straight",0.108,-23.084,-0.028,-0.12,17.83,-0.028
+"Pedro, best settings","Straight",0.128,-22.696,-0.043,-0.16,20.91,-0.043
+"Pedro, best settings","Straight",0.154,-22.102,-0.066,-0.23,24.66,-0.066
+"Pedro, best settings","Straight",0.178,-21.471,-0.088,-0.29,27.83,-0.088
+"Pedro, best settings","Straight",0.198,-20.890,-0.104,-0.31,30.25,-0.104
+"Pedro, best settings","Straight",0.220,-20.180,-0.117,-0.30,32.82,-0.117
+"Pedro, best settings","Straight",0.253,-19.056,-0.127,-0.25,36.19,-0.127
+"Pedro, best settings","Straight",0.278,-18.121,-0.131,-0.21,38.53,-0.131
+"Pedro, best settings","Straight",0.302,-17.171,-0.132,-0.18,40.59,-0.132
+"Pedro, best settings","Straight",0.324,-16.258,-0.132,-0.16,42.33,-0.132
+"Pedro, best settings","Straight",0.349,-15.176,-0.130,-0.14,44.16,-0.130
+"Pedro, best settings","Straight",0.372,-14.142,-0.128,-0.12,45.71,-0.128
+"Pedro, best settings","Straight",0.394,-13.074,-0.124,-0.10,47.14,-0.124
+"Pedro, best settings","Straight",0.416,-12.046,-0.120,-0.09,48.39,-0.120
+"Pedro, best settings","Straight",0.438,-10.968,-0.114,-0.08,49.59,-0.114
+"Pedro, best settings","Straight",0.459,-9.890,-0.109,-0.07,50.67,-0.109
+"Pedro, best settings","Straight",0.484,-8.608,-0.101,-0.07,51.83,-0.101
+"Pedro, best settings","Straight",0.517,-6.901,-0.091,-0.06,53.20,-0.091
+"Pedro, best settings","Straight",0.541,-5.613,-0.083,-0.06,54.11,-0.083
+"Pedro, best settings","Straight",0.564,-4.331,-0.076,-0.06,54.95,-0.076
+"Pedro, best settings","Straight",0.587,-3.058,-0.068,-0.06,55.71,-0.068
+"Pedro, best settings","Straight",0.620,-1.202,-0.058,-0.06,56.71,-0.058
+"Pedro, best settings","Straight",0.645,0.195,-0.052,-0.07,57.38,-0.052
+"Pedro, best settings","Straight",0.676,2.016,-0.044,-0.08,58.16,-0.044
+"Pedro, best settings","Straight",0.697,3.213,-0.039,-0.08,58.63,-0.039
+"Pedro, best settings","Straight",0.721,4.656,-0.034,-0.09,59.14,-0.034
+"Pedro, best settings","Straight",0.745,6.081,-0.029,-0.10,59.60,-0.029
+"Pedro, best settings","Straight",0.768,7.456,-0.025,-0.11,59.99,-0.025
+"Pedro, best settings","Straight",0.791,8.810,-0.022,-0.11,60.32,-0.022
+"Pedro, best settings","Straight",0.816,10.352,-0.018,-0.11,60.68,-0.018
+"Pedro, best settings","Straight",0.842,11.904,-0.016,-0.10,61.04,-0.016
+"Pedro, best settings","Straight",0.867,13.435,-0.014,-0.10,61.37,-0.014
+"Pedro, best settings","Straight",0.891,14.893,-0.012,-0.09,58.82,-0.012
+"Pedro, best settings","Straight",0.917,16.335,-0.008,-0.04,52.20,-0.008
+"Pedro, best settings","Straight",0.939,17.422,-0.005,0.02,46.78,-0.005
+"Pedro, best settings","Straight",0.959,18.332,-0.003,0.10,42.17,-0.003
+"Pedro, best settings","Straight",0.985,19.356,-0.004,0.21,36.80,-0.004
+"Pedro, best settings","Straight",1.008,20.150,-0.010,0.31,32.35,-0.010
+"Pedro, best settings","Straight",1.031,20.844,-0.020,0.41,28.16,-0.020
+"Pedro, best settings","Straight",1.055,21.469,-0.037,0.52,24.08,-0.037
+"Pedro, best settings","Straight",1.078,21.980,-0.052,0.57,20.51,-0.052
+"Pedro, best settings","Straight",1.101,22.413,-0.059,0.53,17.22,-0.059
+"Pedro, best settings","Straight",1.126,22.794,-0.056,0.40,14.03,-0.056
+"Pedro, best settings","Straight",1.152,23.128,-0.047,0.24,12.25,-0.047
+"Pedro, best settings","Straight",1.182,23.473,-0.035,0.06,9.86,-0.035
+"Pedro, best settings","Straight",1.206,23.679,-0.025,-0.01,7.42,-0.025
+"Pedro, best settings","Straight",1.228,23.819,-0.016,-0.04,5.47,-0.016
+"Pedro, best settings","Straight",1.250,23.920,-0.007,-0.05,3.79,-0.007
+"Pedro, best settings","Straight",1.272,23.987,0.000,-0.06,2.43,0.000
+"Pedro, best settings","Straight",1.299,24.033,0.007,-0.05,1.22,0.007
+"Pedro, best settings","Straight",1.320,24.051,0.011,-0.05,0.55,0.011
+"Pedro, best settings","Straight",1.344,24.057,0.013,-0.04,0.09,0.013
+"Pedro, best settings","Straight",1.367,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.392,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.413,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.435,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.458,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.485,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.511,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.532,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.557,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.586,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.617,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.638,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.663,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.684,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.711,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.736,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.758,24.058,0.013,-0.04,0.00,0.013
+"Pedro, best settings","Straight",1.782,24.058,0.013,-0.04,0.00,0.013
+"Lodestar","Sideways",0.012,-0.000,-23.999,-0.00,0.38,0.000
+"Lodestar","Sideways",0.038,-0.002,-23.934,-0.01,4.75,0.002
+"Lodestar","Sideways",0.063,-0.007,-23.754,-0.03,9.25,0.007
+"Lodestar","Sideways",0.083,-0.013,-23.534,-0.05,12.70,0.013
+"Lodestar","Sideways",0.108,-0.022,-23.172,-0.07,16.69,0.022
+"Lodestar","Sideways",0.128,-0.029,-22.807,-0.07,19.77,0.029
+"Lodestar","Sideways",0.154,-0.039,-22.242,-0.06,23.56,0.039
+"Lodestar","Sideways",0.178,-0.046,-21.636,-0.04,26.84,0.046
+"Lodestar","Sideways",0.198,-0.048,-21.073,-0.04,29.38,0.048
+"Lodestar","Sideways",0.220,-0.046,-20.381,-0.06,32.04,0.046
+"Lodestar","Sideways",0.253,-0.037,-19.281,-0.09,35.52,0.037
+"Lodestar","Sideways",0.278,-0.030,-18.362,-0.11,37.93,0.030
+"Lodestar","Sideways",0.302,-0.022,-17.425,-0.12,40.04,0.022
+"Lodestar","Sideways",0.324,-0.016,-16.524,-0.11,41.86,0.016
+"Lodestar","Sideways",0.349,-0.011,-15.452,-0.10,43.77,0.011
+"Lodestar","Sideways",0.372,-0.007,-14.427,-0.08,45.37,0.007
+"Lodestar","Sideways",0.394,-0.003,-13.365,-0.07,46.87,0.003
+"Lodestar","Sideways",0.416,-0.001,-12.343,-0.05,48.16,0.001
+"Lodestar","Sideways",0.438,0.001,-11.269,-0.03,49.41,-0.001
+"Lodestar","Sideways",0.459,0.003,-10.195,-0.02,50.52,-0.003
+"Lodestar","Sideways",0.484,0.004,-8.916,-0.00,51.71,-0.004
+"Lodestar","Sideways",0.517,0.004,-7.212,0.02,53.12,-0.004
+"Lodestar","Sideways",0.541,0.005,-5.925,0.03,54.06,-0.005
+"Lodestar","Sideways",0.564,0.005,-4.645,0.04,54.91,-0.005
+"Lodestar","Sideways",0.587,0.005,-3.373,0.04,55.67,-0.005
+"Lodestar","Sideways",0.620,0.006,-1.518,0.05,56.68,-0.006
+"Lodestar","Sideways",0.645,0.006,-0.121,0.05,57.36,-0.006
+"Lodestar","Sideways",0.676,0.006,1.699,0.04,58.13,-0.006
+"Lodestar","Sideways",0.697,0.006,2.895,0.04,58.61,-0.006
+"Lodestar","Sideways",0.721,0.006,4.338,0.04,59.12,-0.006
+"Lodestar","Sideways",0.745,0.006,5.762,0.03,59.58,-0.006
+"Lodestar","Sideways",0.768,0.006,7.138,0.03,59.99,-0.006
+"Lodestar","Sideways",0.791,0.005,8.492,0.03,60.35,-0.005
+"Lodestar","Sideways",0.816,0.005,10.031,0.03,60.34,-0.005
+"Lodestar","Sideways",0.842,0.005,11.566,0.03,59.97,-0.005
+"Lodestar","Sideways",0.867,0.005,13.055,0.03,59.15,-0.005
+"Lodestar","Sideways",0.891,0.006,14.461,0.04,57.89,-0.006
+"Lodestar","Sideways",0.917,0.008,15.929,0.05,54.86,-0.008
+"Lodestar","Sideways",0.939,0.011,17.100,0.06,51.56,-0.011
+"Lodestar","Sideways",0.959,0.014,18.118,0.08,47.72,-0.014
+"Lodestar","Sideways",0.985,0.019,19.286,0.10,42.19,-0.019
+"Lodestar","Sideways",1.008,0.022,20.199,0.12,37.34,-0.022
+"Lodestar","Sideways",1.031,0.026,21.002,0.13,32.58,-0.026
+"Lodestar","Sideways",1.055,0.028,21.723,0.13,27.66,-0.028
+"Lodestar","Sideways",1.078,0.029,22.304,0.14,22.97,-0.029
+"Lodestar","Sideways",1.101,0.030,22.777,0.13,18.28,-0.030
+"Lodestar","Sideways",1.126,0.028,23.164,0.12,13.56,-0.028
+"Lodestar","Sideways",1.152,0.025,23.466,0.10,9.87,-0.025
+"Lodestar","Sideways",1.182,0.023,23.719,0.10,7.11,-0.023
+"Lodestar","Sideways",1.206,0.021,23.869,0.09,5.32,-0.021
+"Lodestar","Sideways",1.228,0.018,23.963,0.08,3.50,-0.018
+"Lodestar","Sideways",1.250,0.014,24.029,0.07,2.49,-0.014
+"Lodestar","Sideways",1.272,0.009,24.072,0.04,1.51,-0.009
+"Lodestar","Sideways",1.299,0.004,24.102,0.01,0.85,-0.004
+"Lodestar","Sideways",1.320,0.001,24.116,-0.01,0.48,-0.001
+"Lodestar","Sideways",1.344,-0.001,24.123,-0.03,0.19,0.001
+"Lodestar","Sideways",1.367,-0.002,24.125,-0.03,0.02,0.002
+"Lodestar","Sideways",1.392,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.413,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.435,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.458,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.485,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.511,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.532,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.557,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.586,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.617,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.638,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.663,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.684,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.711,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.736,-0.002,24.125,-0.03,0.00,0.002
+"Lodestar","Sideways",1.758,-0.002,24.125,-0.03,0.00,0.002
+"Pedro, best settings","Sideways",0.012,-0.000,-23.999,-0.00,0.49,0.000
+"Pedro, best settings","Sideways",0.038,-0.001,-23.921,-0.00,5.53,0.001
+"Pedro, best settings","Sideways",0.063,-0.006,-23.717,-0.03,10.33,0.006
+"Pedro, best settings","Sideways",0.083,-0.013,-23.475,-0.06,13.81,0.013
+"Pedro, best settings","Sideways",0.108,-0.025,-23.086,-0.09,17.80,0.025
+"Pedro, best settings","Sideways",0.128,-0.035,-22.698,-0.12,20.90,0.035
+"Pedro, best settings","Sideways",0.154,-0.051,-22.104,-0.14,24.73,0.051
+"Pedro, best settings","Sideways",0.178,-0.065,-21.469,-0.14,28.06,0.065
+"Pedro, best settings","Sideways",0.198,-0.077,-20.882,-0.15,30.64,0.077
+"Pedro, best settings","Sideways",0.220,-0.089,-20.161,-0.16,33.31,0.089
+"Pedro, best settings","Sideways",0.253,-0.101,-19.021,-0.18,36.72,0.101
+"Pedro, best settings","Sideways",0.278,-0.108,-18.073,-0.21,39.06,0.108
+"Pedro, best settings","Sideways",0.302,-0.113,-17.110,-0.23,41.10,0.113
+"Pedro, best settings","Sideways",0.324,-0.116,-16.186,-0.24,42.80,0.116
+"Pedro, best settings","Sideways",0.349,-0.118,-15.093,-0.24,44.61,0.118
+"Pedro, best settings","Sideways",0.372,-0.119,-14.049,-0.24,46.13,0.119
+"Pedro, best settings","Sideways",0.394,-0.119,-12.971,-0.23,47.53,0.119
+"Pedro, best settings","Sideways",0.416,-0.118,-11.936,-0.22,48.76,0.118
+"Pedro, best settings","Sideways",0.438,-0.117,-10.850,-0.22,49.93,0.117
+"Pedro, best settings","Sideways",0.459,-0.115,-9.764,-0.21,50.98,0.115
+"Pedro, best settings","Sideways",0.484,-0.111,-8.475,-0.20,52.11,0.111
+"Pedro, best settings","Sideways",0.517,-0.106,-6.760,-0.19,53.42,0.106
+"Pedro, best settings","Sideways",0.541,-0.101,-5.467,-0.19,54.30,0.101
+"Pedro, best settings","Sideways",0.564,-0.095,-4.181,-0.18,55.10,0.095
+"Pedro, best settings","Sideways",0.587,-0.090,-2.905,-0.17,55.84,0.090
+"Pedro, best settings","Sideways",0.620,-0.083,-1.045,-0.16,56.82,0.083
+"Pedro, best settings","Sideways",0.645,-0.078,0.355,-0.14,57.46,0.078
+"Pedro, best settings","Sideways",0.676,-0.072,2.177,-0.12,58.21,0.072
+"Pedro, best settings","Sideways",0.697,-0.069,3.375,-0.11,58.67,0.069
+"Pedro, best settings","Sideways",0.721,-0.065,4.819,-0.09,59.19,0.065
+"Pedro, best settings","Sideways",0.745,-0.062,6.245,-0.08,59.65,0.062
+"Pedro, best settings","Sideways",0.768,-0.059,7.622,-0.07,60.07,0.059
+"Pedro, best settings","Sideways",0.791,-0.056,8.978,-0.06,60.44,0.056
+"Pedro, best settings","Sideways",0.816,-0.053,10.524,-0.06,60.82,0.053
+"Pedro, best settings","Sideways",0.842,-0.050,12.080,-0.06,61.17,0.050
+"Pedro, best settings","Sideways",0.867,-0.047,13.613,-0.05,61.49,0.047
+"Pedro, best settings","Sideways",0.891,-0.044,15.074,-0.05,58.95,0.044
+"Pedro, best settings","Sideways",0.917,-0.039,16.520,-0.04,52.30,0.039
+"Pedro, best settings","Sideways",0.939,-0.034,17.608,-0.04,46.79,0.034
+"Pedro, best settings","Sideways",0.959,-0.030,18.517,-0.05,42.09,0.030
+"Pedro, best settings","Sideways",0.985,-0.026,19.538,-0.06,36.62,0.026
+"Pedro, best settings","Sideways",1.008,-0.024,20.326,-0.08,32.09,0.024
+"Pedro, best settings","Sideways",1.031,-0.024,21.014,-0.10,27.81,0.024
+"Pedro, best settings","Sideways",1.055,-0.025,21.629,-0.13,23.60,0.025
+"Pedro, best settings","Sideways",1.078,-0.026,22.128,-0.14,19.91,0.026
+"Pedro, best settings","Sideways",1.101,-0.023,22.545,-0.10,16.58,0.023
+"Pedro, best settings","Sideways",1.126,-0.013,22.913,-0.02,13.63,0.013
+"Pedro, best settings","Sideways",1.152,-0.002,23.239,0.04,11.94,0.002
+"Pedro, best settings","Sideways",1.182,0.011,23.574,0.11,9.54,-0.011
+"Pedro, best settings","Sideways",1.206,0.020,23.773,0.13,7.14,-0.020
+"Pedro, best settings","Sideways",1.228,0.027,23.907,0.14,5.21,-0.027
+"Pedro, best settings","Sideways",1.250,0.033,24.003,0.13,3.56,-0.033
+"Pedro, best settings","Sideways",1.272,0.037,24.066,0.12,2.27,-0.037
+"Pedro, best settings","Sideways",1.299,0.039,24.109,0.11,1.12,-0.039
+"Pedro, best settings","Sideways",1.320,0.040,24.126,0.10,0.49,-0.040
+"Pedro, best settings","Sideways",1.344,0.039,24.132,0.09,0.10,-0.039
+"Pedro, best settings","Sideways",1.367,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.392,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.413,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.435,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.458,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.485,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.511,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.532,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.557,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.586,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.617,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.638,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.663,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.684,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.711,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.736,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.758,0.039,24.133,0.09,0.00,-0.039
+"Pedro, best settings","Sideways",1.782,0.039,24.133,0.09,0.00,-0.039
+"Lodestar","S-curve",0.012,-39.999,-20.000,-0.00,0.39,-0.000
+"Lodestar","S-curve",0.038,-39.932,-20.002,-0.01,4.87,-0.002
+"Lodestar","S-curve",0.063,-39.748,-20.007,-0.04,9.48,-0.007
+"Lodestar","S-curve",0.083,-39.522,-20.013,-0.07,12.92,-0.015
+"Lodestar","S-curve",0.108,-39.157,-20.023,-0.13,16.79,-0.029
+"Lodestar","S-curve",0.128,-38.791,-20.031,-0.20,19.62,-0.043
+"Lodestar","S-curve",0.154,-38.237,-20.033,-0.29,22.85,-0.060
+"Lodestar","S-curve",0.178,-37.656,-20.020,-0.31,25.52,-0.067
+"Lodestar","S-curve",0.198,-37.125,-19.994,-0.28,27.61,-0.065
+"Lodestar","S-curve",0.220,-36.479,-19.948,-0.21,29.85,-0.055
+"Lodestar","S-curve",0.253,-35.464,-19.857,-0.10,32.77,-0.038
+"Lodestar","S-curve",0.278,-34.624,-19.768,-0.04,34.71,-0.024
+"Lodestar","S-curve",0.302,-33.777,-19.664,0.01,36.34,-0.011
+"Lodestar","S-curve",0.324,-32.970,-19.553,0.04,37.63,0.000
+"Lodestar","S-curve",0.349,-32.024,-19.407,0.06,38.90,0.012
+"Lodestar","S-curve",0.372,-31.130,-19.253,0.07,39.92,0.021
+"Lodestar","S-curve",0.394,-30.219,-19.078,0.07,40.74,0.028
+"Lodestar","S-curve",0.416,-29.355,-18.896,0.07,41.38,0.034
+"Lodestar","S-curve",0.438,-28.462,-18.689,0.07,41.92,0.041
+"Lodestar","S-curve",0.459,-27.583,-18.466,0.06,42.35,0.046
+"Lodestar","S-curve",0.484,-26.558,-18.181,0.06,42.76,0.053
+"Lodestar","S-curve",0.517,-25.223,-17.769,0.05,43.17,0.061
+"Lodestar","S-curve",0.541,-24.240,-17.435,0.04,43.40,0.066
+"Lodestar","S-curve",0.564,-23.280,-17.083,0.03,43.58,0.070
+"Lodestar","S-curve",0.587,-22.346,-16.714,0.03,43.70,0.074
+"Lodestar","S-curve",0.620,-21.018,-16.145,0.02,43.86,0.080
+"Lodestar","S-curve",0.645,-20.043,-15.692,0.02,43.95,0.084
+"Lodestar","S-curve",0.676,-18.802,-15.074,0.01,44.05,0.087
+"Lodestar","S-curve",0.697,-18.003,-14.651,0.01,44.13,0.087
+"Lodestar","S-curve",0.721,-17.059,-14.123,0.01,44.17,0.088
+"Lodestar","S-curve",0.745,-16.145,-13.584,0.01,44.23,0.088
+"Lodestar","S-curve",0.768,-15.280,-13.047,0.01,44.29,0.089
+"Lodestar","S-curve",0.791,-14.445,-12.504,0.01,44.34,0.089
+"Lodestar","S-curve",0.816,-13.509,-11.867,0.01,44.42,0.089
+"Lodestar","S-curve",0.842,-12.584,-11.211,0.01,44.49,0.088
+"Lodestar","S-curve",0.867,-11.691,-10.547,0.01,44.58,0.088
+"Lodestar","S-curve",0.891,-10.842,-9.894,0.01,44.65,0.086
+"Lodestar","S-curve",0.917,-9.934,-9.169,0.01,44.74,0.085
+"Lodestar","S-curve",0.939,-9.176,-8.540,0.01,44.81,0.085
+"Lodestar","S-curve",0.959,-8.476,-7.944,0.01,44.88,0.087
+"Lodestar","S-curve",0.985,-7.597,-7.174,0.01,44.98,0.088
+"Lodestar","S-curve",1.008,-6.826,-6.484,0.01,45.07,0.087
+"Lodestar","S-curve",1.031,-6.058,-5.785,0.01,45.15,0.084
+"Lodestar","S-curve",1.055,-5.263,-5.048,0.01,45.23,0.080
+"Lodestar","S-curve",1.078,-4.505,-4.334,0.01,45.31,0.076
+"Lodestar","S-curve",1.101,-3.753,-3.612,0.01,45.38,0.073
+"Lodestar","S-curve",1.126,-2.955,-2.836,0.01,45.45,0.072
+"Lodestar","S-curve",1.152,-2.114,-2.005,0.01,45.52,0.073
+"Lodestar","S-curve",1.182,-1.129,-1.024,0.01,45.60,0.073
+"Lodestar","S-curve",1.206,-0.353,-0.251,0.01,45.66,0.072
+"Lodestar","S-curve",1.228,0.359,0.458,0.01,45.71,0.070
+"Lodestar","S-curve",1.250,1.071,1.169,0.01,45.75,0.070
+"Lodestar","S-curve",1.272,1.785,1.879,0.01,45.80,0.070
+"Lodestar","S-curve",1.299,2.648,2.733,0.01,45.84,0.070
+"Lodestar","S-curve",1.320,3.337,3.406,0.00,45.88,0.069
+"Lodestar","S-curve",1.344,4.131,4.170,0.00,45.91,0.065
+"Lodestar","S-curve",1.367,4.914,4.913,0.00,45.95,0.061
+"Lodestar","S-curve",1.392,5.738,5.680,0.00,45.99,0.057
+"Lodestar","S-curve",1.413,6.451,6.332,0.00,46.02,0.052
+"Lodestar","S-curve",1.435,7.222,7.023,0.00,46.06,0.048
+"Lodestar","S-curve",1.458,8.020,7.722,0.00,46.11,0.045
+"Lodestar","S-curve",1.485,8.949,8.516,0.00,46.17,0.043
+"Lodestar","S-curve",1.511,9.874,9.283,0.01,46.25,0.042
+"Lodestar","S-curve",1.532,10.651,9.904,0.01,46.33,0.040
+"Lodestar","S-curve",1.557,11.551,10.599,0.01,46.43,0.038
+"Lodestar","S-curve",1.586,12.634,11.402,0.01,46.58,0.037
+"Lodestar","S-curve",1.617,13.839,12.245,0.01,46.80,0.034
+"Lodestar","S-curve",1.638,14.640,12.777,0.01,46.98,0.031
+"Lodestar","S-curve",1.663,15.635,13.407,0.01,47.21,0.028
+"Lodestar","S-curve",1.684,16.507,13.931,0.01,47.45,0.024
+"Lodestar","S-curve",1.711,17.625,14.565,0.01,47.79,0.019
+"Lodestar","S-curve",1.736,18.663,15.117,0.01,48.14,0.016
+"Lodestar","S-curve",1.758,19.635,15.603,0.01,48.50,0.013
+"Lodestar","S-curve",1.782,20.672,16.089,0.01,48.92,0.011
+"Lodestar","S-curve",1.808,21.868,16.608,0.01,49.48,0.009
+"Lodestar","S-curve",1.834,23.071,17.085,0.01,50.10,0.006
+"Lodestar","S-curve",1.859,24.233,17.505,0.01,50.73,0.003
+"Lodestar","S-curve",1.882,25.373,17.881,0.01,51.42,0.000
+"Lodestar","S-curve",1.904,26.464,18.206,0.01,52.12,-0.003
+"Lodestar","S-curve",1.928,27.682,18.531,0.01,52.93,-0.008
+"Lodestar","S-curve",1.950,28.823,18.802,0.01,53.65,-0.012
+"Lodestar","S-curve",1.975,30.137,19.077,0.01,53.51,-0.014
+"Lodestar","S-curve",1.997,31.255,19.283,0.03,52.05,-0.012
+"Lodestar","S-curve",2.017,32.287,19.451,0.04,49.93,-0.008
+"Lodestar","S-curve",2.038,33.270,19.591,0.05,46.93,-0.001
+"Lodestar","S-curve",2.063,34.385,19.725,0.06,42.91,0.005
+"Lodestar","S-curve",2.083,35.223,19.808,0.05,39.36,0.009
+"Lodestar","S-curve",2.109,36.183,19.884,0.04,34.81,0.011
+"Lodestar","S-curve",2.132,36.920,19.931,0.04,30.87,0.013
+"Lodestar","S-curve",2.157,37.634,19.969,0.04,26.55,0.017
+"Lodestar","S-curve",2.183,38.264,19.997,0.05,21.96,0.023
+"Lodestar","S-curve",2.205,38.708,20.015,0.06,17.55,0.029
+"Lodestar","S-curve",2.237,39.171,20.030,0.08,12.26,0.036
+"Lodestar","S-curve",2.257,39.391,20.037,0.07,9.94,0.040
+"Lodestar","S-curve",2.278,39.578,20.045,0.05,8.02,0.046
+"Lodestar","S-curve",2.303,39.751,20.051,0.02,5.80,0.051
+"Lodestar","S-curve",2.326,39.859,20.054,0.00,4.04,0.054
+"Lodestar","S-curve",2.350,39.938,20.055,-0.02,2.65,0.055
+"Lodestar","S-curve",2.376,39.987,20.055,-0.03,1.32,0.055
+"Lodestar","S-curve",2.397,40.010,20.054,-0.04,0.83,0.054
+"Lodestar","S-curve",2.420,40.024,20.053,-0.05,0.43,0.053
+"Lodestar","S-curve",2.442,40.030,20.053,-0.06,0.15,0.053
+"Lodestar","S-curve",2.465,40.032,20.053,-0.06,0.01,0.053
+"Lodestar","S-curve",2.487,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.513,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.535,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.558,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.581,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.604,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.630,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.652,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.674,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.696,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.720,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.743,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.766,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.789,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.815,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.840,40.032,20.053,-0.06,0.00,0.053
+"Lodestar","S-curve",2.863,40.032,20.053,-0.06,0.00,0.053
+"Pedro, best settings","S-curve",0.012,-39.999,-20.000,-0.00,0.49,-0.000
+"Pedro, best settings","S-curve",0.038,-39.921,-20.001,-0.02,5.54,-0.001
+"Pedro, best settings","S-curve",0.063,-39.716,-20.006,-0.05,10.35,-0.007
+"Pedro, best settings","S-curve",0.083,-39.474,-20.013,-0.08,13.78,-0.016
+"Pedro, best settings","S-curve",0.108,-39.087,-20.025,-0.15,17.66,-0.032
+"Pedro, best settings","S-curve",0.128,-38.704,-20.035,-0.22,20.56,-0.049
+"Pedro, best settings","S-curve",0.154,-38.125,-20.044,-0.33,23.85,-0.074
+"Pedro, best settings","S-curve",0.178,-37.519,-20.039,-0.37,26.54,-0.092
+"Pedro, best settings","S-curve",0.198,-36.967,-20.020,-0.37,28.61,-0.099
+"Pedro, best settings","S-curve",0.220,-36.300,-19.981,-0.33,30.72,-0.100
+"Pedro, best settings","S-curve",0.253,-35.262,-19.890,-0.27,33.28,-0.088
+"Pedro, best settings","S-curve",0.278,-34.414,-19.793,-0.24,34.92,-0.070
+"Pedro, best settings","S-curve",0.302,-33.567,-19.676,-0.21,36.26,-0.047
+"Pedro, best settings","S-curve",0.324,-32.768,-19.546,-0.19,37.31,-0.020
+"Pedro, best settings","S-curve",0.349,-31.837,-19.373,-0.16,38.34,0.017
+"Pedro, best settings","S-curve",0.372,-30.965,-19.189,-0.15,39.17,0.055
+"Pedro, best settings","S-curve",0.394,-30.080,-18.981,-0.14,39.87,0.097
+"Pedro, best settings","S-curve",0.416,-29.244,-18.765,-0.13,40.43,0.139
+"Pedro, best settings","S-curve",0.438,-28.382,-18.521,-0.12,40.92,0.185
+"Pedro, best settings","S-curve",0.459,-27.536,-18.262,-0.12,41.34,0.232
+"Pedro, best settings","S-curve",0.484,-26.550,-17.935,-0.11,41.76,0.288
+"Pedro, best settings","S-curve",0.517,-25.268,-17.468,-0.11,42.22,0.361
+"Pedro, best settings","S-curve",0.541,-24.322,-17.094,-0.10,42.51,0.415
+"Pedro, best settings","S-curve",0.564,-23.399,-16.704,-0.10,42.76,0.466
+"Pedro, best settings","S-curve",0.587,-22.499,-16.301,-0.10,42.98,0.514
+"Pedro, best settings","S-curve",0.620,-21.215,-15.688,-0.09,43.25,0.577
+"Pedro, best settings","S-curve",0.645,-20.268,-15.206,-0.09,43.43,0.619
+"Pedro, best settings","S-curve",0.676,-19.061,-14.556,-0.09,43.63,0.666
+"Pedro, best settings","S-curve",0.697,-18.282,-14.114,-0.08,43.75,0.692
+"Pedro, best settings","S-curve",0.721,-17.359,-13.567,-0.08,43.86,0.719
+"Pedro, best settings","S-curve",0.745,-16.462,-13.012,-0.08,43.98,0.741
+"Pedro, best settings","S-curve",0.768,-15.611,-12.464,-0.07,44.08,0.758
+"Pedro, best settings","S-curve",0.791,-14.786,-11.912,-0.07,44.17,0.771
+"Pedro, best settings","S-curve",0.816,-13.859,-11.269,-0.06,44.29,0.780
+"Pedro, best settings","S-curve",0.842,-12.941,-10.609,-0.06,44.38,0.785
+"Pedro, best settings","S-curve",0.867,-12.051,-9.945,-0.06,44.48,0.785
+"Pedro, best settings","S-curve",0.891,-11.203,-9.293,-0.05,44.59,0.782
+"Pedro, best settings","S-curve",0.917,-10.294,-8.571,-0.05,44.71,0.775
+"Pedro, best settings","S-curve",0.939,-9.531,-7.949,-0.06,44.80,0.766
+"Pedro, best settings","S-curve",0.959,-8.826,-7.359,-0.06,44.89,0.757
+"Pedro, best settings","S-curve",0.985,-7.937,-6.600,-0.06,45.00,0.743
+"Pedro, best settings","S-curve",1.008,-7.157,-5.919,-0.07,45.09,0.728
+"Pedro, best settings","S-curve",1.031,-6.380,-5.230,-0.07,45.18,0.710
+"Pedro, best settings","S-curve",1.055,-5.573,-4.504,-0.08,45.27,0.689
+"Pedro, best settings","S-curve",1.078,-4.803,-3.802,-0.08,45.34,0.666
+"Pedro, best settings","S-curve",1.101,-4.036,-3.095,-0.08,45.42,0.642
+"Pedro, best settings","S-curve",1.126,-3.221,-2.336,-0.09,45.49,0.615
+"Pedro, best settings","S-curve",1.152,-2.358,-1.525,-0.09,45.57,0.585
+"Pedro, best settings","S-curve",1.182,-1.347,-0.570,-0.08,45.65,0.549
+"Pedro, best settings","S-curve",1.206,-0.552,0.185,-0.08,45.70,0.521
+"Pedro, best settings","S-curve",1.228,0.178,0.877,-0.08,45.75,0.494
+"Pedro, best settings","S-curve",1.250,0.909,1.570,-0.08,45.80,0.468
+"Pedro, best settings","S-curve",1.272,1.641,2.263,-0.07,45.84,0.444
+"Pedro, best settings","S-curve",1.299,2.525,3.097,-0.07,45.89,0.416
+"Pedro, best settings","S-curve",1.320,3.229,3.756,-0.07,45.92,0.395
+"Pedro, best settings","S-curve",1.344,4.037,4.506,-0.07,45.96,0.372
+"Pedro, best settings","S-curve",1.367,4.832,5.238,-0.07,46.00,0.354
+"Pedro, best settings","S-curve",1.392,5.666,5.996,-0.07,46.04,0.337
+"Pedro, best settings","S-curve",1.413,6.387,6.641,-0.07,46.07,0.325
+"Pedro, best settings","S-curve",1.435,7.164,7.327,-0.07,46.11,0.314
+"Pedro, best settings","S-curve",1.458,7.967,8.022,-0.07,46.15,0.306
+"Pedro, best settings","S-curve",1.485,8.901,8.812,-0.07,46.21,0.300
+"Pedro, best settings","S-curve",1.511,9.830,9.576,-0.07,46.28,0.297
+"Pedro, best settings","S-curve",1.532,10.608,10.197,-0.07,46.36,0.296
+"Pedro, best settings","S-curve",1.557,11.508,10.892,-0.06,46.45,0.297
+"Pedro, best settings","S-curve",1.586,12.591,11.696,-0.06,46.59,0.301
+"Pedro, best settings","S-curve",1.617,13.793,12.543,-0.05,46.78,0.307
+"Pedro, best settings","S-curve",1.638,14.591,13.079,-0.05,46.94,0.311
+"Pedro, best settings","S-curve",1.663,15.581,13.713,-0.05,47.16,0.316
+"Pedro, best settings","S-curve",1.684,16.449,14.242,-0.04,47.38,0.321
+"Pedro, best settings","S-curve",1.711,17.561,14.883,-0.04,47.70,0.328
+"Pedro, best settings","S-curve",1.736,18.592,15.441,-0.03,48.03,0.336
+"Pedro, best settings","S-curve",1.758,19.559,15.933,-0.03,48.38,0.343
+"Pedro, best settings","S-curve",1.782,20.590,16.424,-0.03,48.79,0.350
+"Pedro, best settings","S-curve",1.808,21.779,16.950,-0.02,49.34,0.359
+"Pedro, best settings","S-curve",1.834,22.975,17.434,-0.02,49.95,0.366
+"Pedro, best settings","S-curve",1.859,24.131,17.860,-0.02,50.59,0.372
+"Pedro, best settings","S-curve",1.882,25.266,18.240,-0.02,51.27,0.376
+"Pedro, best settings","S-curve",1.904,26.353,18.570,-0.02,51.99,0.377
+"Pedro, best settings","S-curve",1.928,27.567,18.898,-0.02,52.83,0.376
+"Pedro, best settings","S-curve",1.950,28.705,19.170,-0.02,53.52,0.373
+"Pedro, best settings","S-curve",1.975,30.023,19.444,-0.01,54.08,0.368
+"Pedro, best settings","S-curve",1.997,31.171,19.648,-0.01,54.37,0.363
+"Pedro, best settings","S-curve",2.017,32.265,19.817,0.01,52.66,0.358
+"Pedro, best settings","S-curve",2.038,33.284,19.968,0.06,47.96,0.371
+"Pedro, best settings","S-curve",2.063,34.397,20.131,0.07,42.18,0.408
+"Pedro, best settings","S-curve",2.083,35.207,20.245,-0.00,37.71,0.446
+"Pedro, best settings","S-curve",2.109,36.110,20.367,-0.17,32.58,0.498
+"Pedro, best settings","S-curve",2.132,36.790,20.455,-0.32,28.51,0.543
+"Pedro, best settings","S-curve",2.157,37.445,20.531,-0.43,24.56,0.587
+"Pedro, best settings","S-curve",2.183,38.053,20.583,-0.39,22.47,0.615
+"Pedro, best settings","S-curve",2.205,38.521,20.606,-0.25,19.12,0.625
+"Pedro, best settings","S-curve",2.237,39.045,20.611,-0.09,14.36,0.618
+"Pedro, best settings","S-curve",2.257,39.305,20.601,-0.03,11.75,0.605
+"Pedro, best settings","S-curve",2.278,39.525,20.582,0.00,9.37,0.584
+"Pedro, best settings","S-curve",2.303,39.725,20.551,0.02,6.99,0.551
+"Pedro, best settings","S-curve",2.326,39.859,20.516,0.03,5.16,0.516
+"Pedro, best settings","S-curve",2.350,39.956,20.477,0.03,3.65,0.477
+"Pedro, best settings","S-curve",2.376,40.021,20.436,0.02,2.48,0.436
+"Pedro, best settings","S-curve",2.397,40.053,20.405,0.02,1.77,0.405
+"Pedro, best settings","S-curve",2.420,40.075,20.379,0.02,1.21,0.379
+"Pedro, best settings","S-curve",2.442,40.087,20.360,0.01,0.81,0.360
+"Pedro, best settings","S-curve",2.465,40.092,20.346,0.01,0.56,0.346
+"Pedro, best settings","S-curve",2.487,40.094,20.335,0.01,0.42,0.335
+"Pedro, best settings","S-curve",2.513,40.091,20.326,0.01,0.35,0.326
+"Pedro, best settings","S-curve",2.535,40.087,20.320,0.01,0.35,0.320
+"Pedro, best settings","S-curve",2.558,40.082,20.313,0.01,0.35,0.313
+"Pedro, best settings","S-curve",2.581,40.076,20.308,0.01,0.32,0.308
+"Pedro, best settings","S-curve",2.604,40.071,20.303,0.01,0.29,0.303
+"Pedro, best settings","S-curve",2.630,40.066,20.298,0.01,0.26,0.298
+"Pedro, best settings","S-curve",2.652,40.062,20.294,0.01,0.25,0.294
+"Pedro, best settings","S-curve",2.674,40.059,20.290,0.01,0.24,0.290
+"Pedro, best settings","S-curve",2.696,40.055,20.287,0.01,0.23,0.287
+"Pedro, best settings","S-curve",2.720,40.051,20.283,0.01,0.22,0.283
+"Pedro, best settings","S-curve",2.743,40.048,20.279,0.01,0.22,0.279
+"Pedro, best settings","S-curve",2.766,40.044,20.276,0.01,0.22,0.276
+"Pedro, best settings","S-curve",2.789,40.041,20.272,0.01,0.21,0.272
+"Pedro, best settings","S-curve",2.815,40.037,20.268,0.01,0.21,0.268
+"Pedro, best settings","S-curve",2.840,40.033,20.264,0.01,0.21,0.264
+"Pedro, best settings","S-curve",2.863,40.030,20.261,0.01,0.18,0.261
+"Pedro, best settings","S-curve",2.887,40.027,20.258,0.01,0.14,0.258
+"Lodestar","Tight curve",0.012,-29.999,-0.000,-0.00,0.39,-0.000
+"Lodestar","Tight curve",0.038,-29.932,-0.002,-0.01,4.88,-0.002
+"Lodestar","Tight curve",0.063,-29.747,-0.007,-0.03,9.49,-0.007
+"Lodestar","Tight curve",0.083,-29.522,-0.014,-0.06,12.95,-0.015
+"Lodestar","Tight curve",0.108,-29.155,-0.024,-0.12,16.85,-0.028
+"Lodestar","Tight curve",0.128,-28.788,-0.034,-0.19,19.76,-0.041
+"Lodestar","Tight curve",0.154,-28.229,-0.042,-0.27,23.10,-0.057
+"Lodestar","Tight curve",0.178,-27.640,-0.038,-0.30,25.89,-0.065
+"Lodestar","Tight curve",0.198,-27.100,-0.023,-0.28,28.09,-0.064
+"Lodestar","Tight curve",0.220,-26.441,0.007,-0.22,30.45,-0.055
+"Lodestar","Tight curve",0.253,-25.400,0.068,-0.11,33.59,-0.038
+"Lodestar","Tight curve",0.278,-24.535,0.127,-0.04,35.74,-0.024
+"Lodestar","Tight curve",0.302,-23.656,0.194,0.01,37.60,-0.012
+"Lodestar","Tight curve",0.324,-22.815,0.265,0.04,39.09,-0.001
+"Lodestar","Tight curve",0.349,-21.822,0.359,0.06,40.59,0.009
+"Lodestar","Tight curve",0.372,-20.880,0.459,0.07,41.79,0.017
+"Lodestar","Tight curve",0.394,-19.913,0.572,0.08,42.79,0.024
+"Lodestar","Tight curve",0.416,-18.992,0.692,0.08,43.59,0.029
+"Lodestar","Tight curve",0.438,-18.035,0.829,0.07,44.26,0.034
+"Lodestar","Tight curve",0.459,-17.089,0.979,0.07,44.81,0.038
+"Lodestar","Tight curve",0.484,-15.979,1.174,0.06,45.28,0.043
+"Lodestar","Tight curve",0.517,-14.528,1.462,0.05,45.74,0.049
+"Lodestar","Tight curve",0.541,-13.453,1.700,0.04,45.97,0.052
+"Lodestar","Tight curve",0.564,-12.402,1.957,0.03,46.08,0.055
+"Lodestar","Tight curve",0.587,-11.378,2.231,0.03,46.09,0.059
+"Lodestar","Tight curve",0.620,-9.921,2.666,0.02,46.08,0.065
+"Lodestar","Tight curve",0.645,-8.850,3.021,0.01,45.99,0.068
+"Lodestar","Tight curve",0.676,-7.492,3.519,0.01,45.81,0.072
+"Lodestar","Tight curve",0.697,-6.622,3.869,0.01,45.69,0.075
+"Lodestar","Tight curve",0.721,-5.599,4.316,0.00,45.48,0.078
+"Lodestar","Tight curve",0.745,-4.615,4.783,0.00,45.29,0.081
+"Lodestar","Tight curve",0.768,-3.692,5.260,0.00,45.10,0.084
+"Lodestar","Tight curve",0.791,-2.809,5.755,0.00,44.91,0.088
+"Lodestar","Tight curve",0.816,-1.833,6.350,0.00,44.74,0.092
+"Lodestar","Tight curve",0.842,-0.885,6.981,-0.00,44.59,0.096
+"Lodestar","Tight curve",0.867,0.015,7.637,-0.00,44.50,0.101
+"Lodestar","Tight curve",0.891,0.850,8.301,-0.00,44.45,0.104
+"Lodestar","Tight curve",0.917,1.722,9.060,-0.00,44.45,0.109
+"Lodestar","Tight curve",0.939,2.429,9.735,-0.00,44.52,0.114
+"Lodestar","Tight curve",0.959,3.062,10.394,-0.00,44.61,0.123
+"Lodestar","Tight curve",0.985,3.832,11.265,0.00,44.80,0.130
+"Lodestar","Tight curve",1.008,4.484,12.066,0.00,45.03,0.130
+"Lodestar","Tight curve",1.031,5.106,12.898,0.01,45.32,0.124
+"Lodestar","Tight curve",1.055,5.722,13.800,0.01,45.72,0.115
+"Lodestar","Tight curve",1.078,6.278,14.699,0.01,46.21,0.105
+"Lodestar","Tight curve",1.101,6.799,15.633,0.02,46.79,0.095
+"Lodestar","Tight curve",1.126,7.313,16.667,0.02,47.53,0.085
+"Lodestar","Tight curve",1.152,7.811,17.811,0.02,48.45,0.077
+"Lodestar","Tight curve",1.182,8.330,19.213,0.02,49.53,0.071
+"Lodestar","Tight curve",1.206,8.686,20.354,0.02,50.00,0.068
+"Lodestar","Tight curve",1.228,8.967,21.413,0.01,49.38,0.068
+"Lodestar","Tight curve",1.250,9.203,22.457,0.01,47.83,0.069
+"Lodestar","Tight curve",1.272,9.395,23.466,0.01,45.48,0.069
+"Lodestar","Tight curve",1.299,9.574,24.610,0.03,41.81,0.070
+"Lodestar","Tight curve",1.320,9.679,25.445,0.05,38.40,0.071
+"Lodestar","Tight curve",1.344,9.766,26.312,0.09,34.28,0.072
+"Lodestar","Tight curve",1.367,9.827,27.067,0.12,30.26,0.073
+"Lodestar","Tight curve",1.392,9.872,27.754,0.14,26.00,0.069
+"Lodestar","Tight curve",1.413,9.902,28.258,0.15,22.11,0.063
+"Lodestar","Tight curve",1.435,9.927,28.705,0.16,17.79,0.054
+"Lodestar","Tight curve",1.458,9.946,29.063,0.17,13.59,0.044
+"Lodestar","Tight curve",1.485,9.962,29.378,0.16,10.48,0.034
+"Lodestar","Tight curve",1.511,9.974,29.618,0.15,8.09,0.025
+"Lodestar","Tight curve",1.532,9.981,29.770,0.13,6.13,0.019
+"Lodestar","Tight curve",1.557,9.986,29.897,0.11,4.36,0.014
+"Lodestar","Tight curve",1.586,9.989,29.997,0.07,2.60,0.011
+"Lodestar","Tight curve",1.617,9.989,30.053,0.02,1.24,0.011
+"Lodestar","Tight curve",1.638,9.988,30.074,-0.01,0.78,0.012
+"Lodestar","Tight curve",1.663,9.988,30.088,-0.03,0.37,0.012
+"Lodestar","Tight curve",1.684,9.988,30.093,-0.05,0.14,0.012
+"Lodestar","Tight curve",1.711,9.988,30.094,-0.05,0.01,0.012
+"Lodestar","Tight curve",1.736,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",1.758,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",1.782,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",1.808,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",1.834,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",1.859,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",1.882,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",1.904,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",1.928,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",1.950,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",1.975,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",1.997,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",2.017,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",2.038,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",2.063,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",2.083,9.988,30.094,-0.05,0.00,0.012
+"Lodestar","Tight curve",2.109,9.988,30.094,-0.05,0.00,0.012
+"Pedro, best settings","Tight curve",0.012,-29.999,-0.000,-0.00,0.49,-0.000
+"Pedro, best settings","Tight curve",0.038,-29.921,-0.001,-0.02,5.54,-0.001
+"Pedro, best settings","Tight curve",0.063,-29.716,-0.006,-0.05,10.35,-0.007
+"Pedro, best settings","Tight curve",0.083,-29.473,-0.014,-0.08,13.81,-0.015
+"Pedro, best settings","Tight curve",0.108,-29.086,-0.026,-0.13,17.74,-0.030
+"Pedro, best settings","Tight curve",0.128,-28.700,-0.039,-0.20,20.72,-0.047
+"Pedro, best settings","Tight curve",0.154,-28.115,-0.054,-0.29,24.20,-0.072
+"Pedro, best settings","Tight curve",0.178,-27.498,-0.062,-0.34,27.06,-0.093
+"Pedro, best settings","Tight curve",0.198,-26.934,-0.059,-0.35,29.26,-0.105
+"Pedro, best settings","Tight curve",0.220,-26.249,-0.042,-0.32,31.54,-0.111
+"Pedro, best settings","Tight curve",0.253,-25.178,0.008,-0.26,34.37,-0.108
+"Pedro, best settings","Tight curve",0.278,-24.296,0.066,-0.23,36.23,-0.098
+"Pedro, best settings","Tight curve",0.302,-23.410,0.139,-0.20,37.78,-0.083
+"Pedro, best settings","Tight curve",0.324,-22.569,0.222,-0.18,39.02,-0.064
+"Pedro, best settings","Tight curve",0.349,-21.584,0.335,-0.16,40.24,-0.037
+"Pedro, best settings","Tight curve",0.372,-20.654,0.458,-0.15,41.21,-0.008
+"Pedro, best settings","Tight curve",0.394,-19.707,0.599,-0.14,42.02,0.026
+"Pedro, best settings","Tight curve",0.416,-18.809,0.749,-0.13,42.65,0.062
+"Pedro, best settings","Tight curve",0.438,-17.881,0.922,-0.12,43.20,0.103
+"Pedro, best settings","Tight curve",0.459,-16.966,1.108,-0.12,43.65,0.146
+"Pedro, best settings","Tight curve",0.484,-15.896,1.349,-0.11,44.06,0.200
+"Pedro, best settings","Tight curve",0.517,-14.500,1.699,-0.11,44.47,0.276
+"Pedro, best settings","Tight curve",0.541,-13.469,1.986,-0.11,44.69,0.334
+"Pedro, best settings","Tight curve",0.564,-12.462,2.291,-0.11,44.82,0.394
+"Pedro, best settings","Tight curve",0.587,-11.481,2.612,-0.12,44.91,0.453
+"Pedro, best settings","Tight curve",0.620,-10.085,3.112,-0.12,44.98,0.539
+"Pedro, best settings","Tight curve",0.645,-9.059,3.515,-0.12,44.99,0.603
+"Pedro, best settings","Tight curve",0.676,-7.755,4.070,-0.12,44.95,0.681
+"Pedro, best settings","Tight curve",0.697,-6.919,4.456,-0.12,44.91,0.730
+"Pedro, best settings","Tight curve",0.721,-5.933,4.942,-0.12,44.83,0.786
+"Pedro, best settings","Tight curve",0.745,-4.984,5.446,-0.12,44.75,0.838
+"Pedro, best settings","Tight curve",0.768,-4.090,5.954,-0.12,44.66,0.884
+"Pedro, best settings","Tight curve",0.791,-3.233,6.477,-0.12,44.58,0.925
+"Pedro, best settings","Tight curve",0.816,-2.283,7.099,-0.12,44.51,0.966
+"Pedro, best settings","Tight curve",0.842,-1.357,7.754,-0.12,44.45,1.001
+"Pedro, best settings","Tight curve",0.867,-0.475,8.430,-0.12,44.43,1.028
+"Pedro, best settings","Tight curve",0.891,0.348,9.108,-0.12,44.44,1.047
+"Pedro, best settings","Tight curve",0.917,1.209,9.879,-0.12,44.50,1.060
+"Pedro, best settings","Tight curve",0.939,1.915,10.559,-0.12,44.60,1.062
+"Pedro, best settings","Tight curve",0.959,2.557,11.212,-0.12,44.70,1.050
+"Pedro, best settings","Tight curve",0.985,3.352,12.062,-0.11,44.85,1.010
+"Pedro, best settings","Tight curve",1.008,4.036,12.836,-0.11,45.01,0.953
+"Pedro, best settings","Tight curve",1.031,4.698,13.635,-0.11,45.20,0.880
+"Pedro, best settings","Tight curve",1.055,5.361,14.498,-0.10,45.47,0.791
+"Pedro, best settings","Tight curve",1.078,5.965,15.356,-0.10,45.80,0.700
+"Pedro, best settings","Tight curve",1.101,6.537,16.246,-0.09,46.23,0.605
+"Pedro, best settings","Tight curve",1.126,7.107,17.233,-0.09,46.80,0.504
+"Pedro, best settings","Tight curve",1.152,7.666,18.324,-0.08,47.55,0.398
+"Pedro, best settings","Tight curve",1.182,8.257,19.666,-0.08,48.62,0.280
+"Pedro, best settings","Tight curve",1.206,8.671,20.767,-0.07,49.36,0.194
+"Pedro, best settings","Tight curve",1.228,9.006,21.805,-0.07,49.77,0.121
+"Pedro, best settings","Tight curve",1.250,9.299,22.863,-0.06,50.00,0.055
+"Pedro, best settings","Tight curve",1.272,9.555,23.895,-0.09,46.22,-0.017
+"Pedro, best settings","Tight curve",1.299,9.828,25.009,-0.12,40.40,-0.129
+"Pedro, best settings","Tight curve",1.320,10.014,25.786,-0.06,35.83,-0.225
+"Pedro, best settings","Tight curve",1.344,10.191,26.565,0.11,30.92,-0.329
+"Pedro, best settings","Tight curve",1.367,10.330,27.225,0.29,26.66,-0.418
+"Pedro, best settings","Tight curve",1.392,10.439,27.817,0.41,22.60,-0.494
+"Pedro, best settings","Tight curve",1.413,10.506,28.251,0.44,19.31,-0.540
+"Pedro, best settings","Tight curve",1.435,10.549,28.645,0.39,16.08,-0.569
+"Pedro, best settings","Tight curve",1.458,10.570,28.987,0.30,14.22,-0.581
+"Pedro, best settings","Tight curve",1.485,10.586,29.343,0.22,12.21,-0.591
+"Pedro, best settings","Tight curve",1.511,10.580,29.619,0.19,9.16,-0.582
+"Pedro, best settings","Tight curve",1.532,10.563,29.791,0.18,6.99,-0.563
+"Pedro, best settings","Tight curve",1.557,10.532,29.933,0.17,5.03,-0.532
+"Pedro, best settings","Tight curve",1.586,10.486,30.042,0.15,3.31,-0.486
+"Pedro, best settings","Tight curve",1.617,10.433,30.108,0.13,2.15,-0.433
+"Pedro, best settings","Tight curve",1.638,10.404,30.132,0.12,1.60,-0.404
+"Pedro, best settings","Tight curve",1.663,10.375,30.148,0.11,1.15,-0.375
+"Pedro, best settings","Tight curve",1.684,10.354,30.155,0.09,0.90,-0.354
+"Pedro, best settings","Tight curve",1.711,10.333,30.156,0.08,0.70,-0.333
+"Pedro, best settings","Tight curve",1.736,10.317,30.153,0.07,0.60,-0.317
+"Pedro, best settings","Tight curve",1.758,10.305,30.148,0.06,0.56,-0.305
+"Pedro, best settings","Tight curve",1.782,10.294,30.142,0.05,0.52,-0.294
+"Pedro, best settings","Tight curve",1.808,10.283,30.135,0.04,0.48,-0.283
+"Pedro, best settings","Tight curve",1.834,10.273,30.129,0.04,0.43,-0.273
+"Pedro, best settings","Tight curve",1.859,10.265,30.123,0.03,0.41,-0.265
+"Pedro, best settings","Tight curve",1.882,10.257,30.117,0.03,0.39,-0.257
+"Pedro, best settings","Tight curve",1.904,10.251,30.112,0.03,0.37,-0.251
+"Pedro, best settings","Tight curve",1.928,10.244,30.106,0.03,0.34,-0.244
+"Pedro, best settings","Tight curve",1.950,10.239,30.102,0.03,0.31,-0.239
+"Pedro, best settings","Tight curve",1.975,10.233,30.097,0.03,0.29,-0.233
+"Pedro, best settings","Tight curve",1.997,10.229,30.093,0.03,0.27,-0.229
+"Pedro, best settings","Tight curve",2.017,10.225,30.089,0.03,0.24,-0.225
+"Pedro, best settings","Tight curve",2.038,10.221,30.086,0.02,0.22,-0.221
+"Pedro, best settings","Tight curve",2.063,10.217,30.083,0.03,0.21,-0.217
+"Pedro, best settings","Tight curve",2.083,10.214,30.080,0.03,0.20,-0.214
+"Pedro, best settings","Tight curve",2.109,10.210,30.077,0.03,0.19,-0.210
+"Pedro, best settings","Tight curve",2.132,10.207,30.074,0.03,0.18,-0.207
+"Lodestar","S-curve, turning",0.012,-39.999,-20.000,-0.00,0.39,-0.000
+"Lodestar","S-curve, turning",0.038,-39.932,-20.002,-0.01,4.87,-0.002
+"Lodestar","S-curve, turning",0.063,-39.748,-20.007,-0.03,9.45,-0.007
+"Lodestar","S-curve, turning",0.083,-39.523,-20.013,-0.06,12.89,-0.015
+"Lodestar","S-curve, turning",0.108,-39.159,-20.024,-0.11,16.70,-0.029
+"Lodestar","S-curve, turning",0.128,-38.796,-20.032,-0.16,19.47,-0.044
+"Lodestar","S-curve, turning",0.154,-38.248,-20.034,-0.19,22.58,-0.060
+"Lodestar","S-curve, turning",0.178,-37.675,-20.019,-0.13,25.14,-0.065
+"Lodestar","S-curve, turning",0.198,-37.152,-19.992,-0.01,27.13,-0.062
+"Lodestar","S-curve, turning",0.220,-36.520,-19.947,0.21,29.14,-0.052
+"Lodestar","S-curve, turning",0.253,-35.535,-19.859,0.64,31.55,-0.033
+"Lodestar","S-curve, turning",0.278,-34.731,-19.773,1.06,33.02,-0.019
+"Lodestar","S-curve, turning",0.302,-33.930,-19.675,1.58,34.14,-0.004
+"Lodestar","S-curve, turning",0.324,-33.177,-19.572,2.15,34.90,0.008
+"Lodestar","S-curve, turning",0.349,-32.307,-19.438,2.93,35.54,0.022
+"Lodestar","S-curve, turning",0.372,-31.495,-19.300,3.79,35.97,0.034
+"Lodestar","S-curve, turning",0.394,-30.679,-19.147,4.78,36.22,0.046
+"Lodestar","S-curve, turning",0.416,-29.915,-18.990,5.82,36.36,0.056
+"Lodestar","S-curve, turning",0.438,-29.133,-18.816,7.01,36.41,0.065
+"Lodestar","S-curve, turning",0.459,-28.372,-18.633,8.29,36.43,0.074
+"Lodestar","S-curve, turning",0.484,-27.491,-18.405,9.90,36.42,0.082
+"Lodestar","S-curve, turning",0.517,-26.352,-18.082,12.20,36.39,0.091
+"Lodestar","S-curve, turning",0.541,-25.517,-17.826,14.03,36.37,0.095
+"Lodestar","S-curve, turning",0.564,-24.705,-17.560,15.91,36.39,0.098
+"Lodestar","S-curve, turning",0.587,-23.914,-17.284,17.83,36.44,0.099
+"Lodestar","S-curve, turning",0.620,-22.784,-16.862,20.68,36.66,0.098
+"Lodestar","S-curve, turning",0.645,-21.948,-16.527,22.85,36.92,0.096
+"Lodestar","S-curve, turning",0.676,-20.873,-16.067,25.68,37.30,0.091
+"Lodestar","S-curve, turning",0.697,-20.174,-15.750,27.54,37.59,0.087
+"Lodestar","S-curve, turning",0.721,-19.339,-15.351,29.78,37.91,0.082
+"Lodestar","S-curve, turning",0.745,-18.522,-14.940,32.00,38.29,0.076
+"Lodestar","S-curve, turning",0.768,-17.740,-14.527,34.14,38.61,0.070
+"Lodestar","S-curve, turning",0.791,-16.978,-14.104,36.25,38.85,0.064
+"Lodestar","S-curve, turning",0.816,-16.120,-13.605,38.65,39.01,0.057
+"Lodestar","S-curve, turning",0.842,-15.269,-13.086,41.07,39.15,0.050
+"Lodestar","S-curve, turning",0.867,-14.445,-12.557,43.44,39.19,0.045
+"Lodestar","S-curve, turning",0.891,-13.662,-12.035,45.71,39.18,0.039
+"Lodestar","S-curve, turning",0.917,-12.828,-11.454,48.17,39.07,0.034
+"Lodestar","S-curve, turning",0.939,-12.132,-10.950,50.25,39.00,0.030
+"Lodestar","S-curve, turning",0.959,-11.493,-10.472,52.18,38.85,0.028
+"Lodestar","S-curve, turning",0.985,-10.696,-9.857,54.62,38.63,0.025
+"Lodestar","S-curve, turning",1.008,-10.003,-9.305,56.76,38.42,0.022
+"Lodestar","S-curve, turning",1.031,-9.321,-8.747,58.89,38.20,0.020
+"Lodestar","S-curve, turning",1.055,-8.621,-8.161,61.10,37.89,0.016
+"Lodestar","S-curve, turning",1.078,-7.960,-7.599,63.22,37.57,0.008
+"Lodestar","S-curve, turning",1.101,-7.307,-7.037,65.34,37.29,-0.002
+"Lodestar","S-curve, turning",1.126,-6.622,-6.437,67.59,37.02,-0.015
+"Lodestar","S-curve, turning",1.152,-5.906,-5.800,69.96,36.78,-0.030
+"Lodestar","S-curve, turning",1.182,-5.080,-5.047,72.72,36.52,-0.045
+"Lodestar","S-curve, turning",1.206,-4.439,-4.452,74.87,36.32,-0.055
+"Lodestar","S-curve, turning",1.228,-3.858,-3.907,76.83,36.14,-0.065
+"Lodestar","S-curve, turning",1.250,-3.283,-3.361,78.76,35.98,-0.074
+"Lodestar","S-curve, turning",1.272,-2.713,-2.814,80.69,35.83,-0.082
+"Lodestar","S-curve, turning",1.299,-2.035,-2.153,82.98,35.67,-0.088
+"Lodestar","S-curve, turning",1.320,-1.502,-1.628,84.79,35.54,-0.091
+"Lodestar","S-curve, turning",1.344,-0.898,-1.028,86.83,35.43,-0.093
+"Lodestar","S-curve, turning",1.367,-0.311,-0.439,88.83,35.31,-0.091
+"Lodestar","S-curve, turning",1.392,0.294,0.177,90.90,35.20,-0.082
+"Lodestar","S-curve, turning",1.413,0.806,0.709,92.67,35.12,-0.069
+"Lodestar","S-curve, turning",1.435,1.351,1.280,94.57,35.02,-0.049
+"Lodestar","S-curve, turning",1.458,1.903,1.865,96.50,34.96,-0.023
+"Lodestar","S-curve, turning",1.485,2.538,2.538,98.74,34.88,0.008
+"Lodestar","S-curve, turning",1.511,3.165,3.193,100.95,34.90,0.037
+"Lodestar","S-curve, turning",1.532,3.691,3.730,102.77,34.98,0.055
+"Lodestar","S-curve, turning",1.557,4.298,4.337,104.86,35.08,0.070
+"Lodestar","S-curve, turning",1.586,5.029,5.048,107.34,35.31,0.081
+"Lodestar","S-curve, turning",1.617,5.846,5.812,110.03,35.75,0.080
+"Lodestar","S-curve, turning",1.638,6.394,6.304,111.77,36.09,0.070
+"Lodestar","S-curve, turning",1.663,7.078,6.900,113.90,36.44,0.053
+"Lodestar","S-curve, turning",1.684,7.678,7.410,115.76,36.81,0.035
+"Lodestar","S-curve, turning",1.711,8.449,8.047,118.12,37.27,0.010
+"Lodestar","S-curve, turning",1.736,9.162,8.624,120.30,37.56,-0.012
+"Lodestar","S-curve, turning",1.758,9.825,9.150,122.33,37.65,-0.030
+"Lodestar","S-curve, turning",1.782,10.524,9.692,124.47,37.62,-0.047
+"Lodestar","S-curve, turning",1.808,11.318,10.292,126.88,37.44,-0.064
+"Lodestar","S-curve, turning",1.834,12.099,10.867,129.24,37.18,-0.078
+"Lodestar","S-curve, turning",1.859,12.838,11.393,131.46,36.82,-0.089
+"Lodestar","S-curve, turning",1.882,13.547,11.883,133.56,36.50,-0.099
+"Lodestar","S-curve, turning",1.904,14.211,12.327,135.51,36.18,-0.107
+"Lodestar","S-curve, turning",1.928,14.936,12.796,137.61,35.83,-0.114
+"Lodestar","S-curve, turning",1.950,15.601,13.212,139.52,35.48,-0.120
+"Lodestar","S-curve, turning",1.975,16.357,13.666,141.68,35.05,-0.127
+"Lodestar","S-curve, turning",1.997,17.007,14.039,143.53,34.68,-0.135
+"Lodestar","S-curve, turning",2.017,17.629,14.378,145.30,34.40,-0.146
+"Lodestar","S-curve, turning",2.038,18.251,14.704,147.06,34.20,-0.158
+"Lodestar","S-curve, turning",2.063,19.014,15.087,149.20,34.04,-0.171
+"Lodestar","S-curve, turning",2.083,19.641,15.389,150.94,33.94,-0.182
+"Lodestar","S-curve, turning",2.109,20.442,15.757,153.14,33.86,-0.194
+"Lodestar","S-curve, turning",2.132,21.140,16.062,155.02,33.85,-0.205
+"Lodestar","S-curve, turning",2.157,21.922,16.388,157.09,33.88,-0.215
+"Lodestar","S-curve, turning",2.183,22.738,16.721,159.23,33.99,-0.213
+"Lodestar","S-curve, turning",2.205,23.449,17.008,161.05,34.14,-0.200
+"Lodestar","S-curve, turning",2.237,24.455,17.400,163.54,34.47,-0.169
+"Lodestar","S-curve, turning",2.257,25.105,17.641,165.07,34.79,-0.146
+"Lodestar","S-curve, turning",2.278,25.798,17.884,166.63,35.22,-0.123
+"Lodestar","S-curve, turning",2.303,26.644,18.156,168.42,35.91,-0.100
+"Lodestar","S-curve, turning",2.326,27.448,18.385,169.97,36.73,-0.090
+"Lodestar","S-curve, turning",2.350,28.314,18.603,171.48,37.71,-0.089
+"Lodestar","S-curve, turning",2.376,29.268,18.811,172.97,38.90,-0.099
+"Lodestar","S-curve, turning",2.397,30.082,18.967,174.09,39.98,-0.111
+"Lodestar","S-curve, turning",2.420,31.024,19.124,175.23,41.30,-0.129
+"Lodestar","S-curve, turning",2.442,31.936,19.257,176.19,42.31,-0.147
+"Lodestar","S-curve, turning",2.465,32.903,19.377,177.05,42.22,-0.166
+"Lodestar","S-curve, turning",2.487,33.816,19.473,177.71,41.10,-0.184
+"Lodestar","S-curve, turning",2.513,34.832,19.563,178.30,38.86,-0.200
+"Lodestar","S-curve, turning",2.535,35.675,19.624,178.67,36.21,-0.211
+"Lodestar","S-curve, turning",2.558,36.469,19.670,178.93,32.91,-0.222
+"Lodestar","S-curve, turning",2.581,37.179,19.701,179.10,28.90,-0.230
+"Lodestar","S-curve, turning",2.604,37.781,19.721,179.21,24.83,-0.236
+"Lodestar","S-curve, turning",2.630,38.367,19.736,179.30,20.41,-0.241
+"Lodestar","S-curve, turning",2.652,38.776,19.745,179.36,16.84,-0.243
+"Lodestar","S-curve, turning",2.674,39.112,19.752,179.41,13.28,-0.242
+"Lodestar","S-curve, turning",2.696,39.373,19.757,179.46,10.58,-0.240
+"Lodestar","S-curve, turning",2.720,39.595,19.762,179.51,8.03,-0.237
+"Lodestar","S-curve, turning",2.743,39.750,19.766,179.55,5.96,-0.234
+"Lodestar","S-curve, turning",2.766,39.861,19.770,179.58,3.79,-0.230
+"Lodestar","S-curve, turning",2.789,39.930,19.774,179.62,2.37,-0.226
+"Lodestar","S-curve, turning",2.815,39.975,19.781,179.66,1.21,-0.219
+"Lodestar","S-curve, turning",2.840,39.995,19.787,179.70,0.58,-0.213
+"Lodestar","S-curve, turning",2.863,40.004,19.790,179.73,0.29,-0.210
+"Lodestar","S-curve, turning",2.887,40.008,19.792,179.74,0.07,-0.208
+"Lodestar","S-curve, turning",2.912,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",2.937,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",2.959,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",2.982,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.006,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.028,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.052,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.074,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.105,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.128,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.151,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.174,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.199,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.219,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.243,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.265,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.287,40.008,19.792,179.74,0.00,-0.208
+"Lodestar","S-curve, turning",3.312,40.008,19.792,179.74,0.00,-0.208
+"Pedro, best settings","S-curve, turning",0.012,-39.999,-20.000,-0.00,0.49,-0.000
+"Pedro, best settings","S-curve, turning",0.038,-39.921,-20.001,-0.02,5.54,-0.001
+"Pedro, best settings","S-curve, turning",0.063,-39.717,-20.007,-0.04,10.24,-0.008
+"Pedro, best settings","S-curve, turning",0.083,-39.479,-20.018,-0.02,13.43,-0.020
+"Pedro, best settings","S-curve, turning",0.108,-39.108,-20.037,0.07,16.72,-0.043
+"Pedro, best settings","S-curve, turning",0.128,-38.751,-20.051,0.26,18.98,-0.064
+"Pedro, best settings","S-curve, turning",0.154,-38.224,-20.058,0.73,21.52,-0.085
+"Pedro, best settings","S-curve, turning",0.178,-37.679,-20.049,1.35,23.77,-0.095
+"Pedro, best settings","S-curve, turning",0.198,-37.186,-20.029,1.99,25.46,-0.097
+"Pedro, best settings","S-curve, turning",0.220,-36.595,-19.994,2.79,27.11,-0.094
+"Pedro, best settings","S-curve, turning",0.253,-35.685,-19.920,4.15,28.93,-0.082
+"Pedro, best settings","S-curve, turning",0.278,-34.949,-19.844,5.35,30.24,-0.069
+"Pedro, best settings","S-curve, turning",0.302,-34.212,-19.755,6.58,31.60,-0.053
+"Pedro, best settings","S-curve, turning",0.324,-33.510,-19.659,7.75,32.69,-0.037
+"Pedro, best settings","S-curve, turning",0.349,-32.689,-19.533,9.15,33.71,-0.017
+"Pedro, best settings","S-curve, turning",0.372,-31.917,-19.401,10.53,34.47,0.001
+"Pedro, best settings","S-curve, turning",0.394,-31.128,-19.253,11.96,35.32,0.019
+"Pedro, best settings","S-curve, turning",0.416,-30.375,-19.100,13.34,36.05,0.036
+"Pedro, best settings","S-curve, turning",0.438,-29.594,-18.928,14.80,36.65,0.053
+"Pedro, best settings","S-curve, turning",0.459,-28.821,-18.744,16.27,37.23,0.068
+"Pedro, best settings","S-curve, turning",0.484,-27.912,-18.511,18.03,37.85,0.083
+"Pedro, best settings","S-curve, turning",0.517,-26.715,-18.176,20.41,38.54,0.100
+"Pedro, best settings","S-curve, turning",0.541,-25.825,-17.906,22.23,39.01,0.110
+"Pedro, best settings","S-curve, turning",0.564,-24.947,-17.621,24.06,39.47,0.116
+"Pedro, best settings","S-curve, turning",0.587,-24.085,-17.324,25.89,39.79,0.119
+"Pedro, best settings","S-curve, turning",0.620,-22.848,-16.867,28.58,40.14,0.117
+"Pedro, best settings","S-curve, turning",0.645,-21.931,-16.503,30.61,40.38,0.112
+"Pedro, best settings","S-curve, turning",0.676,-20.756,-16.006,33.24,40.57,0.099
+"Pedro, best settings","S-curve, turning",0.697,-19.997,-15.665,34.96,40.59,0.088
+"Pedro, best settings","S-curve, turning",0.721,-19.097,-15.243,37.05,40.59,0.070
+"Pedro, best settings","S-curve, turning",0.745,-18.223,-14.811,39.10,40.60,0.050
+"Pedro, best settings","S-curve, turning",0.768,-17.394,-14.383,41.07,40.53,0.028
+"Pedro, best settings","S-curve, turning",0.791,-16.594,-13.950,43.01,40.37,0.004
+"Pedro, best settings","S-curve, turning",0.816,-15.698,-13.445,45.20,40.29,-0.027
+"Pedro, best settings","S-curve, turning",0.842,-14.814,-12.923,47.37,40.22,-0.059
+"Pedro, best settings","S-curve, turning",0.867,-13.959,-12.396,49.48,40.12,-0.092
+"Pedro, best settings","S-curve, turning",0.891,-13.150,-11.878,51.48,39.96,-0.125
+"Pedro, best settings","S-curve, turning",0.917,-12.288,-11.304,53.66,39.72,-0.162
+"Pedro, best settings","S-curve, turning",0.939,-11.570,-10.808,55.48,39.59,-0.193
+"Pedro, best settings","S-curve, turning",0.959,-10.910,-10.338,57.18,39.40,-0.222
+"Pedro, best settings","S-curve, turning",0.985,-10.088,-9.733,59.31,39.20,-0.258
+"Pedro, best settings","S-curve, turning",1.008,-9.371,-9.189,61.18,39.04,-0.288
+"Pedro, best settings","S-curve, turning",1.031,-8.666,-8.636,63.02,38.84,-0.317
+"Pedro, best settings","S-curve, turning",1.055,-7.943,-8.054,64.94,38.57,-0.346
+"Pedro, best settings","S-curve, turning",1.078,-7.262,-7.489,66.76,38.38,-0.370
+"Pedro, best settings","S-curve, turning",1.101,-6.592,-6.918,68.54,38.20,-0.392
+"Pedro, best settings","S-curve, turning",1.126,-5.890,-6.303,70.42,37.96,-0.411
+"Pedro, best settings","S-curve, turning",1.152,-5.158,-5.646,72.40,37.70,-0.427
+"Pedro, best settings","S-curve, turning",1.182,-4.316,-4.870,74.70,37.37,-0.442
+"Pedro, best settings","S-curve, turning",1.206,-3.665,-4.257,76.50,37.11,-0.451
+"Pedro, best settings","S-curve, turning",1.228,-3.076,-3.696,78.15,36.89,-0.458
+"Pedro, best settings","S-curve, turning",1.250,-2.494,-3.134,79.78,36.68,-0.464
+"Pedro, best settings","S-curve, turning",1.272,-1.917,-2.572,81.40,36.49,-0.469
+"Pedro, best settings","S-curve, turning",1.299,-1.230,-1.896,83.34,36.29,-0.473
+"Pedro, best settings","S-curve, turning",1.320,-0.691,-1.359,84.87,36.12,-0.473
+"Pedro, best settings","S-curve, turning",1.344,-0.081,-0.749,86.63,35.86,-0.472
+"Pedro, best settings","S-curve, turning",1.367,0.510,-0.151,88.35,35.65,-0.467
+"Pedro, best settings","S-curve, turning",1.392,1.119,0.473,90.14,35.56,-0.457
+"Pedro, best settings","S-curve, turning",1.413,1.636,1.009,91.68,35.41,-0.442
+"Pedro, best settings","S-curve, turning",1.435,2.184,1.587,93.31,35.37,-0.419
+"Pedro, best settings","S-curve, turning",1.458,2.738,2.182,94.96,35.34,-0.386
+"Pedro, best settings","S-curve, turning",1.485,3.371,2.871,96.85,35.21,-0.338
+"Pedro, best settings","S-curve, turning",1.511,3.986,3.547,98.71,35.15,-0.282
+"Pedro, best settings","S-curve, turning",1.532,4.494,4.106,100.25,35.15,-0.233
+"Pedro, best settings","S-curve, turning",1.557,5.074,4.742,102.00,35.12,-0.173
+"Pedro, best settings","S-curve, turning",1.586,5.765,5.490,104.09,35.15,-0.101
+"Pedro, best settings","S-curve, turning",1.617,6.527,6.297,106.36,35.31,-0.025
+"Pedro, best settings","S-curve, turning",1.638,7.033,6.818,107.84,35.49,0.022
+"Pedro, best settings","S-curve, turning",1.663,7.659,7.447,109.69,35.56,0.076
+"Pedro, best settings","S-curve, turning",1.684,8.207,7.983,111.31,35.84,0.119
+"Pedro, best settings","S-curve, turning",1.711,8.913,8.653,113.35,36.27,0.171
+"Pedro, best settings","S-curve, turning",1.736,9.573,9.258,115.24,36.77,0.213
+"Pedro, best settings","S-curve, turning",1.758,10.198,9.809,117.00,37.18,0.248
+"Pedro, best settings","S-curve, turning",1.782,10.866,10.375,118.89,37.35,0.278
+"Pedro, best settings","S-curve, turning",1.808,11.636,10.996,121.05,37.23,0.303
+"Pedro, best settings","S-curve, turning",1.834,12.404,11.579,123.18,36.87,0.316
+"Pedro, best settings","S-curve, turning",1.859,13.132,12.100,125.22,36.32,0.317
+"Pedro, best settings","S-curve, turning",1.882,13.838,12.574,127.13,36.03,0.306
+"Pedro, best settings","S-curve, turning",1.904,14.507,12.993,128.88,35.77,0.285
+"Pedro, best settings","S-curve, turning",1.928,15.244,13.425,130.73,35.44,0.250
+"Pedro, best settings","S-curve, turning",1.950,15.926,13.797,132.39,35.14,0.208
+"Pedro, best settings","S-curve, turning",1.975,16.706,14.192,134.24,34.87,0.149
+"Pedro, best settings","S-curve, turning",1.997,17.381,14.512,135.84,34.59,0.092
+"Pedro, best settings","S-curve, turning",2.017,18.028,14.801,137.34,34.56,0.033
+"Pedro, best settings","S-curve, turning",2.038,18.680,15.078,138.79,34.58,-0.027
+"Pedro, best settings","S-curve, turning",2.063,19.483,15.402,140.50,34.67,-0.100
+"Pedro, best settings","S-curve, turning",2.083,20.146,15.660,141.86,34.72,-0.157
+"Pedro, best settings","S-curve, turning",2.109,20.992,15.974,143.56,34.71,-0.225
+"Pedro, best settings","S-curve, turning",2.132,21.728,16.234,145.02,34.69,-0.281
+"Pedro, best settings","S-curve, turning",2.157,22.550,16.511,146.62,34.70,-0.339
+"Pedro, best settings","S-curve, turning",2.183,23.409,16.788,148.28,34.73,-0.391
+"Pedro, best settings","S-curve, turning",2.205,24.156,17.019,149.70,34.78,-0.430
+"Pedro, best settings","S-curve, turning",2.237,25.207,17.334,151.68,34.88,-0.470
+"Pedro, best settings","S-curve, turning",2.257,25.876,17.532,152.92,34.96,-0.482
+"Pedro, best settings","S-curve, turning",2.278,26.581,17.740,154.22,35.05,-0.483
+"Pedro, best settings","S-curve, turning",2.303,27.423,17.987,155.76,35.13,-0.469
+"Pedro, best settings","S-curve, turning",2.326,28.200,18.211,157.19,35.14,-0.443
+"Pedro, best settings","S-curve, turning",2.350,29.013,18.440,158.69,35.29,-0.407
+"Pedro, best settings","S-curve, turning",2.376,29.886,18.672,160.25,35.54,-0.362
+"Pedro, best settings","S-curve, turning",2.397,30.612,18.854,161.53,35.76,-0.321
+"Pedro, best settings","S-curve, turning",2.420,31.432,19.046,162.98,35.92,-0.274
+"Pedro, best settings","S-curve, turning",2.442,32.208,19.214,164.33,36.27,-0.230
+"Pedro, best settings","S-curve, turning",2.465,33.031,19.377,165.75,36.68,-0.183
+"Pedro, best settings","S-curve, turning",2.487,33.830,19.520,167.11,37.15,-0.139
+"Pedro, best settings","S-curve, turning",2.513,34.772,19.669,168.71,37.57,-0.089
+"Pedro, best settings","S-curve, turning",2.535,35.603,19.785,170.17,36.08,-0.045
+"Pedro, best settings","S-curve, turning",2.558,36.376,19.893,171.71,31.84,0.007
+"Pedro, best settings","S-curve, turning",2.581,37.052,19.982,173.15,27.58,0.057
+"Pedro, best settings","S-curve, turning",2.604,37.624,20.050,174.39,23.75,0.098
+"Pedro, best settings","S-curve, turning",2.630,38.217,20.118,175.69,22.29,0.145
+"Pedro, best settings","S-curve, turning",2.652,38.668,20.168,176.65,18.87,0.183
+"Pedro, best settings","S-curve, turning",2.674,39.048,20.203,177.41,15.24,0.210
+"Pedro, best settings","S-curve, turning",2.696,39.347,20.222,177.95,12.13,0.226
+"Pedro, best settings","S-curve, turning",2.720,39.602,20.230,178.38,9.23,0.232
+"Pedro, best settings","S-curve, turning",2.743,39.782,20.228,178.69,6.94,0.228
+"Pedro, best settings","S-curve, turning",2.766,39.918,20.217,178.93,4.98,0.217
+"Pedro, best settings","S-curve, turning",2.789,40.011,20.200,179.11,3.37,0.200
+"Pedro, best settings","S-curve, turning",2.815,40.076,20.176,179.27,2.06,0.176
+"Pedro, best settings","S-curve, turning",2.840,40.110,20.154,179.36,1.23,0.154
+"Pedro, best settings","S-curve, turning",2.863,40.124,20.136,179.42,0.80,0.136
+"Pedro, best settings","S-curve, turning",2.887,40.129,20.121,179.46,0.56,0.121
+"Pedro, best settings","S-curve, turning",2.912,40.128,20.109,179.50,0.43,0.109
+"Pedro, best settings","S-curve, turning",2.937,40.126,20.099,179.54,0.40,0.099
+"Pedro, best settings","S-curve, turning",2.959,40.123,20.091,179.57,0.39,0.091
+"Pedro, best settings","S-curve, turning",2.982,40.118,20.083,179.58,0.38,0.083
+"Pedro, best settings","S-curve, turning",3.006,40.114,20.076,179.60,0.36,0.076
+"Pedro, best settings","S-curve, turning",3.028,40.109,20.070,179.60,0.34,0.070
+"Pedro, best settings","S-curve, turning",3.052,40.103,20.064,179.61,0.33,0.064
+"Pedro, best settings","S-curve, turning",3.074,40.098,20.059,179.61,0.30,0.059
+"Pedro, best settings","S-curve, turning",3.105,40.092,20.053,179.61,0.27,0.053
+"Pedro, best settings","S-curve, turning",3.128,40.089,20.048,179.62,0.25,0.048
+"Pedro, best settings","S-curve, turning",3.151,40.085,20.044,179.62,0.23,0.044
+"Pedro, best settings","S-curve, turning",3.174,40.082,20.039,179.63,0.22,0.039
+"Pedro, best settings","S-curve, turning",3.199,40.079,20.035,179.64,0.22,0.035
+"Pedro, best settings","S-curve, turning",3.219,40.077,20.031,179.65,0.20,0.031
+"Pedro, best settings","S-curve, turning",3.243,40.075,20.028,179.66,0.17,0.028
+"Pedro, best settings","S-curve, turning",3.265,40.072,20.025,179.66,0.16,0.025
+"Pedro, best settings","S-curve, turning",3.287,40.070,20.023,179.66,0.14,0.023
+"Pedro, best settings","S-curve, turning",3.312,40.067,20.020,179.66,0.14,0.020
+"Pedro, best settings","S-curve, turning",3.333,40.065,20.018,179.66,0.13,0.018

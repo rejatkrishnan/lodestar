@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 358" width="760" height="358" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="How far the robot strays from its path">
+<rect width="760" height="358" fill="#ffffff"/>
+<text x="20.0" y="30.0" font-size="17" fill="#191919" text-anchor="start" font-weight="600">How far the robot strays from its path</text>
+<text x="20.0" y="50.0" font-size="13" fill="#666666" text-anchor="start">Furthest point of each drive, inches, averaged. Simulation: 9 routes on 40 days (5 for the first group).</text>
+<rect x="20.0" y="66" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="38.0" y="76.5" font-size="13" fill="#191919" text-anchor="start">Lodestar</text>
+<rect x="121.6" y="66" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="139.6" y="76.5" font-size="13" fill="#191919" text-anchor="start">Pedro Pathing 3.0.2, best settings we found</text>
+<line x1="168.0" y1="94" x2="168.0" y2="318.0" stroke="#b8b8b8"/>
+<text x="168.0" y="335.0" font-size="12" fill="#666666" text-anchor="middle">0.0</text>
+<line x1="311.9" y1="94" x2="311.9" y2="318.0" stroke="#e8e8e8"/>
+<text x="311.9" y="335.0" font-size="12" fill="#666666" text-anchor="middle">0.5</text>
+<line x1="455.8" y1="94" x2="455.8" y2="318.0" stroke="#e8e8e8"/>
+<text x="455.8" y="335.0" font-size="12" fill="#666666" text-anchor="middle">1.0</text>
+<line x1="599.7" y1="94" x2="599.7" y2="318.0" stroke="#e8e8e8"/>
+<text x="599.7" y="335.0" font-size="12" fill="#666666" text-anchor="middle">1.5</text>
+<text x="740.0" y="335.0" font-size="12" fill="#666666" text-anchor="end">inches</text>
+<text x="156.0" y="125.0" font-size="13" fill="#191919" text-anchor="end">As it was tuned</text>
+<path d="M168 104.0h23.2a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-23.2z" fill="#257de0"/>
+<text x="202.2" y="116.0" font-size="12" fill="#191919" text-anchor="start">0.09</text>
+<path d="M168 121.0h159.0a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-159.0z" fill="#f47230"/>
+<text x="338.0" y="133.0" font-size="12" fill="#191919" text-anchor="start">0.57</text>
+<text x="156.0" y="181.0" font-size="13" fill="#191919" text-anchor="end">Normal match day</text>
+<path d="M168 160.0h31.9a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-31.9z" fill="#257de0"/>
+<text x="210.9" y="172.0" font-size="12" fill="#191919" text-anchor="start">0.12</text>
+<path d="M168 177.0h157.1a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-157.1z" fill="#f47230"/>
+<text x="336.1" y="189.0" font-size="12" fill="#191919" text-anchor="start">0.56</text>
+<text x="156.0" y="237.0" font-size="13" fill="#191919" text-anchor="end">Shoved on the way</text>
+<path d="M168 216.0h504.0a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-504.0z" fill="#257de0"/>
+<text x="683.0" y="228.0" font-size="12" fill="#191919" text-anchor="start">1.76</text>
+<path d="M168 233.0h496.1a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-496.1z" fill="#f47230"/>
+<text x="675.1" y="245.0" font-size="12" fill="#191919" text-anchor="start">1.74</text>
+<text x="156.0" y="293.0" font-size="13" fill="#191919" text-anchor="end">Rough day</text>
+<path d="M168 272.0h40.5a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-40.5z" fill="#257de0"/>
+<text x="219.5" y="284.0" font-size="12" fill="#191919" text-anchor="start">0.15</text>
+<path d="M168 289.0h142.5a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-142.5z" fill="#f47230"/>
+<text x="321.5" y="301.0" font-size="12" fill="#191919" text-anchor="start">0.51</text>
+</svg>

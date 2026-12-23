@@ -5,8 +5,10 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Races Lodestar against Pedro Pathing on the same routes with the same simulated robots. */
 public final class Benchmark {
@@ -30,6 +32,9 @@ public final class Benchmark {
         pedro = new PedroDriver(new World(World.Kind.AS_TUNED, 1), lodestar.calibration);
         System.out.printf("Pedro Pathing's Foresight Tuner took %.0f s of robot time: %s%n", pedro.tuningSeconds, pedro.tuned);
     }
+
+    /** All the runs in one kind of conditions, for the two libraries that go in the charts. */
+    private final Map<World.Kind, List<List<Run>>> kept = new EnumMap<>(World.Kind.class);
 
     private interface Driver {
         Run drive(Route route, World world);
@@ -74,19 +79,127 @@ public final class Benchmark {
                 System.out.println(kind);
                 System.out.printf("%-24s %-20s %8s %8s %8s %8s %8s %8s %8s %8s%n",
                         "route", "library", "arrived", "seconds", "furthest", "typical", "past end", "end err", "us/loop", "us/start");
-                table(csv, kind, "Lodestar", lodestar::drive, days);
+                List<Run> ours = table(csv, kind, "Lodestar", lodestar::drive, days);
                 pedro.settings = new PedroDriver.Settings();
                 table(csv, kind, "Pedro, as tuned", pedro::drive, days);
                 pedro.settings = best;
-                table(csv, kind, "Pedro, best settings", pedro::drive, days);
+                List<Run> theirs = table(csv, kind, "Pedro, best settings", pedro::drive, days);
+                kept.put(kind, Arrays.asList(ours, theirs));
             }
         }
+        List<List<Run>> traced = Arrays.asList(new ArrayList<>(), new ArrayList<>());
         try (PrintWriter csv = new PrintWriter(new File(out, "traces.csv"), "UTF-8")) {
             csv.println("library,route,seconds,x,y,heading_deg,speed,off_in");
             for (Route r : routes) {
-                trace(csv, "Lodestar", r, lodestar.drive(r, new World(World.Kind.MATCH_DAY, 100)));
-                trace(csv, "Pedro, best settings", r, pedro.drive(r, new World(World.Kind.MATCH_DAY, 100)));
+                traced.get(0).add(lodestar.drive(r, new World(World.Kind.MATCH_DAY, 100)));
+                traced.get(1).add(pedro.drive(r, new World(World.Kind.MATCH_DAY, 100)));
+                trace(csv, NAMES[0], r, traced.get(0).get(traced.get(0).size() - 1));
+                trace(csv, NAMES[1], r, traced.get(1).get(traced.get(1).size() - 1));
             }
+        }
+        draw(new Charts(out), traced);
+    }
+
+    private static final String[] NAMES = {"Lodestar", "Pedro, best settings"};
+    private static final String[] SHOWN = {"Lodestar", "Pedro Pathing 3.0.2, best settings we found"};
+    private static final String[] COLORS = {Charts.LODESTAR, Charts.PEDRO};
+    private static final String[] DAYS_SHOWN = {"As it was tuned", "Normal match day", "Shoved on the way", "Rough day"};
+
+    private interface Number {
+        double of(Run r);
+    }
+
+    private double[][] averages(Number number) {
+        double[][] v = new double[World.Kind.values().length][2];
+        for (World.Kind k : World.Kind.values()) {
+            for (int i = 0; i < 2; i++) {
+                for (Run r : kept.get(k).get(i)) v[k.ordinal()][i] += number.of(r) / kept.get(k).get(i).size();
+            }
+        }
+        return v;
+    }
+
+    private void draw(Charts c, List<List<Run>> traced) throws IOException {
+        c.bars("off-the-path.svg", "How far the robot strays from its path",
+                "Furthest point of each drive, inches, averaged. Simulation: 9 routes on 40 days (5 for the first group).",
+                DAYS_SHOWN, SHOWN, averages(r -> r.furthest), "inches");
+        c.bars("past-the-end.svg", "How far the robot slides past the end",
+                "Inches, averaged. Simulation: 9 routes on 40 days (5 for the first group).",
+                DAYS_SHOWN, SHOWN, averages(r -> r.overshoot), "inches");
+        c.bars("stopping-place.svg", "How far from the end the robot stops",
+                "Inches, half a second after arriving, averaged. Simulation: 9 routes on 40 days (5 for the first group).",
+                DAYS_SHOWN, SHOWN, averages(r -> r.endInches), "inches");
+        c.bars("time.svg", "Seconds to arrive and stay there",
+                "Average of the 9 routes. Simulation: 40 days (5 for the first group).",
+                DAYS_SHOWN, SHOWN, averages(r -> r.time), "seconds");
+
+        Charts.Line[] every = new Charts.Line[2], push = new Charts.Line[2], along = new Charts.Line[2];
+        Charts.Line[] map = new Charts.Line[2];
+        for (int i = 0; i < 2; i++) {
+            List<Run> runs = kept.get(World.Kind.MATCH_DAY).get(i);
+            double[] far = runs.stream().mapToDouble(r -> r.furthest).sorted().toArray();
+            List<double[]> p = new ArrayList<>();
+            p.add(new double[] {0, 0});
+            for (int k = 0; k < far.length; k++) p.add(new double[] {far[k], 100.0 * (k + 1) / far.length});
+            p.add(new double[] {2, 100});
+            every[i] = new Charts.Line(SHOWN[i], COLORS[i], p);
+
+            // Average distance from the line after a push. A drive that has ended stays where it was.
+            List<double[]> after = new ArrayList<>();
+            List<Run> pushed = kept.get(World.Kind.PUSHED).get(i);
+            for (double t = 0; t <= 0.8; t += 0.02) {
+                double sum = 0;
+                for (Run r : pushed) {
+                    double last = 0;
+                    for (double[] a : r.afterPush) {
+                        if (a[0] > t) break;
+                        last = a[1];
+                    }
+                    sum += last;
+                }
+                after.add(new double[] {t, sum / pushed.size()});
+            }
+            push[i] = new Charts.Line(SHOWN[i], COLORS[i], after);
+
+            List<double[]> off = new ArrayList<>();
+            for (double[] t : traced.get(i).get(1).trace) if (t[6] < routes.get(1).lodestar.length() - 0.5) off.add(new double[] {t[6], Math.abs(t[5])});
+            along[i] = new Charts.Line(SHOWN[i], COLORS[i], off);
+            List<double[]> trail = new ArrayList<>();
+            for (int r = 0; r < 4; r++) {
+                for (double[] t : traced.get(i).get(r).trace) trail.add(new double[] {t[0], t[1]});
+                trail.add(null);
+            }
+            map[i] = new Charts.Line(SHOWN[i], COLORS[i], trail);
+        }
+        c.lines("every-drive.svg", "Repeatable: share of drives that stayed this close to the path",
+                "Simulation: all 360 drives of a normal match day for each library.",
+                "furthest distance from the path, inches", "% of drives", 2, 100, every);
+        c.lines("after-a-shove.svg", "Getting back on the path after a shove",
+                "Average of 360 drives. Another robot adds 25 in/s sideways at time 0. Simulation.",
+                "seconds after the shove", "inches from the path", 0.8, 2, push);
+        c.lines("along-one-route.svg", "One BIOBUZZ drive: launching spot to loading zone",
+                "Distance from the path all the way along the route, 107 inches with two bends and a quarter turn. Simulation.",
+                "inches along the route", "inches from the path", 100, 1.6, along);
+        List<double[]> plan = new ArrayList<>();
+        for (int r = 0; r < 4; r++) {
+            for (double s = 0; s <= 1; s += 0.01) {
+                io.github.rejatkrishnan.lodestar.geometry.Pose p = routes.get(r).lodestar.poseAt(s);
+                plan.add(new double[] {p.x, p.y});
+            }
+            plan.add(null);
+        }
+        c.map("biobuzz-routes.svg", "The four BIOBUZZ routes, seen from above",
+                "Dashed: the path. Lines: where the middle of each robot really went. Simulation, one normal match day.", plan, map);
+
+        Charts.Line without = new Charts.Line("Lodestar, odometry only", Charts.OTHER, CameraTrial.average(lodestar.calibration, false, 20));
+        Charts.Line with = new Charts.Line("Lodestar with a webcam", Charts.LODESTAR, CameraTrial.average(lodestar.calibration, true, 20));
+        c.lines("camera.svg", "What the camera is for: finding itself again after a hit",
+                "Position error. At 15 s the robot is moved 3.7 in unnoticed. At 20 s the HIVE tips. Simulation, average of 20.",
+                "seconds", "inches between where it is and where it thinks it is", CameraTrial.SECONDS, 5, with, without);
+        System.out.println();
+        for (double t : new double[] {5, 14.9, 15.5, 17, 19, 21, 25, 31}) {
+            System.out.printf("Position error at %4.1f s: %.2f in with a webcam, %.2f in without%n",
+                    t, with.points.get((int) (t * 10))[1], without.points.get((int) (t * 10))[1]);
         }
     }
 
@@ -97,7 +210,7 @@ public final class Benchmark {
         }
     }
 
-    private void table(PrintWriter csv, World.Kind kind, String library, Driver driver, int days) {
+    private List<Run> table(PrintWriter csv, World.Kind kind, String library, Driver driver, int days) {
         List<Run> all = new ArrayList<>();
         for (Route r : routes) {
             Run[] runs = race(driver, r, kind, days);
@@ -111,6 +224,7 @@ public final class Benchmark {
             all.addAll(Arrays.asList(runs));
         }
         print("ALL ROUTES", library, all.toArray(new Run[0]));
+        return all;
     }
 
     private static void print(String name, String library, Run[] runs) {

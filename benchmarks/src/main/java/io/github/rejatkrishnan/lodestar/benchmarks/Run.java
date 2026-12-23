@@ -24,6 +24,7 @@ final class Run {
     private int count;
     private double inSince = -1;
     private boolean bumped;
+    private double bumpedAt;
 
     /** Seconds until the robot was at the end and stayed. It is {@link #LONGEST} if it never was. */
     double time = LONGEST;
@@ -38,8 +39,11 @@ final class Run {
     /** Computer time used by the library itself: for one ordinary loop, and to start the path. */
     double loopMicros, startMicros;
 
-    /** x, y, heading, speed and time, every 20 ms, for drawing. */
+    /** x, y, heading, speed, time, inches from the line and inches along it, every 20 ms, for drawing. */
     final List<double[]> trace = new ArrayList<>();
+
+    /** Seconds after the push and inches from the line, once per loop. */
+    final List<double[]> afterPush = new ArrayList<>();
 
     Run(World world, Path path) {
         this.world = world;
@@ -55,9 +59,11 @@ final class Run {
         along = path.closest(p.x, p.y, along, at);
         if (world.pushed && !bumped && along > 0.4 * path.length()) {
             bumped = true;
+            bumpedAt = t;
             world.hardware.sim.bump(-at.ty * PUSH, at.tx * PUSH, 0.6);
         }
         double off = (p.x - at.x) * -at.ty + (p.y - at.y) * at.tx;
+        if (bumped) afterPush.add(new double[] {t - bumpedAt, Math.abs(off)});
         if (along < path.length() - 0.5) {
             furthest = Math.max(furthest, Math.abs(off));
             squares += off * off;
@@ -66,7 +72,7 @@ final class Run {
             overshoot = Math.max(overshoot, (p.x - path.end().x) * at.tx + (p.y - path.end().y) * at.ty);
         }
         if (trace.isEmpty() || t - trace.get(trace.size() - 1)[4] >= 0.02) {
-            trace.add(new double[] {p.x, p.y, p.heading, speed, t, off});
+            trace.add(new double[] {p.x, p.y, p.heading, speed, t, off, along});
         }
         endInches = p.distanceTo(path.end());
         endDegrees = Math.abs(p.headingErrorDegrees(path.end()));

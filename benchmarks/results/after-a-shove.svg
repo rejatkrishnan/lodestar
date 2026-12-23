@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Getting back on the path after a shove">
+<rect width="760" height="400" fill="#ffffff"/>
+<text x="20.0" y="30.0" font-size="17" fill="#191919" text-anchor="start" font-weight="600">Getting back on the path after a shove</text>
+<text x="20.0" y="50.0" font-size="13" fill="#666666" text-anchor="start">Average of 360 drives. Another robot adds 25 in/s sideways at time 0. Simulation.</text>
+<rect x="20.0" y="66" width="12" height="12" rx="3" fill="#257de0"/>
+<text x="38.0" y="76.5" font-size="13" fill="#191919" text-anchor="start">Lodestar</text>
+<rect x="121.6" y="66" width="12" height="12" rx="3" fill="#f47230"/>
+<text x="139.6" y="76.5" font-size="13" fill="#191919" text-anchor="start">Pedro Pathing 3.0.2, best settings we found</text>
+<line x1="58" y1="346.0" x2="732" y2="346.0" stroke="#b8b8b8"/>
+<text x="50.0" y="350.0" font-size="12" fill="#666666" text-anchor="end">0.0</text>
+<line x1="58" y1="286.5" x2="732" y2="286.5" stroke="#e8e8e8"/>
+<text x="50.0" y="290.5" font-size="12" fill="#666666" text-anchor="end">0.5</text>
+<line x1="58" y1="227.0" x2="732" y2="227.0" stroke="#e8e8e8"/>
+<text x="50.0" y="231.0" font-size="12" fill="#666666" text-anchor="end">1.0</text>
+<line x1="58" y1="167.5" x2="732" y2="167.5" stroke="#e8e8e8"/>
+<text x="50.0" y="171.5" font-size="12" fill="#666666" text-anchor="end">1.5</text>
+<line x1="58" y1="108.0" x2="732" y2="108.0" stroke="#e8e8e8"/>
+<text x="50.0" y="112.0" font-size="12" fill="#666666" text-anchor="end">2.0</text>
+<text x="58.0" y="364.0" font-size="12" fill="#666666" text-anchor="middle">0.0</text>
+<text x="226.5" y="364.0" font-size="12" fill="#666666" text-anchor="middle">0.2</text>
+<text x="395.0" y="364.0" font-size="12" fill="#666666" text-anchor="middle">0.4</text>
+<text x="563.5" y="364.0" font-size="12" fill="#666666" text-anchor="middle">0.6</text>
+<text x="732.0" y="364.0" font-size="12" fill="#666666" text-anchor="middle">0.8</text>
+<text x="58.0" y="96.0" font-size="12" fill="#666666" text-anchor="start">inches from the path</text>
+<text x="732.0" y="384.0" font-size="12" fill="#666666" text-anchor="end">seconds after the shove</text>
+<path d="M58.0 312.9L74.9 287.7L91.7 242.8L108.6 205.1L125.4 177.7L142.3 157.9L159.1 145.8L176.0 141.2L192.8 143.0L209.7 150.3L226.5 160.5L243.3 173.7L260.2 187.1L277.0 200.7L293.9 214.0L310.8 226.4L327.6 238.0L344.5 249.7L361.3 259.3L378.2 269.1L395.0 277.8L411.9 285.6L428.7 292.9L445.6 299.7L462.4 305.1L479.3 308.8L496.1 310.7L513.0 311.6L529.8 312.3L546.7 313.2L563.5 313.8L580.4 313.7L597.2 312.9L614.1 311.4L630.9 310.5L647.8 309.8L664.6 309.4L681.5 309.6L698.3 310.0L715.2 310.6" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M58.0 341.4L74.9 308.4L91.7 260.4L108.6 221.6L125.4 191.7L142.3 169.7L159.1 154.7L176.0 146.6L192.8 145.5L209.7 150.4L226.5 159.3L243.3 172.3L260.2 186.9L277.0 203.6L293.9 220.1L310.8 235.4L327.6 250.2L344.5 264.6L361.3 277.4L378.2 289.4L395.0 299.6L411.9 308.4L428.7 315.7L445.6 321.9L462.4 327.0L479.3 330.9L496.1 334.2L513.0 336.8L529.8 338.5L546.7 339.6L563.5 340.2L580.4 340.3L597.2 340.2L614.1 340.0L630.9 339.7L647.8 339.6L664.6 339.5L681.5 339.4L698.3 339.3L715.2 339.3" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

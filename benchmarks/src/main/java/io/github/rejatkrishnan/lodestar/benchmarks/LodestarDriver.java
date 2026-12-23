@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar.benchmarks;
 
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
 
@@ -12,11 +13,8 @@ final class LodestarDriver {
             motors("fl", "fr", "bl", "br");
             pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
             noDashboard();
-            adjust.accept(tuning());
         }
     }
-
-    static java.util.function.Consumer<io.github.rejatkrishnan.lodestar.control.Tuning> adjust = t -> {};
 
     final RobotCalibration calibration;
     double tuningSeconds;
@@ -42,7 +40,7 @@ final class LodestarDriver {
             robot.loop();
             world.advance();
         }
-        io.github.rejatkrishnan.lodestar.command.Command follow = robot.drive.follow(route.lodestar); // during INIT
+        Command follow = robot.drive.follow(route.lodestar); // during INIT
         Run run = new Run(world, route.lodestar);
         long before = System.nanoTime();
         robot.run(follow);
