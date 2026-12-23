@@ -55,6 +55,11 @@ public final class SimCamera implements TagCamera {
         this.random = new Random(seed);
     }
 
+    /** Where the camera really is, which the robot's code does not know. */
+    public CameraMount trueMount() {
+        return trueMount;
+    }
+
     /** Takes pictures when it is time. */
     public void advance() {
         double now = sim.seconds();

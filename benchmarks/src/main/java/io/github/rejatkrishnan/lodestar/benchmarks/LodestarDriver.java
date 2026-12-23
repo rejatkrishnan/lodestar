@@ -42,12 +42,23 @@ final class LodestarDriver {
             robot.loop();
             world.advance();
         }
-        robot.run(robot.drive.follow(route.lodestar));
+        io.github.rejatkrishnan.lodestar.command.Command follow = robot.drive.follow(route.lodestar); // during INIT
         Run run = new Run(world, route.lodestar);
-        do {
-            robot.loop();
+        long before = System.nanoTime();
+        robot.run(follow);
+        robot.loop();
+        run.startMicros = (System.nanoTime() - before) / 1e3;
+        long busy = 0;
+        int loops = 0;
+        while (true) {
             world.advance();
-        } while (run.look());
+            if (!run.look()) break;
+            before = System.nanoTime();
+            robot.loop();
+            busy += System.nanoTime() - before;
+            loops++;
+        }
+        run.loopMicros = busy / 1e3 / loops;
         robot.close();
         return run;
     }

@@ -125,6 +125,7 @@ public final class Drive {
      */
     public Command follow(Path path) {
         if (planned.size() < 60) planned.add(path);
+        follower.getReady(path, voltage()); // so that nothing slow is left to do when the match starts
         return new FollowCommand(() -> path, path.events()).named("follow " + path);
     }
 

@@ -218,16 +218,26 @@ final class PedroDriver {
         Follower follower = new Follower(pinpoint, mecanum, algorithm());
         follower.setPose(new com.pedropathing.math.Pose(from.x, from.y, from.heading));
         for (int i = 0; i < 10; i++) follower.update(0.01);
-        follower.follow(route.pedro);
         Run run = new Run(world, route.lodestar);
         double last = world.seconds();
         pinpoint.timePasses = false;
-        do {
-            double now = world.seconds();
-            follower.update(now - last);
-            last = now;
+        long before = System.nanoTime();
+        follower.follow(route.pedro);
+        follower.update(0);
+        run.startMicros = (System.nanoTime() - before) / 1e3;
+        long busy = 0;
+        int loops = 0;
+        while (true) {
             world.advance();
-        } while (run.look());
+            if (!run.look()) break;
+            double now = world.seconds();
+            before = System.nanoTime();
+            follower.update(now - last);
+            busy += System.nanoTime() - before;
+            loops++;
+            last = now;
+        }
+        run.loopMicros = busy / 1e3 / loops;
         mecanum.stop();
         return run;
     }

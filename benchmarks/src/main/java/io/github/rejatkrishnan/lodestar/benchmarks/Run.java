@@ -35,6 +35,9 @@ final class Run {
     /** Inches past the end, and where it stood half a second after arriving. */
     double overshoot, endInches, endDegrees;
 
+    /** Computer time used by the library itself: for one ordinary loop, and to start the path. */
+    double loopMicros, startMicros;
+
     /** x, y, heading, speed and time, every 20 ms, for drawing. */
     final List<double[]> trace = new ArrayList<>();
 

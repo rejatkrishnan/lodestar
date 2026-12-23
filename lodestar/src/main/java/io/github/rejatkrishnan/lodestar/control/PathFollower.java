@@ -5,6 +5,8 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.path.PathSample;
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 /**
  * Drives the robot along a {@link Path} and holds it at the end.
@@ -57,11 +59,35 @@ public final class PathFollower {
         this.solver = new WheelSolver(model);
     }
 
+    /** Speed plans for one path. */
+    private static final class Plans {
+        SpeedPlan slippery, grippy;
+        double volts, stopping;
+    }
+
+    private final Map<Path, Plans> prepared = new IdentityHashMap<>();
+
+    private Plans prepare(Path newPath, double volts) {
+        Plans p = prepared.get(newPath);
+        double plan = planningVolts(volts);
+        // A small change in battery voltage changes the plan very little.
+        if (p != null && Math.abs(p.volts - plan) < 0.8 && p.stopping == tuning.stoppingGain()) return p;
+        if (prepared.size() > 100) prepared.clear();
+        p = new Plans();
+        p.volts = plan;
+        p.stopping = tuning.stoppingGain();
+        p.slippery = SpeedPlan.compute(newPath, model, plan, SLIPPERY, p.stopping);
+        p.grippy = SpeedPlan.compute(newPath, model, plan, GRIPPY, p.stopping);
+        prepared.put(newPath, p);
+        return p;
+    }
+
     /** Starts following a path. */
     public void follow(Path newPath, double now, double volts) {
         path = newPath;
-        slippery = SpeedPlan.compute(newPath, model, planningVolts(volts), SLIPPERY, tuning.stoppingGain());
-        grippy = SpeedPlan.compute(newPath, model, planningVolts(volts), GRIPPY, tuning.stoppingGain());
+        Plans plans = prepare(newPath, volts);
+        slippery = plans.slippery;
+        grippy = plans.grippy;
         pushingSince = Double.NaN;
         double share = (Math.max(SLIPPERY, Math.min(GRIPPY, tuning.grip * floor)) - SLIPPERY) / (GRIPPY - SLIPPERY);
         expected = SpeedPlan.estimateSeconds(
@@ -95,6 +121,14 @@ public final class PathFollower {
         path = null;
         finished = true;
         observer.reset();
+    }
+
+    /**
+     * Works out the speeds for a path ahead of time. It takes a few milliseconds on a Control Hub, so it is
+     * best done before the match starts. {@code drive.follow(path)} does this when it is called.
+     */
+    public void getReady(Path newPath, double volts) {
+        prepare(newPath, volts);
     }
 
     /** The battery sags under load, so plan with a little less than it reads. */

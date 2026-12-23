@@ -54,12 +54,14 @@ public final class PoseEstimator {
         double x, y, h; // estimate
         double pxx, pxy, pxh, pyy, pyh, phh; // covariance
         double turnRate, speed;
+        double doubt; // extra variance from this moment on, in square inches
         // Sightings that belong to the moment between this entry and the next.
         TagSighting[] seen = new TagSighting[4];
         int count;
 
         void clear() {
             count = 0;
+            doubt = 0;
         }
     }
 
@@ -77,6 +79,10 @@ public final class PoseEstimator {
     private int disagreements;
     private double disagreeX, disagreeY, disagreeSince;
     private int recoveries;
+
+    // Slow correction: sightings that are believed, but keep pulling the same way.
+    private double pullX, pullY;
+    private double missX, missY; // the latest sighting's disagreement, in the field frame
     private final TagSighting[] recent = new TagSighting[12];
 
     public PoseEstimator() {
@@ -112,6 +118,7 @@ public final class PoseEstimator {
         e.pxy = e.pxh = e.pyh = 0;
         e.turnRate = e.speed = 0;
         disagreements = 0;
+        pullX = pullY = 0;
     }
 
     /** Moves the estimate by however far the odometry has moved. */
@@ -151,8 +158,8 @@ public final class PoseEstimator {
                 + settings.driftPerSecond * settings.driftPerSecond * dt;
         double fx = -dy, fy = dx;
         double pxh = from.pxh + fx * from.phh, pyh = from.pyh + fy * from.phh;
-        to.pxx = from.pxx + 2 * fx * from.pxh + fx * fx * from.phh + qp;
-        to.pyy = from.pyy + 2 * fy * from.pyh + fy * fy * from.phh + qp;
+        to.pxx = from.pxx + 2 * fx * from.pxh + fx * fx * from.phh + qp + to.doubt;
+        to.pyy = from.pyy + 2 * fy * from.pyh + fy * fy * from.phh + qp + to.doubt;
         to.pxy = from.pxy + fy * from.pxh + fx * from.pyh + fx * fy * from.phh;
         to.pxh = pxh;
         to.pyh = pyh;
@@ -189,6 +196,12 @@ public final class PoseEstimator {
         lastAccepted = sighting.time;
         disagreements = Math.max(0, disagreements - 2);
         base.seen[base.count++] = sighting;
+        // Odometry wheels lift off the floor in a hard hit, and then nothing tells the filter that it is
+        // wrong. When every sighting pulls the same way, trust the past less until they stop.
+        pullX += 0.15 * (missX - pullX);
+        pullY += 0.15 * (missY - pullY);
+        double pull = Math.hypot(pullX, pullY), fair = 0.6 + 1.2 * sighting.landmark.uncertainty;
+        if (pull > fair) ring[head].doubt += 0.25 * (pull * pull - fair * fair);
         replay(i);
         return true;
     }
@@ -308,6 +321,11 @@ public final class PoseEstimator {
         double gx = place[0] - e.x, gy = place[1] - e.y;
         double hx = gx * c + gy * s, hy = -gx * s + gy * c;
         double ix = zx - hx, iy = zy - hy;
+        if (!force) {
+            // Seen further ahead than expected means that the robot is further back than it thinks.
+            missX = -(ix * c - iy * s);
+            missY = -(ix * s + iy * c);
+        }
 
         // H = [-R^T | (hy, -hx)]
         double h00 = -c, h01 = -s, h02 = hy;
@@ -391,6 +409,7 @@ public final class PoseEstimator {
         filled = 1;
         now.clear();
         disagreements = 0;
+        pullX = pullY = 0;
         recoveries++;
         return true;
     }

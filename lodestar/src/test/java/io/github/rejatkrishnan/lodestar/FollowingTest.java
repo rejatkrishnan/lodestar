@@ -1,0 +1,107 @@
+package io.github.rejatkrishnan.lodestar;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import io.github.rejatkrishnan.lodestar.command.Commands;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.sim.SimConfig;
+import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import org.junit.Test;
+
+public class FollowingTest {
+    private SimHardware hardware;
+    private TestRobot robot;
+
+    private void begin(SimConfig config, Pose at, boolean camera) {
+        hardware = new SimHardware(config, 5);
+        hardware.saveCalibration(TestRobot.tunedOnce());
+        hardware.place(at);
+        robot = new TestRobot(false, camera);
+        robot.connect(hardware);
+        if (hardware.field != null) Biobuzz.lean(hardware.field, false, false);
+        robot.drive.setPose(at);
+    }
+
+    /** Follows a path and returns how far the robot truly strayed from it, at most. */
+    private double follow(Path path) {
+        robot.run(robot.drive.follow(path));
+        double worst = 0, began = hardware.sim.seconds();
+        do {
+            robot.loop();
+            hardware.advance(0.012);
+            if (robot.drive.follower().distanceRemaining() > 1) {
+                worst = Math.max(worst, Math.abs(robot.drive.follower().positionError()));
+            }
+            assertTrue("took too long", hardware.sim.seconds() - began < 10);
+        } while (!robot.drive.follower().isDone());
+        return worst;
+    }
+
+    private static Path sCurve() {
+        return Path.from(-40, -20, 0).curveTo(0, -20, 0, 0).curveTo(0, 20, 40, 20).turnTo(120).build();
+    }
+
+    @Test
+    public void staysOnTheLine() {
+        begin(new SimConfig(), sCurve().start(), false);
+        assertTrue(follow(sCurve()) < 0.4);
+        assertTrue(hardware.sim.truePose().distanceTo(sCurve().end()) < 0.8);
+        assertEquals(0, hardware.sim.truePose().headingErrorDegrees(sCurve().end()), 2);
+    }
+
+    @Test
+    public void copesWithAHeavyRobotAndATiredBattery() {
+        SimConfig c = new SimConfig();
+        c.mass *= 1.3;
+        c.inertia *= 1.3;
+        c.batteryVolts = 11.8;
+        c.grip = 0.65;
+        begin(c, sCurve().start(), false);
+        assertTrue(follow(sCurve()) < 0.6);
+        assertTrue(hardware.sim.truePose().distanceTo(sCurve().end()) < 1);
+    }
+
+    @Test
+    public void eventsHappenOnTheWay() {
+        begin(new SimConfig(), Pose.of(0, 0, 0), false);
+        double[] at = {-1, -1};
+        Path p = Path.from(0, 0, 0).lineTo(40, 0).doAt(0.5, () -> at[0] = robot.pose().x)
+                .doAt(0.9, Commands.run(() -> at[1] = robot.pose().x)).build();
+        follow(p);
+        assertEquals(20, at[0], 2);
+        assertEquals(36, at[1], 2);
+    }
+
+    @Test
+    public void givesUpWhenBlocked() {
+        SimConfig c = new SimConfig();
+        begin(c, Pose.of(0, 0, 0), false);
+        c.mass = 5000; // like pushing a wall
+        follow(Path.from(0, 0, 0).lineTo(40, 0).build());
+        assertTrue(robot.drive.follower().gaveUp());
+    }
+
+    @Test
+    public void cameraFindsTheRobotAfterAHit() {
+        Pose at = Pose.of(-44, -12.75, 0);
+        begin(new SimConfig(), at, true);
+        hardware.place(new Pose(at.x + 3, at.y - 2, at.heading)); // the odometry wheels saw nothing
+        for (int i = 0; i < 300; i++) {
+            robot.loop();
+            hardware.advance(0.012);
+        }
+        assertTrue(robot.pose().distanceTo(hardware.sim.truePose()) < 1);
+    }
+
+    @Test
+    public void blueIsRedTurnedAround() {
+        Path red = Path.from(60, -12, 180).lineTo(40, -12).build();
+        Path blue = Alliance.BLUE.path(red);
+        assertEquals(-40, blue.end().x, 1e-6);
+        assertEquals(12, blue.end().y, 1e-6);
+        assertEquals(0, Math.abs(Math.toDegrees(blue.end().heading)) % 360, 1e-6);
+    }
+}

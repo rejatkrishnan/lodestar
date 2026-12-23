@@ -67,13 +67,13 @@ public final class Benchmark {
         PedroDriver.Settings best = improvePedro();
         try (PrintWriter csv = new PrintWriter(new File(out, "runs.csv"), "UTF-8")) {
             csv.println("conditions,library,route,day,arrived,seconds,furthest_off_in,typical_off_in,overshoot_in,"
-                    + "end_error_in,end_error_deg");
+                    + "end_error_in,end_error_deg,loop_micros,start_micros");
             for (World.Kind kind : World.Kind.values()) {
                 int days = kind == World.Kind.AS_TUNED ? 5 : DAYS;
                 System.out.println();
                 System.out.println(kind);
-                System.out.printf("%-24s %-20s %8s %8s %8s %8s %8s %8s%n",
-                        "route", "library", "arrived", "seconds", "furthest", "typical", "past end", "end err");
+                System.out.printf("%-24s %-20s %8s %8s %8s %8s %8s %8s %8s %8s%n",
+                        "route", "library", "arrived", "seconds", "furthest", "typical", "past end", "end err", "us/loop", "us/start");
                 table(csv, kind, "Lodestar", lodestar::drive, days);
                 pedro.settings = new PedroDriver.Settings();
                 table(csv, kind, "Pedro, as tuned", pedro::drive, days);
@@ -103,8 +103,9 @@ public final class Benchmark {
             Run[] runs = race(driver, r, kind, days);
             for (int day = 0; day < days; day++) {
                 Run x = runs[day];
-                csv.printf("%s,\"%s\",\"%s\",%d,%b,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f%n", kind, library, r.name, day,
-                        x.arrived, x.time, x.furthest, x.typical, x.overshoot, x.endInches, x.endDegrees);
+                csv.printf("%s,\"%s\",\"%s\",%d,%b,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.1f,%.1f%n", kind, library, r.name, day,
+                        x.arrived, x.time, x.furthest, x.typical, x.overshoot, x.endInches, x.endDegrees,
+                        x.loopMicros, x.startMicros);
             }
             print(r.name, library, runs);
             all.addAll(Arrays.asList(runs));
@@ -113,7 +114,7 @@ public final class Benchmark {
     }
 
     private static void print(String name, String library, Run[] runs) {
-        double arrived = 0, time = 0, furthest = 0, typical = 0, past = 0, end = 0;
+        double arrived = 0, time = 0, furthest = 0, typical = 0, past = 0, end = 0, loop = 0, start = 0;
         for (Run r : runs) {
             arrived += r.arrived ? 1 : 0;
             time += r.time;
@@ -121,9 +122,12 @@ public final class Benchmark {
             typical += r.typical;
             past += r.overshoot;
             end += r.endInches;
+            loop += r.loopMicros;
+            start += r.startMicros;
         }
         int n = runs.length;
-        System.out.printf("%-24s %-20s %7.0f%% %8.2f %8.2f %8.2f %8.2f %8.2f%n", name, library,
-                100 * arrived / n, time / n, furthest / n, typical / n, past / n, end / n);
+        System.out.printf("%-24s %-20s %7.0f%% %8.2f %8.2f %8.2f %8.2f %8.2f %8.1f %8.0f%n", name, library,
+                100 * arrived / n, time / n, furthest / n, typical / n, past / n, end / n,
+                loop / n, start / n);
     }
 }
