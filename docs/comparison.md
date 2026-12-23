@@ -1,8 +1,8 @@
 # Lodestar and Pedro Pathing compared
 
-**In simulation, Lodestar stays 3 to 6 times closer to its path than Pedro Pathing 3.0.2, and arrives 1% to 5% sooner.** On a
-heavy robot with a tired battery and a slippery floor, it slides 0.1 inches past the end where Pedro slides 0.8. After a
-hard shove the two are about equal.
+**In simulation, Lodestar stays 3 to 6 times closer to its path than Pedro Pathing 3.0.2, and arrives up to 5% sooner.** The
+5% is on a heavy robot with a tired battery and a slippery floor. There it slides 0.1 inches past the end where Pedro slides
+0.8. On a normal day the two are equally fast, and after a hard shove they are about equal.
 
 > **This is simulation.** Neither the numbers nor the ranking have been checked on a real robot yet. The simulator was written
 > for Lodestar, too. Everything needed to repeat or challenge the test is in this repository.
@@ -64,7 +64,8 @@ The Pedro column describes the source code of version 3.0.2 and its Quickstart, 
 - **It is proven.** Teams have won matches with it. Lodestar is new.
 - **Speed on a normal day** is the same within 1%.
 - **After a shove**, its best settings stray 1.74 inches and Lodestar 1.77. On the longest BIOBUZZ route Pedro strays 1.8 and
-  Lodestar 2.8, because Lodestar was already using most of its grip for the bend.
+  Lodestar 2.8, because Lodestar was already using most of its grip for the bend. The worst single drive was 2.4 inches for
+  Pedro and 3.4 for Lodestar.
 - **Heading at the end** is a little closer: 0.06 to 0.08 degrees, and 0.06 to 0.12 for Lodestar. Neither would be noticed on a field.
 - **More hardware.** It also drives swerve, and reads SparkFun OTOS and OctoQuad sensors. Lodestar only drives mecanum, with
   the odometry wheels listed in [Setup](setup.md#odometry-wheels).

@@ -14,9 +14,9 @@ All sixteen AprilTags are on the two HIVEs, and the HIVEs tip over. FIRST's note
 Lodestar gets around part of that. A HIVE rests in only two positions, and Lodestar knows where each tag is in both. The
 tag's height gives away which one it is. A tag that fits neither, because its HIVE is swinging, is ignored.
 
-**What to expect:** in simulation this keeps the robot within half an inch, also after a HIVE has tipped and after a hit
-that the odometry missed. Real HIVEs may rest an inch away from the drawings, so check it on your field before you rely
-on it. Your odometry works without a camera too.
+**What to expect:** in simulation the robot knows where it is within 0.2 to 0.6 inches, also after a HIVE has tipped and
+after a hit that the odometry missed. Real HIVEs may rest an inch away from the drawings, so check it on your field before
+you rely on it. Your odometry works without a camera too.
 
 ![Position error with and without a camera, after the robot is moved 3.7 inches](../benchmarks/results/camera.svg)
 

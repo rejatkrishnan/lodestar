@@ -53,6 +53,9 @@ gradlew simulator:run          (Windows)
 ./gradlew simulator:run        (Mac and Linux)
 ```
 
+If the terminal says it cannot find Java, press **Ctrl** twice instead, type `gradle simulator:run` and press Enter. That uses the
+Java inside Android Studio.
+
 Then open <http://localhost:8888>. It is the same dashboard with a few more buttons.
 
 1. Choose an OpMode, press **Init**, then **Start**.
