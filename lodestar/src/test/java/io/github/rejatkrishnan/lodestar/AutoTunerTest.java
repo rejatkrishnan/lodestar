@@ -10,6 +10,8 @@ import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
 import java.io.File;
+import java.util.Locale;
+import java.util.Random;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -70,6 +72,62 @@ public class AutoTunerTest {
         }
         System.out.printf("The auto-tuner moved the robot's center %.1f in from where it started%n", furthest);
         assertTrue("moved " + furthest + " in", furthest < 26);
+    }
+
+    /** Light and heavy, slow and fast, grippy and slippery, wired in every way, with slow and quick loops. */
+    @Test
+    public void tunesManyDifferentRobots() {
+        double furthest = 0, worst = 0;
+        for (int i = 0; i < 60; i++) {
+            Random r = new Random(500 + i * 7919L);
+            SimConfig c = new SimConfig();
+            c.mass = between(r, 7, 19);
+            c.halfWheelbase = between(r, 0.13, 0.19);
+            c.halfTrack = between(r, 0.13, 0.19);
+            c.inertia = c.mass * between(r, 0.023, 0.042);
+            c.comForward = between(r, -0.04, 0.04);
+            c.comLeft = between(r, -0.03, 0.03);
+            double rpm = new double[] {223, 312, 435, 537}[r.nextInt(4)];
+            c.freeSpeed = rpm * 2 * Math.PI / 60;
+            c.stallTorque = 2.38 * 312 / rpm;
+            c.gearFriction = between(r, 0.04, 0.16) * 312 / rpm;
+            c.grip = between(r, 0.6, 1);
+            c.rollerDrag = between(r, 0.06, 0.2);
+            c.batteryVolts = between(r, 12.1, 13.8);
+            c.commandDelay = between(r, 0.004, 0.03);
+            SimHardware h = new SimHardware(c, i);
+            boolean threeWheels = i % 3 == 0;
+            for (int m = 0; m < 4; m++) h.motorsBackward[m] = r.nextBoolean();
+            h.pods.forwardReversed = r.nextBoolean();
+            h.pods.forwardRightReversed = r.nextBoolean();
+            h.pods.strafeReversed = r.nextBoolean();
+            h.pods.forwardLeft = between(r, threeWheels ? 3 : -7, 7);
+            h.pods.forwardRightLeft = between(r, -7, -3);
+            h.pods.strafeForward = between(r, -7, 7);
+            double loop = between(r, 0.007, 0.03);
+
+            TestRobot robot = new TestRobot(threeWheels, false);
+            robot.connect(h);
+            AutoTuner tuner = new AutoTuner(robot);
+            while (!tuner.step()) {
+                h.advance(loop * between(r, 0.8, 1.3));
+                furthest = Math.max(furthest, Math.max(Math.abs(h.truePose().x), Math.abs(h.truePose().y)));
+            }
+            String who = String.format(Locale.US, "robot %d (%.0f kg, %.0f RPM): ", i, c.mass, rpm);
+            assertNull(who + tuner.problem(), tuner.problem());
+            for (int m = 0; m < 4; m++) {
+                assertEquals(who + "motor " + m, h.motorsBackward[m], tuner.result().motorReversed[m]);
+            }
+            assertTrue(who + "strayed " + tuner.testPathError(), tuner.testPathError() < 1);
+            worst = Math.max(worst, tuner.testPathError());
+        }
+        System.out.printf("60 different robots: strayed %.2f in at most on the test path, and moved %.1f in from the start%n",
+                worst, furthest);
+        assertTrue("moved " + furthest + " in", furthest < 27);
+    }
+
+    private static double between(Random r, double low, double high) {
+        return low + (high - low) * r.nextDouble();
     }
 
     @Test

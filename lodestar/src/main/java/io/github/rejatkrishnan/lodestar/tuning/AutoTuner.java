@@ -30,12 +30,13 @@ import java.util.Locale;
  *   <li>Drives a short path with the new numbers, to check them.
  * </ol>
  *
- * <p>The robot's center stays within 27 inches of where it started, so an area 3 tiles by 3 tiles is
+ * <p>The robot's center stays within about 24 inches of where it started, so an area 3 tiles by 3 tiles is
  * enough. The "Lodestar 1: Auto Tune" OpMode runs this on a robot, and the simulator runs the same code.
  */
 public final class AutoTuner {
-    private static final double BACK_UP = 19; // inches behind the start that a test run begins
-    private static final double ROOM = 40; // inches a test run may use, including braking
+    private static final double BACK_UP = 18; // inches behind the start that a test run begins
+    private static final double ROOM = 38; // inches a test run may use, including braking
+    private static final double EDGE = 23; // inches from the start where every test run ends
     private static final double[] LEVELS = {0.30, 0.55, 1.0};
     private static final String[] WHEELS = {"front left", "front right", "back left", "back right"};
 
@@ -274,7 +275,7 @@ public final class AutoTuner {
             boolean leftSide = wheel == 0 || wheel == 2;
             // A left wheel driving forward turns the robot clockwise, and a right one the other way.
             motorReversed[wheel] = (turned > 0) == leftSide;
-            stillSince(0.15);
+            stillSince(0.25);
             return quiet();
         }
     }
@@ -295,6 +296,7 @@ public final class AutoTuner {
     private final class Direction extends Step {
         final boolean forward;
         double f0, r0, l0;
+        boolean decided;
 
         Direction(boolean forward) {
             super(forward ? "Driving FORWARD a little" : "Sliding LEFT a little");
@@ -307,10 +309,12 @@ public final class AutoTuner {
             r0 = r;
             l0 = l;
             headingGoal = h;
+            decided = false;
         }
 
         @Override
         boolean run() {
+            if (decided) return quiet();
             double df = f - f0, dr = r - r0, dl = l - l0;
             double moved = Math.abs(forward ? df : dl);
             if (elapsed() < 1.5 && moved < 5) {
@@ -348,14 +352,16 @@ public final class AutoTuner {
             } else {
                 strafeReversed ^= dl < 0;
             }
+            // Decide once: from now on the readings have their new signs, and the ones from the start do not.
+            decided = true;
             stillSince(0.25);
-            return quiet();
+            return false;
         }
     }
 
     /** Spins one way and back. How far each odometry wheel rolls says how far it is from the center. */
     private final class Spin extends Step {
-        double h0, turnTo;
+        double h0, turnTo, before, rate, push;
         int stage;
         // Sums for fitting inches rolled against radians turned.
         double lastF, lastR, lastL, lastH;
@@ -370,6 +376,9 @@ public final class AutoTuner {
             h0 = h;
             stage = 0;
             turnTo = h0 + 2 * 2 * Math.PI;
+            before = h;
+            rate = 0;
+            push = 0.2;
             mark();
         }
 
@@ -382,15 +391,20 @@ public final class AutoTuner {
 
         @Override
         boolean run() {
-            if (elapsed() > 14) {
+            if (elapsed() > 25) {
                 fail("The robot could not spin around. Give it more room and use a charged battery.");
                 return true;
             }
+            rate += Math.min(1, dt / 0.05) * ((h - before) / Math.max(1e-3, dt) - rate);
+            before = h;
             if (stage < 2) {
                 double way = stage == 0 ? 1 : -1;
                 double left = (turnTo - h) * way;
                 if (left > 0) {
-                    drive(0, 0, way * Math.min(0.45, 0.2 + 0.1 * left));
+                    // Push as hard as it takes to turn at a steady speed, so heavy and slow robots manage too.
+                    double wanted = Math.min(2.8, 0.7 + left);
+                    push = Math.max(0, Math.min(0.9, push + 0.4 * (wanted - rate * way) * dt));
+                    drive(0, 0, way * Math.min(1, push + 0.06 * wanted));
                 } else {
                     // Whole turns, so sliding around while spinning mostly cancels out.
                     double dh = h - lastH;
@@ -400,6 +414,7 @@ public final class AutoTuner {
                     hl += dh * (l - lastL);
                     mark();
                     stage++;
+                    push = 0.2;
                     turnTo = h0;
                 }
                 return false;
@@ -466,7 +481,7 @@ public final class AutoTuner {
         final int axis;
         final double power;
         double startF, startL, startH;
-        boolean braking;
+        boolean aimed, braking;
         double brakeAt, lastX;
 
         Run(int axis, double power) {
@@ -478,36 +493,60 @@ public final class AutoTuner {
 
         @Override
         void begin() {
+            aimed = false;
+            braking = false;
+            headingGoal = h - tracker.pose().heading; // the way the robot faced when tuning began
+        }
+
+        /** Hard braking can twist the robot. Turn it back first, or the next run goes off to the side. */
+        private boolean aim() {
+            double error = headingGoal - h;
+            if (Double.isNaN(quietAt) && axis != 2 && Math.abs(error) > Math.toRadians(4) && elapsed() < 1.2) {
+                drive(0, 0, Math.max(-0.4, Math.min(0.4, 1.2 * error + 0.1 * Math.signum(error))));
+                return false;
+            }
+            wheels.setPowers(0, 0, 0, 0);
+            stillSince(0.12);
+            if (!quiet()) return false;
+            stepStarted = now;
             startF = f;
             startL = l;
             startH = h;
-            if (axis != 2 && power > 0) headingGoal = h;
-            braking = false;
             lastX = 0;
             logs[axis].newRun();
+            return true;
         }
 
         @Override
         boolean run() {
+            if (!aimed) {
+                aimed = aim();
+                return false;
+            }
             double turned = h - startH;
             double x = axis == 0 ? f - startF + forwardLeft * turned
                     : axis == 1 ? l - startL - strafeForward * turned : turned;
             double speed = Math.abs(x - lastX) / Math.max(1e-3, dt);
             lastX = x;
-            // Brake early enough to stop inside the test area.
-            boolean far = axis == 2 ? Math.abs(x) > 5.5 : Math.abs(x) + speed * speed / 260 + 2 > ROOM;
+            // Brake early enough to stop inside the test area. Coasting takes further than braking hard.
+            boolean fast = Math.abs(power) > 0.8;
+            double lag = speed * (dt + 0.02);
+            boolean full = axis != 2 && Math.abs(x) + lag + speed * speed / 260 + 2 > ROOM;
+            boolean far = axis == 2 ? Math.abs(x) > 5.5 : full || !fast && Math.abs(x) + lag + 0.25 * speed + 2 > ROOM;
+            // A robot that slips can go astray.
+            Pose p = tracker.pose();
+            far |= Math.max(Math.abs(p.x), Math.abs(p.y)) > EDGE;
             if (!braking && (far || elapsed() > (axis == 2 ? 1.0 : 1.5))) {
                 braking = true;
                 brakeAt = now;
             }
             // The fast runs also brake as hard as they can, to find out how hard that is.
-            boolean hard = braking && axis != 2 && Math.abs(power) > 0.8 && speed > 12 && now - brakeAt < 0.6;
-            double sent = !braking ? power : hard ? -power : 0;
+            boolean hard = braking && axis != 2 && speed > 12 && (fast && now - brakeAt < 0.6 || full);
+            double sent = !braking ? power : hard ? -Math.signum(power) : 0;
             double hold = 0;
-            if (axis != 2) {
-                double error = headingGoal - h;
-                hold = Math.max(-0.12, Math.min(0.12, 1.5 * error));
-                if (braking) hold = 0;
+            if (axis != 2 && (!braking || hard)) {
+                hold = Math.max(-0.15, Math.min(0.15, 1.5 * (headingGoal - h)));
+                sent *= 1 - Math.max(0, Math.abs(sent) + Math.abs(hold) - 1); // leave room for the turning
             }
             logs[axis].add(now, sent, volts, x);
             if (braking && !hard) wheels.setPowers(0, 0, 0, 0);
