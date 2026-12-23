@@ -146,7 +146,7 @@ public final class TuningOpModes {
             telemetry.addLine();
             telemetry.addData("Turns since the start", "%.2f", Math.abs(turns.turns()));
             if (saved != null) telemetry.addLine(saved);
-            telemetry.addLine("Hands off now. To push or turn it by hand, press INIT but not START.");
+            telemetry.addLine("Hands off now. To push or turn it by hand, press INIT, wait for READY, and do not press START.");
             if (robot.turningPoint() != null) telemetry.addLine(robot.turningPoint());
         }
     }

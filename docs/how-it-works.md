@@ -17,6 +17,17 @@ which matters when the robot turns while it drives.
 been measured. Lodestar ignores those, and any jump that no robot could make. Meanwhile it goes by its motors. After a
 quarter of a second without a reading it stops, and after a second it gives up the path.
 
+**A gyro that creeps.** A gyro first has to learn what standing still looks like, which takes a quarter of a second. If someone
+touches the robot just then, its heading creeps for the whole match. We have seen a quarter of a degree per second on a real
+robot, which is 8 degrees by the end of an autonomous. A Pinpoint even hides it, because its heading stands still as long as the
+robot does. Lodestar does two things about that.
+
+- Between INIT and START it watches the odometry wheels and the gyro. Once nobody has touched the robot for 0.6 seconds, the
+  gyro calibrates. If all stays quiet for another half a second, the screen says READY.
+- A robot cannot turn without rolling its odometry wheels. When the heading creeps although they stand still, that is the gyro's
+  mistake. Lodestar measures it at every stop, takes back what crept in since the wheels stopped, and leaves it out from then
+  on. In the recording of that real robot, it finds the whole error at the first stop.
+
 **Cameras.** An extended Kalman filter holds the pose and how unsure it is about x, y and heading.
 
 - A tag gives a range and a bearing. Those are what a camera measures well, much better than the full pose of one tag.
@@ -79,9 +90,10 @@ robot knows this too, and it knows how far the battery sags under the load of th
 **Stopping.** The motors go off as soon as the robot would roll to a stop within 0.04 inches of the right place. They come back on
 only if it rests more than 0.12 inches away, or something pushes it. That is why it stands still and quiet at the end.
 
-**Tall robots tip.** A robot with its weight high or far back lifts its wheels before its tires slip. With
-`tuning().maxAcceleration`, the push along each axis of the robot becomes one more limit in step 4, and the planned speeds use
-70% of it. The rest is kept for corrections.
+**Tall robots tip.** A robot with its weight high or far back lifts its wheels before its tires slip. In its fast runs, Auto Tune
+watches the gyro inside the Control Hub. When the robot leans more than 3 degrees, it sets the robot back down, and repeats the
+run with a third less push until all the wheels stay on the floor. From then on, the push along each axis of the robot is one
+more limit in step 4, and the planned speeds use 70% of it. The rest is kept for corrections.
 
 **Floors differ.** When the robot takes off at full push, Lodestar compares its real acceleration with the tuned one. On a
 slippery floor it then brakes earlier, by itself.
@@ -104,6 +116,8 @@ coarse steps.
 | `control/MotorDriver.java`, `BatteryModel.java` | What a hub motor and the battery really do |
 | `localization/PoseEstimator.java` | The Kalman filter for the position |
 | `localization/SafeOdometry.java`, `JumpCheck.java` | Failed readings |
+| `localization/ReadyCheck.java`, `SteadyGyro.java` | A gyro that creeps |
 | `tuning/AutoTuner.java` | The tuning procedure |
+| `ftc/HubLevel.java` | How far the robot leans |
 | `mechanism/PositionMotorTuner.java`, `MotorFit.java` | Mechanism tuning |
 | `sim/MecanumSim.java` | The simulated robot |

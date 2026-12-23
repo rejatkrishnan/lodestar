@@ -18,6 +18,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
 
     private LodestarRobot robot;
     private double nextTelemetry;
+    private boolean ready, begun;
 
     /** Says which robot this OpMode drives: {@code private final Robot robot = use(new Robot());} */
     protected final <R extends LodestarRobot> R use(R newRobot) {
@@ -86,8 +87,38 @@ public abstract class LodestarOpMode extends LinearOpMode {
     /** Called when START is pressed. */
     public abstract void begin();
 
-    /** Runs one loop of the match. */
+    /** True if people put the robot in a known place before START. */
+    boolean startsInAKnownPlace() {
+        return false;
+    }
+
+    /** Called when nobody touches the robot any more, so that it stands in its place now. */
+    void isInPlace() {}
+
+    /**
+     * Runs one loop between INIT and START.
+     *
+     * @return true when the robot is ready for START
+     */
+    public final boolean tickBeforeStart() {
+        boolean was = ready;
+        ready = robot().loopBeforeStart(startsInAKnownPlace());
+        if (ready && !was) isInPlace();
+        return ready;
+    }
+
+    /** START has been pressed. */
+    public final void startPressed() {
+        if (!ready) isInPlace();
+        robot().started(startsInAKnownPlace());
+    }
+
+    /** Runs one loop of the match. Nothing moves before the gyro has calibrated, but that is nearly always done by then. */
     public final void tick() {
+        if (!begun && !robot().isCalibrating()) {
+            begun = true;
+            begin();
+        }
         everyLoop();
         robot().loop();
     }
@@ -104,16 +135,16 @@ public abstract class LodestarOpMode extends LinearOpMode {
             telemetry.setMsTransmissionInterval(100);
             prepare();
             while (opModeInInit()) {
-                r.loop();
+                boolean go = tickBeforeStart();
                 if (telemetryDue()) {
-                    telemetry.addLine(r.notReady() == null ? "Ready. Press START." : r.notReady());
+                    telemetry.addLine(r.notReady() != null ? r.notReady() : go ? "READY. Press START."
+                            : "WAIT. Hands off the robot, so that its gyro can calibrate.");
                     describe(r);
                     telemetry.update();
                 }
             }
             if (isStopRequested()) return;
-            r.started();
-            begin();
+            startPressed();
             while (opModeIsActive()) {
                 tick();
                 if (telemetryDue()) {

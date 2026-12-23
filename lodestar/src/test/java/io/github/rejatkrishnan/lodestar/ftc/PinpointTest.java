@@ -7,8 +7,10 @@ import static org.junit.Assert.assertTrue;
 
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.I2cDeviceSynchSimple;
+import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
+import io.github.rejatkrishnan.lodestar.localization.SafeOdometry;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -16,11 +18,12 @@ import org.junit.Test;
 
 /** Runs the SDK's own Pinpoint driver on a make-believe Pinpoint, because only that shows what a failed read looks like. */
 public class PinpointTest {
-    private static final int VERSION = 2, BULK = 18;
+    private static final int VERSION = 2, CONTROL = 4, BULK = 18;
+    private static final int READY = 1, CALIBRATING = 2;
 
     /** What the sensor would send: millimeters and radians. */
     private float x, y, heading, speedX;
-    private int forwardTicks, version = 3;
+    private int forwardTicks, version = 3, status = READY, command;
     private boolean unplugged;
 
     private byte[] read(int register, int count) {
@@ -28,7 +31,7 @@ public class PinpointTest {
         // The SDK hands over zeros when a read fails. So does this.
         if (!unplugged && register == VERSION) b.putInt(version);
         if (!unplugged && register == BULK) {
-            b.putInt(1).putInt(700).putInt(forwardTicks).putInt(0);
+            b.putInt(status).putInt(700).putInt(forwardTicks).putInt(0);
             b.putFloat(x).putFloat(y).putFloat(heading).putFloat(speedX).putFloat(0).putFloat(0);
         }
         byte[] out = new byte[count];
@@ -40,6 +43,9 @@ public class PinpointTest {
         I2cDeviceSynchSimple device = (I2cDeviceSynchSimple) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[] {I2cDeviceSynchSimple.class}, (proxy, method, arguments) -> {
                     if (method.getName().equals("read")) return read((int) arguments[0], (int) arguments[1]);
+                    if (method.getName().equals("write") && arguments[0].equals(CONTROL)) {
+                        command = ByteBuffer.wrap((byte[]) arguments[1]).order(ByteOrder.LITTLE_ENDIAN).getInt();
+                    }
                     Class<?> type = method.getReturnType();
                     return type == boolean.class ? (Object) false : type == int.class ? (Object) 0 : null;
                 });
@@ -82,6 +88,49 @@ public class PinpointTest {
     public void failedReadOfAnOlderPinpointDoesNotMoveTheRobot() {
         version = 2;
         failsWithoutMovingTheRobot();
+    }
+
+    /** The robot stays where it is meanwhile, even if the sensor should count from zero again afterward. */
+    @Test
+    public void calibratingTheGyroDoesNotMoveTheRobot() throws InterruptedException {
+        x = 508;
+        heading = (float) Math.PI / 2;
+        PinpointOdometry pinpoint = connect();
+        SafeOdometry odometry = new SafeOdometry(pinpoint, Clock.SYSTEM);
+        command = 0;
+        odometry.calibrateGyro();
+        status = CALIBRATING;
+        assertEquals("this command would forget the position", 1, command);
+        double began = Clock.SYSTEM.seconds();
+        while (Clock.SYSTEM.seconds() < began + 0.35) {
+            odometry.update();
+            assertTrue("done too early", odometry.isCalibrating());
+            Thread.sleep(10);
+        }
+        status = READY;
+        x = y = heading = 0;
+        odometry.update();
+        assertFalse(odometry.isCalibrating());
+        assertEquals(20, odometry.pose().x, 1e-3);
+        assertEquals(Math.PI / 2, odometry.pose().heading, 1e-6);
+
+        x = 25.4f; // an inch forward, and the robot still faces left
+        odometry.update();
+        assertEquals(20, odometry.pose().x, 1e-3);
+        assertEquals(1, odometry.pose().y, 1e-3);
+    }
+
+    /** If it never says that it is done, the robot must not stand there for the whole match. */
+    @Test
+    public void doesNotWaitForeverForTheGyro() throws InterruptedException {
+        PinpointOdometry pinpoint = connect();
+        pinpoint.calibrateGyro();
+        status = CALIBRATING;
+        pinpoint.update();
+        assertTrue(pinpoint.isCalibrating());
+        Thread.sleep(1010);
+        pinpoint.update();
+        assertFalse(pinpoint.isCalibrating());
     }
 
     @Test

@@ -32,6 +32,7 @@ public final class SimPods {
     private double forward, forwardRight, strafe, gyro;
     private double forwardRate, forwardRightRate, strafeRate, gyroRate;
     private double readAt = Double.NaN, early;
+    private double shaking, tremble; // seconds left, and how far that has turned the robot
     private Pose last;
 
     public SimPods(MecanumSim sim, long seed) {
@@ -50,6 +51,11 @@ public final class SimPods {
         forward = forwardRight = strafe = 0;
     }
 
+    /** Makes the robot tremble for a while without going anywhere, as hands on it do, or a flywheel. */
+    void shake(double seconds) {
+        shaking = seconds;
+    }
+
     /** Rolls the wheels to match how the robot moved. Call often, at least every 2 ms. */
     public void roll(double dt) {
         Pose now = sim.truePose();
@@ -60,6 +66,12 @@ public final class SimPods {
         double dx = gx * c + gy * s, dy = -gx * s + gy * c;
         double f = noisy(dx - forwardLeft * turn), r = noisy(dx - forwardRightLeft * turn);
         double st = noisy(dy + strafeForward * turn), g = turn * (1 + gyroScale) + gyroDrift * dt;
+        if (shaking > 0) {
+            shaking -= dt;
+            double k = dt / 0.05, more = -k * tremble + 0.0005 * Math.sqrt(2 * k) * random.nextGaussian();
+            tremble += more;
+            g += more;
+        }
         forward += f;
         forwardRight += r;
         strafe += st;

@@ -65,10 +65,13 @@ so build the project once before you switch.
 
 If it says **TUNING STOPPED**, the next line says which part to check. Fix that and run it again.
 
+A tall robot may lift its front or back wheels for a moment in the fast runs. Auto Tune notices that, sets the robot
+back down and repeats the run more gently. The list then says how hard Lodestar pushes the robot from now on.
+
 ## 5. Test Drive (5 minutes)
 
-First check the odometry by hand. Open **Lodestar 2: Test Drive** and press **INIT, but not START**. The motors stay off
-and the position on the screen keeps updating.
+First check the odometry by hand. Open **Lodestar 2: Test Drive** and press **INIT, but not START**. Wait a moment for
+**READY**, with your hands off the robot. The motors stay off and the position on the screen keeps updating.
 
 - [ ] Push the robot 48 inches straight forward. **y** goes up by 48. If it is off by more than half an inch, see
       [correct the distance](tuning.md#correct-the-distance).
@@ -88,7 +91,8 @@ drive, its motors hold the heading and push back.
 Run **Lodestar 3: Test Path**. It needs 5 feet to the right of the robot and 3 feet ahead of it, and it drives a
 loop again and again. It stops for 2 seconds at each end, so that you can look.
 
-- [ ] Before you press START, put tape on the floor at a front and a back corner of the robot.
+- [ ] After INIT, put tape on the floor at a front and a back corner of the robot. Then let go, wait for **READY**, and
+      press START.
 - [ ] "Furthest from the path" stays under 1 inch.
 - [ ] After ten laps the robot still stops at the tape. Look without touching it.
 
@@ -110,6 +114,8 @@ This number is the robot's own opinion, so the tape matters most. Write both dow
 - [ ] Put the robot at the start of **RED audience side**: back against the audience wall, 12.75 inches from the
       middle of the wall toward the red side, facing the HIVE.
 - [ ] Without a field, run it in the [simulator](dashboard.md#the-simulator) first. The route covers about 9 feet by 4 feet, plus the robot.
+- [ ] After INIT, load the robot and place it exactly. Let go, wait for **READY**, and press START.
+      [Why](how-it-works.md#where-am-i)
 - [ ] Fill in the lines marked TODO with your own mechanisms.
 
 Something not right? [Troubleshooting](troubleshooting.md) lists every message.

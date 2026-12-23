@@ -41,6 +41,12 @@ public final class RobotCalibration {
     /** How far the robot really turns for each degree its sensors count. Test Drive measures it. */
     public final double headingScale;
 
+    /**
+     * How hard the robot can be pushed with all its wheels on the floor, in in/s^2. It is only measured on a robot
+     * that lifts them before its tires slip, and is infinite for any other.
+     */
+    public final double hardestPush;
+
     /** The odometry the robot had when Auto Tune ran, such as "Pinpoint", or null if that was not saved. */
     public final String odometry;
 
@@ -50,13 +56,13 @@ public final class RobotCalibration {
     public RobotCalibration(
             boolean[] motorReversed, PodCalibration pods, DriveModel model,
             Map<String, CameraMount> cameras, Map<String, Map<String, Double>> mechanisms, boolean tuned) {
-        this(motorReversed, pods, model, cameras, mechanisms, tuned, 1, null, false);
+        this(motorReversed, pods, model, cameras, mechanisms, tuned, 1, Double.POSITIVE_INFINITY, null, false);
     }
 
     private RobotCalibration(
             boolean[] motorReversed, PodCalibration pods, DriveModel model, Map<String, CameraMount> cameras,
-            Map<String, Map<String, Double>> mechanisms, boolean tuned, double headingScale, String odometry,
-            boolean outdated) {
+            Map<String, Map<String, Double>> mechanisms, boolean tuned, double headingScale, double hardestPush,
+            String odometry, boolean outdated) {
         this.motorReversed = motorReversed.clone();
         this.pods = pods;
         this.model = model;
@@ -64,6 +70,7 @@ public final class RobotCalibration {
         this.mechanisms = new LinkedHashMap<>(mechanisms);
         this.tuned = tuned;
         this.headingScale = headingScale;
+        this.hardestPush = hardestPush;
         this.odometry = odometry;
         this.outdated = outdated;
     }
@@ -90,17 +97,23 @@ public final class RobotCalibration {
             all.put(e.getKey(), e.getValue().movedBy(forward, left));
         }
         return new RobotCalibration(motorReversed, moved, model.withPivot(forward, left), all, mechanisms, tuned,
-                headingScale, odometry, outdated);
+                headingScale, hardestPush, odometry, outdated);
     }
 
     public RobotCalibration withDrive(boolean[] reversed, PodCalibration newPods, DriveModel newModel) {
+        return new RobotCalibration(reversed, newPods, newModel, cameras, mechanisms, true, headingScale,
+                Double.POSITIVE_INFINITY, odometry, false);
+    }
+
+    /** @param push how hard the robot can be pushed before it lifts its wheels, in in/s^2 */
+    public RobotCalibration withHardestPush(double push) {
         return new RobotCalibration(
-                reversed, newPods, newModel, cameras, mechanisms, true, headingScale, odometry, false);
+                motorReversed, pods, model, cameras, mechanisms, tuned, headingScale, push, odometry, outdated);
     }
 
     /** @param kind what the robot measures its position with, such as "Pinpoint" */
     public RobotCalibration withOdometry(String kind) {
-        return new RobotCalibration(motorReversed, pods, model, cameras, mechanisms, tuned, headingScale,
+        return new RobotCalibration(motorReversed, pods, model, cameras, mechanisms, tuned, headingScale, hardestPush,
                 kind.replace(';', ',').replace('=', ' ').trim(), outdated);
     }
 
@@ -108,7 +121,7 @@ public final class RobotCalibration {
         Map<String, CameraMount> all = new LinkedHashMap<>(cameras);
         all.put(name, mount);
         return new RobotCalibration(
-                motorReversed, pods, model, all, mechanisms, tuned, headingScale, odometry, outdated);
+                motorReversed, pods, model, all, mechanisms, tuned, headingScale, hardestPush, odometry, outdated);
     }
 
     /** @param numbers what the mechanism's tuning returned, or null to forget it */
@@ -117,13 +130,13 @@ public final class RobotCalibration {
         if (numbers == null) all.remove(name);
         else all.put(name, new LinkedHashMap<>(numbers));
         return new RobotCalibration(
-                motorReversed, pods, model, cameras, all, tuned, headingScale, odometry, outdated);
+                motorReversed, pods, model, cameras, all, tuned, headingScale, hardestPush, odometry, outdated);
     }
 
     /** @param scale how far the robot really turns for each degree its sensors count */
     public RobotCalibration withHeadingScale(double scale) {
         return new RobotCalibration(
-                motorReversed, pods, model, cameras, mechanisms, tuned, scale, odometry, outdated);
+                motorReversed, pods, model, cameras, mechanisms, tuned, scale, hardestPush, odometry, outdated);
     }
 
     // ---- Saving --------------------------------------------------------------------------------
@@ -156,6 +169,7 @@ public final class RobotCalibration {
         put(p, "drive.maxBrake.forward", model.maxBrakeX);
         put(p, "drive.maxBrake.strafe", model.maxBrakeY);
         put(p, "drive.latency", model.latency);
+        if (hardestPush < Double.POSITIVE_INFINITY) put(p, "drive.maxPush", hardestPush);
         if (headingScale != 1) put(p, "heading.scale", headingScale);
         int i = 0;
         for (Map.Entry<String, CameraMount> e : cameras.entrySet()) {
@@ -212,8 +226,10 @@ public final class RobotCalibration {
         }
         double scale = p.getProperty("heading.scale") == null ? 1 : number(p, "heading.scale");
         if (!(Math.abs(scale - 1) < 0.05)) throw new IllegalArgumentException("the heading correction makes no sense");
+        double push = p.getProperty("drive.maxPush") == null ? Double.POSITIVE_INFINITY : number(p, "drive.maxPush");
+        if (!(push > 0)) throw new IllegalArgumentException("the limit on acceleration makes no sense");
         boolean tuned = flag(p, "tuned");
-        return new RobotCalibration(reversed, pods, model, cameras, mechanisms, tuned, scale,
+        return new RobotCalibration(reversed, pods, model, cameras, mechanisms, tuned, scale, push,
                 p.getProperty("odometry"), tuned && !"2".equals(p.getProperty("version")));
     }
 

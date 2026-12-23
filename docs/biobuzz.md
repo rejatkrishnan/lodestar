@@ -34,6 +34,14 @@ private Command launch() {
 [`ExampleAuto.java`](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/examples/ExampleAuto.java) is a finished one for
 a made-up robot. Watch it in the [simulator](dashboard.md#the-simulator).
 
+### Before every match
+
+1. Press INIT.
+2. Load the robot and put it exactly in its starting place. You can take your time.
+3. Let go. After about a second and a half the screen says **READY**: the gyro has calibrated, and the robot takes this place as
+   its `startPose()`. If someone touches it again, it says WAIT until everything is quiet.
+4. Press START.
+
 ## Numbers to know
 
 Field coordinates are explained in [Paths](paths.md#where-things-are).

@@ -220,7 +220,8 @@ public final class Dashboard {
                         0.4, 2, () -> t.responsiveness, v -> t.responsiveness = v)
                 .number("Grip", "Lower it if the wheels slip or the robot slides past the end",
                         0.3, 1, () -> t.grip, v -> t.grip = v)
-                .number("Acceleration limit", "In/s^2. Lower it if the robot lifts its wheels. 400 is no limit",
+                .number("Acceleration limit", "In/s^2. Lower it if the robot still lifts its wheels. At 400, only what Auto Tune"
+                        + " found counts",
                         60, 400, () -> t.maxAcceleration, v -> t.maxAcceleration = v)
                 .number("Position tolerance", "Inches from the end that count as arrived",
                         0.1, 4, () -> t.positionTolerance, v -> t.positionTolerance = v)

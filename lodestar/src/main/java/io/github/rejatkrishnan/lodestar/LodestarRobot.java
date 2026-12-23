@@ -11,7 +11,9 @@ import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.HeadingCorrection;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
+import io.github.rejatkrishnan.lodestar.localization.ReadyCheck;
 import io.github.rejatkrishnan.lodestar.localization.SafeOdometry;
+import io.github.rejatkrishnan.lodestar.localization.SteadyGyro;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
@@ -68,6 +70,8 @@ public abstract class LodestarRobot {
     private RobotCalibration written;
     private double[] wheelsAt; // forward wheel left, strafe wheel in front, right-hand forward wheel left
     private RobotCalibration placed; // the calibration as seen from the robot's position
+    private SteadyGyro gyro;
+    private ReadyCheck readyCheck;
     private HeadingCorrection heading;
     private String notReady;
     private RunLog log;
@@ -219,13 +223,15 @@ public abstract class LodestarRobot {
         clock = from.clock();
         calibration = from.loadCalibration();
         if (calibration == null) calibration = written != null ? written : RobotCalibration.untuned();
+        tuning.staysDownUpTo(calibration.hardestPush);
         scheduler = new Scheduler(clock);
         for (Mechanism m : mechanisms) m.doConnect(from, calibration.mechanisms.get(m.name()));
         placed = aroundTheMiddle(from);
         List<TagCamera> cameras = new ArrayList<>();
         for (CameraMaker c : cameraMakers) cameras.add(c.make(from, placed, map));
-        heading = new HeadingCorrection(
-                new SafeOdometry(odometryMaker.make(from, placed), clock), placed.headingScale);
+        gyro = new SteadyGyro(new SafeOdometry(odometryMaker.make(from, placed), clock), placed.pods, clock);
+        readyCheck = new ReadyCheck(gyro);
+        heading = new HeadingCorrection(gyro, placed.headingScale);
         drive = new Drive(from.drivetrain(motorNames, placed.motorReversed),
                 heading, cameras, map, placed, tuning, clock);
         notReady = whyNotReady();
@@ -308,12 +314,23 @@ public abstract class LodestarRobot {
         partEnds();
         drive.act();
         partEnds();
-        if (log != null) log.add(now, drive);
+        if (log != null) log.add(now, drive, gyro.errorDegrees());
         if (dashboardOn) Dashboard.afterLoop(this);
     }
 
     private void partEnds() {
         if (log != null) log.partEnds(clock.seconds());
+    }
+
+    /**
+     * One loop between INIT and START. It also gets the gyro ready once nobody touches the robot.
+     *
+     * @param mayMove true when people may still put the robot somewhere else, because its position is set once it is ready
+     * @return true when the robot is ready for START
+     */
+    public final boolean loopBeforeStart(boolean mayMove) {
+        loop();
+        return readyCheck.update(lastLoop, mayMove);
     }
 
     /** Stops everything. */
@@ -326,9 +343,20 @@ public abstract class LodestarRobot {
         if (dashboardOn) Dashboard.detach(this);
     }
 
-    /** Says that START has been pressed, so the dashboard may move things. */
-    public final void started() {
+    /**
+     * Says that START has been pressed, so the dashboard may move things.
+     *
+     * @param exact true if the gyro should calibrate now, in case it could not before. Wait until {@link #isCalibrating}
+     *     is false before anything moves.
+     */
+    public final void started(boolean exact) {
         started = true;
+        readyCheck.started(exact);
+    }
+
+    /** True while the gyro calibrates, which takes a third of a second. The robot must stand still. */
+    public final boolean isCalibrating() {
+        return gyro.isCalibrating();
     }
 
     public final boolean isStarted() {

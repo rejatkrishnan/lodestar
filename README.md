@@ -12,10 +12,12 @@ drives the paths you write.
 - **Flywheels, lifts, arms, turrets, claws and intakes** that also tune themselves
 - **A dashboard in your browser**: watch the path and every subsystem, and change numbers while the robot runs
 - **A simulator**: run your real autonomous on your laptop, with no robot
+- **A check before every match**: the screen says READY only once the gyro has calibrated with nobody touching the robot
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.1.0, new.** Everything here has been tested in simulation. The first real robot is being tuned with it now.
-> Start with [your first robot test](docs/first-test.md).
+> **Status: 0.1.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
+> autonomous programs with it. The newest changes have only been simulated so far. Start with
+> [your first robot test](docs/first-test.md).
 
 ## Start here
 

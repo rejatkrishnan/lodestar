@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.ftc;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
@@ -15,6 +16,7 @@ import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
+import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
@@ -62,6 +64,7 @@ public final class FtcHardware implements RobotHardware {
     private final HardwareMap map;
     private final List<LynxModule> hubs;
     private final VoltageSensor battery;
+    private IMU imu;
     private double volts = 12, readAt = -1;
     private double voltageInterval = 0.06;
 
@@ -200,11 +203,31 @@ public final class FtcHardware implements RobotHardware {
     }
 
     private DoubleSupplier gyro() {
-        List<IMU> all = map.getAll(IMU.class);
-        if (all.isEmpty()) {
+        IMU imu = imu();
+        if (imu == null) {
             throw new IllegalStateException("The robot configuration has no IMU. It is on the Control Hub's I2C bus 0.");
         }
-        return new HubGyro(all.get(0));
+        return new HubGyro(imu);
+    }
+
+    @Override
+    public Level level() {
+        IMU imu = imu();
+        return imu == null ? null : new HubLevel(imu, Clock.SYSTEM);
+    }
+
+    /** The Control Hub's own IMU, or null. It is started only once, because its heading starts over with it. */
+    private IMU imu() {
+        if (imu == null) {
+            List<IMU> all = map.getAll(IMU.class);
+            if (all.isEmpty()) return null;
+            imu = all.get(0);
+            // The gyro and the level work however the hub is mounted, so any mounting will do here.
+            imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(
+                    RevHubOrientationOnRobot.LogoFacingDirection.UP,
+                    RevHubOrientationOnRobot.UsbFacingDirection.FORWARD)));
+        }
+        return imu;
     }
 
     // ---- Cameras -----------------------------------------------------------------------------------------

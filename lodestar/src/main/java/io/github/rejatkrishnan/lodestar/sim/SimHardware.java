@@ -6,6 +6,7 @@ import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
+import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
@@ -84,6 +85,16 @@ public final class SimHardware implements RobotHardware {
     public void restartOdometry() {
         pods.restart();
         if (pinpoint != null) pinpoint.restart();
+    }
+
+    /** Makes the robot tremble for a while without going anywhere, as hands on it do, or a flywheel. */
+    public void shake(double seconds) {
+        pods.shake(seconds);
+    }
+
+    /** Makes the Pinpoint's gyro count too much, as when somebody touched the robot while it calibrated. */
+    public void spoilGyro(double degreesPerSecond) {
+        pinpoint.error = Math.toRadians(degreesPerSecond);
     }
 
     private boolean lost() {
@@ -204,6 +215,24 @@ public final class SimHardware implements RobotHardware {
     @Override
     public void saveValues(Properties newValues) {
         values = newValues;
+    }
+
+    @Override
+    public Level level() {
+        return new Level() {
+            private double error;
+
+            @Override
+            public void reset() {
+                error = 0;
+            }
+
+            @Override
+            public double lean() {
+                error += 0.02 * sim.config.sensorNoise * random.nextGaussian();
+                return Math.abs(sim.felt() + error);
+            }
+        };
     }
 
     @Override

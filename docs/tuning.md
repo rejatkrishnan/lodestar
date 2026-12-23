@@ -27,7 +27,7 @@ It finds, in this order:
 2. which way each odometry wheel counts
 3. where the odometry wheels are, by spinning on the spot
 4. how the robot answers to power in all three directions: friction, speed, weight, reaction time
-5. how hard the tires can push and brake before they slip
+5. how hard the tires can push and brake before they slip, or before a tall robot lifts its wheels
 6. how well it all works, by driving a short path
 
 **It is good when** the last line says it strayed less than 1 inch.
@@ -38,7 +38,8 @@ slippery floors, and wired in every way.
 ### Correct the distance
 
 Odometry wheels are made very precisely, so most teams can skip this. Open **Lodestar 2: Test Drive**, press **INIT but
-not START** so that the motors stay off, and push the robot exactly 48 inches forward along a tape measure. If **y** went up by 47.4 instead of 48, write that in `Robot.java`:
+not START** so that the motors stay off, and wait for **READY**. Then push the robot exactly 48 inches forward along a
+tape measure. If **y** went up by 47.4 instead of 48, write that in `Robot.java`:
 
 ```java
 pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR.corrected(48, 47.4));   // real inches, then what the robot said
@@ -67,7 +68,7 @@ The defaults suit almost every robot. These are the only numbers to think about.
 |---|---|---|
 | `tuning().responsiveness` | 1.0 | The robot shakes: try 0.7. It is steady but slow to correct: try 1.3. |
 | `tuning().grip` | 0.65 | You want to save the last tenth of a second and it stops well: up to 0.8. It slides past the end of paths: try 0.5. |
-| `tuning().maxAcceleration` | No limit | The robot lifts its wheels when it starts, stops or changes direction: try 160, and lower it until all wheels stay down. In inches per second squared. Auto Tune, paths and the sticks all respect it. |
+| `tuning().maxAcceleration` | What Auto Tune found, or no limit | The robot still lifts its wheels when it starts, stops or changes direction: try 160, and lower it until all wheels stay down. In inches per second squared. Auto Tune, paths and the sticks all respect it. |
 | `tuning().positionTolerance` | 0.5 in | A path should count as finished sooner (bigger) or only when closer (smaller). |
 | `tuning().headingTolerance` | 1.5° | The same, for the heading. |
 | `tuning().settleTimeout` | 0.6 s | The robot waits too long at the end of a path before moving on. |

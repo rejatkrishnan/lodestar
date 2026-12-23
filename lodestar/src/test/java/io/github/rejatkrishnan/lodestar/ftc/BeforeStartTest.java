@@ -1,0 +1,189 @@
+package io.github.rejatkrishnan.lodestar.ftc;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.TestRobot;
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
+import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.sim.SimConfig;
+import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import org.junit.Test;
+
+/** People put the robot in place and load it between INIT and START. That must not spoil its gyro or its position. */
+public class BeforeStartTest {
+    private static final Pose START = Pose.of(-60, -20, 0);
+    private static final double LOOP = 0.010;
+
+    private SimHardware hardware;
+
+    private static final class Kind extends LodestarRobot {
+        Kind(int wheels) {
+            motors("fl", "fr", "bl", "br");
+            if (wheels == 2) twoWheels("forward", "strafe", OdometryPod.GOBILDA_4_BAR);
+            else if (wheels == 3) threeWheels("left", "right", "strafe", OdometryPod.GOBILDA_4_BAR);
+            else pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+            hideDashboard();
+        }
+    }
+
+    /** Drives across the field and back twice, with a stop at each end. */
+    private static final class Auto extends LodestarAuto {
+        final LodestarRobot robot;
+
+        Auto(int wheels) {
+            robot = use(new Kind(wheels));
+        }
+
+        @Override
+        protected Pose startPose() {
+            return START;
+        }
+
+        @Override
+        protected Command plan() {
+            Path out = Path.from(START).lineTo(40, -20).turnTo(90).build();
+            Path back = Path.from(out.end()).lineTo(-60, -20).turnTo(0).build();
+            Command[] all = new Command[8];
+            for (int i = 0; i < 4; i++) {
+                all[2 * i] = robot.drive.follow(i % 2 == 0 ? out : back);
+                all[2 * i + 1] = waitSeconds(2.5);
+            }
+            return sequence(all);
+        }
+    }
+
+    private static final class Driving extends LodestarTeleOp {
+        final LodestarRobot robot = use(new Kind(0));
+
+        @Override
+        protected void bindings() {}
+    }
+
+    /** Presses INIT. With a Pinpoint, somebody touches the robot in that moment. */
+    private <O extends LodestarOpMode> O init(O opMode, int wheels) {
+        hardware = new SimHardware(new SimConfig(), 3);
+        RobotCalibration tuned = TestRobot.tunedOnce();
+        PodCalibration pods = wheels == 3 ? new PodCalibration(3.2, -5.6, -4.1, false, false, false) : tuned.pods;
+        hardware.saveCalibration(tuned.withDrive(tuned.motorReversed, pods, tuned.model));
+        hardware.place(START);
+        opMode.robot().connect(hardware);
+        if (wheels == 0) hardware.spoilGyro(0.4);
+        opMode.prepare();
+        return opMode;
+    }
+
+    /** Waits before START for some seconds, and returns how long the robot was ready. */
+    private double ready(LodestarOpMode opMode, double seconds) {
+        double ready = 0;
+        for (double t = 0; t < seconds; t += LOOP) {
+            if (opMode.tickBeforeStart()) ready += LOOP;
+            hardware.advance(LOOP);
+        }
+        return ready;
+    }
+
+    /** Runs the whole autonomous on a robot that a flywheel shakes, and returns how long it took to set off. */
+    private double drive(Auto auto) {
+        auto.startPressed();
+        double began = hardware.sim.seconds(), left = Double.NaN;
+        while (Double.isNaN(left) || !auto.isFinished()) {
+            hardware.shake(1);
+            auto.tick();
+            hardware.advance(LOOP);
+            double now = hardware.sim.seconds() - began;
+            if (Double.isNaN(left) && hardware.sim.truePose().distanceTo(START) > 0.05) left = now;
+            assertTrue("took too long", now < 30);
+        }
+        return left;
+    }
+
+    private void endsWhereItShould(double inches, double degrees) {
+        assertEquals(0, hardware.sim.truePose().distanceTo(START), inches);
+        assertEquals(0, hardware.sim.truePose().headingErrorDegrees(START), degrees);
+    }
+
+    @Test
+    public void waitsUntilNobodyTouchesTheRobot() {
+        Auto auto = init(new Auto(0), 0);
+        hardware.shake(3);
+        assertEquals("ready with hands on it", 0, ready(auto, 3.7), 0);
+        hardware.shake(1); // again, just when the gyro calibrates
+        assertEquals("ready with hands on it", 0, ready(auto, 1.7), 0);
+        assertTrue("never ready", ready(auto, 1.3) > 0.4);
+        assertTrue("it waited for nothing", drive(auto) < 0.15);
+        endsWhereItShould(0.8, 0.6);
+    }
+
+    @Test
+    public void calibratesAtStartIfItCouldNotBefore() {
+        Auto auto = init(new Auto(0), 0);
+        hardware.shake(5);
+        assertEquals(0, ready(auto, 5), 0);
+        hardware.shake(0);
+        double left = drive(auto);
+        assertTrue("set off after " + left + " s", left > 0.25 && left < 0.45);
+        endsWhereItShould(0.8, 0.6);
+    }
+
+    /** Whatever happened before, the match starts where the program says. */
+    @Test
+    public void standsWhereItWasPut() {
+        for (int wheels : new int[] {0, 2, 3}) {
+            Auto auto = init(new Auto(wheels), wheels);
+            assertTrue("never ready", ready(auto, 2) > 0.4);
+            hardware.sim.bump(15, 10, 1);
+            assertTrue("a push went unnoticed", ready(auto, 0.6) < 0.2);
+            assertTrue(auto.robot.pose().distanceTo(START) > 0.3);
+            hardware.place(START); // carried back through the air
+            hardware.shake(0.2);
+            assertTrue("never ready again", ready(auto, 2) > 0.4);
+            assertEquals(0, auto.robot.pose().distanceTo(START), 0.1);
+            assertEquals(0, auto.robot.pose().headingErrorDegrees(START), 0.1);
+        }
+    }
+
+    /** Nobody noticed that the calibration went wrong. The odometry wheels do, at the first stop. */
+    @Test
+    public void noticesAWrongGyroWhileItDrives() {
+        Auto auto = init(new Auto(0), 0);
+        assertTrue(ready(auto, 2) > 0.4);
+        hardware.spoilGyro(0.3); // 5 degrees by the end
+        drive(auto);
+        endsWhereItShould(2.5, 1);
+    }
+
+    @Test
+    public void driverControlKeepsItsPosition() {
+        Driving driving = init(new Driving(), 0);
+        driving.robot.drive.setPose(START);
+        assertTrue("never ready", ready(driving, 2) > 0.4);
+        hardware.sim.bump(15, 10, 1);
+        ready(driving, 2);
+        Pose real = hardware.sim.truePose();
+        assertTrue(real.distanceTo(START) > 0.5);
+        assertEquals("it forgot the push", 0, driving.robot.pose().distanceTo(real), 0.2);
+        driving.startPressed();
+        driving.tick();
+        assertFalse(driving.robot.isCalibrating());
+        assertEquals(0, driving.robot.pose().distanceTo(real), 0.2);
+    }
+
+    /** Test Drive has people push the robot around before START, to check its position. */
+    @Test
+    public void doesNotCalibrateBetweenTwoPushes() {
+        Driving driving = init(new Driving(), 0);
+        ready(driving, 0.3);
+        hardware.sim.bump(25, 10, 1);
+        for (double t = 0; t < 3; t += LOOP) {
+            ready(driving, LOOP);
+            assertFalse("it would miss a part of the next push", driving.robot.isCalibrating());
+        }
+    }
+}

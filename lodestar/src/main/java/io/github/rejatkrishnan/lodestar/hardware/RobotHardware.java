@@ -33,6 +33,11 @@ public interface RobotHardware extends Devices {
     /** Reads the battery on every loop instead of now and then. The auto-tuner needs this. */
     default void readVoltageOften(boolean often) {}
 
+    /** Watches how far the robot leans, or null if it has no sensor for that. */
+    default Level level() {
+        return null;
+    }
+
     /** Loads the saved calibration, or returns null if there is none. */
     RobotCalibration loadCalibration();
 

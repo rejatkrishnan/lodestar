@@ -1,0 +1,125 @@
+package io.github.rejatkrishnan.lodestar.localization;
+
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+
+/**
+ * Watches the robot between INIT and START, while people put it in its place and load it. As soon as nobody touches
+ * it any more, its gyro calibrates. It is ready when nobody touched it during that time and just after it either.
+ */
+public final class ReadyCheck {
+    /** Seconds without a touch before the gyro calibrates, and before the robot is ready again after a later touch. */
+    private static final double QUIET = 0.6, QUIET_AGAIN = 0.4;
+
+    /** Seconds from the start of a calibration until it is certain that nobody disturbed it. */
+    private static final double CHECKED = 0.8;
+
+    private static final double DEGREE = SteadyGyro.DEGREE;
+
+    private enum Stage {
+        WAITING, CALIBRATING, CHECKING, DONE
+    }
+
+    private final SteadyGyro odometry;
+    private final boolean calibrates;
+    private Stage stage = Stage.WAITING;
+    private double calibratedAt, quietSince;
+    private boolean spoiled; // somebody touched the robot while its gyro calibrated
+
+    // The robot as it stands while nobody touches it. It follows slowly, because gyros and tires creep a little.
+    private double forward, left, heading, turnSpeed;
+    private double lookedAt = Double.NaN, startForward, startLeft;
+
+    public ReadyCheck(SteadyGyro odometry) {
+        this.odometry = odometry;
+        calibrates = odometry.canCalibrateGyro();
+    }
+
+    /**
+     * Call this on every loop between INIT and START, after reading the odometry.
+     *
+     * @param now the time in seconds
+     * @param mayMove true when people may still put the robot somewhere else, because its position is set once it is
+     *     ready. When it is false and somebody moves the robot, its gyro does not calibrate any more, because that
+     *     would miss a part of the movement.
+     * @return true when the robot is ready
+     */
+    public boolean update(double now, boolean mayMove) {
+        // Hands can turn the robot without its wheels noticing, for example in the air. After START nobody does that.
+        odometry.startWatching();
+        if (stage == Stage.CALIBRATING && !odometry.isCalibrating()) {
+            turnSpeed = odometry.velocity().omega; // it no longer creeps the way it did
+            stage = Stage.CHECKING;
+        }
+        if (!isQuiet(now)) quietSince = now;
+        double quiet = now - quietSince;
+        if (stage == Stage.WAITING) {
+            boolean moved = Math.hypot(forward - startForward, left - startLeft) > 0.5;
+            if (moved && !mayMove && !spoiled) stage = Stage.DONE;
+            else if (quiet > QUIET) {
+                if (calibrates) odometry.calibrateGyro();
+                calibratedAt = now;
+                stage = calibrates ? Stage.CALIBRATING : Stage.DONE;
+            }
+        } else if (stage == Stage.CHECKING) {
+            if (isSpoiled()) {
+                spoiled = true;
+                stage = Stage.WAITING;
+            } else if (now - calibratedAt > CHECKED) {
+                odometry.trustCalibration();
+                stage = Stage.DONE;
+            }
+        }
+        return stage == Stage.DONE && (quiet > QUIET_AGAIN || !mayMove);
+    }
+
+    private boolean isSpoiled() {
+        return quietSince > calibratedAt || Math.abs(turnSpeed) > 0.1 * DEGREE;
+    }
+
+    /** True if nobody has touched the robot since the last loop. */
+    private boolean isQuiet(double now) {
+        double f, l, h = 0, w = 0;
+        if (calibrates) {
+            Odometry.RawPods raw = odometry.raw();
+            f = raw.forward;
+            l = raw.strafe;
+            w = odometry.velocity().omega;
+        } else {
+            Pose p = odometry.pose();
+            f = p.x;
+            l = p.y;
+            h = p.heading;
+        }
+        // Once the gyro has calibrated, somebody who only walks past does not count.
+        boolean first = Double.isNaN(lookedAt);
+        double roll = stage == Stage.DONE ? 0.01 : 0.004, shake = (stage == Stage.DONE ? 0.6 : 0.35) * DEGREE;
+        boolean quiet = !first && Math.abs(f - forward) < roll && Math.abs(l - left) < roll
+                && Math.abs(h - heading) < 0.3 * DEGREE && Math.abs(w - turnSpeed) < shake;
+        double follow = quiet ? Math.min(1, 2 * (now - lookedAt)) : 1;
+        forward += follow * (f - forward);
+        left += follow * (l - left);
+        heading += follow * (h - heading);
+        turnSpeed += follow * (w - turnSpeed);
+        if (first) {
+            startForward = f;
+            startLeft = l;
+        }
+        lookedAt = now;
+        return quiet;
+    }
+
+    /**
+     * START has been pressed, so nobody touches the robot any more. If it was not ready, its gyro calibrates now. The robot
+     * then has to stand still until {@link SteadyGyro#isCalibrating} is false again, which takes a third of a second.
+     *
+     * @param exact false if the robot should rather start at once, and learn what its gyro gets wrong while it drives
+     */
+    public void started(boolean exact) {
+        if (!calibrates || stage == Stage.DONE) return;
+        if (exact || spoiled || stage == Stage.CALIBRATING) {
+            odometry.calibrateGyro();
+            odometry.trustCalibration();
+        }
+        stage = Stage.DONE;
+    }
+}

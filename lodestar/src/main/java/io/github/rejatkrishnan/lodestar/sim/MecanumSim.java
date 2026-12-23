@@ -9,12 +9,14 @@ import io.github.rejatkrishnan.lodestar.geometry.Twist;
  * A physics simulation of a mecanum robot, detailed enough to be a fair test of a path follower.
  *
  * <p>It models each motor's current and back-EMF, battery sag, gearbox friction, spinning wheels that
- * can slip, roller drag, weight shifting under braking, an off-center mass and the delay before a
- * command reaches the motors. The controller is never told any of these numbers.
+ * can slip, roller drag, weight shifting under braking, wheels that lift when the robot is pushed too hard for its
+ * height, an off-center mass and the delay before a command reaches the motors. The controller is never told any
+ * of these numbers.
  */
 public final class MecanumSim implements Drivetrain, Clock {
     private static final double INCH = 0.0254;
     private static final double STEP = 0.0005;
+    private static final double GRAVITY = 9.81;
     private static final double[] SIDE = {1, -1, 1, -1}; // left is positive
     private static final double[] FRONT = {1, 1, -1, -1};
     private static final double[] ROLLER = {-1, 1, 1, -1}; // sideways part of the roller's push
@@ -25,6 +27,7 @@ public final class MecanumSim implements Drivetrain, Clock {
     private double time;
     private double x, y, heading, vx, vy, omega; // field frame, SI
     private double ax, ay; // robot frame, for weight transfer
+    private final Lean pitch = new Lean(), roll = new Lean(); // with the front up, and with the left side up
     private double rockX, rockY, rockVx, rockVy; // robot frame: how far the bottom is from under the middle
     private double twist; // how far the rollers have given way to turning, in radians
     private final double[] wheel = new double[4];
@@ -48,6 +51,7 @@ public final class MecanumSim implements Drivetrain, Clock {
         heading = pose.heading;
         vx = vy = omega = 0;
         rockX = rockY = rockVx = rockVy = twist = 0;
+        pitch.angle = pitch.rate = roll.angle = roll.rate = 0;
         for (int i = 0; i < 4; i++) wheel[i] = power[i] = 0;
         queueHead = queueTail = 0;
     }
@@ -106,14 +110,13 @@ public final class MecanumSim implements Drivetrain, Clock {
         double bx = vx * cos + vy * sin + rockVx, by = -vx * sin + vy * cos + rockVy;
         double fx = 0, fy = 0, torque = 0, current = 0;
         double volts = c.batteryVolts - sag;
-        double weight = c.mass * 9.81;
+        double weight = c.mass * GRAVITY;
+        double front = pitch.step(ax, c.comHeight, c.halfWheelbase, c.comForward);
+        double left = roll.step(ay, c.comHeight, c.halfTrack, c.comLeft);
 
         for (int i = 0; i < 4; i++) {
             double px = FRONT[i] * c.halfWheelbase, py = SIDE[i] * c.halfTrack;
-            double load = weight / 4
-                    * (1 + FRONT[i] * c.comForward / c.halfWheelbase + SIDE[i] * c.comLeft / c.halfTrack)
-                    - c.mass * c.comHeight * (FRONT[i] * ax / (4 * c.halfWheelbase) + SIDE[i] * ay / (4 * c.halfTrack));
-            load = Math.max(0, load);
+            double load = Math.max(0, weight / 4 * (1 + FRONT[i] * front + SIDE[i] * left));
 
             double back = voltsPerSpeed * wheel[i], given = power[i] * volts;
             double amps = (given - back) / resistance;
@@ -172,6 +175,46 @@ public final class MecanumSim implements Drivetrain, Clock {
             if (vy * y > 0) vy = 0;
         }
         time += STEP;
+    }
+
+    /** How far the robot leans because its wheels on one side are in the air, in degrees. */
+    public double lean() {
+        return Math.toDegrees(Math.hypot(pitch.angle, roll.angle));
+    }
+
+    /** What a gyro on the robot sees of that. It also feels the robot rock on its wheels. */
+    double felt() {
+        double h = config.comHeight;
+        return Math.toDegrees(Math.hypot(pitch.angle + rockX / h, roll.angle + rockY / h));
+    }
+
+    /** Tipping in one direction. The wheels on one side lift when the push is too much for the weight to hold down. */
+    private static final class Lean {
+        double angle, rate; // in radians, positive with the front or left wheels up
+
+        /**
+         * @param push the acceleration, toward the wheels in question
+         * @return how much of the weight is on those wheels, from -1 (all on the others) to 1 (all on these)
+         */
+        double step(double push, double height, double half, double offset) {
+            double share = (offset - height * push / GRAVITY) / half;
+            boolean lifts = angle != 0 || Math.abs(share) > 1;
+            if (!lifts) return share;
+            double way = angle != 0 ? Math.signum(angle) : -Math.signum(share);
+            // It turns about the wheels that stay down. The weight is this far from them, and this high.
+            double away = half + way * offset, a = Math.abs(angle);
+            double out = away * Math.cos(a) - height * Math.sin(a), up = height * Math.cos(a) + away * Math.sin(a);
+            rate += way * (way * push * up - GRAVITY * out) / (1.3 * (height * height + away * away)) * STEP;
+            double next = angle + rate * STEP;
+            boolean landed = next * way <= 0;
+            angle = landed ? 0 : next;
+            if (landed) rate = 0;
+            if (Math.abs(angle) > Math.PI / 2) { // it fell over
+                angle = way * Math.PI / 2;
+                rate = 0;
+            }
+            return -way;
+        }
     }
 
     /** Where the robot truly is, which the controller never sees. */

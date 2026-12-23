@@ -5,32 +5,55 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 /** A tall robot lifts its wheels long before its tires slip, so it must never be pushed too hard. */
 public class TippingTest {
     private static final double LIMIT = 150;
+    private static final double LOW = 0.05; // the height of the weight in a robot that never tips, in meters
+
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
 
     private final Random random = new Random(7);
     private SimHardware hardware;
     private TestRobot robot;
+    private SimConfig body = light();
     private final List<double[]> past = new ArrayList<>();
-    private double hardest;
+    private double hardest, leaned;
 
-    private void begin(double limit, RobotCalibration tuned, Pose at) {
+    private static SimConfig light() {
         SimConfig light = new SimConfig();
         light.mass = 11;
         light.wheelInertia = 0.001;
-        hardware = new SimHardware(light, 5);
+        return light;
+    }
+
+    /** Its weight is high up and at the back, so its front wheels lift long before its tires slip. */
+    private static SimConfig tall() {
+        SimConfig tall = light();
+        tall.comHeight = 0.2;
+        tall.comForward = -0.045;
+        tall.grip = 1.1;
+        return tall;
+    }
+
+    private void begin(double limit, RobotCalibration tuned, Pose at) {
+        hardware = new SimHardware(body, 5);
         if (tuned != null) hardware.saveCalibration(tuned);
         hardware.place(at);
         robot = new TestRobot(false, false);
@@ -38,7 +61,7 @@ public class TippingTest {
         robot.connect(hardware);
         robot.drive.setPose(at);
         past.clear();
-        hardest = 0;
+        hardest = leaned = 0;
     }
 
     /**
@@ -47,6 +70,7 @@ public class TippingTest {
      */
     private void pass() {
         hardware.advance(0.007 + 0.006 * random.nextDouble());
+        leaned = Math.max(leaned, hardware.sim.lean());
         double now = hardware.sim.seconds(), heading = hardware.sim.truePose().heading;
         Twist v = hardware.sim.trueVelocity().rotate(heading); // seen from the field, so that turning is no push
         past.add(new double[] {now, v.vx, v.vy});
@@ -97,12 +121,12 @@ public class TippingTest {
         }
     }
 
-    /** Full speed on the sticks one way, then the other way, then suddenly nothing. */
+    /** Full speed on the sticks one way, then the other way and back, then suddenly nothing. */
     private void sticks(double limit, RobotCalibration tuned) {
         begin(limit, tuned, Pose.of(0, -40, 90));
         double[] stick = {0};
         robot.run(robot.drive.sticks(() -> stick[0], () -> 0, () -> 0).robotCentric());
-        for (double[] part : new double[][] {{1, 0.8}, {-1, 0.9}, {0, 0.8}}) {
+        for (double[] part : new double[][] {{1, 0.8}, {-1, 0.9}, {1, 0.7}, {0, 0.8}}) {
             stick[0] = part[0];
             for (double end = hardware.sim.seconds() + part[1]; hardware.sim.seconds() < end;) {
                 robot.loop();
@@ -139,5 +163,54 @@ public class TippingTest {
         assertTrue("this robot is not lively enough for the test: " + hardest, hardest > 1.6 * LIMIT);
         sticks(LIMIT, tuned);
         assertTrue("the sticks pushed at " + hardest, hardest < 1.25 * LIMIT);
+    }
+
+    /** Nobody has to tell Auto Tune that a robot tips. It notices, goes easier, and later drives go easy too. */
+    @Test
+    public void autoTuneNoticesWheelsThatLift() throws IOException {
+        body = tall();
+        double tips = 9.81 * (body.halfWheelbase + body.comForward) / body.comHeight / 0.0254;
+        RobotCalibration tuned = tune(400);
+        assertTrue("its wheels stayed down, so this tests nothing: " + leaned, leaned > 3);
+        assertTrue("leaned " + leaned + " degrees", leaned < 12);
+        assertTrue(tuned.hardestPush + " but it tips at " + tips, tuned.hardestPush < tips);
+        assertTrue(tuned.hardestPush + " but it tips at " + tips, tuned.hardestPush > 0.55 * tips);
+
+        File file = folder.newFile();
+        tuned.save(file);
+        RobotCalibration loaded = RobotCalibration.load(file);
+        assertEquals(tuned.hardestPush, loaded.hardestPush, 0.5);
+        double off = drive(400, loaded);
+        assertEquals("lifted its wheels on a path", 0, leaned, 0.5);
+        assertTrue("stopped " + off + " in off", off < 0.5);
+        sticks(400, loaded);
+        assertEquals("lifted its wheels on the sticks", 0, leaned, 0.5);
+
+        // The same drive with numbers from a low robot, which has no limit.
+        body.comHeight = LOW;
+        RobotCalibration low = tune(400);
+        body = tall();
+        sticks(400, low);
+        assertTrue("it stays down anyway, so this tests nothing: " + leaned, leaned > 3);
+    }
+
+    /** What it learns about the motors has to be right, although it may not push them hard. */
+    @Test
+    public void liftingDoesNotSpoilTheNumbers() {
+        body = tall();
+        body.comHeight = LOW;
+        DriveModel expected = tune(400).model;
+        body = tall();
+        DriveModel found = tune(400).model;
+        assertEquals(expected.kVx, found.kVx, 0.06 * expected.kVx);
+        assertEquals(expected.kVy, found.kVy, 0.06 * expected.kVy);
+        assertEquals(expected.kAx, found.kAx, 0.12 * expected.kAx);
+        assertEquals(expected.latency, found.latency, 0.008);
+    }
+
+    @Test
+    public void robotsThatStayDownGetNoLimit() {
+        assertEquals(Double.POSITIVE_INFINITY, tune(400).hardestPush, 0);
+        assertEquals(0, leaned, 0);
     }
 }

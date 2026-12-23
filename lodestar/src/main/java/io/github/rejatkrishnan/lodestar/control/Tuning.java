@@ -19,21 +19,27 @@ public final class Tuning {
 
     /**
      * The hardest push the robot may get, forward, backward or sideways, in inches per second squared. A tall
-     * robot lifts its wheels before its tires slip, and this keeps them on the floor. The default is more than
-     * tires can do, so it limits nothing.
+     * robot lifts its wheels before its tires slip, and this keeps them on the floor. Auto Tune finds out by itself
+     * how much such a robot can take, so this is only needed to go lower. The default limits nothing.
      */
     public double maxAcceleration = NO_LIMIT;
 
     private static final double NO_LIMIT = 400;
+    private double measured = NO_LIMIT;
 
-    /** True when {@link #maxAcceleration} is low enough to matter. */
+    /** Sets what Auto Tune found out: pushed harder than this, in in/s^2, the robot could lift its wheels. */
+    public void staysDownUpTo(double push) {
+        measured = push;
+    }
+
+    /** True when there is a limit that is low enough to matter. */
     public boolean limitsAcceleration() {
-        return maxAcceleration < NO_LIMIT;
+        return Math.min(maxAcceleration, measured) < NO_LIMIT;
     }
 
     /** The hardest push the robot may get, in in/s^2. */
     public double hardestPush() {
-        return limitsAcceleration() ? maxAcceleration : 1e6;
+        return limitsAcceleration() ? Math.min(maxAcceleration, measured) : 1e6;
     }
 
     /** A path counts as finished when the robot is this close, in inches. */

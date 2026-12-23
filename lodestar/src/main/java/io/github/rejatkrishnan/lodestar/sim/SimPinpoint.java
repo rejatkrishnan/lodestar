@@ -25,8 +25,19 @@ final class SimPinpoint implements Odometry {
     /** Noise of its speeds, in inches per second. */
     double speedNoise = 1.0;
 
+    /** Seconds that its gyro takes to calibrate. */
+    private static final double CALIBRATION = 0.25;
+
+    /** It takes slower turns than this for noise, in radians per second, once it has seen nothing faster for a moment. */
+    private static final double NOISE = Math.toRadians(0.45), MOMENT = 0.03;
+
+    /** What its gyro counts too much, in radians per second, because the robot moved while it calibrated. */
+    double error;
+
+    private double calibrating, gyroBefore; // seconds left, and what the gyro said at the start
+
     private double x, y, h, vx, vy, w;
-    private double forward, strafe, gyro;
+    private double forward, strafe, gyro, turning, awake;
     private double[] last;
 
     private Pose pose = Pose.ZERO;
@@ -46,8 +57,16 @@ final class SimPinpoint implements Odometry {
     /** What happens inside it. */
     void step(double dt) {
         double[] now = {pods.exactForward(), pods.exactStrafe(), pods.exactGyro()};
-        if (last != null) {
-            double df = now[0] - last[0], ds = now[1] - last[1], turn = now[2] - last[2];
+        if (calibrating > 0) {
+            // It keeps saying the same until it is done.
+            calibrating -= dt;
+            if (calibrating <= 0) error = (gyroBefore - now[2]) / CALIBRATION;
+        } else if (last != null) {
+            double df = now[0] - last[0], ds = now[1] - last[1], turn = now[2] - last[2] + error * dt;
+            turning += Math.min(1, dt / 0.005) * (turn / dt - turning);
+            awake = Math.abs(turning) > NOISE ? MOMENT : awake - dt;
+            // This hides a gyro that is a little wrong, as long as nothing shakes the robot.
+            if (error != 0 && awake < 0) turn = 0;
             double k = Math.min(1, dt / 0.005);
             forward += k * (df / dt - forward);
             strafe += k * (ds / dt - strafe);
@@ -73,6 +92,22 @@ final class SimPinpoint implements Odometry {
     }
 
     @Override
+    public boolean canCalibrateGyro() {
+        return true;
+    }
+
+    @Override
+    public void calibrateGyro() {
+        calibrating = CALIBRATION;
+        gyroBefore = pods.exactGyro();
+    }
+
+    @Override
+    public boolean isCalibrating() {
+        return calibrating > 0;
+    }
+
+    @Override
     public boolean readFailed() {
         return failed;
     }
@@ -80,7 +115,7 @@ final class SimPinpoint implements Odometry {
     @Override
     public void update() {
         failed = lost.getAsBoolean();
-        if (failed) return;
+        if (failed || calibrating > 0) return;
         double early = random.nextGaussian() * jitter * config.sensorNoise;
         pose = new Pose(x + vx * early, y + vy * early, h + w * early);
         double noise = speedNoise * config.sensorNoise * Math.min(1, (Math.abs(vx) + Math.abs(vy) + 6 * Math.abs(w)) / 5);
@@ -110,7 +145,7 @@ final class SimPinpoint implements Odometry {
     @Override
     public void calibrate(PodCalibration newCalibration) {
         calibration = newCalibration;
-        x = y = h = vx = vy = w = 0;
+        x = y = h = vx = vy = w = calibrating = error = 0;
         update();
     }
 }

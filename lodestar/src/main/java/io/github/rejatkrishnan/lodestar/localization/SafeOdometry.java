@@ -15,7 +15,7 @@ public final class SafeOdometry implements Odometry {
     private Pose sensed; // what the sensor said last
     private Pose pose; // the same movements, joined up
     private double readAt;
-    private boolean failed;
+    private boolean failed, restarted;
 
     public SafeOdometry(Odometry sensor, Clock clock) {
         this.sensor = sensor;
@@ -26,19 +26,29 @@ public final class SafeOdometry implements Odometry {
 
     @Override
     public void update() {
+        boolean calibrating = sensor.isCalibrating();
         sensor.update();
         double now = clock.seconds();
+        restarted = false;
         failed = sensor.readFailed();
         if (failed) {
             check.nothing();
             return;
         }
         Pose next = sensor.pose();
+        if (calibrating) {
+            // The robot stands still meanwhile, whatever the sensor says when it is done.
+            check.nothing();
+            sensed = next;
+            readAt = now;
+            return;
+        }
         double dx = next.x - sensed.x, dy = next.y - sensed.y;
         JumpCheck.Step step = check.judge(now, readAt, dx, dy, 0, next.heading - sensed.heading);
         failed = step == JumpCheck.Step.WRONG;
         if (failed) return;
-        if (step == JumpCheck.Step.REAL) {
+        restarted = step == JumpCheck.Step.RESTARTED;
+        if (!restarted) {
             if (pose == sensed) {
                 pose = next;
             } else {
@@ -53,6 +63,26 @@ public final class SafeOdometry implements Odometry {
     @Override
     public boolean readFailed() {
         return failed;
+    }
+
+    /** True if the last update showed that the sensor has started again from zero. */
+    boolean restarted() {
+        return restarted;
+    }
+
+    @Override
+    public boolean canCalibrateGyro() {
+        return sensor.canCalibrateGyro();
+    }
+
+    @Override
+    public void calibrateGyro() {
+        sensor.calibrateGyro();
+    }
+
+    @Override
+    public boolean isCalibrating() {
+        return sensor.isCalibrating();
     }
 
     @Override

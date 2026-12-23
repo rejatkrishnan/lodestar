@@ -18,7 +18,7 @@ Each bar is the furthest point of a drive, averaged over all drives. On a normal
 
 ![Share of drives that stayed this close to the path](../benchmarks/results/every-drive.svg)
 
-The furthest any Lodestar drive strayed on a match day was 0.36 inches. For Pedro it was 1.38 inches.
+The furthest any Lodestar drive strayed on a match day was 0.36 inches. For Pedro it was 1.39 inches.
 
 ![One BIOBUZZ drive](../benchmarks/results/along-one-route.svg)
 
@@ -64,7 +64,7 @@ about half a second.
 | Battery | Every command is corrected for the battery voltage | Its mecanum drive sends the same power whatever the battery |
 | A robot that rocks | Finds out how quickly it rocks, and leaves that out of the measured speed | Its follower uses the speed from the odometry as it comes |
 | Camera | Webcam and Limelight built in, with late pictures replayed, bad ones thrown out, and tags that move | A filter that blends in positions you supply. Reading the camera and sorting out bad sightings is up to you. |
-| Tuning | One program, 53 seconds of driving | One guided tuner, 96 seconds of driving in the same simulator |
+| Tuning | One program, 52 seconds of driving | One guided tuner, 96 seconds of driving in the same simulator |
 | Flywheels, lifts, arms, claws | Built in, with guided tuning | Not part of the path follower |
 
 The Pedro column describes the source code of version 3.0.2 and its Quickstart, as of December 2026.
@@ -74,7 +74,7 @@ The Pedro column describes the source code of version 3.0.2 and its Quickstart, 
 - **It is proven.** Teams have won matches with it. Lodestar is new.
 - **It is a little faster on a normal day.** Its best settings arrive after 1.83 seconds on average, and Lodestar after 1.86.
 - **After a shove**, its best settings stray as far as Lodestar, 1.7 inches, and arrive 2% sooner. The worst single drive was
-  3.2 inches for Pedro and 3.1 for Lodestar.
+  3.1 inches for both.
 - **Heading at the end** is a little closer on a rough day: 0.04 degrees, and 0.11 for Lodestar. Neither would be noticed on a
   field.
 - **More hardware.** It also drives swerve, and reads SparkFun OTOS and OctoQuad sensors. Lodestar only drives mecanum, with
@@ -84,25 +84,25 @@ The Pedro column describes the source code of version 3.0.2 and its Quickstart, 
 ## All the numbers
 
 Averages over nine routes. "Best settings" are the best of 25 combinations we tried for Pedro (`maxBrakingPower` 1.0 and
-`brakeAggression` 1.5). For the tall robot we tried all 25 again, and `brakeAggression` 1.0 was better.
+`brakeAggression` 1.5). For the tall robot we tried all 25 again, and the same two were best.
 
 | | Lodestar, as its tuner leaves it | Lodestar with `grip` 0.8 | Pedro, as its tuner leaves it | Pedro, best settings we found |
 |---|---|---|---|---|
 | **As it was tuned** | | | | |
-| Seconds to arrive | 1.81 | 1.79 | 1.80 | 1.78 |
+| Seconds to arrive | 1.81 | 1.79 | 1.80 | 1.79 |
 | Furthest from the path, in | 0.13 | 0.13 | 0.45 | 0.44 |
 | Past the end, in | 0.06 | 0.05 | 0.06 | 0.10 |
-| Stops this far from the end, in | 0.06 | 0.06 | 0.12 | 0.11 |
+| Stops this far from the end, in | 0.06 | 0.06 | 0.12 | 0.12 |
 | **Normal match day** | | | | |
 | Seconds to arrive | 1.86 | 1.83 | 1.86 | 1.83 |
 | Furthest from the path, in | 0.15 | 0.15 | 0.47 | 0.45 |
-| Past the end, in | 0.06 | 0.06 | 0.13 | 0.17 |
-| Stops this far from the end, in | 0.09 | 0.09 | 0.14 | 0.14 |
+| Past the end, in | 0.06 | 0.06 | 0.14 | 0.17 |
+| Stops this far from the end, in | 0.09 | 0.09 | 0.15 | 0.14 |
 | **Shoved on the way** | | | | |
 | Seconds to arrive | 1.92 | 1.90 | 2.02 | 1.88 |
-| Furthest from the path, in | 1.71 | 1.71 | 2.56 | 1.73 |
-| Past the end, in | 0.06 | 0.07 | 0.68 | 0.19 |
-| Stops this far from the end, in | 0.09 | 0.09 | 0.18 | 0.15 |
+| Furthest from the path, in | 1.71 | 1.71 | 2.57 | 1.72 |
+| Past the end, in | 0.06 | 0.07 | 0.69 | 0.20 |
+| Stops this far from the end, in | 0.09 | 0.09 | 0.17 | 0.15 |
 | **Rough day** | | | | |
 | Seconds to arrive | 2.04 | 2.03 | 2.28 | 2.20 |
 | Furthest from the path, in | 0.19 | 0.19 | 0.53 | 0.51 |
@@ -111,7 +111,7 @@ Averages over nine routes. "Best settings" are the best of 25 combinations we tr
 | **Tall robot that rocks** | | | | |
 | Seconds to arrive | 1.90 | 1.89 | 1.90 | 1.88 |
 | Furthest from the path, in | 0.18 | 0.19 | 0.52 | 0.50 |
-| Past the end, in | 0.06 | 0.09 | 0.20 | 0.12 |
+| Past the end, in | 0.06 | 0.09 | 0.19 | 0.22 |
 | Stops this far from the end, in | 0.08 | 0.08 | 0.16 | 0.15 |
 
 On a normal match day, route by route:
@@ -119,12 +119,12 @@ On a normal match day, route by route:
 | Route | Seconds: Lodestar | Pedro, best | Furthest off, in: Lodestar | Pedro, best |
 |---|---|---|---|---|
 | BIOBUZZ: start to launching spot | 0.76 | 0.76 | 0.09 | 0.10 |
-| BIOBUZZ: launching spot to LOADING ZONE | 3.02 | 2.94 | 0.18 | 1.12 |
+| BIOBUZZ: launching spot to LOADING ZONE | 3.02 | 2.95 | 0.18 | 1.11 |
 | BIOBUZZ: LOADING ZONE to far launching spot | 1.68 | 1.66 | 0.16 | 0.53 |
 | BIOBUZZ: launching spot to parking | 1.64 | 1.64 | 0.15 | 0.43 |
-| 48 inches straight | 1.35 | 1.31 | 0.10 | 0.14 |
+| 48 inches straight | 1.35 | 1.31 | 0.10 | 0.15 |
 | 48 inches sideways | 1.35 | 1.31 | 0.11 | 0.17 |
-| S-curve | 2.45 | 2.41 | 0.17 | 0.38 |
+| S-curve | 2.45 | 2.42 | 0.17 | 0.38 |
 | Tight curve | 1.69 | 1.62 | 0.16 | 0.64 |
 | S-curve while turning half way around | 2.81 | 2.82 | 0.21 | 0.54 |
 

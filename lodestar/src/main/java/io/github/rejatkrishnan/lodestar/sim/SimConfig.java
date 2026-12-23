@@ -8,6 +8,7 @@ public class SimConfig {
     /** Center of mass, meters forward and left of the robot's center. */
     public double comForward = 0.01, comLeft = -0.008;
 
+    /** How high the center of mass is. A high one makes the wheels lift when the robot is pushed hard. */
     public double comHeight = 0.13;
 
     /**

@@ -101,8 +101,7 @@ public final class Simulator implements Dashboard.Runner {
             if (opMode == null || started) return;
             started = true;
             startedAt = hardware.sim.seconds();
-            opMode.robot().started();
-            opMode.begin();
+            opMode.startPressed();
         });
     }
 
@@ -213,7 +212,7 @@ public final class Simulator implements Dashboard.Runner {
                 try {
                     readKeys(opMode.gamepad1);
                     if (started) opMode.tick();
-                    else opMode.robot().loop();
+                    else opMode.tickBeforeStart();
                     hardware.advance(LOOP);
                     // Autonomous lasts 30 seconds.
                     if (started && opMode instanceof LodestarAuto && hardware.sim.seconds() - startedAt > 30) end();

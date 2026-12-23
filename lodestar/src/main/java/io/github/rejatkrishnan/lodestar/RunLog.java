@@ -17,7 +17,7 @@ final class RunLog {
     private static final String DRIVING = "seconds,x,y,heading,forwardSpeed,leftSpeed,turnSpeed,mode,"
             + "targetX,targetY,targetHeading,positionError,headingError,distanceLeft,targetSpeed,"
             + "frontLeft,frontRight,backLeft,backRight,volts,"
-            + "odometryRead,sensorsMs,commandsMs,mechanismsMs,motorsMs";
+            + "odometryRead,gyroError,sensorsMs,commandsMs,mechanismsMs,motorsMs";
     private static final int ROWS = 8000;
 
     private final List<Mechanism> mechanisms = new ArrayList<>();
@@ -78,7 +78,8 @@ final class RunLog {
         partEnded = seconds;
     }
 
-    void add(double seconds, Drive drive) {
+    /** @param gyroError what the gyro was found to count too much, in degrees per second */
+    void add(double seconds, Drive drive, double gyroError) {
         if (Double.isNaN(began)) began = seconds;
         PathFollower f = drive.follower();
         Pose p = drive.pose(), to = f.target();
@@ -103,6 +104,7 @@ final class RunLog {
         for (int k = 0; k < 4; k++) data[i++] = (float) power[k];
         data[i++] = (float) drive.voltage();
         data[i++] = drive.odometry().readFailed() ? 0 : 1;
+        data[i++] = (float) gyroError;
         for (int k = 0; k < 4; k++) data[i++] = (float) (1000 * parts[k]);
         for (int k = 0; k < mechanisms.size(); k++) {
             look(mechanisms.get(k));

@@ -32,7 +32,10 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 public abstract class LodestarAuto extends LodestarOpMode {
     private Command plan;
 
-    /** Where the center of the robot is, and where it faces, when the match starts. */
+    /**
+     * Where the center of the robot is, and where it faces, when the match starts. Until then you may move the robot. Once
+     * nobody touches it any more, it takes this as its position.
+     */
     protected abstract Pose startPose();
 
     /** Everything the robot does, as one command. */
@@ -42,6 +45,16 @@ public abstract class LodestarAuto extends LodestarOpMode {
     public final void prepare() {
         robot().drive.setPose(startPose());
         plan = plan();
+    }
+
+    @Override
+    final boolean startsInAKnownPlace() {
+        return true;
+    }
+
+    @Override
+    final void isInPlace() {
+        robot().drive.setPose(startPose());
     }
 
     @Override

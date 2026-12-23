@@ -20,7 +20,7 @@ final class PinpointOdometry implements Odometry {
 
     private Pose pose = Pose.ZERO;
     private Twist velocity = Twist.ZERO;
-    private double lastTime = Double.NaN;
+    private double lastTime = Double.NaN, calibratingSince = Double.NaN;
     private boolean failed;
 
     // The Pinpoint reports velocity along its own fixed axes. Firmware could differ, so check that
@@ -88,10 +88,27 @@ final class PinpointOdometry implements Odometry {
     }
 
     @Override
+    public boolean canCalibrateGyro() {
+        return true;
+    }
+
+    @Override
+    public void calibrateGyro() {
+        pinpoint.recalibrateIMU();
+        calibratingSince = Clock.SYSTEM.seconds();
+    }
+
+    @Override
+    public boolean isCalibrating() {
+        return !Double.isNaN(calibratingSince);
+    }
+
+    @Override
     public void calibrate(PodCalibration calibration) {
         configure(calibration);
         pinpoint.resetPosAndIMU();
         waitUntilReady();
+        calibratingSince = Double.NaN;
         lastTime = Double.NaN;
         update();
     }
@@ -105,6 +122,9 @@ final class PinpointOdometry implements Odometry {
         double vx = pinpoint.getVelX(DistanceUnit.INCH), vy = pinpoint.getVelY(DistanceUnit.INCH);
         double w = pinpoint.getHeadingVelocity(UnnormalizedAngleUnit.RADIANS);
         failed = !answered() || Double.isNaN(x + y + h + vx + vy + w);
+        // It takes about a quarter of a second to calibrate. If it never says that it is done, the match goes on anyway.
+        boolean calibrated = !failed && pinpoint.getDeviceStatus() != DeviceStatus.CALIBRATING;
+        if (now - calibratingSince > (calibrated ? 0.3 : 1)) calibratingSince = Double.NaN;
         if (failed) return;
         raw.forward = pinpoint.getEncoderX() / pod.ticksPerInch;
         raw.strafe = pinpoint.getEncoderY() / pod.ticksPerInch;

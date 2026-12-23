@@ -10,6 +10,7 @@ import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.Csv;
+import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
@@ -33,6 +34,9 @@ import java.util.Locale;
  *   <li>Drives a short path with the new numbers, to check them.
  * </ol>
  *
+ * <p>A tall robot can lift its wheels in the fast runs. This notices it from the hub's gyro, lets go at once, and
+ * repeats the run more gently until all the wheels stay down. The limit found that way is part of the result.
+ *
  * <p>The robot's center stays within about 24 inches of where it started, so an area 3 tiles by 3 tiles is
  * enough. The "Lodestar 1: Auto Tune" OpMode runs this on a robot, and the simulator runs the same code.
  */
@@ -40,8 +44,12 @@ public final class AutoTuner {
     private static final double BACK_UP = 18; // inches behind the start that a test run begins
     private static final double ROOM = 38; // inches a test run may use, including braking
     private static final double EDGE = 23; // inches from the start where every test run ends
+    private static final double ASTRAY = 8; // inches to the side of the start where no test run begins
     private static final double[] LEVELS = {0.30, 0.55, 1.0};
     private static final double WORST_FIT = 2.5; // volts
+    // How far the robot leans, in degrees. With all its wheels on the floor it is less than 3.
+    private static final double LIFTED = 3, DOWN = 1.5, TIPPED = 45;
+    private static final double SPARE = 1.15; // the test runs push this much harder than Lodestar will later
     private static final String[] WHEELS = {"front left", "front right", "back left", "back right"};
 
     private final LodestarRobot robot;
@@ -49,6 +57,7 @@ public final class AutoTuner {
     private final Odometry odometry;
     private final Drivetrain wheels;
     private final Clock clock;
+    private final Level level;
 
     private final List<Step> steps = new ArrayList<>();
     private int index = -1;
@@ -64,13 +73,17 @@ public final class AutoTuner {
     private DriveModel model;
     private RobotCalibration result;
     private double fitError, testError, testEnd;
-    private boolean held; // the limit on acceleration kept a test run from going all out
+    private double hardestPush; // the hardest push a test run may make, in in/s^2
+    private int lifts; // how often the wheels left the floor
+    private boolean held; // that limit kept a test run from going all out
     private final List<String> notes = new ArrayList<>();
 
     // Latest readings, with the pod directions found so far applied.
     private double now, dt, volts, f, r, l, h;
     private boolean twoForward;
     private double headingGoal;
+    private double lean; // in degrees
+    private boolean watching;
 
     // Where the robot is, measured from where tuning began. The readings are kept until the odometry
     // wheels have been located, and then played through it from the beginning.
@@ -94,6 +107,9 @@ public final class AutoTuner {
         clock = hardware.clock();
         wheels = hardware.drivetrain(robot.motorNames(), new boolean[4]);
         hardware.readVoltageOften(true);
+        level = hardware.level();
+        robot.tuning().staysDownUpTo(Double.POSITIVE_INFINITY); // that is measured again
+        hardestPush = robot.tuning().hardestPush();
         now = clock.seconds();
 
         steps.add(new Rest("Checking the gyro", 0.6, this::checkStill));
@@ -103,15 +119,15 @@ public final class AutoTuner {
         steps.add(new Spin());
         steps.add(new GoTo(-BACK_UP, 0));
         for (double level : LEVELS) {
-            for (int way = 1; way >= -1; way -= 2) steps.add(new Run(0, level * way));
+            for (int way = 1; way >= -1; way -= 2) steps.add(new Run(0, level * way, false));
         }
         steps.add(new GoTo(0, -BACK_UP));
         for (double level : LEVELS) {
-            for (int way = 1; way >= -1; way -= 2) steps.add(new Run(1, level * way));
+            for (int way = 1; way >= -1; way -= 2) steps.add(new Run(1, level * way, false));
         }
         steps.add(new GoTo(0, 0));
         for (double level : LEVELS) {
-            for (int way = 1; way >= -1; way -= 2) steps.add(new Run(2, level * way));
+            for (int way = 1; way >= -1; way -= 2) steps.add(new Run(2, level * way, false));
         }
         steps.add(new Rest("Working out the numbers", 0.1, this::solve));
         steps.add(new GoTo(-10, -14));
@@ -155,13 +171,13 @@ public final class AutoTuner {
     /** The raw measurements, for anyone who wants to look at them later. */
     private String table() {
         String[] names = {"forward", "left", "turn"};
-        StringBuilder b = new StringBuilder("test,run,seconds,power,volts,position\n");
+        StringBuilder b = new StringBuilder("test,run,seconds,power,volts,position,lean\n");
         for (int a = 0; a < 3; a++) {
             Log d = logs[a];
             for (int run = 0; run < d.starts.size(); run++) {
                 for (int i = d.starts.get(run); i < d.end(run); i++) {
                     b.append(names[a]).append(',').append(run);
-                    for (double v : new double[] {d.t[i] - logs[0].t[0], d.u[i], d.v[i], d.x[i]}) {
+                    for (double v : new double[] {d.t[i] - logs[0].t[0], d.u[i], d.v[i], d.x[i], d.lean[i]}) {
                         b.append(',');
                         Csv.number(b, v);
                     }
@@ -194,6 +210,11 @@ public final class AutoTuner {
         r = twoForward ? raw.forwardRight * (rightReversed ? -1 : 1) : 0;
         l = raw.strafe * (strafeReversed ? -1 : 1);
         h = raw.heading;
+        if (watching) lean = level.lean();
+        if (lean > TIPPED) {
+            fail("The robot tipped over. Move its heavy parts lower, or set tuning().maxAcceleration = 100 in Robot.java,"
+                    + " and tune again.");
+        }
         trackTime = now;
         if (tracker != null) tracker.update();
         else history.add(new double[] {now, raw.forward, raw.strafe, raw.heading});
@@ -223,6 +244,28 @@ public final class AutoTuner {
 
     private void fail(String message) {
         problem = message;
+    }
+
+    /** Starts to watch how far the robot leans. It has to stand still now. */
+    private void watch(boolean on) {
+        watching = on && level != null;
+        lean = 0;
+        if (watching) level.reset();
+    }
+
+    /** The wheels left the floor. From now on every test run is gentler. */
+    private void wheelsLifted(double push) {
+        lifts++;
+        hardestPush = Math.max(50, Math.min(0.65 * push, 0.8 * hardestPush));
+        if (lifts > 6) {
+            fail("The robot lifts its wheels even when it is pushed gently. Move its heavy parts lower, or put weight on"
+                    + " the side that lifts, and tune again.");
+        }
+    }
+
+    /** The hardest push that keeps all the wheels down, with some to spare. Infinite if they never lifted. */
+    private double staysDownUpTo() {
+        return lifts == 0 ? Double.POSITIVE_INFINITY : hardestPush / SPARE;
     }
 
     // ---- Steps ---------------------------------------------------------------------------------------
@@ -493,7 +536,9 @@ public final class AutoTuner {
         @Override
         void begin() {
             // Before the numbers are known, typical ones are good enough to move slowly.
-            follower = new PathFollower(model == null ? DriveModel.untuned() : model, new Tuning());
+            Tuning gentle = new Tuning();
+            gentle.staysDownUpTo(hardestPush);
+            follower = new PathFollower(model == null ? DriveModel.untuned() : model, gentle);
             follower.limitSpeed(28);
             follower.hold(new Pose(x, y, 0), now);
         }
@@ -515,33 +560,36 @@ public final class AutoTuner {
         wheels.setPowers(p[0], p[1], p[2], p[3]);
     }
 
-    /** One test run: full send at one power, then let the motors brake. */
+    /**
+     * One test run: full send at one power, then let the motors brake. It starts over if the wheels lift, or if the
+     * robot has slipped too far to the side to begin with.
+     */
     private final class Run extends Step {
         final int axis;
         final double power;
-        double startF, startL, startH;
+        final boolean broughtBack;
         final MotorDriver driver = new MotorDriver();
-        boolean aimed, braking;
-        double brakeAt, lastX;
+        double startF, startL, startH;
+        boolean aimed, braking, lifted, landed;
+        double brakeAt, liftedAt, lastX, lastSent, lastLean;
         double[] rough;
 
-        Run(int axis, double power) {
+        Run(int axis, double power, boolean broughtBack) {
             super(new String[] {"Driving forward and back", "Sliding left and right", "Turning both ways"}[axis]
                     + ", power " + Math.round(Math.abs(power) * 100) + "%");
             this.axis = axis;
             this.power = power;
+            this.broughtBack = broughtBack;
         }
 
         @Override
         void begin() {
-            aimed = false;
-            braking = false;
             headingGoal = h - tracker.pose().heading; // the way the robot faced when tuning began
-            if (limited()) rough = roughly();
+            if (axis != 2) rough = roughly();
         }
 
         private boolean limited() {
-            return axis != 2 && robot.tuning().limitsAcceleration();
+            return axis != 2 && hardestPush < 1e5;
         }
 
         /** kS, kV and kA from the runs so far in this direction. Good enough to go easy on a robot that tips. */
@@ -573,12 +621,24 @@ public final class AutoTuner {
             startH = h;
             lastX = 0;
             logs[axis].newRun();
+            if (axis != 2) watch(true);
             return true;
+        }
+
+        private void again() {
+            double from = -Math.signum(power) * BACK_UP;
+            steps.add(index + 1, new GoTo(axis == 0 ? from : 0, axis == 1 ? from : 0));
+            steps.add(index + 2, new Run(axis, power, true));
         }
 
         @Override
         boolean run() {
+            Pose p = tracker.pose();
             if (!aimed) {
+                if (axis != 2 && !broughtBack && Math.abs(axis == 0 ? p.y : p.x) > ASTRAY) {
+                    again();
+                    return true;
+                }
                 aimed = aim();
                 return false;
             }
@@ -590,14 +650,25 @@ public final class AutoTuner {
             // Brake early enough to stop inside the test area. Coasting takes further than braking hard.
             boolean fast = Math.abs(power) > 0.8;
             double lag = speed * (dt + 0.02);
-            boolean full = axis != 2 && Math.abs(x) + lag + speed * speed / 260 + 2 > ROOM;
+            double braked = speed * speed / Math.min(260, 1.7 * hardestPush);
+            boolean full = axis != 2 && Math.abs(x) + lag + braked + 2 > ROOM;
             boolean far = axis == 2 ? Math.abs(x) > 5.5 : full || !fast && Math.abs(x) + lag + 0.25 * speed + 2 > ROOM;
             // A robot that slips can go astray.
-            Pose p = tracker.pose();
             far |= Math.max(Math.abs(p.x), Math.abs(p.y)) > EDGE;
             if (!braking && (far || elapsed() > (axis == 2 ? 1.0 : 1.5))) {
                 braking = true;
                 brakeAt = now;
+            }
+            double moving = axis == 2 ? 0 : axis == 0 ? tracker.velocity().vx : tracker.velocity().vy;
+            if (lean > LIFTED && !lifted) {
+                lifted = braking = true;
+                liftedAt = now;
+                wheelsLifted(logs[axis].push(0.15));
+                logs[axis].spoilRun();
+            }
+            if (lifted && !landed) {
+                setDown(moving, x);
+                return false;
             }
             // The fast runs also brake as hard as they can, to find out how hard that is.
             boolean hard = braking && axis != 2 && speed > 12 && (fast && now - brakeAt < 0.6 || full);
@@ -609,22 +680,41 @@ public final class AutoTuner {
             }
             double felt = sent;
             if (limited()) {
-                double moving = axis == 0 ? tracker.velocity().vx : tracker.velocity().vy, back = rough[1] * moving;
+                double back = rough[1] * moving;
                 double wanted = MotorDriver.gently(
-                        sent * volts, moving, rough[0], rough[1], rough[2] * robot.tuning().hardestPush());
+                        sent * volts, moving, rough[0], rough[1], rough[2] * hardestPush);
                 held |= Math.abs(wanted - sent * volts) > 0.5;
                 sent = driver.power(wanted, back, volts);
-                felt = (back + MotorDriver.push(sent, volts, back)) / volts; // a coasting motor feels its own volts
+                felt = (back + MotorDriver.push(sent, volts, back)) / volts;
                 if (sent == 0) hold = 0;
             }
-            logs[axis].add(now, felt, volts, x);
+            lastSent = sent;
+            // A motor that rolls freely feels only its own volts, and those are a guess.
+            logs[axis].add(now, felt, volts, x, lean, Math.abs(felt - sent) > 0.02);
             if (sent == 0) wheels.setPowers(0, 0, 0, 0);
             else drive(axis == 0 ? sent : 0, axis == 1 ? sent : 0, axis == 2 ? sent : hold);
             if (!braking && elapsed() > 0.8 && Math.abs(x) < (axis == 2 ? 0.2 : 1) && Math.abs(power) > 0.5) {
                 fail("The robot did not move. Check the battery and that nothing is in the way.");
                 return true;
             }
-            return braking && now - brakeAt > 0.45;
+            if (!braking || now - brakeAt < 0.45) return false;
+            watch(false);
+            if (lifted) again();
+            return true;
+        }
+
+        /** Gets all the wheels back on the floor. After that the robot brakes as always, but not as hard. */
+        private void setDown(double moving, double x) {
+            // Push the other way while it still tips. While it falls back, slow it down a little.
+            double back = rough[1] * moving, little = 0.7 * rough[2] * hardestPush;
+            double wanted = lean > lastLean ? back - Math.signum(lastSent) * little
+                    : MotorDriver.gently(-Math.signum(moving) * volts, moving, rough[0], rough[1], little);
+            double sent = driver.power(wanted, back, volts);
+            drive(axis == 0 ? sent : 0, axis == 1 ? sent : 0, 0);
+            logs[axis].add(now, sent, volts, x, lean, true);
+            landed = lean < DOWN || now - liftedAt > 1;
+            lastLean = lean;
+            brakeAt = now;
         }
     }
 
@@ -634,6 +724,7 @@ public final class AutoTuner {
         Path path;
         double worst, longestPause, arrivedAt = Double.NaN;
         Pose origin;
+        boolean lifted;
 
         TestPath() {
             super("Checking the result with a short path");
@@ -645,6 +736,7 @@ public final class AutoTuner {
             odometry.update();
             restartClock();
             origin = odometry.pose();
+            watch(true);
             follower = new PathFollower(model, robot.tuning());
             path = Path.from(0, 0, 0).curveTo(18, 0, 18, 16).turnTo(90).curveTo(18, 30, 2, 24)
                     .lineTo(0, 0).turnTo(0).build();
@@ -654,6 +746,12 @@ public final class AutoTuner {
         @Override
         boolean run() {
             Pose p = odometry.pose().relativeTo(origin);
+            if (lean > LIFTED && !lifted) {
+                lifted = true;
+                wheelsLifted(Math.min(hardestPush, Math.max(model.maxAccelX, model.maxBrakeX)));
+                robot.tuning().staysDownUpTo(staysDownUpTo());
+                result = result.withHardestPush(staysDownUpTo());
+            }
             send(follower.update(now, clock.seconds(), p, odometry.velocity(), volts));
             if (follower.mode() == PathFollower.Mode.PATH) {
                 worst = Math.max(worst, Math.abs(follower.positionError()));
@@ -663,8 +761,13 @@ public final class AutoTuner {
             // It counts as arrived a little early, and closes the last gap while it holds.
             if (Double.isNaN(arrivedAt)) arrivedAt = now;
             if (now - arrivedAt < 0.5) return false;
+            watch(false);
             testError = worst;
             testEnd = p.distanceTo(path.end());
+            if (lifted) {
+                steps.add(new GoTo(-10, -14));
+                steps.add(new TestPath());
+            }
             if (worst > 6 && longestPause > 0.1) {
                 fail(String.format(Locale.US, "The robot strayed %.1f inches from its test path because the Control Hub"
                         + " stopped for %.1f seconds. Restart the robot and tune again.", worst, longestPause));
@@ -681,24 +784,48 @@ public final class AutoTuner {
     /** Everything recorded while testing one direction of movement. */
     private static final class Log {
         double[] t = new double[4096], u = new double[4096], v = new double[4096], x = new double[4096];
+        double[] lean = new double[4096];
+        boolean[] guess = new boolean[4096]; // the motors rolled freely, so nobody knows which volts they felt
         int n;
         final List<Integer> starts = new ArrayList<>();
+        final List<Integer> spoiled = new ArrayList<>(); // runs in which the wheels lifted
 
         void newRun() {
             starts.add(n);
         }
 
-        void add(double time, double power, double volts, double position) {
+        /** The run going on now is no good for measuring. */
+        void spoilRun() {
+            spoiled.add(starts.size() - 1);
+        }
+
+        /** How hard the robot was pushed in the last moments, in in/s^2. */
+        double push(double seconds) {
+            int to = n - 1, first = starts.get(starts.size() - 1), middle = to;
+            while (middle > first && t[to] - t[middle] < seconds / 2) middle--;
+            int from = middle;
+            while (from > first && t[to] - t[from] < seconds) from--;
+            if (from == middle) return 0;
+            double before = (x[middle] - x[from]) / (t[middle] - t[from]);
+            double after = (x[to] - x[middle]) / (t[to] - t[middle]);
+            return Math.abs(after - before) / ((t[to] - t[from]) / 2);
+        }
+
+        void add(double time, double power, double volts, double position, double leaning, boolean guessed) {
             if (n == t.length) {
                 t = Arrays.copyOf(t, n * 2);
                 u = Arrays.copyOf(u, n * 2);
                 v = Arrays.copyOf(v, n * 2);
                 x = Arrays.copyOf(x, n * 2);
+                lean = Arrays.copyOf(lean, n * 2);
+                guess = Arrays.copyOf(guess, n * 2);
             }
             t[n] = time;
             u[n] = power;
             v[n] = volts;
             x[n] = position;
+            lean[n] = leaning;
+            guess[n] = guessed;
             n++;
         }
 
@@ -762,14 +889,16 @@ public final class AutoTuner {
             }
             int skip = 1 + n / 6000; // enough for a good fit, however quick the loops were
             for (int run = 0; run < starts.size(); run++) {
+                if (spoiled.contains(run)) continue;
                 int from = starts.get(run), to = end(run), j = from;
                 for (int i = from; i < to; i += skip) {
                     while (j < to && t[j] - t[i] < stretch) j++;
                     if (j >= to) break;
                     if (j - i < 4 || t[j] - t[i] > 1.5 * stretch) continue;
-                    boolean paused = false;
-                    for (int k = i; k <= j; k++) paused |= nearPause[k];
-                    if (!paused) windows.add(new Window(this, run, i, j));
+                    boolean unclear = false;
+                    for (int k = i; k <= j; k++) unclear |= nearPause[k];
+                    for (int k = j; k >= from && t[k] > t[i] - 0.05; k--) unclear |= guess[k];
+                    if (!unclear) windows.add(new Window(this, run, i, j));
                 }
             }
         }
@@ -851,14 +980,18 @@ public final class AutoTuner {
         double[] scale = {1, 1, 12}; // so that slow turning counts like slow driving
         double[] grip = new double[3];
         double[] brake = new double[3];
+        double[] clean = new double[3]; // pushed harder than this, wheels slip
         for (int a = 0; a < 3; a++) {
             logs[a].close(a == 2 ? 0.15 : 0.6);
             logs[a].look();
             grip[a] = hardest(logs[a], false);
             brake[a] = Math.max(grip[a], hardest(logs[a], true));
+            clean[a] = 0.72 * grip[a];
             if (held && a != 2) {
+                // Close to tipping over, the wheels on the light side slip.
+                clean[a] = Math.min(clean[a], 0.75 * hardestPush);
                 // The tires never slipped. They hold more than the robot may use, and how much more does not matter.
-                grip[a] = Math.max(grip[a], 1.3 * robot.tuning().hardestPush());
+                grip[a] = Math.max(grip[a], 1.3 * hardestPush);
                 brake[a] = Math.max(brake[a], grip[a]);
             }
         }
@@ -867,7 +1000,7 @@ public final class AutoTuner {
         for (double delay = 0; delay <= 0.1001; delay += 0.002) {
             double score = 0;
             for (int a = 0; a < 3; a++) {
-                double[] fit = fit(logs[a], delay, grip[a], scale[a]);
+                double[] fit = fit(logs[a], delay, clean[a], scale[a]);
                 score += fit == null ? 1e6 : fit[3];
             }
             if (score < bestScore) {
@@ -877,7 +1010,7 @@ public final class AutoTuner {
         }
         double[][] fits = new double[3][];
         for (int a = 0; a < 3; a++) {
-            fits[a] = fit(logs[a], bestDelay, grip[a], scale[a]);
+            fits[a] = fit(logs[a], bestDelay, clean[a], scale[a]);
             if (fits[a] == null) {
                 fail("There was not enough clean motion to measure. Give the robot more room and tune again.");
                 return;
@@ -898,7 +1031,9 @@ public final class AutoTuner {
             fail("The measurements do not add up. Check that every wheel turns freely, then tune again.");
             return;
         }
-        result = robot.calibration().withDrive(motorReversed, pods(), model).withOdometry(robot.odometryKind());
+        result = robot.calibration().withDrive(motorReversed, pods(), model).withOdometry(robot.odometryKind())
+                .withHardestPush(staysDownUpTo());
+        robot.tuning().staysDownUpTo(staysDownUpTo());
     }
 
     /**
@@ -934,7 +1069,7 @@ public final class AutoTuner {
      *
      * @return kS, kV, kA and the mean squared error in volts without the noise, or null if there is too little data
      */
-    private static double[] fit(Log d, double delay, double grip, double scale) {
+    private static double[] fit(Log d, double delay, double clean, double scale) {
         double[] model = null;
         for (int pass = 0; pass < 3; pass++) {
             double[][] m = new double[3][4];
@@ -946,7 +1081,7 @@ public final class AutoTuner {
                 double volts = d.meanVolts(w, delay);
                 // Slipping tires hide what the motors are doing. Judge that by what the motors ask for, once known.
                 double push = model == null ? w.accel : (volts - model[0] * s - model[1] * speed) / model[2];
-                if (Math.abs(push) > 0.72 * grip) continue;
+                if (Math.abs(push) > clean) continue;
                 double[] row = {volts, s, speed};
                 for (int a = 0; a < 3; a++) {
                     for (int b = 0; b < 3; b++) m[a][b] += row[a] * row[b];
@@ -1050,6 +1185,10 @@ public final class AutoTuner {
                 model.topSpeedForward(12), model.topSpeedStrafe(12), Math.toDegrees(model.topSpeedTurn(12))));
         out.add(String.format(Locale.US, "Grip: speeds up at %.0f in/s^2 and brakes at %.0f; sideways %.0f and %.0f",
                 model.maxAccelX, model.maxBrakeX, model.maxAccelY, model.maxBrakeY));
+        if (lifts > 0) {
+            out.add(String.format(Locale.US, "Its wheels lifted, so from now on Lodestar pushes at most %.0f in/s^2.",
+                    staysDownUpTo()));
+        }
         out.add(String.format(Locale.US, "Reaction time: %.0f ms", model.latency * 1000));
         out.add(String.format(Locale.US, "Test path: strayed %.2f in at most, stopped %.2f in from the end",
                 testError, testEnd));

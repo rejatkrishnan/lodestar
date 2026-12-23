@@ -13,6 +13,8 @@
 
 | You see | Do this |
 |---|---|
+| WAIT. Hands off the robot, so that its gyro can calibrate | Let go of the robot. After about a second and a half without a touch it says READY. You can load it and move it before that, as often as you like. |
+| It never says READY | Something shakes the robot, such as a servo that hums, a wobbly table, or people walking on a soft floor. You can press START anyway: an autonomous then calibrates for a third of a second first. |
 | There is no motor called "..." | The name in `Robot.java` is not in the robot configuration. The message lists the names that are. |
 | This robot has not been tuned, or was tuned with other odometry | Run **Lodestar 1: Auto Tune**. Until then only the sticks move the robot. |
 | The Pinpoint says that the wheel on its X (or Y) port is missing | Check that cable. |
@@ -39,10 +41,11 @@
 | shakes or buzzes on the path or at the end | Check for a loose odometry wheel and run Auto Tune again. If it still shakes, `tuning().responsiveness = 0.7`. |
 | stops in the middle of a path, and the Driver Station says that the odometry stopped sending readings | A cable came loose. Push in the plugs of the Pinpoint, or of the odometry wheels, and secure them with tape or a zip tie. |
 | slides past the end | Run Auto Tune again, then `tuning().grip = 0.5`. Clean the mecanum rollers. |
-| lifts its front or back wheels | Add `tuning().maxAcceleration = 160;` to `Robot.java`, and lower the number until all wheels stay down. It works for Auto Tune, paths and the sticks. Moving heavy parts lower helps even more. |
+| lifts its front or back wheels | Run Auto Tune again. It notices that, and keeps the push low enough from then on. If they still lift, add `tuning().maxAcceleration = 160;` to `Robot.java`, and lower the number until all wheels stay down. Moving heavy parts lower helps even more. |
 | does not move in an autonomous or in Test Path | Read the first line on the Driver Station. The robot has not been tuned, or its odometry has changed since. |
 | stops in the right place on the dashboard but the wrong place on the floor | [Correct the distance](tuning.md#correct-the-distance). Check that the odometry wheels keep touching the floor. |
-| ends every path turned a little | An odometry wheel is loose, or the robot was not still during INIT. |
+| ends every path turned a little | An odometry wheel is loose. |
+| misses every place to the same side, further each time | Nobody may touch the robot after READY. Look at `gyroError` in [the table of that run](#see-what-the-robot-did): more than 0.1 means that the gyro had calibrated wrongly. Lodestar corrects that from the first stop on. |
 | is turned more and more the longer it drives | [Make the heading exact](tuning.md#make-the-heading-exact). |
 | was good last week | Tune again. A new battery, wheel or 5 more pounds changes the numbers. |
 | starts an autonomous by driving the wrong way | The robot is not where `startPose()` says. |
@@ -83,10 +86,15 @@
 ## See what the robot did
 
 The robot keeps a table of each of its last 12 runs: where it was on every loop, where it wanted to be, what it sent to
-the motors, and what each mechanism did, such as a flywheel's speed, its goal and its power. `odometryRead` is 0 where a
-reading failed, and the columns that end in `Ms` say what took the time in each loop. Auto Tune keeps its raw measurements
-the same way. With the robot connected in Android Studio, open **View >
-Tool Windows > Device Explorer** and go to `sdcard/FIRST/lodestar/logs`. The files open in any spreadsheet.
+the motors, and what each mechanism did, such as a flywheel's speed, its goal and its power. Auto Tune keeps its raw
+measurements the same way.
+
+- `odometryRead` is 0 where a reading failed.
+- `gyroError` is how many degrees per second the gyro was found to count too much. It is already left out of the heading.
+- The columns that end in `Ms` say what took the time in each loop.
+
+With the robot connected in Android Studio, open **View > Tool Windows > Device Explorer** and go to
+`sdcard/FIRST/lodestar/logs`. The files open in any spreadsheet.
 
 Still stuck? [Open an issue](https://github.com/rejatkrishnan/lodestar/issues) with the message, your `Robot.java` and
 the newest of those files.

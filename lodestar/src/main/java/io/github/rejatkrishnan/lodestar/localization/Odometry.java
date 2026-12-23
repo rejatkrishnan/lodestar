@@ -36,6 +36,25 @@ public interface Odometry {
     /** Uses new wheel positions and directions straight away. */
     default void calibrate(PodCalibration calibration) {}
 
+    /**
+     * True if {@link #calibrateGyro} does something, as on a Pinpoint. Its {@link #raw} readings must then be ready at any
+     * time. A gyro that looks after itself, like the one in the hub, says false.
+     */
+    default boolean canCalibrateGyro() {
+        return false;
+    }
+
+    /**
+     * Starts to measure again what the gyro says while the robot stands still. This returns right away, but the robot
+     * must not move before {@link #isCalibrating} is false again. The position and the heading stay as they are.
+     */
+    default void calibrateGyro() {}
+
+    /** True while the gyro calibrates. */
+    default boolean isCalibrating() {
+        return false;
+    }
+
     /** Odometry wheel readings before any direction or offset is applied. */
     final class RawPods {
         /** Forward wheel (or the left one of two), inches rolled as the encoder counts it. */
