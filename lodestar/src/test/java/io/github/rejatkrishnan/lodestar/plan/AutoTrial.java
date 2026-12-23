@@ -20,6 +20,10 @@ import java.util.Random;
 
 /** Plays simulated autonomous periods and keeps the score. {@code main} plays many and prints the averages. */
 public final class AutoTrial {
+    /** Size of the robot in inches: such as {@code -Dlength=17 -Dwidth=15}. */
+    static final double LENGTH = Double.parseDouble(System.getProperty("length", "18"));
+    static final double WIDTH = Double.parseDouble(System.getProperty("width", "18"));
+
     public static final class Robot extends LodestarRobot {
         Robot(boolean seesHive, boolean seesRobots, boolean seesBehind) {
             motors("fl", "fr", "bl", "br");
@@ -28,7 +32,7 @@ public final class AutoTrial {
             if (seesRobots) robotWatcher("robots", CameraMount.at(7, 0, 9).pitchUp(-8), 70);
             if (seesBehind) robotWatcher("behind", CameraMount.at(-7, 0, 9).yawLeft(180).pitchUp(-8), 70);
             game(new Biobuzz());
-            size(18, 18);
+            size(LENGTH, WIDTH);
             hideDashboard();
         }
     }
@@ -59,16 +63,17 @@ public final class AutoTrial {
         config.grip *= 0.9 + 0.2 * random.nextDouble();
         config.batteryVolts = 12.4 + random.nextDouble();
         SimHardware world = new SimHardware(config, m.seed);
-        world.sim.walls(70.6, 18, 18);
+        world.sim.walls(70.6, LENGTH, WIDTH);
         world.saveCalibration(TestRobot.tunedOnce());
         Robot robot = new Robot(m.seesHive, m.seesRobots, m.seesBehind);
         robot.connect(world);
-        Pose start = m.alliance.pose(m.closedStart ? Pose.of(-61.6, -10, 0) : Pose.of(61.6, -12.75, 180));
+        Pose start = m.alliance.pose(m.closedStart ? Pose.of(LENGTH / 2 - 70.6, -10, 0)
+                : Pose.of(70.6 - LENGTH / 2, -12.75, 180));
         world.place(start);
         robot.drive.setPose(start);
         addTraffic(m, world, random);
         List<SimRobot> watched = new ArrayList<>(world.others);
-        SimBiobuzz game = new SimBiobuzz(world, m.alliance, 18, 18, m.seed + 5);
+        SimBiobuzz game = new SimBiobuzz(world, m.alliance, LENGTH, WIDTH, m.seed + 5);
         game.accuracy = m.accuracy;
         game.counts = m.counts;
         m.settings.seesHive = m.seesHive;
@@ -117,7 +122,7 @@ public final class AutoTrial {
             world.advance(0.010);
             Pose p = world.sim.truePose();
             double y = m.alliance == Alliance.RED ? p.y : -p.y;
-            double reach = 9 * (Math.abs(Math.sin(p.heading)) + Math.abs(Math.cos(p.heading)));
+            double reach = (LENGTH * Math.abs(Math.sin(p.heading)) + WIDTH * Math.abs(Math.cos(p.heading))) / 2;
             if (!over) score.crossed = Math.max(score.crossed, y + reach);
         }
         score.tips = game.tips;
@@ -155,7 +160,7 @@ public final class AutoTrial {
             default:
                 return;
         }
-        o.against(18, 18);
+        o.against(LENGTH, WIDTH);
         world.others.add(o);
     }
 

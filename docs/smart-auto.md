@@ -114,6 +114,8 @@ tip its partner makes. 85% of the shots go in unless the table says otherwise. P
 |---|---|---|---|---|---|
 | Alone | none | 44.2 | 89% | 100% | 0 |
 | Alone | HIVE tags | 46.2 | 91% | 100% | 0 |
+| Alone, 60% of shots go in | none | 26.8 | 2% | 100% | 0 |
+| Alone, 75% | none | 37.6 | 64% | 100% | 0 |
 | Alone, 60% of shots go in | HIVE tags | 29.8 | 10% | 99% | 0 |
 | Alone, 75% | HIVE tags | 41.0 | 65% | 100% | 0 |
 | Alone, 95% | HIVE tags | 47.6 | 98% | 100% | 0 |
@@ -124,6 +126,8 @@ tip its partner makes. 85% of the shots go in unless the table says otherwise. P
 | Partner tips once, then parks | robots | 47.2 | 96% | 99% | 0.8 |
 | Partner drives through the whole area all the time | none | 40.1 | 72% | 86% | 2.5 |
 | Partner drives through the whole area all the time | robots | 36.0 | 56% | 70% | 2.3 |
+
+The two lines without a camera at 60% and 75% are from a slightly smaller robot, which made no difference at 85%.
 
 Accuracy matters most. Going from 75% to 85% is worth more than any camera.
 
