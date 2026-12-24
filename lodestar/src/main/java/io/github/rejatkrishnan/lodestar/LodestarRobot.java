@@ -63,6 +63,8 @@ public abstract class LodestarRobot {
         Odometry make(RobotHardware hardware, RobotCalibration calibration);
     }
 
+    private static final String DRIVE_ENCODERS = "drive encoders";
+
     private String[] motorNames;
     private OdometryMaker odometryMaker;
     private String odometryKind = "none";
@@ -121,6 +123,18 @@ public abstract class LodestarRobot {
      */
     protected final void threeWheels(String left, String right, String strafe, OdometryPod pod) {
         odometry("three wheels", (h, c) -> h.threeWheels(left, right, strafe, pod, c));
+    }
+
+    /**
+     * No odometry wheels. The robot counts how far its drive wheels turn instead, and the Control Hub's gyro gives the heading. The
+     * encoder cables of all four drive motors have to be plugged in.
+     *
+     * <p>Drive wheels slip, so this is less exact than odometry wheels, and a camera helps a lot. The harder they push, the more they
+     * slip. So this also sets {@code tuning().maxAcceleration} to 110. Write another number after this line to change that.
+     */
+    protected final void driveEncoders() {
+        odometry(DRIVE_ENCODERS, (h, c) -> h.driveEncoders(motorNames, c));
+        tuning.maxAcceleration = 110;
     }
 
     /**
@@ -236,7 +250,8 @@ public abstract class LodestarRobot {
         }
         if (odometryMaker == null) {
             throw new IllegalStateException(
-                    "Call pinpoint(...), twoWheels(...) or threeWheels(...) in the constructor of your Robot class.");
+                    "Call pinpoint(...), twoWheels(...), threeWheels(...) or driveEncoders() in the constructor of your Robot"
+                            + " class.");
         }
         hardware = from;
         warnings.clear();

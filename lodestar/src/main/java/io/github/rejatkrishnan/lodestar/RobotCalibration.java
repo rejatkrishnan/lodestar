@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar;
 
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.DriveWheels;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
 import java.io.File;
 import java.io.FileInputStream;
@@ -94,15 +95,12 @@ public final class RobotCalibration {
      * @param left how far left of that point it turns around
      */
     RobotCalibration turningAround(double forward, double left) {
-        PodCalibration moved = new PodCalibration(
-                pods.forwardLeft + left, pods.forwardRightLeft + left, pods.strafeForward + forward,
-                pods.forwardReversed, pods.forwardRightReversed, pods.strafeReversed);
         Map<String, CameraMount> all = new LinkedHashMap<>();
         for (Map.Entry<String, CameraMount> e : cameras.entrySet()) {
             all.put(e.getKey(), e.getValue().movedBy(forward, left));
         }
-        return new RobotCalibration(motorReversed, moved, model.withPivot(forward, left), all, camerasInCode, mechanisms,
-                tuned, headingScale, hardestPush, odometry, outdated);
+        return new RobotCalibration(motorReversed, pods.movedBy(forward, left), model.withPivot(forward, left), all, camerasInCode,
+                mechanisms, tuned, headingScale, hardestPush, odometry, outdated);
     }
 
     public RobotCalibration withDrive(boolean[] reversed, PodCalibration newPods, DriveModel newModel) {
@@ -151,6 +149,8 @@ public final class RobotCalibration {
 
     // ---- Saving --------------------------------------------------------------------------------
 
+    private static final String[] WHEELS = {"frontLeft", "frontRight", "backLeft", "backRight"};
+
     /** How the robot's weight stands on its wheels, see {@link DriveModel#twist}. A robot tuned before 0.6.0 has none of these. */
     private static final String[] WEIGHT = {"drive.weight.twist", "drive.weight.forward", "drive.weight.left"};
 
@@ -165,14 +165,21 @@ public final class RobotCalibration {
         p.setProperty("version", outdated ? "1" : "2");
         if (odometry != null) p.setProperty("odometry", odometry);
         p.setProperty("tuned", Boolean.toString(tuned));
-        String[] wheels = {"frontLeft", "frontRight", "backLeft", "backRight"};
-        for (int i = 0; i < 4; i++) p.setProperty("motor." + wheels[i] + ".reversed", Boolean.toString(motorReversed[i]));
+        for (int i = 0; i < 4; i++) p.setProperty("motor." + WHEELS[i] + ".reversed", Boolean.toString(motorReversed[i]));
         put(p, "pod.forward.left", pods.forwardLeft);
         put(p, "pod.forwardRight.left", pods.forwardRightLeft);
         put(p, "pod.strafe.forward", pods.strafeForward);
         p.setProperty("pod.forward.reversed", Boolean.toString(pods.forwardReversed));
         p.setProperty("pod.forwardRight.reversed", Boolean.toString(pods.forwardRightReversed));
         p.setProperty("pod.strafe.reversed", Boolean.toString(pods.strafeReversed));
+        if (pods.driveWheels != null) {
+            for (int i = 0; i < 4; i++) {
+                p.setProperty("encoder." + WHEELS[i] + ".reversed", Boolean.toString(pods.driveWheels.reversed[i]));
+            }
+            put(p, "encoder.inches.forward", pods.driveWheels.ahead);
+            put(p, "encoder.inches.strafe", pods.driveWheels.sideways);
+            put(p, "encoder.ticks.turn", pods.driveWheels.turning);
+        }
         put(p, "drive.kS.forward", model.kSx);
         put(p, "drive.kS.strafe", model.kSy);
         put(p, "drive.kS.turn", model.kSw);
@@ -211,13 +218,22 @@ public final class RobotCalibration {
     }
 
     public static RobotCalibration fromProperties(Properties p) {
-        String[] wheels = {"frontLeft", "frontRight", "backLeft", "backRight"};
         boolean[] reversed = new boolean[4];
-        for (int i = 0; i < 4; i++) reversed[i] = flag(p, "motor." + wheels[i] + ".reversed");
+        for (int i = 0; i < 4; i++) reversed[i] = flag(p, "motor." + WHEELS[i] + ".reversed");
         PodCalibration pods = new PodCalibration(
                 number(p, "pod.forward.left"), number(p, "pod.forwardRight.left"), number(p, "pod.strafe.forward"),
                 flag(p, "pod.forward.reversed"), flag(p, "pod.forwardRight.reversed"),
                 flag(p, "pod.strafe.reversed"));
+        if (p.getProperty("encoder.inches.forward") != null) {
+            boolean[] backward = new boolean[4];
+            for (int i = 0; i < 4; i++) backward[i] = flag(p, "encoder." + WHEELS[i] + ".reversed");
+            DriveWheels wheels = new DriveWheels(backward, number(p, "encoder.inches.forward"), number(p, "encoder.inches.strafe"),
+                    number(p, "encoder.ticks.turn"));
+            if (!(wheels.ahead > 0 && wheels.sideways > 0 && wheels.turning > 0)) {
+                throw new IllegalArgumentException("the numbers of the drive wheels make no sense");
+            }
+            pods = pods.with(wheels);
+        }
         boolean older = p.getProperty("drive.holds") == null; // from before 0.6.0
         double latency = number(p, "drive.latency");
         if (older && latency > ON_A_HUB) latency -= HUB_TAKES;

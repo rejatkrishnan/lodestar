@@ -26,6 +26,7 @@ import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
@@ -43,6 +44,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 
@@ -62,8 +64,8 @@ public final class FtcHardware implements RobotHardware {
 
     private static final Logs LOGS = new FtcLogs();
 
-    /** The odometry wheels of the last OpMode. Their hub counts on while no OpMode runs. */
-    private static WheelOdometry lastWheels;
+    /** How far the wheels of the last OpMode's odometry have rolled since then. Their hub counts on while no OpMode runs. */
+    private static Supplier<Pose> lastWheels;
 
     private final HardwareMap map;
     private final List<LynxModule> hubs;
@@ -196,36 +198,55 @@ public final class FtcHardware implements RobotHardware {
     @Override
     public Odometry twoWheels(String forward, String strafe, OdometryPod pod, RobotCalibration calibration) {
         Pose moved = movedMeanwhile(); // before the gyro starts over
-        lastWheels = WheelOdometry.twoWheels(
+        WheelOdometry wheels = WheelOdometry.twoWheels(
                 encoder(forward, pod), encoder(strafe, pod), gyroNeeded(), calibration.pods, Clock.SYSTEM).after(moved);
-        return lastWheels;
+        lastWheels = wheels::movedSince;
+        return wheels;
     }
 
     @Override
     public Odometry threeWheels(
             String left, String right, String strafe, OdometryPod pod, RobotCalibration calibration) {
         Pose moved = movedMeanwhile();
-        lastWheels = WheelOdometry.threeWheels(encoder(left, pod), encoder(right, pod), encoder(strafe, pod),
+        WheelOdometry wheels = WheelOdometry.threeWheels(encoder(left, pod), encoder(right, pod), encoder(strafe, pod),
                 gyroNeeded(), calibration.pods, Clock.SYSTEM).after(moved);
-        return lastWheels;
+        lastWheels = wheels::movedSince;
+        return wheels;
+    }
+
+    @Override
+    public Odometry driveEncoders(String[] motors, RobotCalibration calibration) {
+        Pose moved = movedMeanwhile();
+        DoubleSupplier[] encoders = new DoubleSupplier[4];
+        for (int i = 0; i < 4; i++) encoders[i] = ticks(motors[i]);
+        DriveWheelOdometry wheels =
+                new DriveWheelOdometry(encoders, gyroNeeded(), calibration.pods, Clock.SYSTEM).after(moved);
+        lastWheels = wheels::movedSince;
+        return wheels;
     }
 
     /** How far the robot has moved since the last OpMode, or null. */
     private static Pose movedMeanwhile() {
         try {
-            return lastWheels == null ? null : lastWheels.movedSince();
+            return lastWheels == null ? null : lastWheels.get();
         } catch (RuntimeException e) {
             return null; // they are from a robot configuration that is not in use any more
         }
     }
 
-    /** Inches rolled. Read through the port, so a drive motor on the same port cannot flip its sign. */
+    /** Inches rolled. */
     private DoubleSupplier encoder(String name, OdometryPod pod) {
+        DoubleSupplier ticks = ticks(name);
+        return () -> ticks.getAsDouble() / pod.ticksPerInch;
+    }
+
+    /** What an encoder counts. Read through the port, so a drive motor on the same port cannot flip its sign. */
+    private DoubleSupplier ticks(String name) {
         DcMotorEx motor = find(DcMotorEx.class, "motor port", name);
         int port = motor.getPortNumber();
         IntSupplier position = () -> motor.getController().getMotorCurrentPosition(port);
         HubRead hub = readOf(motor);
-        return () -> hub.read(position) / pod.ticksPerInch;
+        return () -> hub.read(position);
     }
 
     @Override

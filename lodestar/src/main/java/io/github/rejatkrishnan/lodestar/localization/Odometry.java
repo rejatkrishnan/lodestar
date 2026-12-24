@@ -57,6 +57,11 @@ public interface Odometry {
         return null;
     }
 
+    /** How far off the position is after an inch, in inches. After 100 inches it is ten times as much. */
+    default double driftPerInch() {
+        return 0.03;
+    }
+
     /** Uses new wheel positions and directions straight away. */
     default void calibrate(PodCalibration calibration) {}
 
@@ -106,5 +111,11 @@ public interface Odometry {
 
         /** Continuous counter-clockwise heading from a gyro, radians. */
         public double heading;
+
+        /**
+         * Only for a robot that has nothing but its drive wheels: what the encoders of the front left, front right, back left and back
+         * right motor count, in ticks. Otherwise null.
+         */
+        public double[] ticks;
     }
 }

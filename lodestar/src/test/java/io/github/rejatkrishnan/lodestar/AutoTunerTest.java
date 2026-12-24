@@ -51,6 +51,21 @@ public class AutoTunerTest {
         assertEquals(-5.6, c.pods.forwardRightLeft, 0.1);
     }
 
+    /** Left and right, or front and back, are exchanged for all four motors. It still drives and turns then, but like in a mirror. */
+    @Test
+    public void noticesARobotInAMirror() {
+        for (int i = 0; i < 12; i++) {
+            SimConfig config = new SimConfig();
+            config.twistedFrame = i % 2 == 0 ? 0 : 0.25;
+            SimHardware h = new SimHardware(config, i);
+            h.motorNames = i < 6 ? new int[] {1, 0, 3, 2} : new int[] {2, 3, 0, 1};
+            h.pods.forwardReversed = i % 4 < 2;
+            AutoTuner tuner = TestRobot.tune(new TestRobot(i % 3 == 0, i % 3 == 1), h);
+            assertNull(tuner.result());
+            assertTrue(tuner.problem(), tuner.problem().contains("wrong order"));
+        }
+    }
+
     @Test
     public void saysSoWhenTheRobotCannotMove() {
         SimConfig stuck = new SimConfig();

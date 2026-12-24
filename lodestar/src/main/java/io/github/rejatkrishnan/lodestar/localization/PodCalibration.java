@@ -15,15 +15,37 @@ public final class PodCalibration {
     public final boolean forwardRightReversed;
     public final boolean strafeReversed;
 
+    /** How the drive wheels count if the robot has nothing else to measure with, or null. The numbers above are then 0 or false. */
+    public final DriveWheels driveWheels;
+
     public PodCalibration(
             double forwardLeft, double forwardRightLeft, double strafeForward,
             boolean forwardReversed, boolean forwardRightReversed, boolean strafeReversed) {
+        this(forwardLeft, forwardRightLeft, strafeForward, forwardReversed, forwardRightReversed, strafeReversed, null);
+    }
+
+    private PodCalibration(
+            double forwardLeft, double forwardRightLeft, double strafeForward,
+            boolean forwardReversed, boolean forwardRightReversed, boolean strafeReversed, DriveWheels driveWheels) {
         this.forwardLeft = forwardLeft;
         this.forwardRightLeft = forwardRightLeft;
         this.strafeForward = strafeForward;
         this.forwardReversed = forwardReversed;
         this.forwardRightReversed = forwardRightReversed;
         this.strafeReversed = strafeReversed;
+        this.driveWheels = driveWheels;
+    }
+
+    /** The same for a robot that counts how far its drive wheels turn. */
+    public PodCalibration with(DriveWheels wheels) {
+        return new PodCalibration(forwardLeft, forwardRightLeft, strafeForward,
+                forwardReversed, forwardRightReversed, strafeReversed, wheels);
+    }
+
+    /** The same wheels, seen from a robot whose position is another point: this far behind and to the right of the one before. */
+    public PodCalibration movedBy(double forward, double left) {
+        return new PodCalibration(forwardLeft + left, forwardRightLeft + left, strafeForward + forward,
+                forwardReversed, forwardRightReversed, strafeReversed, driveWheels);
     }
 
     /** Wheels at the center of the robot, counting the right way. */

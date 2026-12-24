@@ -2,19 +2,23 @@ package io.github.rejatkrishnan.lodestar.ftc;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManager;
+import com.qualcomm.robotcore.hardware.Gamepad;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.TuningConsole;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
 import io.github.rejatkrishnan.lodestar.tuning.CameraCalibrator;
+import io.github.rejatkrishnan.lodestar.tuning.TapeQuestion;
 import io.github.rejatkrishnan.lodestar.tuning.TurnCheck;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -59,6 +63,29 @@ public final class TuningOpModes {
         return maker.get();
     }
 
+    /** Tells which buttons somebody has just pressed. */
+    private static final class Buttons {
+        private boolean yes, no, up, down, left, right;
+
+        TuningConsole.Keys read(Gamepad pad) {
+            TuningConsole.Keys k = new TuningConsole.Keys();
+            k.yes = pad.a && !yes;
+            k.no = pad.b && !no;
+            k.up = pad.dpad_up && !up;
+            k.down = pad.dpad_down && !down;
+            k.left = pad.dpad_left && !left;
+            k.right = pad.dpad_right && !right;
+            k.stick = Math.abs(pad.left_stick_y) < 0.08 ? 0 : -pad.left_stick_y;
+            yes = pad.a;
+            no = pad.b;
+            up = pad.dpad_up;
+            down = pad.dpad_down;
+            left = pad.dpad_left;
+            right = pad.dpad_right;
+            return k;
+        }
+    }
+
     /** Measures the robot and saves the result. */
     public static final class AutoTune extends LinearOpMode {
         @Override
@@ -74,6 +101,11 @@ public final class TuningOpModes {
                 telemetry.addLine("Clear a strip of the floor, 3 tiles long and 2 tiles wide.");
                 telemetry.addLine("Put the robot in the middle, so that its front looks along the strip.");
                 telemetry.addLine("It will drive by itself for about a minute. Press STOP to end it at any time.");
+                Odometry.RawPods wheels = robot.drive.odometry().raw();
+                if (wheels != null && wheels.ticks != null) {
+                    telemetry.addLine("Have some tape and a tape measure ready. The robot stops twice and asks how far it has driven.");
+                    telemetry.addLine("Without odometry wheels it knows less well where it is. Leave more room at the sides if you can.");
+                }
                 telemetry.addLine();
                 telemetry.addData("Battery", "%.1f V%s", robot.drive.voltage(),
                         robot.drive.voltage() < 12.3 ? "  (charge it first for the best result)" : "");
@@ -83,15 +115,19 @@ public final class TuningOpModes {
                 if (isStopRequested()) return;
 
                 AutoTuner tuner = new AutoTuner(robot);
-                String shown = "";
+                Buttons buttons = new Buttons();
+                List<String> shown = null;
                 try {
                     while (opModeIsActive() && !tuner.step()) {
-                        if (!tuner.label().equals(shown)) {
-                            shown = tuner.label();
-                            telemetry.addData("Tuning", "%d%%", Math.round(100 * tuner.progress()));
-                            telemetry.addLine(shown);
-                            telemetry.update();
-                        }
+                        TuningConsole.Keys pressed = buttons.read(gamepad1);
+                        TapeQuestion question = tuner.question();
+                        if (question != null) question.press(pressed);
+                        List<String> lines = question != null ? question.lines() : Collections.singletonList(tuner.label());
+                        if (lines.equals(shown)) continue;
+                        shown = lines;
+                        telemetry.addData("Tuning", "%d%%", Math.round(100 * tuner.progress()));
+                        for (String line : lines) telemetry.addLine(line);
+                        telemetry.update();
                     }
                 } finally {
                     tuner.stop();
@@ -276,7 +312,7 @@ public final class TuningOpModes {
     public static final class TuneMechanisms extends LinearOpMode {
         private final class Screen extends TuningConsole {
             private final LodestarRobot robot;
-            private boolean yes, no, up, down, left, right;
+            private final Buttons buttons = new Buttons();
             private double lastShown = -1;
             private String shown = "";
 
@@ -298,21 +334,7 @@ public final class TuningOpModes {
                     for (String line : lines) telemetry.addLine(line);
                     telemetry.update();
                 }
-                Keys k = new Keys();
-                k.yes = gamepad1.a && !yes;
-                k.no = gamepad1.b && !no;
-                k.up = gamepad1.dpad_up && !up;
-                k.down = gamepad1.dpad_down && !down;
-                k.left = gamepad1.dpad_left && !left;
-                k.right = gamepad1.dpad_right && !right;
-                k.stick = Math.abs(gamepad1.left_stick_y) < 0.08 ? 0 : -gamepad1.left_stick_y;
-                yes = gamepad1.a;
-                no = gamepad1.b;
-                up = gamepad1.dpad_up;
-                down = gamepad1.dpad_down;
-                left = gamepad1.dpad_left;
-                right = gamepad1.dpad_right;
-                return k;
+                return buttons.read(gamepad1);
             }
 
             @Override

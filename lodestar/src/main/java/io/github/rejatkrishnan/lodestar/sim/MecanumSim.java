@@ -36,7 +36,7 @@ public final class MecanumSim implements Drivetrain, Clock {
     private final Lean pitch = new Lean(), roll = new Lean(); // with the front up, and with the left side up
     private double rockX, rockY, rockVx, rockVy; // robot frame: how far the bottom is from under the middle
     private double twist; // how far the rollers have given way to turning, in radians
-    private final double[] wheel = new double[4];
+    private final double[] wheel = new double[4], turned = new double[4]; // radians per second, and radians so far
     private final double[] power = new double[4];
     private double sag, others; // volts lost, and amps for the robot's other motors
     private double wall = 1e9, halfLength, halfWidth;
@@ -151,7 +151,7 @@ public final class MecanumSim implements Drivetrain, Clock {
             queueHead++;
         }
         SimConfig c = config;
-        double cos = Math.cos(heading), sin = Math.sin(heading);
+        double cos = Math.cos(heading), sin = Math.sin(heading), slant = Math.sqrt(2 / (1 + 1 / (c.slides * c.slides)));
         double bx = vx * cos + vy * sin + rockVx, by = -vx * sin + vy * cos + rockVy;
         double fx = 0, fy = 0, torque = 0, current = 0;
         double volts = c.batteryVolts - sag;
@@ -177,7 +177,7 @@ public final class MecanumSim implements Drivetrain, Clock {
 
             // Contact point velocity over the ground, and how fast the roller's grip line slips.
             double cx = bx - omega * py, cy = by + omega * px;
-            double ex = Math.sqrt(0.5), ey = ROLLER[i] * Math.sqrt(0.5);
+            double ex = Math.sqrt(0.5) * slant, ey = ROLLER[i] * Math.sqrt(0.5) * slant / c.slides;
             double slip = (wheel[i] * c.wheelRadius - cx) * ex - cy * ey;
             double soft = 0.03 + 0.03 * Math.abs(wheel[i] * c.wheelRadius);
             double push = c.grip * load * Math.tanh(slip / soft);
@@ -194,6 +194,7 @@ public final class MecanumSim implements Drivetrain, Clock {
             double next = wheel[i] + net / c.wheelInertia * STEP;
             double stop = friction / c.wheelInertia * STEP;
             wheel[i] = Math.abs(next) <= stop ? 0 : next - Math.signum(next) * stop;
+            turned[i] += wheel[i] * STEP;
         }
         sag += ((Math.max(0, current) + others) * c.batteryResistance - sag) * STEP / 0.004;
 
@@ -256,6 +257,15 @@ public final class MecanumSim implements Drivetrain, Clock {
             }
             return -way;
         }
+    }
+
+    /** How many times a drive wheel has turned so far, or how fast it turns now in turns per second. */
+    double turns(int wheelNumber) {
+        return turned[wheelNumber] / (2 * Math.PI);
+    }
+
+    double turnsPerSecond(int wheelNumber) {
+        return wheel[wheelNumber] / (2 * Math.PI);
     }
 
     /** Where the robot truly is, which the controller never sees. */

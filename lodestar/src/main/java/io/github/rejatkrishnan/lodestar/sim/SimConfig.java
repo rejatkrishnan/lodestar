@@ -42,6 +42,12 @@ public class SimConfig {
     /** Grip of the rollers on the foam tiles. */
     public double grip = 0.85;
 
+    /**
+     * How far the robot slides to the side while its wheels turn as far as for driving an inch ahead, in inches. The rollers of real
+     * wheels give way, so there it is less than 1.
+     */
+    public double slides = 1;
+
     /** Drag of the rollers when they roll sideways, as a fraction of the load. */
     public double rollerDrag = 0.12;
 

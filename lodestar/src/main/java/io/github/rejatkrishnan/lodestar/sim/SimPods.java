@@ -3,7 +3,7 @@ package io.github.rejatkrishnan.lodestar.sim;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import java.util.Random;
 
-/** Simulated odometry wheels and gyro: tick rounding, a small scale error, slip noise and drift. */
+/** Simulated odometry wheels, encoders of the drive motors and gyro: tick rounding, a small scale error, slip noise and drift. */
 public final class SimPods {
     private final MecanumSim sim;
     private final Random random;
@@ -13,6 +13,9 @@ public final class SimPods {
 
     public boolean forwardReversed, forwardRightReversed, strafeReversed;
     public double ticksPerInch = 505.3;
+
+    /** What the encoder of a drive motor counts while its wheel turns once. This is a goBILDA motor with 312 RPM. */
+    public double ticksPerTurn = 537.7;
 
     /** Scale error of the wheels, such as 0.002 for 0.2 percent. */
     public double scaleError = 0.002;
@@ -136,5 +139,10 @@ public final class SimPods {
 
     public double gyro() {
         return gyro + gyroRate * early();
+    }
+
+    /** What the encoder of a drive motor has counted, if it counts up when its wheel rolls forward. */
+    double driveWheel(int wheel) {
+        return Math.rint((sim.turns(wheel) + sim.turnsPerSecond(wheel) * early()) * ticksPerTurn);
     }
 }

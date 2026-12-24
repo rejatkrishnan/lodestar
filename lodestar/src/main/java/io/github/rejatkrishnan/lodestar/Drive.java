@@ -47,7 +47,7 @@ public final class Drive {
     private final DriveModel model;
     private final Tuning tuning;
     private final PathFollower follower;
-    private PoseEstimator estimator = new PoseEstimator();
+    private PoseEstimator estimator;
     private final List<TagSighting> sightings = new ArrayList<>();
     private final double[] sent = {9, 9, 9, 9};
 
@@ -101,6 +101,9 @@ public final class Drive {
         volts = voltsNow = wheels.voltage();
         odometry.update();
         sensedAt = clock.seconds();
+        PoseEstimator.Settings settings = new PoseEstimator.Settings();
+        settings.driftPerInch = odometry.driftPerInch();
+        estimator = new PoseEstimator(settings);
         estimator.reset(Pose.ZERO, odometry.pose(), sensedAt);
         estimator.guess();
     }

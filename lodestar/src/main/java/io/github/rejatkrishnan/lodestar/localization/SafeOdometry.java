@@ -117,6 +117,11 @@ public final class SafeOdometry implements Odometry {
     }
 
     @Override
+    public double driftPerInch() {
+        return sensor.driftPerInch();
+    }
+
+    @Override
     public void calibrate(PodCalibration calibration) {
         sensor.calibrate(calibration);
         sensed = pose = sensor.pose();

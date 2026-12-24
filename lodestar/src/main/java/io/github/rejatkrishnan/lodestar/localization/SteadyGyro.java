@@ -53,6 +53,9 @@ public final class SteadyGyro implements Odometry {
     private final boolean on, isPinpoint;
     private double forwardLeft, strafeForward;
 
+    /** How far from the middle of the robot its wheels are, in inches. */
+    private double lever;
+
     private Pose sensed; // what the sensor says
     private Pose pose; // the same movements with a gyro that does not creep
     private double readAt, turn;
@@ -95,6 +98,9 @@ public final class SteadyGyro implements Odometry {
     private void locate(PodCalibration pods) {
         forwardLeft = pods.forwardLeft;
         strafeForward = pods.strafeForward;
+        lever = Math.max(0.5, Math.hypot(forwardLeft, strafeForward));
+        // Drive wheels count in much larger steps, and their gears have some play. So a turn of two ticks can stay hidden.
+        if (pods.driveWheels != null) lever = STILL * pods.driveWheels.turning / 2;
         sensed = pose = sensor.pose();
         readAt = clock.seconds();
         forget();
@@ -240,13 +246,8 @@ public final class SteadyGyro implements Odometry {
             if (partTime >= PART) endPart();
         }
         if (resting || still == 0) return;
-        double missed = 2 * STILL / lever();
+        double missed = 2 * STILL / lever;
         keep(Math.max(-missed, Math.min(missed, turned - error * time)));
-    }
-
-    /** How far from the middle of the robot its wheels are, in inches. */
-    private double lever() {
-        return Math.max(0.5, Math.hypot(forwardLeft, strafeForward));
     }
 
     private void endPart() {
@@ -272,7 +273,7 @@ public final class SteadyGyro implements Odometry {
         double tt = sumTT - sumT * sumT / parts, ta = sumTA - sumT * sumA / parts, aa = sumAA - sumA * sumA / parts;
         slope = ta / tt;
         double spread = Math.max(ROUGH * ROUGH, parts > 2 ? (aa - slope * ta) / (parts - 2) : 0) / tt;
-        double hidden = HIDES * STILL / lever() / (parts * PART);
+        double hidden = HIDES * STILL / lever / (parts * PART);
         unsure = hidden * hidden + spread + BEST * BEST;
         double weight = hints + 1 / unsure, says = (hinted + slope / unsure) / weight;
         double before = doubtBefore * doubtBefore, surprise = says - errorBefore;
@@ -355,6 +356,11 @@ public final class SteadyGyro implements Odometry {
     @Override
     public RawPods raw() {
         return sensor.raw();
+    }
+
+    @Override
+    public double driftPerInch() {
+        return sensor.driftPerInch();
     }
 
     @Override

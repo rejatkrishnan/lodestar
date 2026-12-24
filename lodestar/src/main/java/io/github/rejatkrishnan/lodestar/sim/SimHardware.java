@@ -14,6 +14,7 @@ import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
@@ -22,12 +23,14 @@ import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Random;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 
 /** A whole simulated robot. Your {@code Robot} class runs on it unchanged. */
 public final class SimHardware implements RobotHardware {
@@ -37,6 +40,16 @@ public final class SimHardware implements RobotHardware {
 
     /** Which drive motors are wired backward. The code has to find this out. */
     public boolean[] motorsBackward = {true, false, true, false};
+
+    /** Which wheel each of the four drive motors really turns, for a robot whose motors have each other's names. */
+    public int[] motorNames = {0, 1, 2, 3};
+
+    /** Which encoders of the drive motors count the other way than their motors turn. */
+    public boolean[] encodersBackward = new boolean[4];
+
+    /** Whose encoder is plugged in where the one of each drive motor should be, or -1 for none. Then the hub stops counting there. */
+    public int[] encoderCables = {0, 1, 2, 3};
+    private final double[] counted = new double[4], counters = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
 
     /** How far off the cameras' measured mounts are, in inches and degrees. */
     public double mountError = 0.4, mountAngleError = 0.6;
@@ -50,7 +63,7 @@ public final class SimHardware implements RobotHardware {
     private final Map<String, SimMotor> motors = new HashMap<>();
     private final List<SimCamera> cameras = new ArrayList<>();
     private SimPinpoint pinpoint; // of the latest OpMode
-    private WheelOdometry wheels;
+    private Supplier<Pose> wheels; // how far they have rolled since the last OpMode
     private double battery = Double.NaN, batteryReadAt, batteryInterval = BatteryModel.EVERY;
     private double lostUntil = -1;
     private double ahead; // seconds that the world has moved further than it was told to
@@ -101,6 +114,7 @@ public final class SimHardware implements RobotHardware {
     /** Makes the odometry count from zero again, as after losing power for a moment. */
     public void restartOdometry() {
         pods.restart();
+        Arrays.fill(counted, 0);
         if (pinpoint != null) pinpoint.restart();
     }
 
@@ -160,12 +174,16 @@ public final class SimHardware implements RobotHardware {
 
     @Override
     public Drivetrain drivetrain(String[] names, boolean[] reversed) {
-        double[] sign = new double[4];
-        for (int i = 0; i < 4; i++) sign[i] = reversed[i] == motorsBackward[i] ? 1 : -1;
+        double[] turns = new double[4];
         return new Drivetrain() {
             @Override
             public void setPowers(double fl, double fr, double bl, double br) {
-                sim.setPowers(fl * sign[0], fr * sign[1], bl * sign[2], br * sign[3]);
+                double[] powers = {fl, fr, bl, br};
+                for (int i = 0; i < 4; i++) {
+                    int wheel = motorNames[i];
+                    turns[wheel] = reversed[i] == motorsBackward[wheel] ? powers[i] : -powers[i];
+                }
+                sim.setPowers(turns[0], turns[1], turns[2], turns[3]);
             }
 
             @Override
@@ -187,15 +205,44 @@ public final class SimHardware implements RobotHardware {
     }
 
     @Override
+    public Odometry driveEncoders(String[] names, RobotCalibration c) {
+        DoubleSupplier[] encoders = new DoubleSupplier[4];
+        for (int i = 0; i < 4; i++) {
+            int motor = i;
+            encoders[i] = encoder(() -> count(motor));
+        }
+        DriveWheelOdometry next = new DriveWheelOdometry(encoders, pods::gyro, c.pods, sim).after(movedMeanwhile());
+        wheels = next::movedSince;
+        return next;
+    }
+
+    @Override
     public Odometry threeWheels(String left, String right, String strafe, OdometryPod pod, RobotCalibration c) {
         return goOn(WheelOdometry.threeWheels(encoder(pods::forward), encoder(pods::forwardRight),
                 encoder(pods::strafe), pods::gyro, c.pods, sim));
     }
 
+    /** What the hub has counted at the encoder port of a drive motor. */
+    private double count(int motor) {
+        int cable = encoderCables[motor];
+        double now = Double.NaN;
+        if (cable >= 0) {
+            int wheel = motorNames[cable];
+            now = motorsBackward[wheel] == encodersBackward[wheel] ? pods.driveWheel(wheel) : -pods.driveWheel(wheel);
+        }
+        if (now != counters[motor] && !Double.isNaN(now - counters[motor])) counted[motor] += now - counters[motor];
+        counters[motor] = now;
+        return counted[motor];
+    }
+
     private Odometry goOn(WheelOdometry next) {
-        next.after(wheels == null ? null : wheels.movedSince());
-        wheels = next;
+        next.after(movedMeanwhile());
+        wheels = next::movedSince;
         return next;
+    }
+
+    private Pose movedMeanwhile() {
+        return wheels == null ? null : wheels.get();
     }
 
     @Override

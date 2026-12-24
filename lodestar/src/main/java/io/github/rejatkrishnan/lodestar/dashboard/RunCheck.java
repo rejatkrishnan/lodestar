@@ -515,7 +515,7 @@ final class RunCheck {
             add(Kind.BAD, shakes, what, (calmed == null ? "Lower **Responsiveness** on the dashboard step by step, to 0.7 for example,"
                     + " until it stops. Then write the number in `Robot.java`: `tuning().responsiveness = 0.7;`."
                     : "Lodestar noticed, and it corrected itself more gently after that. Write it in `Robot.java`, and it does so from the"
-                    + " start: `tuning().responsiveness = " + calmed + ";`.") + " A loose odometry wheel can be the reason, too.");
+                    + " start: `tuning().responsiveness = " + calmed + ";`.") + " A loose wheel can be the reason, too.");
         }
     }
 
