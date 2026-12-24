@@ -3,7 +3,7 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
-## 0.7.0, December 24, 2026
+## 0.7.0, December 23, 2026
 
 - **Check the comparison with Pedro Pathing on your own robot.** Two programs tune Pedro with its own tuner, and then drive the same path
   with both, in turns. The Driver Station shows who stayed closer to the line and who arrived sooner.
@@ -19,6 +19,8 @@ it instead.
   `aWasPressed()` and its relatives work there, too. `simulator:autos` also finds a mistake in `show(telemetry)`.
 - **`robot.drive.wheelPowers(...)`** turns the wheels with numbers from a controller of your own.
 - **A [cheat sheet](docs/cheat-sheet.md)** with everything a team writes, on one page.
+- **The comparison is fairer.** Shoves now come from both sides, and Pedro Pathing's motors get their commands by exactly the rule in its
+  own code. Lodestar stays 3.5 to 4 times closer to the path. [All numbers](docs/comparison.md).
 
 ## 0.6.0, December 23, 2026
 
