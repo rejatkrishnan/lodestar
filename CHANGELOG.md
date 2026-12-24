@@ -3,6 +3,37 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.10.0, December 24, 2026
+
+The recordings of the first real robot showed that its mecanum wheels do a few things that Lodestar and its simulator did not know
+about. Now both do.
+
+- **It stays closer to its path, most of all on slippery floors.** In 1,200 simulated drives with 240 different robots, it strayed 0.10
+  inches from the path instead of 0.15, and was as quick as before. On floors with a third less grip it is 0.12 instead of 0.39, and the
+  worst drive went 1.2 inches wide instead of 7.9. It now knows how the rollers of the wheels hold the robot back whenever it moves to
+  the side, and which part of a push the motors need for themselves. When the wheels cannot hold everything, steering comes first.
+  [How it works](docs/how-it-works.md#what-must-each-wheel-do)
+- **For drivers, the robot goes where the stick points,** and equally fast in every direction. Before, a stick that pointed diagonally
+  sent the robot up to 12 degrees beside it, and only half as fast. The sticks feel different because of that: a small push already moves
+  the robot, and `speed(0.4)` really is 40% of the top speed. Let your drivers try it before the next match.
+- **It leaves a wall quickly.** A robot that had pushed against a wall drove away slowly, because it still counted on the push of the
+  wall. That cost 0.1 to 0.3 seconds each time. And while it pushes against a wall, `robot.drive.velocity()` is 0 now, as it should be.
+- **It notices a slippery floor on the first drive,** also when the program says only after INIT where the robot stands, for example
+  because a driver chooses the alliance. Lodestar took that for a bounce off a wall. With a third of the usual grip, the robot then slid
+  8 inches past the end of its first path. Now it is 0.2.
+- **Auto Tune notices every pair of drive motors with each other's names,** and almost every one without odometry wheels. It
+  also measures very heavy robots, and robots with a very low `maxAcceleration`, more exactly.
+- **The simulator is closer to a real robot.** Its wheels need as many volts to roll, strafe and turn as those of the first real robot,
+  within 8%. So the times that it shows change a little. We measured the [comparison with Pedro Pathing](docs/comparison.md) again with
+  it, and tried more settings for Pedro. Lodestar stays 3 to 4 times closer to the path, and arrives 3% sooner on a normal day.
+- **The times of paths fit.** What the path maker says is right within 1% on average.
+- **Programs whose loops become slow at START** no longer make the robot shake for a moment. Cameras and dashboards can do that.
+- **Robots without odometry wheels** are gentler to their wheels, because each slip is a mistake for them.
+- **The page of the runs** judges more exactly how hard each wheel pushes, and no longer writes "NaN degrees".
+
+Your tuning still works. Does your `Robot.java` have a `maxAcceleration` below 100, and did you tune with 0.9.0? Then run Auto Tune once
+more, and the robot becomes up to 15% quicker.
+
 ## 0.9.0, December 24, 2026
 
 - **It drives without odometry wheels.** Write `driveEncoders();` in `Robot.java`, and the robot counts how far its drive motors turn.

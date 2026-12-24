@@ -34,7 +34,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.9.0'                               // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.10.0'                              // and this
    }
    ```
 
@@ -114,15 +114,16 @@ gyro gives the heading. Everything else stays the same: paths, commands, cameras
 1. Plug in the encoder cables of all four drive motors, each in the encoder port with the same number as its motor.
 2. Get a tape measure and some tape for Auto Tune. It [asks you twice](tuning.md#without-odometry-wheels) how far it has driven.
 
-**What to expect.** Wheels that push always slip a little, so the robot is less sure where it is. We let 24 different simulated robots
-drive an autonomous with four paths, 27 feet in all. In the end they were 0.8 inches from the right place on average, and 0.3 with
-a Pinpoint. These things help:
+**What to expect.** Wheels that push always slip a little, so the robot is less sure where it is. We let 120 different simulated robots
+drive an autonomous with four paths, 27 feet in all. In the end they were half an inch from the right place on average, about as close
+as with a Pinpoint. But the worst one was 2.5 inches off, and 1.3 with a Pinpoint. Expect more on a real field. These things help:
 
-- **A flat frame.** If two wheels carry less weight, they slip whenever the robot starts. With twisted frames it was 2.7 inches.
+- **A flat frame.** If two wheels across from each other carry less weight, they slip whenever the robot starts, and nothing on the
+  robot can notice. With twisted frames it was 1.4 inches on average, and 15 for the worst one.
   [How to check](tuning.md#if-it-says-that-two-wheels-carry-less-weight)
 - **A [camera](cameras.md).** When another robot pushes yours, its wheels hardly turn, and only a camera notices.
-- **Gentle starts.** `driveEncoders()` also sets `tuning().maxAcceleration` to 110. For quicker drives that end less exactly, write a
-  higher number after that line.
+- **Gentle starts.** `driveEncoders()` also sets `tuning().maxAcceleration` to 110, and no wheel pushes with more than two thirds of
+  what it can hold. For quicker drives that end less exactly, write a higher `maxAcceleration` after that line.
 
 If the encoder cable of one motor comes off in a match, the robot goes on with the other three, and the Driver Station names it.
 
@@ -130,9 +131,10 @@ Do you get odometry wheels later? Change that one line and run Auto Tune again. 
 
 ### If the drive wheels are not centered in the frame
 
-Auto Tune finds the odometry wheels by spinning, so it measures from the point the robot turns around: halfway between
-the front and back drive wheels. That point is then the robot's position. If it is not the middle of your frame, measure
-from the middle of the frame to both odometry wheels, and add one line below `pinpoint(...)`:
+Auto Tune finds the odometry wheels by spinning, so it measures from the point the robot turns around. That point is then the robot's
+position. It is close to the middle of the four drive wheels, but a little nearer to the end where the robot is heavier. If it is not
+the middle of your frame, every stop where the robot faces another way than at the start is off by that much. So measure from the
+middle of the frame to both odometry wheels, and add one line below `pinpoint(...)`:
 
 ```java
 odometryWheelsAt(3.0, -6.5);   // the forward wheel is 3 inches left of the middle, the strafe wheel 6.5 inches behind it
@@ -142,3 +144,6 @@ Right and behind are minus. With three wheels, write the left one, the right one
 write where the middle of the four drive wheels is: `odometryWheelsAt(0, -1.5)` if they sit 1.5 inches too far back. From then on the
 middle of the frame is the robot's position, for starting places, paths and cameras. You do not have to tune again.
 **Lodestar 2: Test Drive** says where the robot turns around, so you can check it.
+
+It also helps a robot whose drive wheels are centered, if one end is heavy. In the simulator, 120 robots ended 0.3 inches off after
+four paths with this line, and 0.4 without.
