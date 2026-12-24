@@ -66,6 +66,18 @@ public final class MotionObserver {
 
     private double fastest, blockedFor;
 
+    /**
+     * What shoves a robot looks like rocking at first, but rocking goes back and forth. So when two readings in a row are off to the same
+     * side, by this many in/s more than the motors could have done, something shoved it. Real robots that only shook stayed well below
+     * that.
+     */
+    private static final double SHOVED = 10;
+
+    /** A reading comes up to so many seconds earlier or later than the clock says. So the robot looks faster or slower than it is. */
+    private static final double CLOCK = 0.003;
+
+    private double offX, offY, wasDone; // how far off the last reading was, and what the motors had done since the one before
+
     private double seenX, seenY; // the last speed measured
     private double atX, atY; // where it was then, on the field, or NaN if nobody said
     private final BounceFinder bounces = new BounceFinder();
@@ -171,7 +183,7 @@ public final class MotionObserver {
             floors.reset(vx, vy);
             bounces.reset();
             loadFinder.reset(vx, vy, w);
-            leanX = leanY = 0;
+            leanX = leanY = offX = offY = wasDone = 0;
             seenX = vx;
             seenY = vy;
             lastTime = time;
@@ -196,6 +208,7 @@ public final class MotionObserver {
         fx.update(measuredX, accel[0], dt);
         fy.update(measuredY, accel[1], dt);
         fw.update(measured.omega, accel[2], dt);
+        if (wasShoved(dt)) loadFinder.reset(measuredX, measuredY, measured.omega);
         leanX = WheelLoads.leans(leanX, accel[0], dt);
         leanY = WheelLoads.leans(leanY, accel[1], dt);
         seenX = measuredX;
@@ -220,6 +233,26 @@ public final class MotionObserver {
         lastTime = time;
     }
 
+    /** Says that something is in the way now, so that what the robot does says nothing about the floor. */
+    void blocked() {
+        blockedFor = BLOCKED;
+    }
+
+    /**
+     * Whether something shoved the robot just now. Then it really is as fast as it seems. Without this it would take a tenth of a second
+     * to believe that, and it would take what the shove did for something about its wheels.
+     */
+    private boolean wasShoved(double dt) {
+        double x = offX + fx.off, y = offY + fy.off, off = Math.hypot(x, y), done = Math.hypot(accel[0], accel[1]) * dt;
+        double seems = Math.abs(fx.speed * x + fy.speed * y) / off * CLOCK / dt;
+        boolean shoved = offX * fx.off + offY * fy.off > 0 && off > SHOVED + wasDone + done + seems;
+        if (shoved) fx.noRocking(x / off, y / off, fy);
+        offX = fx.off;
+        offY = fy.off;
+        wasDone = done;
+        return shoved;
+    }
+
     /**
      * Learns how much grip this floor has. A robot that pushes ahead should gain speed as quickly as on the floor where it was tuned.
      * What is missing is grip, and it will be missing when the robot brakes, too.
@@ -230,7 +263,7 @@ public final class MotionObserver {
         double speed = Math.hypot(fx.speed, fy.speed);
         boolean ahead = Math.abs(this.push.asked[2]) < TURNS * model.maxAccelW && across < ACROSS + BENDS * along;
         fastest = ahead && along > 0 && use > PUSHES ? Math.max(fastest, speed) : 0;
-        if (fx.hit || fy.hit || speed < fastest - LOST) blockedFor = BLOCKED;
+        if (fx.hit || fy.hit || speed < fastest - LOST) blocked();
         else if (use < HARD) blockedFor = Math.max(0, blockedFor - dt);
         double gets = thrownBack ? 0 : moves(x / push, y / push);
         floors.listen(measuredX, measuredY, x, y, use, c, s, dt, fx.rocks, fy.rocks, gets, ahead && blockedFor == 0);

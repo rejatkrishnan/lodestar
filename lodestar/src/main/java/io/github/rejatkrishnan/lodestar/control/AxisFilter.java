@@ -110,6 +110,17 @@ final class AxisFilter {
         rock += gain3 * off;
     }
 
+    /** What looked like rocking in some direction was the robot itself. {@code left} is the filter for the other axis. */
+    void noRocking(double ux, double uy, AxisFilter left) {
+        double fast = rockSpeed * ux + left.rockSpeed * uy, far = rock * ux + left.rock * uy;
+        speed += fast * ux;
+        left.speed += fast * uy;
+        rockSpeed -= fast * ux;
+        left.rockSpeed -= fast * uy;
+        rock -= far * ux;
+        left.rock -= far * uy;
+    }
+
     /** How much less sure it is of the four after some more time. Then comes {@link #settle}. */
     void moveOn(double dt) {
         double w = 2 * Math.PI * rocks, fade = SETTLES * w, swing = w * Math.sqrt(1 - SETTLES * SETTLES);

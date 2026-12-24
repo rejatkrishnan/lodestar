@@ -3,6 +3,19 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.8.0, December 24, 2026
+
+- **It recovers better from other robots.** A shove in the middle of a path costs 0.09 seconds instead of 0.14. A robot whose motors
+  react late no longer swings to the other side of its path on the way back. [All numbers](docs/comparison.md#being-shoved).
+- **A hit no longer confuses it.** The robot learns while it drives how late its motors react. Each hit made it believe that they react
+  10 to 25 thousandths of a second later than they do, and it corrected too carefully for a while after that.
+- **Quick loops without a Pinpoint are as exact as slow ones.** With two or three odometry wheels on a hub and more than about 150
+  loops a second, the measured speed got rough. At 180 loops a second, the robot strayed 0.24 inches from its path. Now it is 0.09 at
+  every speed of the loops.
+- **Auto Tune** measures the grip of the floor more exactly, on every robot.
+
+Your tuning still works.
+
 ## 0.7.0, December 23, 2026
 
 - **Check the comparison with Pedro Pathing on your own robot.** Two programs tune Pedro with its own tuner, and then drive the same path

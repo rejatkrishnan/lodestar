@@ -41,6 +41,7 @@ public final class WheelOdometry implements Odometry {
     private int wrongSide, mistakes;
 
     private double lastTime = Double.NaN;
+    private final Speedometer speedometer = new Speedometer();
     private Twist velocity = Twist.ZERO;
     private final JumpCheck check = new JumpCheck();
     private boolean failed;
@@ -102,6 +103,7 @@ public final class WheelOdometry implements Odometry {
             failed = Double.isNaN(f + r + s + h);
             if (failed) return;
             remember(f, r, s, h, now);
+            speedometer.start(now);
             setRaw(rolledForward, rolledLeft, h);
             return;
         }
@@ -123,6 +125,7 @@ public final class WheelOdometry implements Odometry {
         if (step == JumpCheck.Step.RESTARTED) {
             if (filter != null) filter.wheelsMissed();
             remember(f, r, s, h, now);
+            speedometer.start(now);
             return;
         }
 
@@ -132,13 +135,13 @@ public final class WheelOdometry implements Odometry {
         x += ahead * cos - left * sin;
         y += ahead * sin + left * cos;
         heading += turn;
-        velocity = new Twist(dx / dt, dy / dt, turn / dt);
         remember(f, r, s, h, now);
+        if (filter != null && Math.abs(c.forwardLeft - c.forwardRightLeft) >= 0.5) correct(now, dt, df, dr);
+        velocity = speedometer.moved(now, dx, dy, turn);
         if (filter == null) {
             pose = new Pose(x, y, heading);
             return;
         }
-        if (Math.abs(c.forwardLeft - c.forwardRightLeft) >= 0.5) correct(now, dt, df, dr);
         // A correction can be a jump. The robot then catches up with it no faster than a robot can move.
         double most = 0.5 + FASTEST * dt, mostTurn = 0.05 + FASTEST_TURN * dt;
         double farX = x - pose.x, farY = y - pose.y, far = Math.hypot(farX, farY), part = far > most ? most / far : 1;
@@ -197,15 +200,16 @@ public final class WheelOdometry implements Odometry {
         return movedMeanwhile;
     }
 
-    /** Lets the gyro take out what the wheels have counted too much. */
+    /** Lets the gyro take out what the wheels have counted too much, now and before. */
     private void correct(double now, double dt, double rolledLeft, double rolledRight) {
         PodCalibration c = calibration;
         filter.roll(now, dt, rolledLeft, rolledRight, turn, c.forwardLeft - c.forwardRightLeft);
         if (filter.isDue(now)) askGyro(now);
-        double madeUp = filter.madeUpRate();
+        double madeUp = filter.madeUpRate() * dt;
         if (madeUp == 0) return;
-        velocity = new Twist(velocity.vx - rollingWheel() * madeUp, velocity.vy + c.strafeForward * madeUp,
-                velocity.omega - madeUp);
+        dx -= rollingWheel() * madeUp;
+        dy += c.strafeForward * madeUp;
+        turn -= madeUp;
     }
 
     private void askGyro(double now) {

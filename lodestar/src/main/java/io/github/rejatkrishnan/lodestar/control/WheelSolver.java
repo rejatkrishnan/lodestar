@@ -145,6 +145,15 @@ public final class WheelSolver {
         return lo <= hi;
     }
 
+    /** The largest along-path acceleration that the battery is good for besides everything that must happen. Below 0 it is not enough. */
+    double strongest(double volts) {
+        double most = 1e9;
+        for (int i = 0; i < 4; i++) {
+            if (Math.abs(c1[i]) > 1e-9) most = Math.min(most, (c1[i] > 0 ? volts - c0[i] : -volts - c0[i]) / c1[i]);
+        }
+        return most;
+    }
+
     /** Starts {@link #lo} and {@link #hi} with what the robot can take without tipping over. */
     private boolean steady() {
         lo = -1e9;

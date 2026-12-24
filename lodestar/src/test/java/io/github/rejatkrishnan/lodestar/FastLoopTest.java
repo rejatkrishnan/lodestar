@@ -5,11 +5,14 @@ import static org.junit.Assert.assertTrue;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.lang.reflect.Proxy;
+import java.util.Random;
 import org.junit.Test;
 
 /**
@@ -17,6 +20,8 @@ import org.junit.Test;
  * drive any worse for that.
  */
 public class FastLoopTest {
+    private static final PodCalibration WHEELS = new PodCalibration(3.2, -5.6, -4.1, false, false, false);
+
     private SimHardware hardware;
     private TestRobot robot;
     private int writes;
@@ -49,10 +54,15 @@ public class FastLoopTest {
     }
 
     private void begin(SimConfig config, int seed, Pose at) {
+        begin(config, seed, at, false);
+    }
+
+    private void begin(SimConfig config, int seed, Pose at, boolean threeWheels) {
         hardware = new SimHardware(config, seed);
-        hardware.saveCalibration(TestRobot.tunedOnce());
+        RobotCalibration tuned = TestRobot.tunedOnce();
+        hardware.saveCalibration(threeWheels ? tuned.withDrive(tuned.motorReversed, WHEELS, tuned.model) : tuned);
         hardware.place(at);
-        robot = new TestRobot(false, false);
+        robot = new TestRobot(threeWheels, false);
         robot.connect(counting());
         robot.drive.setPose(at);
     }
@@ -76,6 +86,34 @@ public class FastLoopTest {
                 }
             }
             assertTrue(writes + " in " + loops + " loops", writes < 2.75 * loops);
+        }
+    }
+
+    /** A hub says how far the odometry wheels have rolled, but not exactly when. The quicker the loops, the more that matters. */
+    @Test
+    public void knowsItsSpeedInQuickLoops() {
+        Path path = Path.from(48, -48, 90).curveTo(48, 0, 0, 0).curveTo(-40, 0, -40, 40).build();
+        for (double loop : new double[] {0.003, 0.005, 0.008}) {
+            double squares = 0, furthest = 0;
+            int loops = 0;
+            for (int seed = 1; seed <= 4; seed++) {
+                begin(new SimConfig(), seed, path.start(), true);
+                Random random = new Random(seed);
+                Command drive = robot.drive.follow(path);
+                robot.run(drive);
+                while (robot.scheduler().isRunning(drive)) {
+                    Twist is = hardware.sim.trueVelocity();
+                    robot.loop();
+                    Twist seems = robot.drive.velocity();
+                    squares += Math.pow(seems.vx - is.vx, 2) + Math.pow(seems.vy - is.vy, 2);
+                    furthest = Math.max(furthest, Math.abs(robot.drive.follower().positionError()));
+                    loops++;
+                    hardware.advance(loop * (0.7 + 0.6 * random.nextDouble()));
+                }
+            }
+            double wrong = Math.sqrt(squares / loops);
+            assertTrue("loops of " + loop + " s: wrong by " + wrong + " in/s", wrong < 1.2);
+            assertTrue("loops of " + loop + " s: strayed " + furthest + " in", furthest < 0.2);
         }
     }
 

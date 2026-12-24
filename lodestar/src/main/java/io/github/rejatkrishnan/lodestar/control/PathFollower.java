@@ -56,6 +56,25 @@ public final class PathFollower {
     /** With how much of its strength a robot that was pushed off its path comes back. The rest keeps it going. */
     private static final double COMES_BACK = 0.4;
 
+    /**
+     * How fast it comes back, at most: so many times the distance per second, as if it was at least so many inches away. The same for
+     * turning back, in radians. A robot that drives fast needs all of its battery for that. What it spends on hurrying to the side is
+     * missing along the path, and at the path it has to stop that again.
+     */
+    private static final double BACK = 3, BACK_FROM = 1, TURNS_BACK = 4, TURNS_BACK_FROM = 0.05;
+
+    /** When the path ends soon, it comes back faster: so many times as fast as it takes to be back at the end. */
+    private static final double IN_TIME = 1.5;
+
+    /** A robot that is more than this many inches away from the path drives slower. */
+    private static final double FAR_OFF = 3;
+
+    /**
+     * A robot that gets away from its path faster than this many in/s was shoved. Real robots that only shook stayed below 5. It then
+     * does not turn back until that is over, unless it would have turned by this many degrees by then.
+     */
+    private static final double SHOVED = 6, TURNED_AWAY = 4;
+
     /** This many inches before a stop, the robot gets ready to stop turning as well. */
     private static final double STOPS_TURNING = 4;
 
@@ -361,7 +380,8 @@ public final class PathFollower {
         double most = SpeedPlan.SPARE * tuning.hardestPush(), holds = Math.min(1, observer.floor());
         double share = tuning.correctionShare * holds * strength(Math.abs(crossTrack), back * wx, back * wy);
         double room = Math.min(most, share * Math.min(model.maxAccelX, model.maxAccelY));
-        double wantAcross = approach(-crossTrack, positionGain(), COMES_BACK * room);
+        double ends = Math.max(1, remaining) / Math.max(10, Math.hypot(observer.pvx, observer.pvy)); // in so many seconds
+        double wantAcross = clamp(approach(-crossTrack, positionGain(), COMES_BACK * room), calmly(crossTrack, BACK, BACK_FROM, ends));
         double bend = at.curvature * progress * along;
         double across = observer.nextVx * nx + observer.nextVy * ny + bend * loop / 2;
         double fixAcross = (wantAcross - across) * atOnce(speedGain());
@@ -377,7 +397,7 @@ public final class PathFollower {
         // Along the path: the speed limit a moment from now tells us how hard to push or brake.
         targetSpeed = Math.min(plannedSpeed(s + Math.max(0, progress) / speedGain()), pathSpeedCap);
         double off = Math.abs(crossTrack);
-        if (off > 1) targetSpeed *= Math.max(0.25, 1 - (off - 1) / 8);
+        if (off > FAR_OFF) targetSpeed *= Math.max(0.25, 1 - (off - FAR_OFF) / 8);
         if (Math.abs(at.headingRate) > 0.1 && early < -0.2) targetSpeed *= Math.max(0.1, 1 + (early + 0.2) / 0.5);
         double wantAccel = (targetSpeed - observer.nextVx * at.tx - observer.nextVy * at.ty) * atOnce(speedGain());
 
@@ -386,7 +406,8 @@ public final class PathFollower {
         double turnRoom = 0.7 * holds * model.maxAccelW;
         double turnPerAlong = at.headingRate * together;
         double headingGain = headingGain(quick);
-        double wantTurn = turnPerAlong * progress + approach(headingError, headingGain, turnRoom);
+        double wantTurn = turnPerAlong * progress
+                + clamp(approach(headingError, headingGain, turnRoom), calmly(headingError, TURNS_BACK, TURNS_BACK_FROM, ends));
         if (stops && remaining < STOPS_TURNING) {
             double left = Angles.wrap((last ? target : corner()).heading - observer.pHeading);
             if (wantTurn * left > 0) {
@@ -399,6 +420,14 @@ public final class PathFollower {
         double tooFast = (observer.pw - wantTurn) * Math.signum(turnPerAlong * wantAccel);
         turnPerAlong *= Math.max(0, Math.min(1, 1.5 - tooFast / 2)) * (1 - firm * loop / 2);
 
+        // Somebody shoved it. Each moment counts now, so all wheels push against that. Turning back, and getting faster, can wait.
+        double leaves = across * Math.signum(crossTrack);
+        boolean shoved = leaves > SHOVED;
+        if (shoved) {
+            double stopsIn = leaves / stopping, turned = headingError + (at.headingRate * progress - observer.pw) * stopsIn;
+            fixTurn *= Math.max(0, Math.min(1, Math.toDegrees(Math.abs(turned)) / TURNED_AWAY - 1));
+        }
+
         double aim = Math.max(along, 4);
         double mustBrake = Math.min(0, wantAccel + 20);
         double scale = 1;
@@ -410,6 +439,10 @@ public final class PathFollower {
                     wx * a, wy * a, turnWithPath + fixTurn * scale,
                     ux, uy, turnPerAlong,
                     pushX, pushY, observer.disturbanceTurn());
+            if (shoved) {
+                accel = solver.steady(Math.max(Math.min(0, wantAccel), Math.min(wantAccel, solver.strongest(volts))));
+                break;
+            }
             // When the robot must brake and correct at once, both get the same share of the grip.
             boolean fits = solver.range(volts, SpeedPlan.LAUNCH * path.grip(), 1.0) && solver.lo <= mustBrake * scale;
             accel = Math.max(solver.lo, Math.min(solver.hi, wantAccel));
@@ -726,6 +759,7 @@ public final class PathFollower {
             leansFrom = Double.NaN;
             return 1;
         }
+        observer.blocked();
         // The wall pushes back. Pushing harder because of that would be no leaning.
         double against = Math.min(0, pushX * ux + pushY * uy);
         pushX -= against * ux;
@@ -796,6 +830,18 @@ public final class PathFollower {
             mode = Mode.HOLD;
             workingSince = now;
         }
+    }
+
+    /**
+     * How fast to come back to the path, at most, see {@link #BACK}.
+     *
+     * @param off how far away the robot is
+     * @param times so many times that per second, or if it is less than {@code from}, so many times that
+     * @param ends when the path ends, in seconds
+     */
+    private static double calmly(double off, double times, double from, double ends) {
+        double away = Math.abs(off);
+        return Math.max(times * Math.max(from, away), IN_TIME * away / ends);
     }
 
     /**
