@@ -114,7 +114,7 @@ final class FloorFinder {
      * @param c cosine and
      * @param s sine of how far the robot turned the other way since the last reading
      * @param rocksX how often the robot rocks per second when it drives ahead, and {@code rocksY} to the side
-     * @param speed how fast the robot moves in the direction of that push, for certain
+     * @param speed how fast the robot moves in the direction of that push, for certain. 0 while it only gets back to where it was.
      * @param learns false if this says nothing about the floor
      */
     void listen(double vx, double vy, double ax, double ay, double use, double c, double s, double dt, double rocksX, double rocksY,

@@ -67,6 +67,8 @@ public final class MotionObserver {
     private double fastest, blockedFor;
 
     private double seenX, seenY; // the last speed measured
+    private double atX, atY; // where it was then, on the field, or NaN if nobody said
+    private final BounceFinder bounces = new BounceFinder();
 
     /** Predicted state, filled in by {@link #predict}. */
     public double px, py, pHeading, pvx, pvy, pw;
@@ -147,9 +149,17 @@ public final class MotionObserver {
 
     /** Takes in a new velocity measurement, robot frame. */
     public void measure(double time, Twist measured) {
+        measure(time, measured, null);
+    }
+
+    /** The same for a robot that knows where it was at that time. */
+    public void measure(double time, Twist measured, Pose pose) {
         if (time == lastTime) return; // the sensors had nothing new to say
         double measuredX = measured.vx - measured.omega * model.pivotLeft;
         double measuredY = measured.vy + measured.omega * model.pivotForward;
+        double wasX = atX, wasY = atY;
+        atX = pose == null ? Double.NaN : pose.x + pivotX(pose.heading);
+        atY = pose == null ? Double.NaN : pose.y + pivotY(pose.heading);
         if (Double.isNaN(lastTime) || time - lastTime > 0.25 || time <= lastTime) {
             vx = measuredX;
             vy = measuredY;
@@ -159,6 +169,7 @@ public final class MotionObserver {
             fw.reset(w);
             finder.reset(vx, vy);
             floors.reset(vx, vy);
+            bounces.reset();
             loadFinder.reset(vx, vy, w);
             leanX = leanY = 0;
             seenX = vx;
@@ -189,7 +200,14 @@ public final class MotionObserver {
         leanY = WheelLoads.leans(leanY, accel[1], dt);
         seenX = measuredX;
         seenY = measuredY;
-        feelTheFloor(measuredX, measuredY, c, s, dt);
+        double movedX = measuredX * dt, movedY = measuredY * dt;
+        if (!Double.isNaN(atX + wasX)) { // that is more exact
+            double ch = Math.cos(pose.heading), sh = Math.sin(pose.heading);
+            movedX = (atX - wasX) * ch + (atY - wasY) * sh;
+            movedY = (atY - wasY) * ch - (atX - wasX) * sh;
+        }
+        boolean thrownBack = bounces.listen(movedX, movedY, push.asked[0], push.asked[1], c, s, dt);
+        feelTheFloor(measuredX, measuredY, thrownBack, c, s, dt);
         fx.push = driven ? limit(fx.push, 0.35 * model.maxAccelX) : 0;
         fy.push = driven ? limit(fy.push, 0.35 * model.maxAccelY) : 0;
         fw.push = driven ? limit(fw.push, 0.35 * model.maxAccelW) : 0;
@@ -206,7 +224,7 @@ public final class MotionObserver {
      * Learns how much grip this floor has. A robot that pushes ahead should gain speed as quickly as on the floor where it was tuned.
      * What is missing is grip, and it will be missing when the robot brakes, too.
      */
-    private void feelTheFloor(double measuredX, double measuredY, double c, double s, double dt) {
+    private void feelTheFloor(double measuredX, double measuredY, boolean thrownBack, double c, double s, double dt) {
         double x = this.push.asked[0], y = this.push.asked[1], use = this.push.use, push = Math.hypot(x, y) + 1e-9;
         double along = (x * fx.speed + y * fy.speed) / push, across = Math.abs(x * fy.speed - y * fx.speed) / push;
         double speed = Math.hypot(fx.speed, fy.speed);
@@ -214,7 +232,8 @@ public final class MotionObserver {
         fastest = ahead && along > 0 && use > PUSHES ? Math.max(fastest, speed) : 0;
         if (fx.hit || fy.hit || speed < fastest - LOST) blockedFor = BLOCKED;
         else if (use < HARD) blockedFor = Math.max(0, blockedFor - dt);
-        floors.listen(measuredX, measuredY, x, y, use, c, s, dt, fx.rocks, fy.rocks, moves(x / push, y / push), ahead && blockedFor == 0);
+        double gets = thrownBack ? 0 : moves(x / push, y / push);
+        floors.listen(measuredX, measuredY, x, y, use, c, s, dt, fx.rocks, fy.rocks, gets, ahead && blockedFor == 0);
         loads.floor = floors.grip();
     }
 

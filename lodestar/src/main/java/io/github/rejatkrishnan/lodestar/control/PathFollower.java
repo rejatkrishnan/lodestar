@@ -243,7 +243,7 @@ public final class PathFollower {
             loop += 0.1 * (now - lastTime - loop);
         }
         lastTime = now;
-        observer.measure(sensed, measured);
+        observer.measure(sensed, measured, pose);
         // The motors still run on the powers of the last loop.
         double load = observer.load(out, volts);
         battery.read(now, volts, load);
