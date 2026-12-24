@@ -34,6 +34,7 @@ public final class PathBuilder {
         List<Hairpin> hairpins = Collections.emptyList();
         double turnAtStart, turnAtEnd; // how far it turns close to its two ends
         double straightFrom, straightAt; // where the turn at its start is over: distance and parameter
+        double tipFrom, tipAt; // the middle of the turn at its end: distance and parameter
         double first = 0, last = 1; // the parameters it begins and ends with
         Piece whole; // for a part of a curve with a hairpin: that curve
         double driven; // the length of all its parts
@@ -56,6 +57,9 @@ public final class PathBuilder {
 
     /** A curve that turns this far within so many inches is too tight to be driven without a stop. */
     private static final double HAIRPIN = Math.toRadians(100), HAIRPIN_INCHES = 1.5;
+
+    /** A turn of more than this right next to a stop is no longer driven. The robot does it while it stands there. */
+    private static final double TIGHT = Math.toRadians(60);
 
     private final Pose start;
     private final List<Piece> pieces = new ArrayList<>();
@@ -214,6 +218,10 @@ public final class PathBuilder {
         while (Math.abs(turned[over]) < 0.9 * Math.abs(piece.turnAtStart)) over++;
         piece.straightFrom = cumulative[over];
         piece.straightAt = (double) over / fine;
+        int tip = fine;
+        while (tip > 0 && Math.abs(turned[fine] - turned[tip]) < Math.abs(piece.turnAtEnd) / 2) tip--;
+        piece.tipFrom = cumulative[tip];
+        piece.tipAt = Math.max(0, (tip + 0.5) / fine - 1e-3);
         piece.length = cumulative[fine];
         piece.to = piece.length;
         piece.table = new double[TABLE + 1];
@@ -466,6 +474,7 @@ public final class PathBuilder {
         for (Piece p : pieces) {
             p.from = p.first = 0;
             p.to = p.length;
+            p.last = 1;
             p.stopsAfter = false;
         }
         for (int i = 0; i < pieces.size(); i++) {
@@ -476,18 +485,12 @@ public final class PathBuilder {
             Vec2 out = direction(p, p.length), in = direction(next, 0);
             double angle = Math.abs(Math.atan2(out.cross(in), out.dot(in)));
             if (angle < Math.toRadians(2)) {
-                if (Math.abs(p.turnAtEnd + next.turnAtStart) > HAIRPIN) {
-                    p.stopsAfter = true;
-                    if (next.straightFrom < next.length / 4) { // leave in the new direction
-                        next.from = next.straightFrom;
-                        next.first = next.straightAt;
-                    }
-                }
+                if (Math.abs(p.turnAtEnd + next.turnAtStart) > HAIRPIN) stopBetween(p, next);
                 continue;
             }
             double cut = Math.min(cornerRadius * 1.6, 0.45 * Math.min(p.length, next.length));
             if (cut < 0.5 || angle > Math.toRadians(150)) {
-                p.stopsAfter = true;
+                stopBetween(p, next);
                 continue;
             }
             p.to = p.length - cut;
@@ -503,12 +506,25 @@ public final class PathBuilder {
             if (!round.hairpins.isEmpty()) { // hardly any room to go around this corner, so stop at it
                 p.to = p.length;
                 next.from = 0;
-                p.stopsAfter = true;
+                stopBetween(p, next);
                 continue;
             }
             route.add(round);
         }
         return route;
+    }
+
+    /** Lets the robot stop between two pieces. It arrives going the way the first one leads there, and leaves in the new direction. */
+    private static void stopBetween(Piece p, Piece next) {
+        p.stopsAfter = true;
+        if (Math.abs(next.turnAtStart) > TIGHT && next.straightFrom < next.length / 4) {
+            next.from = next.straightFrom;
+            next.first = next.straightAt;
+        }
+        if (Math.abs(p.turnAtEnd) > TIGHT && p.length - p.tipFrom < p.length / 4 && p.tipFrom > p.from + 0.1) {
+            p.to = p.tipFrom;
+            p.last = p.tipAt;
+        }
     }
 
     /** Lets the robot stop where a curve turns back on the spot, by making two pieces of it. */
@@ -517,14 +533,19 @@ public final class PathBuilder {
         boolean stopped = false;
         for (Piece p : route) {
             Piece rest = p;
+            boolean isLast = p == route.get(route.size() - 1);
             for (Hairpin h : p.hairpins) {
-                // One that is next to a stop is a part of that turn.
                 double near = HAIRPIN_INCHES / 2;
-                if (h.distance <= rest.from + (stopped ? near : 0) || h.over >= p.to - (p.stopsAfter ? near : 0)) continue;
+                boolean ends = isLast && h.over >= p.to && h.distance < p.to - 0.1;
+                // One that is next to a stop is a part of that turn.
+                if (h.distance <= rest.from + (stopped ? near : 0)) continue;
+                if (!ends && h.over >= p.to - (p.stopsAfter ? near : 0)) continue;
                 Piece one = part(p, rest.from, h.distance, rest.first, h.parameter - 1e-3);
                 one.stopsAfter = true;
                 all.add(one);
-                rest = part(p, h.over, p.to, h.overAt + 1e-3, p.last);
+                // The path may end before the turn is over. Then it goes straight to its end from here.
+                if (ends) rest = part(p, (h.distance + p.to) / 2, p.to, h.parameter + 1e-3, p.last);
+                else rest = part(p, h.over, p.to, h.overAt + 1e-3, p.last);
                 rest.stopsAfter = p.stopsAfter;
                 stopped = true;
             }

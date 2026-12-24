@@ -8,11 +8,17 @@ package io.github.rejatkrishnan.lodestar.control;
  * power the other way brakes it harder. Anything in between has to be done by taking turns, coasting in one loop
  * and braking in the next, so that it is right on average.
  *
+ * <p>It begins with a brake. Coasting for the first few loops would be just as right on average, but by then a robot that
+ * wants to stop has gone too far.
+ *
  * <p>Make one of these for each motor.
  */
 public final class MotorDriver {
     /** Enough for the hub to count as power, and not nearly enough to turn anything. */
     private static final double COAST = 0.02;
+
+    /** As long as the motor pushes, so much of a brake counts as owed already. It gets so much closer to that in each loop. */
+    private static final double READY = 0.4, SOON = 0.4;
 
     private final boolean floats;
     private double owed; // braking still to be done, in loops
@@ -34,7 +40,10 @@ public final class MotorDriver {
      */
     public double power(double wanted, double back, double battery) {
         double power = wanted / battery;
-        if (wanted * back <= 0 || Math.abs(wanted) >= Math.abs(back) || Math.abs(back) < 2 * COAST * battery) return power;
+        if (wanted * back <= 0 || Math.abs(wanted) >= Math.abs(back) || Math.abs(back) < 2 * COAST * battery) {
+            owed += (READY - owed) * SOON;
+            return power;
+        }
         owed += 1 - wanted / back;
         if (owed >= 0.5) {
             owed -= 1;

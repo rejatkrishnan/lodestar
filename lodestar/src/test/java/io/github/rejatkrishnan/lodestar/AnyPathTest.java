@@ -128,6 +128,55 @@ public class AnyPathTest {
         assertEquals(1, Path.from(0, 0, 0).through(Vec2.of(20, 0), Vec2.of(20, 12), Vec2.of(0, 12)).build().legs().size());
     }
 
+    /** Where a curve ends in a hook, the robot would swing around on a few inches, only to stop and drive back. It leaves the hook out. */
+    @Test
+    public void cutsOffAHookAtAStop() {
+        Path path = Path.from(0, 0, 90).curveTo(11.1, 20.5, 8.7, 16.9).lineTo(-20.2, -21.9).build();
+        assertEquals(2, path.legs().size());
+        place(path.start(), 19);
+        double off = drive(path);
+        assertTrue("strayed " + off, off < 0.5);
+        assertTrue("took " + seconds, seconds < 2.5);
+    }
+
+    /** After a drive that was cut short, the next path begins somewhere else. */
+    @Test
+    public void beginsFromSomewhereElse() {
+        Path hardlyMoves = Path.from(0, 0, -90).lineTo(0, 1.5).turnTo(0).build(), goesFar = Path.from(0, 0, 0).lineTo(40, 0).build();
+        for (Pose from : new Pose[] {Pose.of(0, -20, 90), Pose.of(15, -10, 90), Pose.of(-20, 5, 0)}) {
+            place(from, 3);
+            drive(hardlyMoves);
+            assertTrue("took " + seconds + " from " + from, seconds < 2.3);
+            place(from, 3);
+            drive(goesFar);
+            assertTrue("took " + seconds + " from " + from, seconds < 2.6);
+        }
+    }
+
+    /** The robot stands an inch behind a path that is hardly longer than that. */
+    @Test
+    public void beginsAnInchBehindAShortPath() {
+        double[][] to = {{0.2, -0.2, 270}, {0, -0.5, 270}, {-0.3, 0, 0}, {-0.3, -0.3, 270}};
+        double[][] from = {{-0.71, 0.71}, {0, 1}, {1.1, 0}, {0.71, 0.71}};
+        int[] days = {3, 1, 9, 2};
+        for (int i = 0; i < 4; i++) {
+            place(Pose.of(from[i][0], from[i][1], 90), days[i]);
+            drive(Path.from(0, 0, 90).lineTo(to[i][0], to[i][1]).turnTo(to[i][2]).build());
+            assertTrue("took " + seconds, seconds < 1.6);
+        }
+    }
+
+    /** When the start lies straight ahead, there is no reason to slow down for it. */
+    @Test
+    public void drivesThroughAStartThatLiesAhead() {
+        place(Pose.of(0, -20, 90), 3);
+        drive(Path.from(0, 0, 90).lineTo(0, 30).build());
+        double through = seconds;
+        place(Pose.of(0, -20, 90), 3);
+        drive(Path.from(0, -20, 90).lineTo(0, 30).build());
+        assertEquals(seconds, through, 0.03);
+    }
+
     @Test
     public void turnsALotOnAnInch() {
         for (double inches : new double[] {1, 2, 4}) {
@@ -206,8 +255,13 @@ public class AnyPathTest {
     }
 
     private static Path random(Random r) {
-        double x = between(r, -50, 50), y = between(r, -50, 50), fromX = 0, fromY = 0;
-        PathBuilder path = Path.from(x, y, 45 * r.nextInt(8)).cornerRadius(4 * r.nextInt(3));
+        double x = between(r, -50, 50), y = between(r, -50, 50);
+        return somewhere(r, Path.from(x, y, 45 * r.nextInt(8)).cornerRadius(4 * r.nextInt(3)), x, y).build();
+    }
+
+    /** Adds 1 to 5 random pieces to a path that is at a place so far. */
+    static PathBuilder somewhere(Random r, PathBuilder path, double x, double y) {
+        double fromX = 0, fromY = 0;
         for (int k = 1 + r.nextInt(5); k > 0; k--) {
             double toX = between(r, -55, 55), toY = between(r, -55, 55);
             Vec2 bend = Vec2.of(between(r, -55, 55), between(r, -55, 55));
@@ -256,6 +310,6 @@ public class AnyPathTest {
                 default: // as before
             }
         }
-        return path.build();
+        return path;
     }
 }

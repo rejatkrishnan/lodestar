@@ -485,6 +485,7 @@ public final class Drive {
             follower.idle();
             byHand = true;
             lockedHeading = Double.NaN;
+            turnReleasedAt = clock.seconds(); // it may still turn
         }
 
         @Override
@@ -503,26 +504,20 @@ public final class Drive {
             boolean blind = isBlind();
             double facing = blind ? spare.heading() : p.heading;
             headingLost = fieldCentric && Double.isNaN(facing);
-            if (fieldCentric && !headingLost) {
-                double a = driverHeading - facing;
-                double c = Math.cos(a), s = Math.sin(a);
-                double rf = f * c - l * s, rl = f * s + l * c;
-                f = rf;
-                l = rl;
-            }
-            handForward = f;
-            handLeft = l;
+            boolean onField = fieldCentric && !headingLost;
+            double a = onField ? driverHeading - facing : 0;
+            handForward = f * Math.cos(a) - l * Math.sin(a);
+            handLeft = f * Math.sin(a) + l * Math.cos(a);
             handTurn = t;
             double now = clock.seconds();
             if (f != 0 || l != 0 || t != 0) stickMovedAt = now;
-            if (!trusted || blind) {
+            boolean aims = aim != null && !isLost();
+            if (!trusted || blind || aims) {
                 lockedHeading = Double.NaN;
-            } else if (aim != null && !isLost()) {
-                lockedHeading = p.angleTo(aim.get()) - aimOffset;
-                handTurn = 0;
             } else if (now - stickMovedAt > 0.5) {
                 // Nobody is driving. Never push back against hands that turn the robot.
                 lockedHeading = Double.NaN;
+                return;
             } else if (t != 0 || !keepHeading) {
                 lockedHeading = Double.NaN;
                 turnReleasedAt = now;
@@ -530,6 +525,16 @@ public final class Drive {
                     && (Math.abs(velocity().omega) < 0.4 || now - turnReleasedAt > 0.4)) {
                 lockedHeading = p.heading;
             }
+            if (!trusted || blind) return; // see handPowers
+            double battery = Math.max(8, voltsNow), fastest = model.topSpeedForward(battery), turning = t * model.topSpeedTurn(battery);
+            if (onField) {
+                double c = Math.cos(driverHeading), s = Math.sin(driverHeading);
+                follower.steer((f * c - l * s) * fastest, (f * s + l * c) * fastest, true, turning);
+            } else {
+                follower.steer(f * fastest, l * fastest, false, turning);
+            }
+            if (aims) follower.aimAt(aim.get(), aimOffset);
+            else if (!Double.isNaN(lockedHeading)) follower.face(lockedHeading);
         }
 
         @Override
@@ -622,7 +627,7 @@ public final class Drive {
         follower.othersPull(others);
         double now = clock.seconds();
         double[] p = follower.update(sensedAt, now, estimator.pose(), odometry.velocity(), volts);
-        if (byHand) handPowers(p);
+        if (byHand && (!trusted || isBlind())) handPowers(p);
         if (own != null) ownPowers(p);
         boolean changed = false;
         for (int i = 0; i < 4; i++) {
@@ -653,25 +658,18 @@ public final class Drive {
     }
 
     /**
-     * A stick says how fast the robot should go, as a share of what it can do. So it goes where the stick points, however it is turned,
-     * though it takes more volts to move it to the side than ahead, and some to get it moving at all.
+     * Follows the sticks without the odometry, because that has failed or isn't tuned. A stick says how fast the robot should go, as a
+     * share of what it can do. So these are the volts for that speed. It takes more of them to move the robot to the side than ahead, and
+     * some to get it moving at all.
      */
     private void handPowers(double[] p) {
         double battery = Math.max(8, voltsNow), fastest = model.topSpeedForward(battery);
-        double turn = handTurn * model.topSpeedTurn(battery), faster = 0;
-        boolean blind = isBlind();
-        Twist now = velocity();
-        if (!Double.isNaN(lockedHeading) && !blind) {
-            double error = Angles.wrap(lockedHeading - estimator.pose().heading);
-            turn = Math.max(-6, Math.min(6, 7 * error));
-            if (Math.abs(error) < Math.toRadians(0.6) && Math.abs(now.omega) < 0.1) turn = 0;
-            faster = 10 * (turn - now.omega);
-        }
-        byStick.keepGoing(handForward * fastest, handLeft * fastest, turn, faster, battery, p);
-        if (!tuning.limitsAcceleration() || blind) {
+        byStick.keepGoing(handForward * fastest, handLeft * fastest, handTurn * model.topSpeedTurn(battery), 0, battery, p);
+        if (!tuning.limitsAcceleration() || isBlind()) {
             for (int i = 0; i < 4; i++) p[i] /= battery;
             return;
         }
+        Twist now = velocity();
         double most = tuning.hardestPush(), ahead = (p[0] + p[1] + p[2] + p[3]) / 4, left = (p[1] + p[2] - p[0] - p[3]) / 4;
         double f = MotorDriver.gently(ahead, now.vx, model.kSx, model.kVx, model.kAx * most) - ahead;
         double l = MotorDriver.gently(left, now.vy, model.kSy, model.kVy, model.kAy * most) - left;

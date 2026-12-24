@@ -23,6 +23,9 @@ public final class SimPods {
     /** Random wheel error, inches per square root of an inch rolled. */
     public double slip = 0.004;
 
+    /** How much of its way a wheel really rolls: all of it if this is 1, and nothing if it is stuck. */
+    public double forwardRolls = 1, strafeRolls = 1;
+
     /** Gyro drift in radians per second, and scale error. */
     public double gyroDrift = 0.00006, gyroScale = 0.0008;
 
@@ -72,8 +75,8 @@ public final class SimPods {
         double c = Math.cos(middle), s = Math.sin(middle);
         double gx = now.x - last.x, gy = now.y - last.y;
         double dx = gx * c + gy * s, dy = -gx * s + gy * c;
-        double f = noisy(dx - forwardLeft * turn), r = noisy(dx - forwardRightLeft * turn);
-        double st = noisy(dy + strafeForward * turn), g = turn * (1 + gyroScale) + gyroDrift * dt;
+        double f = forwardRolls * noisy(dx - forwardLeft * turn), r = noisy(dx - forwardRightLeft * turn);
+        double st = strafeRolls * noisy(dy + strafeForward * turn), g = turn * (1 + gyroScale) + gyroDrift * dt;
         if (shaking > 0 || humming > 0) {
             boolean hands = shaking > 0;
             double k = dt / (hands ? 0.05 : 0.004), size = hands ? 0.0005 : 0.00008;

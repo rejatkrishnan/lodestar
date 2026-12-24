@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
@@ -105,6 +106,37 @@ public class DriveEncoderTest {
         System.out.printf(Locale.US, "%d robots without odometry wheels: %.2f in from the end of a path on average, %.2f in at most%n",
                 robots, sum / robots, worst);
         assertTrue(sum / robots < 0.9);
+    }
+
+    /** Fast motors struggle with stiff rollers. With 30% of the power such a robot only creeps to the side, and that says little. */
+    @Test
+    public void tunesRobotsThatCreepToTheSide() {
+        for (int i = 0; i < 12; i++) {
+            Random r = new Random(4000 + i * 7919L);
+            SimConfig c = new SimConfig();
+            double slower = 312.0 / 537;
+            c.freeSpeed /= slower;
+            c.stallTorque *= slower;
+            c.wheelInertia = 0.0005 + 0.0026 * slower * slower;
+            c.mass = between(r, 9, 15);
+            c.inertia = 0.03 * c.mass;
+            c.grip = between(r, 0.65, 0.9);
+            c.rollerDrag = between(r, 0.075, 0.1);
+            c.gearFriction = between(r, 0.2, 0.25) * slower;
+            c.commandDelay = between(r, 0.005, 0.02);
+            c.batteryVolts = between(r, 12.1, 13);
+            SimHardware h = new SimHardware(c, i);
+            LodestarRobot robot = new Rookie(false);
+            robot.connect(h);
+            AutoTuner tuner = new AutoTuner(robot);
+            while (!tuner.step()) h.advance(0.020);
+            String who = "robot " + i + ": ";
+            assertNull(who + tuner.problem(), tuner.problem());
+            DriveModel found = tuner.result().model;
+            String all = who + found.kSy + " V and " + found.kVy + " V per in/s to the side, " + found.kVx + " ahead";
+            assertTrue(all, found.kSy > 2.5 && Math.abs(found.kVy / found.kVx - 1) < 0.2);
+            assertTrue(who + "delay " + found.latency + " instead of " + c.commandDelay, found.latency < c.commandDelay + 0.005);
+        }
     }
 
     /** Drives a path and returns how far the robot is from its end after that. */

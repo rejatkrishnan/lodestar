@@ -40,18 +40,18 @@ public final class SpeedPlan {
         double step = path.step();
         double[] v = new double[n];
         WheelSolver solver = new WheelSolver(model);
-        solver.limitPush(SPARE * most);
+        solver.limitPush(SPARE * most * path.grip());
+        solver.gentle = path.grip();
         PathSample p = new PathSample();
         double fastest = Math.max(model.topSpeedForward(volts), model.topSpeedStrafe(volts)) * 1.05;
-        double use = grip * path.grip();
 
         for (int i = 0; i < n; i++) {
             path.sample(i * step, p);
             double low = 0, high = Math.min(fastest, path.speedLimitAt(i));
-            if (!possible(solver, p, high, volts, use)) {
+            if (!possible(solver, p, high, volts, grip)) {
                 for (int k = 0; k < 12; k++) {
                     double mid = (low + high) / 2;
-                    if (possible(solver, p, mid, volts, use)) low = mid;
+                    if (possible(solver, p, mid, volts, grip)) low = mid;
                     else high = mid;
                 }
                 high = low;
@@ -66,7 +66,7 @@ public final class SpeedPlan {
             double guess = next;
             for (int k = 0; k < 2; k++) {
                 double speed = (next + guess) / 2;
-                double brake = braking(solver, p, speed, volts, use);
+                double brake = braking(solver, p, speed, volts, grip);
                 brake = Math.min(brake, settle * speed + 12);
                 guess = Math.sqrt(next * next + 2 * brake * step);
             }
@@ -144,7 +144,8 @@ public final class SpeedPlan {
             path.sample(i * step, p);
             if (i == 0) turned = p.heading;
             load(solver, p, v);
-            double accel = solver.range(volts, LAUNCH * path.grip(), grip * path.grip()) ? Math.max(0, solver.hi) : 0;
+            double accel = solver.range(volts, LAUNCH, grip * path.grip()) ? Math.max(0, solver.hi) : 0;
+            if (path.grip() < 1) accel = Math.min(accel, path.grip() * solver.launch());
             double next = Math.min(Math.sqrt(v * v + 2 * accel * step), Math.max(3, plan.at((i + 1) * step)));
             times[i + 1] = times[i] + 2 * step / (v + next);
             v = next;

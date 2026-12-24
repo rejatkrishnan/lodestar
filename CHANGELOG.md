@@ -3,6 +3,35 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.11.0, December 24, 2026
+
+For this version a computer wrote thousands of random programs, for 240 different simulated robots on all kinds of floors, and another one
+pushed the sticks at random. Whatever went wrong is fixed.
+
+- **For drivers, the controller that keeps the robot on its paths now drives for them, too.** The robot goes 1.7 degrees beside the
+  direction of the stick on average instead of 5.2. When the driver lets go, it stops within 60% of the way. And with `aimAt(...)` it looks
+  0.2 degrees beside its point while it drives instead of 2.2. The sticks feel different again, so let your drivers try it before the next
+  match. [How it works](docs/how-it-works.md#what-must-each-wheel-do)
+- **No drive is given up in the open.** In 1 of 100 random programs a robot gave up a path or crept along at 3 inches per second. Most of
+  these paths began somewhere else than where the robot was, because the drive before had been cut off by a `timeout`. Others turned
+  straight back at the tip of a curve. In 6,400 programs with 44,800 drives and turns, none is given up any more.
+- **It knows slippery floors sooner.** On a floor with half the usual grip, 1 in 10 robots slid 3 to 4 inches past every stop and never
+  noticed why. Now the robot learns what a floor holds in bends and while it brakes, too, not only when it takes off. Slipping wheels at the
+  first take-off are no longer taken for a wall, and heavy robots brake with all four wheels on dust. On such a floor, paths are 14% more
+  exact.
+- **Turns are exact and take 8% less time.** 1 in 20 went 2 to 21 degrees too far and came back. Now 19 of 20 go at most 0.2 degrees
+  too far on their usual floor, and 0.7 on a slippery one. Robots can turn harder than Auto Tune thought, and they always begin to
+  brake in time.
+- **A `maxAcceleration` counts for sudden changes of direction, too.** When a driver threw the stick the other way at full speed, or with
+  `goTo`, a robot braked up to 1.6 times as hard as its limit, because friction helps it to brake.
+- **`goTo` with a turn on the way** stops in time on slippery floors. Before, a few robots went 2 to 4 inches too far and came back.
+- **`gentle(0.3)`** makes a robot that strafes speed up 0.3 times as quickly as usual. Before, it only crept at 5 inches per second.
+- **The planned time of a path** counts a turn at its start, too. It was 0.6 seconds too short for paths that begin with a big turn.
+- **Auto Tune without odometry wheels** measures robots that only creep to the side at low power. 5 of 240 got wrong numbers before, or
+  none. And if a measurement makes no sense, Auto Tune says so and does not use it.
+
+Your tuning still works.
+
 ## 0.10.0, December 24, 2026
 
 The recordings of the first real robot showed that its mecanum wheels do a few things that Lodestar and its simulator did not know

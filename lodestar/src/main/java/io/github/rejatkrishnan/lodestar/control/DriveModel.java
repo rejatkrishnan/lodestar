@@ -75,6 +75,9 @@ public final class DriveModel {
     /** A {@link #twist} of this much, one way or the other, is worth mending. */
     public static final double TWISTED = 0.1;
 
+    /** Of what the wheels hold ahead and to the side, a robot can use at least this share for turning. */
+    private static final double TURNS = 0.9;
+
     public DriveModel(
             double kSx, double kSy, double kSw,
             double kVx, double kVy, double kVw,
@@ -109,7 +112,10 @@ public final class DriveModel {
         this.kAw = kAw;
         this.maxAccelX = maxAccelX;
         this.maxAccelY = maxAccelY;
-        this.maxAccelW = maxAccelW;
+        // Many robots turn as fast as they can within a tenth of a second. That is too quick to see how hard they push. But a wheel holds
+        // the same whichever way it pushes, so what they hold ahead and to the side tells it, too.
+        double holdsAhead = kAx * maxAccelX, holdsAside = kAy * maxAccelY + rollers;
+        this.maxAccelW = Math.max(maxAccelW, TURNS * 2 / (1 / holdsAhead + 1 / holdsAside) / kAw);
         this.maxBrakeX = maxBrakeX;
         this.maxBrakeY = maxBrakeY;
         this.latency = latency;

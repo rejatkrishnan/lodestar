@@ -331,6 +331,96 @@ public class FollowingTest {
         assertTrue(slid.toString(), slides <= 1);
     }
 
+    /** Drives up and down. Returns how far it slid past the end each time. From one of the drives on the floor holds as much as usual. */
+    private double[] upAndDown(SimConfig config, RobotCalibration tuned, int drives, int usualFrom, double usualGrip) {
+        Pose[] ends = {Pose.of(0, 30, 90), Pose.of(0, -40, 90)};
+        hardware = new SimHardware(config, 3);
+        hardware.saveCalibration(tuned);
+        hardware.place(ends[1]);
+        robot = new TestRobot(false, false);
+        robot.connect(hardware);
+        robot.drive.setPose(ends[1]);
+        double[] past = new double[drives];
+        for (int i = 0; i < drives; i++) {
+            if (i == usualFrom) config.grip = usualGrip;
+            Pose from = ends[(i + 1) % 2], to = ends[i % 2];
+            Command drive = robot.drive.follow(Path.from(from).lineTo(to.x, to.y).build());
+            robot.run(drive);
+            for (double began = hardware.sim.seconds(); robot.scheduler().isRunning(drive); ) {
+                step();
+                past[i] = Math.max(past[i], (hardware.sim.truePose().y - to.y) * Math.signum(to.y));
+                assertTrue("took too long", hardware.sim.seconds() - began < 5);
+            }
+        }
+        return past;
+    }
+
+    /** A robot with a twisted frame takes off on two wheels, and doesn't feel every slippery floor. It learns about it when it brakes. */
+    @Test
+    public void learnsASlipperyFloorFromItsStops() {
+        for (int kind = 0; kind < 7; kind++) {
+            for (double twist : new double[] {-0.3, 0, 0.3}) {
+                SimConfig c = body(kind);
+                c.twistedFrame = twist;
+                RobotCalibration tuned = TestRobot.tune(new TestRobot(false, false), new SimHardware(c, 1)).result();
+                c.grip *= 0.5;
+                double[] past = upAndDown(c, tuned, 5, 99, 0);
+                for (int i = 0; i < 5; i++) {
+                    assertTrue("robot " + kind + ", twisted by " + twist + ", drive " + i + ": " + past[i] + " in too far", past[i] < 0.5);
+                }
+            }
+        }
+    }
+
+    /** It drives gently on a very slippery floor. When the floor holds as much as usual again, it has to find that out. */
+    @Test
+    public void noticesThatTheFloorHoldsAgain() {
+        for (int kind = 0; kind < 7; kind++) {
+            SimConfig c = body(kind);
+            RobotCalibration tuned = TestRobot.tune(new TestRobot(false, false), new SimHardware(c, 1)).result();
+            double usual = c.grip;
+            c.grip *= 0.25;
+            upAndDown(c, tuned, 8, 2, usual);
+            double feels = robot.drive.follower().floorGrip();
+            assertTrue("robot " + kind + " still feels " + feels, feels > 0.5);
+        }
+    }
+
+    /** Also when it is told to be gentle, and when it has to turn before it can drive. */
+    @Test
+    public void takesAsLongAsPlanned() {
+        for (double gentle : new double[] {1, 0.5, 0.3}) {
+            for (double heading : new double[] {0, 45, 90}) {
+                Pose from = Pose.of(0, -30, heading);
+                double later = laterThanPlanned(from, Path.from(from).lineTo(0, 20).gentle(gentle).build());
+                assertEquals("gentle " + gentle + ", heading " + heading, 0, later, 0.12);
+            }
+        }
+        for (double heading : new double[] {45, 0, -60}) {
+            double later = laterThanPlanned(Pose.of(0, -30, heading), Path.from(0, -30, 90).lineTo(0, 10).build());
+            assertEquals("turns from " + heading, 0, later, 0.3);
+        }
+    }
+
+    /** The average of six days, in seconds. */
+    private double laterThanPlanned(Pose from, Path path) {
+        double later = 0;
+        for (int day = 0; day < 6; day++) {
+            hardware = new SimHardware(new SimConfig(), day);
+            hardware.saveCalibration(TestRobot.tunedOnce());
+            hardware.place(from);
+            robot = new TestRobot(false, false);
+            robot.connect(hardware);
+            robot.drive.setPose(from);
+            Command drive = robot.drive.follow(path);
+            robot.run(drive);
+            double began = hardware.sim.seconds();
+            while (robot.scheduler().isRunning(drive)) step();
+            later += (hardware.sim.seconds() - began - robot.drive.follower().expectedSeconds()) / 6;
+        }
+        return later;
+    }
+
     /** Bends are the hardest part of a path: the wheels have to steer, turn and speed up the robot at once. */
     @Test
     public void staysOnItsPathOnEveryFloor() {
@@ -364,8 +454,8 @@ public class FollowingTest {
                 }
             }
         }
-        assertTrue("on average " + sum / drives + " in off", sum / drives < 0.15);
-        assertTrue(worst + " in off: " + which, worst < 1.5);
+        assertTrue("on average " + sum / drives + " in off", sum / drives < 0.12);
+        assertTrue(worst + " in off: " + which, worst < 0.5);
     }
 
     private static SimConfig body(int kind) {

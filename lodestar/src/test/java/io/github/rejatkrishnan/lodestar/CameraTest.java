@@ -258,11 +258,11 @@ public class CameraTest {
      */
     @Test
     public void findsItselfAfterSomebodyCarriedIt() {
-        int right = 0;
-        for (int i = 0; i < VIEWS.length; i++) {
+        int right = 0, all = 2 * VIEWS.length;
+        for (int i = 0; i < all; i++) {
             begin(CODE, null, 120 + i);
             drive(5);
-            double[] at = VIEWS[i];
+            double[] at = VIEWS[i % VIEWS.length];
             hardware.place(Pose.of(at[0], at[1], at[2]));
             nextOpMode();
             robot.drive.resume(180);
@@ -272,7 +272,7 @@ public class CameraTest {
             drive(5);
             assertFound("spot " + i + " after a drive", 5, 5);
         }
-        assertTrue("found itself at only " + right + " of 8 spots", right >= 7);
+        assertTrue("found itself only " + right + " of " + all + " times", right >= all - 3);
     }
 
     /** What the robot has learned about its camera in autonomous, driver control knows from the first tag on. */

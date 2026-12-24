@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.control;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.path.PathSample;
 import java.util.Collections;
@@ -11,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Drives the robot along a {@link Path} and holds it at the end.
+ * Drives the robot along a {@link Path} and holds it at the end. It drives for a driver, too, see {@link #steer}.
  *
  * <p>Every loop it does the following:
  *
@@ -54,8 +55,17 @@ public final class PathFollower {
     /** A robot follows a wall that it slides along when at least this share of the way along the wall is a way along its path. */
     private static final double ALONG_IT = 0.25;
 
-    /** A robot that got this many inches past a bend goes back to the path before it drives on. */
+    /** A robot that is this many inches past a bend or an end goes back to the path. If a path begins so far away, it goes there first. */
     private static final double PAST = 1.5;
+
+    /**
+     * It only drives through the start of its path when that lies straight ahead: no more than so many inches beside the line on which the
+     * path begins, and so many more for each inch that it is away, and turned by no more than so many radians. Otherwise it stops there.
+     */
+    private static final double LINED_UP = 0.5, LINED_UP_FAR = 0.1, LINED_UP_TURN = 0.5;
+
+    /** When it is past the closest place on the path by more than so many inches, it looks for a better one behind the next bend. */
+    private static final double BEHIND = 0.5;
 
     /** With how much of its strength a robot that was pushed off its path comes back. The rest keeps it going. */
     private static final double COMES_BACK = 0.4;
@@ -85,6 +95,12 @@ public final class PathFollower {
     /** A robot takes so many seconds longer than planned to come to rest at the end. */
     private static final double SETTLES = 0.1;
 
+    /**
+     * At its start, a path may face another way than the robot does. It takes this share of the time longer then that such a turn takes on
+     * the spot, except for so many seconds of it.
+     */
+    private static final double TURNS_OFF = 0.7, TURNS_ANYWAY = 0.27;
+
     /** There are two plans for each path: one for the usual floor, and one for a floor with this share of its grip. */
     private static final double SLIPPERY = 0.5;
 
@@ -94,6 +110,9 @@ public final class PathFollower {
      */
     private static final double NEAR = 1, NEARLY_TURNED = 0.07, MOMENT = 0.25, STARTS = 0.4;
 
+    /** The robot is only there if it still is when its next command works: at most so many times as far off as it may be at the end. */
+    private static final double AND_THEN = 1.5;
+
     /** The robot stops after this many seconds without a reading, and then it gives up what it was doing. */
     public static final double BLIND_AFTER = 0.25, GIVES_UP_AFTER = 2;
 
@@ -101,6 +120,7 @@ public final class PathFollower {
     private Pose target = Pose.ZERO;
     private double s;
     private double startedAt, expected, pathSpeedCap = Double.MAX_VALUE;
+    private boolean begins; // true until the first loop of a path
     private double settledBy; // the end of its time to get exact at the end of a path, NaN before it is there
     private boolean finished = true;
     private boolean timedOut;
@@ -116,6 +136,10 @@ public final class PathFollower {
     private double fits = 1; // how much of the last correction the wheels could do
     private double pushX, pushY; // what else pushes the robot, as far as it pushes back
     private Pose rolledTo; // where the robot stopped after its odometry failed
+
+    private boolean steered, onField; // what the driver wants in the next loop
+    private double stickX, stickY, stickTurn, faces, aimOffset;
+    private Vec2 aim;
 
     public PathFollower(DriveModel model, Tuning tuning) {
         this.model = model;
@@ -173,6 +197,8 @@ public final class PathFollower {
             expected += SpeedPlan.estimateSeconds(legs.get(i), speeds, model, plan, tuning.grip, tuning.hardestPush());
             expected += SpeedPlan.turnSeconds(turnAfter(legs, i), model, plan);
         }
+        if (newPath.stopsAtEnd()) expected += SETTLES;
+        begins = true;
         s = 0;
         wall.reset();
         startedAt = now;
@@ -207,6 +233,34 @@ public final class PathFollower {
         path = null;
         finished = true;
         observer.reset();
+    }
+
+    /**
+     * Goes the way a driver wants in the next loop, if it is not following a path or holding a place. Say it before each {@link #update}.
+     *
+     * @param vx the speed to go for in inches per second, along x on the field, or ahead for the robot
+     * @param vy the same along y, or to the robot's left
+     * @param turn how fast to turn in radians per second, unless {@link #face} or {@link #aimAt} follows
+     */
+    public void steer(double vx, double vy, boolean onField, double turn) {
+        steered = true;
+        stickX = vx;
+        stickY = vy;
+        this.onField = onField;
+        stickTurn = turn;
+        faces = Double.NaN;
+        aim = null;
+    }
+
+    /** Keeps this heading while the driver drives. */
+    public void face(double heading) {
+        faces = heading;
+    }
+
+    /** Looks at a point of the field while the driver drives, or past it by an angle. */
+    public void aimAt(Vec2 point, double offset) {
+        aim = point;
+        aimOffset = offset;
     }
 
     /**
@@ -268,7 +322,9 @@ public final class PathFollower {
         double load = observer.load(out, volts);
         battery.read(now, volts, load);
         if (now - sensed <= BLIND_AFTER) rolledTo = null;
-        if (mode == Mode.IDLE) {
+        boolean byHand = steered && mode == Mode.IDLE;
+        steered = false;
+        if (mode == Mode.IDLE && !byHand) {
             out[0] = out[1] = out[2] = out[3] = 0;
             return out;
         }
@@ -292,6 +348,7 @@ public final class PathFollower {
         solver.fullest = tuning.fullest;
         if (mode == Mode.PATH) followPath(safeVolts, pose, now);
         if (mode == Mode.HOLD) holdTarget(target, safeVolts, pose, now);
+        if (byHand) followSticks(safeVolts);
         return out;
     }
 
@@ -335,6 +392,11 @@ public final class PathFollower {
         Path on = legs.get(leg);
         boolean last = leg + 1 == legs.size();
         if (Double.isNaN(cornerSince)) findPlace(on, s);
+        if (begins) {
+            double turns = SpeedPlan.turnSeconds(Angles.wrap(at.heading - observer.pHeading), model, 12);
+            expected += TURNS_OFF * Math.max(0, turns - TURNS_ANYWAY);
+            begins = false;
+        }
         double remaining = on.length() - s;
         if (!last && (remaining < 0.1 || !Double.isNaN(cornerSince))) {
             if (Double.isNaN(cornerSince)) arriveAtCorner(now);
@@ -360,12 +422,20 @@ public final class PathFollower {
             }
             if (mode == Mode.HOLD) return;
         }
-        if (past() > PAST && remaining > PAST) {
+        double past = past();
+        if (past < -PAST && leg == 0 && s < 1e-6) startedAt = now; // it isn't at the start yet
+        if (Math.abs(past) > PAST && !finished && !beginsAhead(past)) {
             workingSince = now;
             resting = false;
             holdTarget(new Pose(at.x, at.y, at.heading), volts, pose, now);
             watch(now);
             return;
+        }
+        // Before its start, the path goes straight there.
+        double toStart = s < 1e-6 ? Math.max(0, -past) : 0;
+        if (toStart > 0) {
+            remaining += toStart;
+            at.curvature = at.headingRate = at.headingAccel = 0;
         }
 
         double c = Math.cos(observer.pHeading), sn = Math.sin(observer.pHeading);
@@ -398,7 +468,9 @@ public final class PathFollower {
         double together = Math.max(0, Math.min(1, 1 - (early - 0.1) / 0.2));
 
         // Along the path: the speed limit a moment from now tells us how hard to push or brake.
-        targetSpeed = Math.min(plannedSpeed(s + Math.max(0, progress) / speedGain()), pathSpeedCap);
+        double soon = Math.max(0, progress) / speedGain() - toStart, begin = plannedSpeed(0);
+        double planned = soon < 0 ? Math.sqrt(begin * begin - 2 * stopping * soon) : plannedSpeed(s + soon);
+        targetSpeed = Math.min(planned, pathSpeedCap);
         double off = Math.abs(crossTrack);
         if (off > FAR_OFF) targetSpeed *= Math.max(0.25, 1 - (off - FAR_OFF) / 8);
         if (Math.abs(at.headingRate) > 0.1 && early < -0.2) targetSpeed *= Math.max(0.1, 1 + (early + 0.2) / 0.5);
@@ -464,12 +536,13 @@ public final class PathFollower {
                 break;
             }
             // When the robot must brake and correct at once, both get the same share of the grip.
-            boolean fits = solver.range(volts, SpeedPlan.LAUNCH * path.grip(), 1.0) && solver.lo <= mustBrake * scale;
+            boolean fits = solver.range(volts, SpeedPlan.LAUNCH, 1.0) && solver.lo <= mustBrake * scale;
             accel = Math.max(solver.lo, Math.min(solver.hi, wantAccel));
             if (fits) break;
             accel = solver.steady(Math.min(0, wantAccel));
             scale *= 0.85;
         }
+        if (path.grip() < 1 && accel > 0) accel = Math.min(accel, path.grip() * solver.launch());
         solver.powers(accel, volts, drivers, out);
         fits = scale;
 
@@ -484,26 +557,42 @@ public final class PathFollower {
 
     /** Finds the closest place on a leg, also when the robot was pushed a long way along it. */
     private void findPlace(Path on, double guess) {
-        s = on.closest(observer.px, observer.py, guess, at);
+        s = placeNear(on, guess);
         for (int k = 0; k < 20 && Math.abs(past()) > PAST; k++) {
             double from = s;
-            s = on.closest(observer.px, observer.py, s, at);
+            s = placeNear(on, s);
             if (Math.abs(s - from) < 0.01) break;
         }
-        if (past() <= PAST) return;
+        if (past() <= BEHIND) return;
         // It slid out of a tight bend. Then it goes on behind the bend.
         for (double next = s; next < Math.min(on.length(), s + 8); next += on.step()) {
             on.sample(next, at);
-            if (past() > PAST / 3) continue;
+            if (past() > BEHIND) continue;
             s = next;
             return;
         }
         on.sample(s, at);
     }
 
+    /** The closest place near another one. It never leads back around a sharp bend, where both sides are about equally close. */
+    private double placeNear(Path on, double guess) {
+        on.sample(guess, at);
+        double wayX = at.tx, wayY = at.ty, place = on.closest(observer.px, observer.py, guess, at);
+        if (place >= guess || at.tx * wayX + at.ty * wayY > 0.5) return place;
+        on.sample(guess, at);
+        return guess;
+    }
+
     /** How far the robot is past the closest place on the path, going the way the path goes there. */
     private double past() {
         return (observer.px - at.x) * at.tx + (observer.py - at.y) * at.ty;
+    }
+
+    /** Whether the start of the path lies straight ahead. */
+    private boolean beginsAhead(double past) {
+        double beside = Math.abs((observer.py - at.y) * at.tx - (observer.px - at.x) * at.ty);
+        double turn = Math.abs(Angles.wrap(at.heading - observer.pHeading));
+        return s < 1e-6 && past < 0 && beside < LINED_UP - LINED_UP_FAR * past && turn < LINED_UP_TURN;
     }
 
     // ---- Stops on the way ------------------------------------------------------------------------------
@@ -636,10 +725,10 @@ public final class PathFollower {
         double measuredDistance = pose.distanceTo(goal);
         double measuredTurn = Math.abs(Math.toDegrees(Angles.wrap(goal.heading - pose.heading)));
         if (mode == Mode.HOLD) {
-            if (measuredDistance < tuning.positionTolerance && measuredTurn < tuning.headingTolerance
-                    && speed < tuning.speedTolerance && Math.abs(observer.pw) < 0.35) {
-                finished = true;
-            }
+            boolean there = measuredDistance < tuning.positionTolerance && measuredTurn < tuning.headingTolerance;
+            boolean stays = distance < AND_THEN * tuning.positionTolerance
+                    && Math.abs(Math.toDegrees(headingError)) < AND_THEN * tuning.headingTolerance;
+            if (there && stays && speed < tuning.speedTolerance && Math.abs(observer.pw) < 0.35) finished = true;
             watch(now);
         }
 
@@ -698,26 +787,33 @@ public final class PathFollower {
                 gain, 2 * gain, atOnce(turnGain(quick)), turnRoom);
         double wantW = way * wantSpeed, aw = clamp(way * wantAccel, model.maxAccelW);
 
-        // When both together ask for more grip than there is, each keeps at least its share.
         double rx = ax * c + ay * sn, ry = -ax * sn + ay * c;
         double driving = Math.abs(rx) / (rx * observer.pvx < 0 ? model.maxBrakeX : model.maxAccelX)
                 + Math.abs(ry) / (ry * observer.pvy < 0 ? model.maxBrakeY : model.maxAccelY);
         double turning = Math.abs(aw) / model.maxAccelW;
         fits = 1;
         if (driving + turning > 1) {
-            double kept = Math.min(driving, Math.max(1 - turning, Math.max(LEAST_SHARE, Math.min(1 - LEAST_SHARE, share))));
+            // Both together ask for more grip than there is. What would go too far otherwise gets most of it. A robot that is about to roll
+            // past its place can turn later, but it can't brake later.
+            double rolls = speed * speed / (2 * gripAlong(observer.pvx, observer.pvy)) - OF_THE_WAY * (closing > 0 ? distance : 0);
+            double swings = observer.pw * observer.pw / (2 * model.maxAccelW) - OF_THE_WAY * (observer.pw * way > 0 ? turn : 0);
+            double late = FIRST * Math.max(0, Math.min(1, rolls / LATE)), lateTurn = FIRST * Math.max(0, Math.min(1, swings / LATE_TURN));
+            share = (share + late) / (1 + late + lateTurn);
+            double kept = Math.min(driving, Math.max(1 - turning, Math.max(KEEPS, Math.min(1 - KEEPS, share))));
             fits = kept / Math.max(1e-6, driving);
             rx *= fits;
             ry *= fits;
             aw *= Math.min(1, (1 - kept) / Math.max(1e-6, turning));
         }
 
-        letGo(wantVx * c + wantVy * sn, -wantVx * sn + wantVy * c);
         // The grip is taken care of above, so this is about the battery. When it can't do both, getting faster has to wait for braking.
         boolean faster = rx * observer.pvx + ry * observer.pvy > 0, turnsFaster = aw * observer.pw > 0;
+        double goX = wantVx * c + wantVy * sn, goY = -wantVx * sn + wantVy * c;
+        boolean slides = goesBack(goX, goY);
+        letGo(goX, goY);
         for (int k = 0; k < 8; k++) {
             solver.load(observer.pvx, observer.pvy, observer.pw,
-                    wantVx * c + wantVy * sn, -wantVx * sn + wantVy * c, wantW,
+                    slides ? observer.pvx : goX, slides ? observer.pvy : goY, wantW,
                     rx, ry, aw,
                     0, 0, 0,
                     pushX, pushY, observer.disturbanceTurn());
@@ -760,14 +856,28 @@ public final class PathFollower {
         pushY -= gone * observer.heldY;
     }
 
+    /** True as long as the robot goes fast the other way than it should. Friction helps to slow it down then. */
+    private boolean goesBack(double goX, double goY) {
+        return goX * observer.pvx + goY * observer.pvy <= 0 && Math.hypot(observer.pvx, observer.pvy) > SLOW;
+    }
+
     /** How hard the tires can slow the robot down in a direction of the robot, with something to spare, in in/s^2. */
     private double gripAlong(double forward, double left) {
         double ahead = (model.maxAccelX + model.maxBrakeX) / 2, aside = (model.maxAccelY + model.maxBrakeY) / 2;
         return 1 / Math.max(1e-6, Math.abs(forward) / ahead + Math.abs(left) / aside);
     }
 
-    /** When it drives to a place, the turn plans with this share of its grip, and the smaller one of the two gets at least this much. */
-    private static final double TURN_SHARE = 0.7, LEAST_SHARE = 0.3;
+    /**
+     * When it drives to a place, the turn plans with this share of its grip. Driving and turning each plan with at least the second share
+     * of what they could have alone. When they ask for more than the wheels hold, each of them keeps at least the third share.
+     */
+    private static final double TURN_SHARE = 0.7, LEAST_SHARE = 0.3, KEEPS = 0.15;
+
+    /**
+     * What needs more than the first share of the way that is left to stop comes first. It counts so many times as much once it would go so
+     * many inches, or radians, too far.
+     */
+    private static final double OF_THE_WAY = 0.7, FIRST = 4, LATE = 0.3, LATE_TURN = 0.05;
 
     /** Results of {@link #getThere}: the speed it goes for, and the acceleration for that. */
     private double wantSpeed, wantAccel;
@@ -862,6 +972,111 @@ public final class PathFollower {
 
     private static double clamp(double v, double max) {
         return v > max ? max : v < -max ? -max : v;
+    }
+
+    // ---- Driver control ------------------------------------------------------------------------
+
+    /**
+     * How firmly a robot goes for the speed that the driver wants, per second. It corrects what goes beside the stick's direction so many
+     * times as firmly. More than that feels no better, and a robot at its limits only gets slower.
+     */
+    private static final double BY_HAND = 12, BESIDE = 2;
+
+    /**
+     * What the motors can't explain is something in the way, or an odometry wheel that is stuck. When that is more than the first share of
+     * what the wheels hold, the robot goes less by what it sees, and from the second share on, the sticks only say how many volts.
+     */
+    private static final double ODD = 0.07, TOO_ODD = 0.175;
+
+    /** A robot that looks at something gets at least this share of the volts for turning, however fast it drives. */
+    private static final double LOOKS = 0.5;
+
+    /** Turned by less than so many radians, a robot may rest. And it doesn't turn to a point that is closer than so many inches. */
+    private static final double LOOKS_THERE = 0.01, TOO_CLOSE = 6;
+
+    /** This works like a path, only that the sticks say how fast to go, and nothing says where to be. */
+    private void followSticks(double volts) {
+        double c = Math.cos(observer.pHeading), sn = Math.sin(observer.pHeading);
+        double goX = onField ? stickX * c + stickY * sn : stickX, goY = onField ? stickY * c - stickX * sn : stickY;
+        double quick = quickToTurn(), room = TURN_SHARE * Math.min(1, observer.floor()) * model.maxAccelW;
+        boolean looks = aim != null || !Double.isNaN(faces);
+        double turn = looks ? turnToLook(goX, goY, quick, room, volts) : stickTurn;
+        if (!looks) headingError = 0;
+        boolean rests = stickX == 0 && stickY == 0 && stickTurn == 0 && Math.abs(headingError) < LOOKS_THERE;
+        if (rests && Math.hypot(observer.pvx, observer.pvy) < SLOW && Math.abs(observer.pw) < SLOW_TURN) {
+            out[0] = out[1] = out[2] = out[3] = 0;
+            return;
+        }
+        double share = solver.reaches(goX, goY, turn, !looks, volts);
+        goX *= share;
+        goY *= share;
+        if (!looks) turn *= share;
+
+        double odd = Math.hypot(observer.disturbanceX() / model.maxAccelX, observer.disturbanceY() / model.maxAccelY);
+        double trust = Math.max(0, Math.min(1, (TOO_ODD - odd) / (TOO_ODD - ODD)));
+        double nextX = observer.nextVx * c + observer.nextVy * sn, nextY = observer.nextVy * c - observer.nextVx * sn;
+        double ex = goX - nextX, ey = goY - nextY, go = Math.hypot(goX, goY);
+        if (go > 1) {
+            double beside = trust * (BESIDE - 1), along = (ex * goX + ey * goY) / (go * go);
+            ex += beside * (ex - along * goX);
+            ey += beside * (ey - along * goY);
+        }
+        // With the volts for the speed that it goes for, a motor gets there by itself, this firmly.
+        double firm = atOnce(BY_HAND * tuning.responsiveness * observer.calm());
+        double byItselfX = model.kVx / model.kAx, byItselfY = model.kVy / model.kAy;
+        double ax = ex * (byItselfX + trust * Math.max(0, firm - byItselfX));
+        double ay = ey * (byItselfY + trust * Math.max(0, firm - byItselfY));
+        if (!onField) { // what the stick asks for turns with the robot
+            ax -= trust * observer.nextW * goY;
+            ay += trust * observer.nextW * goX;
+        }
+        boolean slides = goesBack(goX, goY);
+        if (slides && trust < 1) { // friction and the volts for the stick brake together then, which the limits have to count
+            double speed = Math.hypot(observer.pvx, observer.pvy), helps = 1 - trust;
+            ax += helps * model.kSx / model.kAx * ((go > 0 ? goX / go : 0) - observer.pvx / speed);
+            ay += helps * model.kSy / model.kAy * ((go > 0 ? goY / go : 0) - observer.pvy / speed);
+        }
+        double push = Math.hypot(ax, ay), ux = push < 1e-6 ? 1 : ax / push, uy = push < 1e-6 ? 0 : ay / push;
+        double turnPush = clamp((turn - observer.nextW) * atOnce(turnGain(quick)), room);
+        pushX = trust * observer.disturbanceX();
+        pushY = trust * observer.disturbanceY();
+        letGo(goX, goY);
+
+        solver.fullest = 0.999; // a driver who wants everything gets it
+        boolean brakes = ux * observer.pvx + uy * observer.pvy < 0;
+        int way = brakes ? -1 : 1;
+        double accel = 0;
+        for (int k = 0; k < 8; k++) {
+            solver.load(observer.pvx, observer.pvy, observer.pw,
+                    slides ? observer.pvx : goX, slides ? observer.pvy : goY, turn,
+                    0, 0, turnPush,
+                    way * ux, way * uy, 0,
+                    pushX, pushY, observer.disturbanceTurn());
+            if (solver.range(volts, SpeedPlan.LAUNCH, 1)) {
+                accel = brakes ? Math.min(0, Math.max(solver.lo, -push)) : Math.max(0, Math.min(solver.hi, push));
+                break;
+            }
+            accel = solver.steady(way * push);
+            turnPush *= 0.75;
+        }
+        // A robot that slides along a wall lets its wheels roll. If they braked to push harder against the wall, it would only get slower.
+        solver.powers(accel, volts, trust <= 0 && !brakes ? null : drivers, out);
+    }
+
+    /** How fast to turn to look where the driver wants. While it drives past a point, the robot turns with it. */
+    private double turnToLook(double goX, double goY, double quick, double room, double volts) {
+        double goal = faces, passes = 0;
+        double drives = Math.hypot(model.kVx * goX, model.kVy * goY) / volts;
+        double most = model.topSpeedTurn(volts) * Math.max(LOOKS, 1 - drives);
+        if (aim != null) {
+            double c = Math.cos(observer.pHeading), sn = Math.sin(observer.pHeading);
+            double x = aim.x - observer.px, y = aim.y - observer.py, far = Math.hypot(x, y);
+            double vx = observer.pvx * c - observer.pvy * sn, vy = observer.pvx * sn + observer.pvy * c;
+            goal = far < TOO_CLOSE ? observer.pHeading : Math.atan2(y, x) - aimOffset;
+            passes = far < TOO_CLOSE ? 0 : clamp((y * vx - x * vy) / (far * far), most);
+        }
+        headingError = Angles.wrap(goal - observer.pHeading);
+        return clamp(passes + approach(headingError, headingGain(quick), room), most);
     }
 
     // ---- State ---------------------------------------------------------------------------------

@@ -13,6 +13,7 @@ drives the paths you write.
   [without odometry wheels](docs/setup.md#no-odometry-wheels), too, only less exactly
 - **Webcams or a Limelight** put the robot right again after a hit, even with BIOBUZZ's moving AprilTags. Measure where the
   camera sits with a ruler, and the robot learns the rest
+- **Driver control as exact as a path**: the robot goes where the stick points, keeps its heading, and aims at a point while it drives
 - **Flywheels, lifts, arms, turrets, claws and intakes** that also tune themselves
 - **A path maker in your browser**: drag a point on the field, and the numbers in your own Java file change. It shows how long the
   path takes and what the robot would touch
@@ -25,7 +26,7 @@ drives the paths you write.
   for a moment, an odometry wheel that jams, a gyro that creeps. The Driver Station or the page of the run says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.10.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
+> **Status: 0.11.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
 > autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 

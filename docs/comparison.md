@@ -59,7 +59,7 @@ second after the shove it is 0.3 inches from its path on average, and Pedro 0.5.
 
 ## Why Lodestar follows more closely
 
-| | Lodestar 0.10.0 | Pedro Pathing 3.0.2 |
+| | Lodestar 0.11.0 | Pedro Pathing 3.0.2 |
 |---|---|---|
 | In a bend | Calculates the sideways push the bend needs and gives it to the wheels first | Corrects once the robot is already off the line |
 | Speed in a bend | Slows down exactly as much as the tires need | Full power, unless you set a limit |
@@ -77,8 +77,8 @@ The Pedro column describes the source code of version 3.0.2 and its Quickstart, 
 ## Where Pedro Pathing is as good or better
 
 - **It is proven.** Teams have won matches with it. Lodestar is new.
-- **It is a little faster on short straight routes**: 1.23 seconds for 48 inches on a normal day, and 1.26 for Lodestar.
-- **After a shove** it is close: its best settings stray 2.0 inches and Lodestar 1.8, and it arrives 4% later. The worst single drive
+- **It is a little faster on short straight routes**: 1.23 seconds for 48 inches on a normal day, and 1.27 for Lodestar.
+- **After a shove** it is close: its best settings stray 2.0 inches and Lodestar 1.8, and it arrives 3% later. The worst single drive
   was 3.5 inches, and 3.6 for Lodestar.
 - **Heading at the end** is as exact on a rough day, 0.07 degrees for both.
 - **More hardware.** It also drives swerve, and reads SparkFun OTOS and OctoQuad sensors. Lodestar only drives mecanum, with
@@ -97,27 +97,27 @@ Averages over nine routes. "Best settings" are the best of 35 combinations we tr
 | **As it was tuned** | | | | |
 | Seconds to arrive | 1.76 | 1.73 | 1.79 | 1.78 |
 | Furthest from the path, in | 0.11 | 0.11 | 0.43 | 0.43 |
-| Past the end, in | 0.06 | 0.06 | 0.27 | 0.25 |
-| Stops this far from the end, in | 0.11 | 0.11 | 0.22 | 0.22 |
+| Past the end, in | 0.06 | 0.07 | 0.27 | 0.25 |
+| Stops this far from the end, in | 0.12 | 0.12 | 0.22 | 0.22 |
 | **Normal match day** | | | | |
-| Seconds to arrive | 1.79 | 1.76 | 1.88 | 1.85 |
+| Seconds to arrive | 1.79 | 1.77 | 1.88 | 1.85 |
 | Furthest from the path, in | 0.12 | 0.12 | 0.43 | 0.43 |
-| Past the end, in | 0.07 | 0.06 | 0.51 | 0.44 |
+| Past the end, in | 0.06 | 0.07 | 0.51 | 0.44 |
 | Stops this far from the end, in | 0.13 | 0.13 | 0.29 | 0.28 |
 | **Shoved on the way** | | | | |
 | Seconds to arrive | 1.86 | 1.84 | 2.04 | 1.93 |
-| Furthest from the path, in | 1.80 | 1.80 | 2.42 | 2.04 |
-| Past the end, in | 0.13 | 0.17 | 1.45 | 0.67 |
-| Stops this far from the end, in | 0.14 | 0.14 | 0.27 | 0.30 |
+| Furthest from the path, in | 1.78 | 1.78 | 2.42 | 2.04 |
+| Past the end, in | 0.08 | 0.09 | 1.45 | 0.67 |
+| Stops this far from the end, in | 0.13 | 0.13 | 0.27 | 0.30 |
 | **Rough day** | | | | |
-| Seconds to arrive | 1.99 | 1.95 | 2.42 | 2.35 |
-| Furthest from the path, in | 0.15 | 0.15 | 0.45 | 0.46 |
+| Seconds to arrive | 1.99 | 1.96 | 2.42 | 2.35 |
+| Furthest from the path, in | 0.14 | 0.14 | 0.45 | 0.46 |
 | Past the end, in | 0.07 | 0.08 | 2.00 | 1.69 |
 | Stops this far from the end, in | 0.13 | 0.13 | 0.28 | 0.30 |
 | **Tall robot that rocks** | | | | |
-| Seconds to arrive | 1.80 | 1.79 | 1.96 | 1.89 |
+| Seconds to arrive | 1.80 | 1.80 | 1.96 | 1.89 |
 | Furthest from the path, in | 0.13 | 0.14 | 0.45 | 0.52 |
-| Past the end, in | 0.06 | 0.07 | 0.69 | 0.34 |
+| Past the end, in | 0.06 | 0.09 | 0.69 | 0.34 |
 | Stops this far from the end, in | 0.13 | 0.13 | 0.32 | 0.31 |
 
 On a normal match day, route by route:
@@ -125,14 +125,14 @@ On a normal match day, route by route:
 | Route | Seconds: Lodestar | Pedro, best | Furthest off, in: Lodestar | Pedro, best |
 |---|---|---|---|---|
 | BIOBUZZ: start to launching spot | 0.71 | 0.71 | 0.04 | 0.10 |
-| BIOBUZZ: launching spot to LOADING ZONE | 2.89 | 3.06 | 0.15 | 0.68 |
+| BIOBUZZ: launching spot to LOADING ZONE | 2.87 | 3.06 | 0.15 | 0.68 |
 | BIOBUZZ: LOADING ZONE to far launching spot | 1.59 | 1.63 | 0.17 | 0.53 |
-| BIOBUZZ: launching spot to parking | 1.58 | 1.71 | 0.20 | 0.37 |
-| 48 inches straight | 1.26 | 1.23 | 0.05 | 0.15 |
+| BIOBUZZ: launching spot to parking | 1.58 | 1.71 | 0.19 | 0.37 |
+| 48 inches straight | 1.27 | 1.23 | 0.05 | 0.15 |
 | 48 inches sideways | 1.32 | 1.28 | 0.06 | 0.17 |
-| S-curve | 2.43 | 2.43 | 0.10 | 0.58 |
-| Tight curve | 1.64 | 1.74 | 0.10 | 0.82 |
-| S-curve while turning half way around | 2.73 | 2.88 | 0.24 | 0.47 |
+| S-curve | 2.43 | 2.43 | 0.09 | 0.58 |
+| Tight curve | 1.65 | 1.74 | 0.09 | 0.82 |
+| S-curve while turning half way around | 2.74 | 2.88 | 0.24 | 0.47 |
 
 Every drive, 1,485 for each of the four columns, is in [`runs.csv`](../benchmarks/results/runs.csv).
 
@@ -174,8 +174,8 @@ cd lodestar
 
 On Windows, write `.\gradlew` instead. It takes about a minute and needs Java 17 or newer. It writes the charts and tables on this page to `benchmarks/results`.
 
-The numbers here were measured with version 0.10.0. Version 0.9.0 strays a little further in the same simulator: 0.13 inches on a match
-day instead of 0.12, 0.18 on a rough day instead of 0.15, and 0.15 with the tall robot instead of 0.13.
+The numbers here were measured with version 0.11.0. Version 0.9.0 strays a little further in the same simulator: 0.13 inches on a match
+day instead of 0.12, 0.18 on a rough day instead of 0.14, and 0.15 with the tall robot instead of 0.13.
 
 The code is in [`benchmarks/`](../benchmarks). If you know a fairer way to set up Pedro, please
 [open an issue](https://github.com/rejatkrishnan/lodestar/issues).

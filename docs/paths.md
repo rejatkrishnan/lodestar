@@ -44,7 +44,7 @@ More, for when you need it:
 | `maxSpeed(20)` ... `fullSpeed()` | Limits the speed of the pieces in between, in inches per second |
 | `gentle(0.5)` | Speeds up and brakes half as hard on this path |
 | `cornerRadius(5)` | How far a corner between two pieces may be cut. With 0 the robot stops at each corner. |
-| `dontStop()` | Leaves the end at speed, for when another path follows |
+| `dontStop()` | Leaves the end at speed, for when another path follows that goes on in about the same direction |
 
 `Path.after(other)` starts where another path ends.
 
@@ -129,12 +129,14 @@ the field for blue. That fits BIOBUZZ, whose field looks the same from both side
 
 - The robot goes where the left stick points, and equally fast in every direction. How far you push the stick makes the speed. Half way
   out is about a fifth of the top speed, so there is room for exact driving. `speed(0.4)` makes everything 40% as fast.
+- Let go of the stick and the robot brakes until it stands.
 - Touch a stick to take over from a drive command.
 - After `goTo` the robot holds its place, even when another robot pushes it, until you move a stick.
 - Let go of the turning stick and the robot keeps its heading while you drive, even when hit. Half a second after you let
   go of both sticks the motors switch off, so that nobody has to fight the robot to move it by hand.
 - `robotCentric()` makes "up" mean the robot's own front.
-- `aimAt(point)` keeps the front aimed at a point while the driver moves around.
+- `aimAt(point)` keeps the front aimed at a point while the driver moves around, and turns with the point as the robot drives past it.
+  When it has to turn a lot first, that takes up to half of its power, so it drives more slowly for a moment.
 - Driver control starts where the robot stands after autonomous, even if autonomous was cut off in the middle of a drive.
 - Without an autonomous before it, put the robot down facing away from you. The way it faces at INIT then counts as away from
   the driver, and its position counts from there. With a [camera](cameras.md#in-driver-control) it finds out where it really is.

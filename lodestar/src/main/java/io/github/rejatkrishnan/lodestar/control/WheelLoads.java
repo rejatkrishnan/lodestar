@@ -28,7 +28,7 @@ final class WheelLoads {
     private static final double EVEN = 1.1;
 
     /** A wheel that brakes holds so many times better than one that speeds up, once it turns with more than so many volts. */
-    private static final double BRAKES = 2.5, TURNS = 0.6;
+    private static final double BRAKES = 1.4, TURNS = 0.6;
 
     /** What a wheel still carries when the robot has all but tipped over it. */
     private static final double LEAST = 0.05;
@@ -111,10 +111,13 @@ final class WheelLoads {
         double left = Math.abs(nets[1] + nets[2] - nets[0] - nets[3]) + 1e-9;
         double holds = floor * (ahead + left) / (ahead / holdsAhead + left / holdsLeft);
         carry(leanX, leanY, uneven, out);
-        for (int i = 0; i < 4; i++) {
-            double turns = push.turns[i];
-            out[i] *= nets[i] * turns < 0 ? holds * (1 + (BRAKES - 1) * Math.min(1, Math.abs(turns) / TURNS)) : holds;
-        }
+        for (int i = 0; i < 4; i++) out[i] *= holds * (1 + (BRAKES - 1) * brakes(push, i));
+    }
+
+    /** 1 for a wheel that brakes and 0 for one that speeds up. In between, it brakes but hardly turns. */
+    static double brakes(Push push, int wheel) {
+        double turns = push.turns[wheel];
+        return push.nets[wheel] * turns < 0 ? Math.min(1, Math.abs(turns) / TURNS) : 0;
     }
 
     /**
@@ -126,7 +129,7 @@ final class WheelLoads {
         hold(push, leanX, leanY, uneven, can);
         double x = 0, y = 0, w = 0;
         for (int i = 0; i < 4; i++) {
-            double does = push.nets[i] * WheelSolver.arrives(push.nets[i] / can[i]);
+            double does = push.nets[i] * WheelSolver.arrives(push.nets[i] / can[i], brakes(push, i));
             x += does;
             y += WheelSolver.SY[i] * does;
             w += WheelSolver.SW[i] * does;

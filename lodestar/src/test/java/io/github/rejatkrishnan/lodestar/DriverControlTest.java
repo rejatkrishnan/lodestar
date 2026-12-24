@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarTeleOp;
+import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
@@ -261,5 +262,142 @@ public class DriverControlTest {
             assertEquals(0.4, goes(1, degrees, 0, 0.4).norm() / robot.drive.model().topSpeedForward(12.5), 0.04);
             assertTrue("a small move of the stick does nothing", goes(0.2, degrees, 0, 1).norm() > 2.5);
         }
+    }
+
+    // ---- How the robot gets from one thing to the next -----------------------------------------------
+
+    private double ahead, left, turning; // what the sticks say. The driver looks along x
+
+    /** Puts the robot down and gives the sticks to a driver. */
+    private void drives(Pose standsAt, boolean aims) {
+        hardware = new SimHardware(new SimConfig(), 7);
+        hardware.saveCalibration(TestRobot.tunedOnce());
+        hardware.place(standsAt);
+        robot = new TestRobot(false, false);
+        robot.connect(hardware);
+        while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
+        robot.drive.setPose(standsAt);
+        robot.started(true);
+        ahead = left = turning = 0;
+        Drive.StickDrive sticks = robot.drive.sticks(() -> ahead, () -> left, () -> turning).driverFacing(0);
+        robot.run(aims ? sticks.aimAt(HIVE) : sticks);
+    }
+
+    /** Holds the sticks like this for some loops of 10 ms, and runs the check after each of them. */
+    private void hold(double ahead, double left, int loops, Runnable check) {
+        this.ahead = ahead;
+        this.left = left;
+        for (int i = 0; i < loops; i++) {
+            robot.loop();
+            hardware.advance(0.010);
+            check.run();
+        }
+    }
+
+    private static final Runnable NOTHING = () -> {};
+
+    private double speed() {
+        return hardware.sim.trueVelocity().speed();
+    }
+
+    /** Which way it goes on the field, in degrees. */
+    private double way() {
+        Twist moves = hardware.sim.trueVelocity().rotate(hardware.sim.truePose().heading);
+        return Math.toDegrees(Math.atan2(moves.vy, moves.vx));
+    }
+
+    /** Around the HIVE, with a sudden change at each corner. */
+    @Test
+    public void looksAtItsTargetWhileItDrives() {
+        drives(Pose.of(-45, -50, 0), true);
+        hold(0, 0, 80, NOTHING);
+        double[] off = new double[3]; // sum, number and most
+        for (Vec2 corner : new Vec2[] {new Vec2(45, -50), new Vec2(45, 30), new Vec2(-45, 30), new Vec2(-45, -50)}) {
+            while (robot.pose().distanceTo(Pose.of(corner.x, corner.y, 0)) > 15) {
+                double way = robot.pose().angleTo(corner);
+                hold(0.8 * Math.cos(way), 0.8 * Math.sin(way), 1, () -> {
+                    Pose at = robot.pose();
+                    double degrees = Math.abs(Math.toDegrees(Angles.wrap(at.heading - at.angleTo(HIVE))));
+                    off[0] += degrees;
+                    off[1]++;
+                    off[2] = Math.max(off[2], degrees);
+                });
+            }
+        }
+        assertTrue("on average " + off[0] / off[1] + " degrees off", off[0] / off[1] < 0.4);
+        assertTrue("at most " + off[2] + " degrees off", off[2] < 3);
+    }
+
+    /** A motor that gets a little power rolls on for long. So the robot has to brake when the driver only pulls the stick back halfway. */
+    @Test
+    public void slowsDownWithTheStick() {
+        for (double way : new double[] {0, 40, 90}) {
+            double c = Math.cos(Math.toRadians(way)), s = Math.sin(Math.toRadians(way));
+            drives(Pose.of(-50 * c, -50 * s, 20), false);
+            hold(c, s, 100, NOTHING);
+            assertTrue("it hardly moves", speed() > 40);
+            Pose from = hardware.sim.truePose();
+            hold(0.3 * c, 0.3 * s, 45, NOTHING);
+            double slow = goesAt(0.3);
+            assertEquals("the way " + way, slow, speed(), 0.25 * slow);
+            hold(0, 0, 40, NOTHING);
+            assertTrue("still rolling", speed() < 0.5);
+        }
+    }
+
+    /** The speed that a stick asks for when it is so far out. */
+    private double goesAt(double far) {
+        double out = (far - 0.04) / 0.96;
+        return (0.25 * out + 0.75 * out * out * out) * robot.drive.model().topSpeedForward(hardware.sim.voltage());
+    }
+
+    @Test
+    public void takesACornerWithTheStick() {
+        drives(Pose.of(-45, -30, 70), false);
+        hold(1, 0, 90, NOTHING);
+        hold(0, 0.8, 45, NOTHING);
+        assertEquals("which way it goes", 90, way(), 8);
+        hold(-0.8, -0.8, 50, NOTHING);
+        assertEquals("which way it goes", -135, way(), 8);
+    }
+
+    /** The robot turns fast when the driver takes over. Then it stops turning, and doesn't swing back to where it was at that moment. */
+    @Test
+    public void doesNotSwingBackWhenTheDriverTakesOver() {
+        drives(Pose.of(0, 0, 0), false);
+        robot.run(robot.drive.turnTo(170));
+        hold(0, 0, 25, NOTHING);
+        assertTrue("it hardly turns", hardware.sim.trueVelocity().omega > 3);
+        robot.run(robot.drive.sticks(() -> ahead, () -> left, () -> turning).driverFacing(0));
+        double[] most = {0};
+        hold(0.3, 0, 100, () -> most[0] = Math.max(most[0], hardware.sim.truePose().headingDegrees()));
+        double back = most[0] - hardware.sim.truePose().headingDegrees();
+        assertTrue("it swings back by " + back + " degrees", back < 2);
+    }
+
+    /** What the odometry says makes no sense then, but the robot must not get faster because of it. */
+    @Test
+    public void aStuckOdometryWheelDoesNotMakeItFaster() {
+        for (double way : new double[] {0, 90}) {
+            double c = Math.cos(Math.toRadians(way)), s = Math.sin(Math.toRadians(way));
+            drives(Pose.of(-45 * c, -45 * s, 0), false);
+            hardware.pods.forwardRolls = way == 0 ? 0 : 1;
+            hardware.pods.strafeRolls = way == 0 ? 1 : 0;
+            double[] most = {0};
+            hold(0.7 * c, 0.7 * s, 130, () -> most[0] = Math.max(most[0], speed()));
+            assertTrue("it drives at " + most[0] + " instead of " + goesAt(0.7), most[0] < 1.3 * goesAt(0.7));
+            assertTrue("it hardly moves: " + speed(), speed() > 0.6 * goesAt(0.7));
+        }
+    }
+
+    @Test
+    public void slidesAlongAWall() {
+        drives(Pose.of(55, -45, 0), false);
+        hardware.sim.walls(70.5, 18, 18);
+        hold(0.5, 0.87, 150, NOTHING);
+        assertEquals("it is not at the wall", 61.5, hardware.sim.truePose().x, 0.5);
+        assertTrue("it slides at " + speed() + " in/s", speed() > 25);
+        hold(-0.5, 0, 50, NOTHING);
+        assertTrue("it doesn't get away from the wall", hardware.sim.truePose().x < 58);
     }
 }

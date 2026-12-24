@@ -164,6 +164,26 @@ public class TippingTest {
         assertTrue("the sticks pushed at " + hardest, hardest < 1.25 * LIMIT);
     }
 
+    /** At full speed something new comes up: back to where it came from. Friction helps the brakes until the robot stands. */
+    @Test
+    public void goingBackAtFullSpeedGoesEasy() {
+        RobotCalibration tuned = tune(400);
+        for (double limit : new double[] {400, LIMIT}) {
+            Pose start = Pose.of(0, -40, 90);
+            begin(limit, tuned, start);
+            robot.run(robot.drive.goTo(0, 40, 90));
+            for (double end = hardware.sim.seconds() + 0.8; hardware.sim.seconds() < end;) {
+                robot.loop();
+                pass();
+            }
+            assertTrue("it is too slow for the test", hardware.sim.trueVelocity().speed() > 45);
+            hardest = 0;
+            follow(robot.drive.goTo(start));
+            assertTrue("this robot is not lively enough for the test: " + hardest, limit == LIMIT || hardest > 1.4 * LIMIT);
+        }
+        assertTrue("goTo pushed at " + hardest, hardest < 1.25 * LIMIT);
+    }
+
     /** Nobody has to tell Auto Tune that a robot tips. It notices, goes easier, and later drives go easy too. */
     @Test
     public void autoTuneNoticesWheelsThatLift() throws IOException {

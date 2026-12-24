@@ -52,11 +52,11 @@ public final class MotionObserver {
     private final FloorFinder floors;
     private final ShakeFinder shakes = new ShakeFinder();
 
-    /**
-     * The floor shows itself while the robot pushes ahead: when it moves across the push no faster than this, in in/s, and this share of
-     * its speed along the push.
-     */
+    /** A robot speeds up when it moves across its push no faster than this, in in/s, and this share of its speed along the push. */
     private static final double ACROSS = 4, BENDS = 0.3;
+
+    /** When it brakes with more than so many times the grip, all of its wheels slide. Where they push it then is hard to say. */
+    private static final double SLIDES = 2;
 
     /**
      * A robot that loses so much speed, in in/s, while its wheels push ahead with more than this share of the grip has hit something.
@@ -64,7 +64,10 @@ public final class MotionObserver {
      */
     private static final double LOST = 2, PUSHES = 0.3, HARD = 0.6, BLOCKED = 0.3;
 
-    private double fastest, blockedFor;
+    /** What it loses is a speed that the odometry has shown, on average over about so many seconds. */
+    private static final double SHOWS = 0.03;
+
+    private double fastest, shown, blockedFor, doubtful;
 
     /** False when the numbers of the robot are only a guess, see {@link PathFollower#goesByGuesses}. */
     boolean feelsFloor = true;
@@ -84,8 +87,8 @@ public final class MotionObserver {
     /** A robot that is slower than this for two readings in a row stands still, in in/s and rad/s. */
     private static final double STANDS = 1, STANDS_TURNED = 0.1;
 
-    /** Nothing pushes a robot harder than with this share of its grip. */
-    private static final double PUSHED = 0.35;
+    /** Nothing pushes a robot harder than with this share of its grip, and nothing turns it harder than with the second one. */
+    private static final double PUSHED = 0.35, TURNED = 0.2;
 
     private boolean slow; // at the last reading
 
@@ -226,7 +229,7 @@ public final class MotionObserver {
         fx.rocks = finder.rate(0);
         fy.rocks = finder.rate(1);
         loadFinder.listen(measuredX, measuredY, measured.omega, push, earlier, leanX, leanY, c, s, dt, fx.rocks, fy.rocks,
-                driven && blockedFor == 0);
+                driven && blockedFor + doubtful == 0);
         fx.speed = rx;
         fy.speed = ry;
         fx.update(measuredX, accel[0], dt);
@@ -260,7 +263,7 @@ public final class MotionObserver {
         }
         fx.push = driven ? limit(fx.push, mostX) : 0;
         fy.push = driven ? limit(fy.push, mostY) : 0;
-        fw.push = driven ? limit(fw.push, PUSHED * model.maxAccelW) : 0;
+        fw.push = driven ? limit(fw.push, TURNED * model.maxAccelW) : 0;
         holds(stands && slow, c, s);
         vx = fx.speed;
         vy = fy.speed;
@@ -287,9 +290,9 @@ public final class MotionObserver {
         fy.push += heldY - y;
     }
 
-    /** Says that something is in the way now, so that what the robot does says nothing about the floor. */
+    /** Says that something may be in the way now, so that what the robot does for the next moment says nothing about the floor. */
     void blocked() {
-        blockedFor = BLOCKED;
+        doubtful = BLOCKED;
     }
 
     /**
@@ -308,19 +311,24 @@ public final class MotionObserver {
     }
 
     /**
-     * Learns how much grip this floor has. A robot that pushes ahead should gain speed as quickly as on the floor where it was tuned.
-     * What is missing is grip, and it will be missing when the robot brakes, too.
+     * Learns how much grip this floor has. The robot should speed up and brake as quickly as on the floor where it was tuned. What is
+     * missing is grip, and it will be missing for everything else that it does, too.
      */
     private void feelTheFloor(double measuredX, double measuredY, boolean thrownBack, double c, double s, double dt) {
-        double x = this.push.asked[0], y = this.push.asked[1], use = this.push.use, push = Math.hypot(x, y) + 1e-9;
+        double x = accel[0], y = accel[1], use = this.push.use, push = Math.hypot(x, y) + 1e-9;
         double along = (x * fx.speed + y * fy.speed) / push, across = Math.abs(x * fy.speed - y * fx.speed) / push;
         double speed = Math.hypot(fx.speed, fy.speed);
-        boolean ahead = across < ACROSS + BENDS * along;
-        fastest = ahead && along > 0 && use > PUSHES ? Math.max(fastest, speed) : 0;
-        if (fx.hit || fy.hit || speed < fastest - LOST) blocked();
+        boolean speedsUp = along > 0 && across < ACROSS + BENDS * along && use > PUSHES;
+        // When its wheels slip, a robot is slower than it was thought to be. It didn't lose that speed, it never had it.
+        shown += Math.min(1, dt / SHOWS) * (Math.hypot(measuredX, measuredY) - shown);
+        fastest = speedsUp ? Math.max(fastest, Math.min(speed, shown)) : 0;
+        doubtful = Math.max(0, doubtful - dt);
+        if (fx.hit || fy.hit || speed < fastest - LOST) blockedFor = BLOCKED;
         else if (use < HARD) blockedFor = Math.max(0, blockedFor - dt);
+        if (thrownBack) speed = 0;
         double gets = thrownBack ? 0 : moves(x / push, y / push);
-        floors.listen(measuredX, measuredY, this.push, leanX, leanY, c, s, dt, fx.rocks, fy.rocks, gets, ahead && blockedFor == 0);
+        boolean learns = blockedFor + doubtful == 0 && (along > 0 || use < SLIDES);
+        floors.listen(measuredX, measuredY, this.push, x, y, leanX, leanY, c, s, dt, fx.rocks, fy.rocks, gets, speed, learns);
     }
 
     /**
@@ -387,7 +395,8 @@ public final class MotionObserver {
         int command = active(from);
         while (to - t > 1e-6) {
             if (next - t < 1e-6) {
-                double c = Math.cos(pHeading), s = Math.sin(pHeading), ahead = pvx + pw * model.pivotLeft, left = pvy - pw * model.pivotForward;
+                double c = Math.cos(pHeading), s = Math.sin(pHeading);
+                double ahead = pvx + pw * model.pivotLeft, left = pvy - pw * model.pivotForward;
                 nextVx = ahead * c - left * s;
                 nextVy = ahead * s + left * c;
                 nextW = pw;

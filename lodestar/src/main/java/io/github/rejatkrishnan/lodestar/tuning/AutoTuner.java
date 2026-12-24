@@ -63,11 +63,19 @@ public final class AutoTuner {
     private static final double TEST_FROM_X = -18, TEST_FROM_Y = -8; // where the test path begins
     private static final double TAPE = 16; // inches in front of the start, and behind it, where a distance to measure begins and ends
     private static final double WORST_FIT = 2.5; // volts
+    private static final double NONSENSE = -0.5; // volts of friction. A little less than 0 only means that it was not measured exactly
     private static final double MIRRORED = 0.3; // see Recording. At most 0.24 with the right motor names, and at least 0.36 with others
     // How far the robot leans, in degrees. With all its wheels on the floor it is less than 3.
     private static final double LIFTED = 3, DOWN = 1.5, TIPPED = 45;
     private static final double SPARE = 1.15; // the test runs push this much harder than Lodestar will later
     private static final double SLOW = 0.4; // the power of the slowest runs is less than this
+
+    /**
+     * A robot that moves slower than so many in/s shows little of what its motors do. When it creeps like that in both of its slowest
+     * runs, there are two more with so much more power, and two more again if it still creeps.
+     */
+    private static final double CREEPS = 10, MORE_POWER = 0.15;
+
     private static final double HOLDS = 150; // the wheels of nearly every robot hold a push of so many in/s^2 on clean tiles
     private static final double BRAKES = 1.8; // wheels that brake usually hold so many times better than wheels that speed up
     private static final String[] WHEELS = {"front left", "front right", "back left", "back right"};
@@ -109,6 +117,7 @@ public final class AutoTuner {
     private DriveWheels driveWheels; // what is known by now about how they count, or null if there are odometry wheels
     private final double[][] counted = new double[4][]; // by all four encoders, while each wheel turned alone
     private DriveModel model;
+    private double quickestAhead; // speed of the last run ahead, to the left or counter-clockwise, in in/s
     private RobotCalibration result;
     private double fitError, testError, testEnd;
     private double hardestPush; // the hardest push a test run may make, in in/s^2
@@ -821,7 +830,7 @@ public final class AutoTuner {
         final MotorDriver driver = new MotorDriver();
         double startF, startL, startH;
         boolean aimed, braking, lifted, landed;
-        double brakeAt, liftedAt, lastX, lastSent, lastLean;
+        double brakeAt, liftedAt, lastX, lastSent, lastLean, quickest;
         double[] rough;
 
         Run(int axis, double power, boolean broughtBack) {
@@ -967,10 +976,20 @@ public final class AutoTuner {
                 fail("The robot did not move. Check the battery and that nothing is in the way.");
                 return true;
             }
+            quickest = Math.max(quickest, axis == 2 ? 12 * Math.abs(moves.omega) : Math.abs(moving));
             if (!braking || now - brakeAt < 0.45) return false;
             watch(false);
             if (lifted) again();
+            else if (driveWheels != null) orQuicker();
             return true;
+        }
+
+        /** With odometry wheels there are runs with half of the power, too. Without them only a robot that creeps gets some. */
+        private void orQuicker() {
+            if (power > 0) quickestAhead = quickest;
+            if (power > 0 || power < -0.5 || Math.max(quickest, quickestAhead) > CREEPS) return;
+            steps.add(index + 1, new Run(axis, MORE_POWER - power, false));
+            steps.add(index + 2, new Run(axis, power - MORE_POWER, false));
         }
 
         /** Gets all the wheels back on the floor. After that the robot brakes as always, but not as hard. */
@@ -1106,7 +1125,7 @@ public final class AutoTuner {
         double[][] fits = new double[3][];
         for (int a = 0; a < 3; a++) {
             fits[a] = logs[a].fit(bestDelay, clean[a], scale[a]);
-            if (fits[a] == null) {
+            if (fits[a] == null || fits[a][0] < NONSENSE) {
                 fail("There was not enough clean motion to measure. Give the robot more room and tune again.");
                 return;
             }

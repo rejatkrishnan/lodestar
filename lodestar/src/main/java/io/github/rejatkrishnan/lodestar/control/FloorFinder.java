@@ -9,7 +9,7 @@ import java.util.Arrays;
  * which of them foretells the speed best. For each floor it works out what every wheel does. On a slippery floor that takes about a
  * tenth of a second of pushing hard. Gentle pushes say nothing, because they arrive on any floor. A robot that gains too little speed
  * then is only heavier than it was. And a robot that pushes in vain may stand at a wall, or slide along one. So it only learns from
- * the direction in which it gains speed.
+ * the direction in which it gains speed, or loses it. That may be to the side. Many robots only ever slip in bends, or when they brake.
  */
 final class FloorFinder {
     /** So many floors, and how much grip the most slippery one has, compared with the one where the robot was tuned. */
@@ -34,8 +34,14 @@ final class FloorFinder {
     /** What {@link DriveModel#holds} is for most robots, and by which share it differs. */
     private static final double HOLDS = 1.1, DIFFERS = 0.3;
 
-    /** Pushes that ask for less than the first share of the grip do not count, and those that ask for more than the second one do in full. */
+    /** Pushes that ask for less than the first share of the grip don't count. Those that ask for more than the second one count in full. */
     private static final double GENTLE = 0.7, HARD = 1.2;
+
+    /**
+     * When the floor seems to have less than this share of the usual grip, gentler pushes count, too. The robot hardly pushes any harder
+     * then, so it would never find out that it was wrong.
+     */
+    private static final double LOW = 0.5;
 
     /** A reading counts for no more than one that is twice as far off as usual. Something else happened then. */
     private static final double ODD = 4;
@@ -46,6 +52,9 @@ final class FloorFinder {
      * pushes: they fade within so many seconds.
      */
     private static final double GAINS = 2, KEEPS = 1, ASIDE = 1.5, BENDS = 0.3, FADES = 0.1;
+
+    /** A robot that moves faster than this, in in/s, brakes or drives around a bend. Slower than that, it may as well bounce off a wall. */
+    private static final double FREE = 10;
 
     /** It is never surer than this, a logarithm, and remembers for so many seconds of pushing. The next tiles may be cleaner. */
     private static final double SUREST = 12, MEMORY = 20;
@@ -118,22 +127,26 @@ final class FloorFinder {
      * Takes in a reading.
      *
      * @param push what the motors did to the wheels since the last one
+     * @param pushX how quickly that should have made the robot faster, and {@code pushY} to the left, in in/s^2
      * @param leanX how far the robot leaned back, and {@code leanY} to the right
      * @param c cosine and
      * @param s sine of how far the robot turned the other way since the last reading
      * @param rocksX how often the robot rocks per second when it drives ahead, and {@code rocksY} to the side
-     * @param speed how fast the robot moves in the direction of that push, for certain. 0 while it only gets back to where it was.
+     * @param along how fast the robot moves in the direction of that push, for certain. Below 0 while it brakes, and 0 while it only gets
+     *     back to where it was.
+     * @param speed how fast it moves at all, or 0 in that case
      * @param learns false if this says nothing about the floor
      */
-    void listen(double vx, double vy, WheelLoads.Push push, double leanX, double leanY, double c, double s, double dt,
-            double rocksX, double rocksY, double speed, boolean learns) {
+    void listen(double vx, double vy, WheelLoads.Push push, double pushX, double pushY, double leanX, double leanY,
+            double c, double s, double dt, double rocksX, double rocksY, double along, double speed, boolean learns) {
         shared[0].rocks = rocksX;
         shared[1].rocks = rocksY;
         for (AxisFilter f : shared) {
             f.moveOn(dt);
             f.settle(0); // what one floor gets wrong says nothing about the others
         }
-        if (learns) gain(vx, vy, push.asked[0], push.asked[1], speed, c, s, dt);
+        // While the robot is tuned, nobody knows yet how much better its wheels hold when they brake.
+        if (learns) gain(vx, vy, pushX, pushY, along > KEEPS || speed > FREE && !tuning, c, s, dt);
         else startAgain(vx, vy);
         double gained = Math.max(1e-9, Math.hypot(gainedX, gainedY));
         double ahead = gainedX / gained / Math.sqrt(shared[0].usual), left = gainedY / gained / Math.sqrt(shared[1].usual);
@@ -149,7 +162,7 @@ final class FloorFinder {
             double wrong = offX * ahead + offY * left;
             off[i] = Math.min(ODD, wrong * wrong);
         }
-        double hard = push.use / holds;
+        double hard = push.use / holds / (tuning ? 1 : Math.min(1, grip / LOW));
         if (gains && hard > GENTLE) judge(Math.min(1, (hard - GENTLE) / (HARD - GENTLE)) / 2, Math.exp(-dt / MEMORY));
         loads.floor = grip;
     }
@@ -174,8 +187,8 @@ final class FloorFinder {
         gains = false;
     }
 
-    /** Finds out whether the robot gains speed by its last pushes, and in the direction of them. */
-    private void gain(double vx, double vy, double ax, double ay, double speed, double c, double s, double dt) {
+    /** Finds out whether the robot gains speed by its last pushes, and in the direction of them. It has to move for that. */
+    private void gain(double vx, double vy, double ax, double ay, boolean moves, double c, double s, double dt) {
         double fade = Math.exp(-dt / FADES), gained = gainedX, wanted = wantedX;
         gainedX = fade * (gained * c - gainedY * s) + vx - (lastX * c - lastY * s);
         gainedY = fade * (gained * s + gainedY * c) + vy - (lastX * s + lastY * c);
@@ -185,7 +198,7 @@ final class FloorFinder {
         lastY = vy;
         double all = Math.max(1e-9, Math.hypot(wantedX, wantedY));
         double ahead = (gainedX * wantedX + gainedY * wantedY) / all, aside = Math.abs(gainedX * wantedY - gainedY * wantedX) / all;
-        gains = ahead > (gains ? KEEPS : GAINS) && speed > KEEPS && aside < ASIDE + BENDS * ahead;
+        gains = ahead > (gains ? KEEPS : GAINS) && moves && aside < ASIDE + BENDS * ahead;
     }
 
     /** Finds the floor of which it is this likely that the real one has even less grip. */

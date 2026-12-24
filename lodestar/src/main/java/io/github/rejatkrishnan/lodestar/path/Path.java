@@ -207,6 +207,20 @@ public final class Path {
             s = Math.max(0, Math.min(length, s + move));
         }
         sample(s, scratch);
+        if (Math.abs((px - scratch.x) * scratch.tx + (py - scratch.y) * scratch.ty) < 0.05) return s;
+
+        // Around the tip of a narrow bend these steps go back and forth. So look closely between the points next to the best one.
+        double a = Math.max(0, bestS - step), b = Math.min(length, bestS + step);
+        while (b - a > 0.02) {
+            double one = a + (b - a) / 3, two = b - (b - a) / 3;
+            sample(one, scratch);
+            double far = Math.hypot(px - scratch.x, py - scratch.y);
+            sample(two, scratch);
+            if (far < Math.hypot(px - scratch.x, py - scratch.y)) b = two;
+            else a = one;
+        }
+        s = a <= 0 ? 0 : b >= length ? length : (a + b) / 2;
+        sample(s, scratch);
         return s;
     }
 
