@@ -27,7 +27,7 @@ public final class MotionObserver {
 
     private double vx, vy, w; // of the point the robot turns around
     private double dx, dy, dw;
-    private final AxisFilter fx = new AxisFilter(1), fy = new AxisFilter(1), fw = new AxisFilter(0.1);
+    private final AxisFilter fx = AxisFilter.forDriving(), fy = AxisFilter.forDriving(), fw = AxisFilter.forTurning();
     private final RockFinder finder = new RockFinder();
 
     /** What becomes of the push of each wheel, and who learns that. */
@@ -65,10 +65,13 @@ public final class MotionObserver {
 
     private double fastest, blockedFor;
 
-    private double movesX, movesY; // the last speed measured, without the rocking
+    private double seenX, seenY; // the last speed measured
 
     /** Predicted state, filled in by {@link #predict}. */
     public double px, py, pHeading, pvx, pvy, pw;
+
+    /** How fast the robot will be when the next command reaches its wheels, in field directions, see {@link #foretell}. */
+    double nextVx, nextVy, nextW;
 
     public MotionObserver(DriveModel model) {
         this(model, new FloorFinder(model.holds));
@@ -152,8 +155,8 @@ public final class MotionObserver {
             floors.reset(vx, vy);
             loadFinder.reset(vx, vy, w);
             leanX = leanY = 0;
-            movesX = vx;
-            movesY = vy;
+            seenX = vx;
+            seenY = vy;
             lastTime = time;
             return;
         }
@@ -176,8 +179,8 @@ public final class MotionObserver {
         fw.update(measured.omega, accel[2], dt);
         leanX = WheelLoads.leans(leanX, accel[0], dt);
         leanY = WheelLoads.leans(leanY, accel[1], dt);
-        movesX = measuredX - fx.rockSpeed;
-        movesY = measuredY - fy.rockSpeed;
+        seenX = measuredX;
+        seenY = measuredY;
         feelTheFloor(measuredX, measuredY, c, s, dt);
         fx.push = driven ? limit(fx.push, 0.35 * model.maxAccelX) : 0;
         fy.push = driven ? limit(fy.push, 0.35 * model.maxAccelY) : 0;
@@ -208,12 +211,14 @@ public final class MotionObserver {
     }
 
     /**
-     * How fast the robot moves in some direction, going by its last reading alone.
+     * How fast the robot moves in some direction, going by its last reading alone. The filter takes some of that for rocking. A robot that
+     * pushes against a wall doesn't rock, though, however it looks to the filter. So what counts is the slower one of the two.
      *
      * @param ux the direction as the robot sees it: ahead, and {@code uy} to its left. Together they are 1 long.
      */
     double moves(double ux, double uy) {
-        return movesX * ux + movesY * uy;
+        double all = seenX * ux + seenY * uy, drives = all - fx.rockSpeed * ux - fy.rockSpeed * uy;
+        return Math.abs(all) < Math.abs(drives) ? all : drives;
     }
 
     /** How fast its wheels would make the robot speed up in some direction, in in/s^2, if nothing was in the way and none slipped. */
@@ -233,11 +238,25 @@ public final class MotionObserver {
 
     /** Plays the commands in flight forward from {@code from} to {@code to}. */
     public void predict(Pose pose, double from, double to) {
-        predict(pose, from, to, to);
+        predict(pose, from, to, to, Double.NaN);
     }
 
     /** The same, but what pushes the robot besides its motors only does so until some moment. */
-    void predict(Pose pose, double from, double to, double pushedUntil) {
+    void coast(Pose pose, double from, double to, double pushedUntil) {
+        predict(pose, from, to, pushedUntil, Double.NaN);
+    }
+
+    /**
+     * Looks ahead for the next command, to the middle of the time that it works. As nobody knows that command yet, the robot does until
+     * then what it was told last. The speeds when the next command takes over are noted, too, because from there on they depend on it.
+     *
+     * @param next when the next command reaches the wheels
+     */
+    void foretell(Pose pose, double from, double next, double middle) {
+        predict(pose, from, middle, middle, next);
+    }
+
+    private void predict(Pose pose, double from, double to, double pushedUntil, double next) {
         pHeading = pose.heading;
         double c0 = Math.cos(pHeading), s0 = Math.sin(pHeading);
         px = pose.x + pivotX(pHeading) - fx.rock * c0 + fy.rock * s0;
@@ -249,9 +268,17 @@ public final class MotionObserver {
         double dx = this.dx, dy = this.dy, dw = this.dw, leanX = this.leanX, leanY = this.leanY;
         int command = active(from);
         while (to - t > 1e-6) {
+            if (next - t < 1e-6) {
+                double c = Math.cos(pHeading), s = Math.sin(pHeading), ahead = pvx + pw * model.pivotLeft, left = pvy - pw * model.pivotForward;
+                nextVx = ahead * c - left * s;
+                nextVy = ahead * s + left * c;
+                nextW = pw;
+                next = Double.NaN;
+            }
             // The motors do the same until the next command reaches them.
             while (command + 1 < count && arrives(command + 1) < t + 1e-4) command++;
-            double left = (command + 1 < count ? Math.min(to, arrives(command + 1)) : to) - t, dt = left / Math.ceil(left / STEP);
+            double until = next < to ? next : to;
+            double left = (command + 1 < count ? Math.min(until, arrives(command + 1)) : until) - t, dt = left / Math.ceil(left / STEP);
             if (t > pushedUntil) dx = dy = dw = 0;
             push(command, pvx, pvy, pw, later);
             loads.act(later, leanX, leanY, loads.uneven, accel);

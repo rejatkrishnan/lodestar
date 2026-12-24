@@ -56,6 +56,33 @@ public class FollowingTest {
         assertEquals(0, hardware.sim.truePose().headingErrorDegrees(sCurve().end()), 2);
     }
 
+    /** A program that also works with a camera may only do 17 to 20 loops a second. The robot neither shakes then nor gives up. */
+    @Test
+    public void drivesCalmlyWithSlowLoops() {
+        for (int day = 1; day <= 6; day++) {
+            Random r = new Random(day);
+            double loop = day % 2 == 0 ? 0.05 : 0.06;
+            begin(new SimConfig(), sCurve().start(), false);
+            Command drive = robot.drive.follow(sCurve());
+            robot.run(drive);
+            double changes = 0;
+            double[] before = new double[4];
+            while (robot.scheduler().isRunning(drive)) {
+                robot.loop();
+                double[] powers = robot.drive.lastPowers();
+                for (int i = 0; i < 4; i++) {
+                    changes += Math.abs(powers[i] - before[i]) / 4;
+                    before[i] = powers[i];
+                }
+                hardware.advance(loop * between(r, 0.8, 1.2));
+                assertTrue("took too long", hardware.sim.seconds() < 4);
+            }
+            assertFalse("gave up", robot.drive.follower().gaveUp());
+            assertTrue("its powers changed by " + changes, changes < 16); // half of what a robot does that shakes
+            assertEquals(0, hardware.sim.truePose().distanceTo(sCurve().end()), 0.8);
+        }
+    }
+
     /** Hub motors do not brake at low power, readings are noisy and tuning is never perfect. It must still stop. */
     @Test
     public void stopsWithoutSlidingPast() {

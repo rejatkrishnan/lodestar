@@ -33,7 +33,7 @@ final class LoadFinder {
     private static final double STEP = 0.02;
 
     private final WheelLoads loads;
-    private final AxisFilter[] filters = {new AxisFilter(1, 2000), new AxisFilter(1, 2000), new AxisFilter(0.1, 2000)};
+    private final AxisFilter[] filters = {filter(1), filter(1), filter(0.1)};
 
     /** For each direction: what each number would have changed in the filter by now, and in the reading. */
     private final double[][][] traces = new double[3][4][3];
@@ -50,6 +50,10 @@ final class LoadFinder {
         boolean known = false;
         for (double number : loads.uneven) known |= number != 0;
         for (int k = 0; k < 3; k++) unsure[k][k] = LIKELY[k] * LIKELY[k] * (known ? KNOWN * KNOWN : 1);
+    }
+
+    private static AxisFilter filter(double scale) {
+        return new AxisFilter(scale, 8, 2000, 7200, 1.44);
     }
 
     void reset(double vx, double vy, double w) {

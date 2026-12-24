@@ -47,7 +47,7 @@ final class FloorFinder {
     private final double[][][] robots = new double[2][FLOORS][4];
 
     /** How unsure they are, which is the same for all of them. */
-    private final AxisFilter[] shared = {new AxisFilter(1, 500, 200, 1.44), new AxisFilter(1, 500, 200, 1.44)};
+    private final AxisFilter[] shared = {new AxisFilter(1, 8, 500, 200, 1.44), new AxisFilter(1, 8, 500, 200, 1.44)};
 
     /** Logarithms: how likely each floor makes the readings, compared with the best one. And the same for this push only. */
     private final double[] likely = new double[FLOORS], lately = new double[FLOORS];

@@ -343,17 +343,18 @@ public class RunCheckTest {
     @Test
     public void namesShaking() {
         says(new Run() {
-            {
-                rocks();
+            @Override
+            void atInit() {
+                config.pushX = 0;
+                limit = 3;
             }
 
             @Override
-            void atInit() {
-                robot.tuning().responsiveness = 3;
-                limit = 4;
+            void inEachLoop() {
+                config.pushX = 100 * Math.sin(2 * Math.PI * 5 * seconds);
             }
-        }, "BAD * The robot shook for ... s, about ... times a second. Lower **Responsiveness**",
-                "NOTE * The program was stopped after 4.0 s, before it was done.");
+        }, "BAD * The robot shook for ... s, about 5 times a second. Lower **Responsiveness**",
+                "NOTE * The program was stopped after 3.0 s, before it was done.");
     }
 
     @Test

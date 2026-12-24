@@ -55,17 +55,17 @@ public final class Tuning {
     public double settleTimeout = 0.6;
 
     /** How quickly the last inch of a path is closed, per second. */
-    double stopping = 44;
+    double stopping = 53;
 
     /** Sideways correction gives up this share of the grip to keep the robot moving forward. */
     double correctionShare = 0.95;
 
     double velocityGain() {
-        return 26 * responsiveness;
+        return 46 * responsiveness;
     }
 
     double positionGain() {
-        return 10 * responsiveness;
+        return 17 * responsiveness;
     }
 
     double stoppingGain() {
@@ -73,10 +73,10 @@ public final class Tuning {
     }
 
     double headingGain() {
-        return 11 * responsiveness;
+        return 16 * responsiveness;
     }
 
     double headingVelocityGain() {
-        return 28 * responsiveness;
+        return 56 * responsiveness;
     }
 }

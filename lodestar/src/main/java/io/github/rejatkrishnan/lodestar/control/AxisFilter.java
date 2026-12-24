@@ -15,9 +15,6 @@ final class AxisFilter {
     /** How often most robots rock per second, and how quickly that dies out (1 is at once). */
     static final double USUAL = 11, SETTLES = 0.2;
 
-    /** How much the speed changes by itself in a second. Squares of in/s, like the numbers below. */
-    private static final double DRIVING = 8;
-
     /** Further off than this many times the usual is no noise: something hit the robot. */
     private static final double HIT = 4.5;
 
@@ -37,7 +34,7 @@ final class AxisFilter {
     boolean hit;
 
     private final double scale; // squared
-    private final double pushing, rocking, rough;
+    private final double driving, pushing, rocking, rough;
 
     // How unsure it is of each of the four, and how much two of them are wrong together. 0 is the speed, 1 the push, 2 how fast the
     // robot swings and 3 how far. This runs for many filters on every loop, so there are no tables and no loops here.
@@ -49,23 +46,28 @@ final class AxisFilter {
     /** How much of a surprise each of the four takes over. */
     private double gain0, gain1, gain2, gain3;
 
-    /** @param scale how large numbers are in this direction, compared with inches */
-    AxisFilter(double scale) {
-        this(scale, 160000);
+    /** One that says how the robot drives forward or sideways. */
+    static AxisFilter forDriving() {
+        return new AxisFilter(1, 100, 20000, 7200, 1.44);
     }
 
-    /** @param pushing how much a push changes by itself in a second */
-    AxisFilter(double scale, double pushing) {
-        this(scale, pushing, 7200, 1.44);
+    /** One that says how the robot turns. Gyros are a lot more exact than odometry wheels, and robots hardly rock that way. */
+    static AxisFilter forTurning() {
+        return new AxisFilter(0.1, 120, 6000, 54, 0.11);
     }
 
     /**
-     * @param pushing how much a push changes by itself in a second
+     * The other numbers are squares of in/s, with this scale.
+     *
+     * @param scale how large numbers are in this direction, compared with inches
+     * @param driving how much the speed changes by itself in a second
+     * @param pushing how much a push does
      * @param rocking how much the rocking does
      * @param rough how rough a measurement is
      */
-    AxisFilter(double scale, double pushing, double rocking, double rough) {
+    AxisFilter(double scale, double driving, double pushing, double rocking, double rough) {
         this.scale = scale * scale;
+        this.driving = driving;
         this.pushing = pushing;
         this.rocking = rocking;
         this.rough = rough;
@@ -116,7 +118,7 @@ final class AxisFilter {
         double g = farFromFast = e * s, h = farFromFar = e * (c + fade * s);
         double p11 = this.p11, p12 = this.p12, p13 = this.p13, p22 = this.p22, p23 = this.p23, p33 = this.p33;
         double p02 = this.p02 + dt * p12, p03 = this.p03 + dt * p13;
-        p00 += dt * (2 * p01 + dt * p11) + DRIVING * scale * dt;
+        p00 += dt * (2 * p01 + dt * p11) + driving * scale * dt;
         p01 += dt * p11;
         this.p11 = p11 + pushing * scale * dt;
         this.p02 = a * p02 + b * p03;

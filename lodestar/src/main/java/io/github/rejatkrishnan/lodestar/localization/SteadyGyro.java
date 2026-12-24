@@ -208,7 +208,7 @@ public final class SteadyGyro implements Odometry {
     private void startWatching() {
         if (seen) {
             putRight(error - errorBefore);
-            placed(); // as well as anybody can know it
+            if (doubt < KNOWN) placed(); // otherwise the next stop may tell more about the way to this one too
             checked = true;
             hints = hinted = 0;
         } else if (parts >= FEW) {
@@ -278,7 +278,9 @@ public final class SteadyGyro implements Odometry {
         double before = doubtBefore * doubtBefore, surprise = says - errorBefore;
         // So far off that something must have disturbed the calibration after all.
         boolean disturbed = surprise * surprise > CLEARLY * CLEARLY * (1 / weight + before);
-        seen |= disturbed || weight * KNOWN * KNOWN > 1;
+        // Once it is known to be wrong, though only roughly, everything counts that tells it twice as well.
+        boolean clearer = checked && weight * before > 4;
+        seen |= disturbed || clearer || weight * KNOWN * KNOWN > 1;
         if (!seen) return;
         if (disturbed) before = UNSURE * UNSURE;
         error = (errorBefore / before + says * weight) / (1 / before + weight);
@@ -287,8 +289,8 @@ public final class SteadyGyro implements Odometry {
 
     /** Takes what was found at this stop out of the way to it. */
     private void putRight(double found) {
-        // It has crept like that since it calibrated. If it did not at the last stop, it only began somewhere in between.
-        double share = found * (checked ? 0.5 : 1) * Math.min(1, LONG_AGO / Math.max(0.1, away));
+        // It has crept like that since it calibrated. If it surely did not at the last stop, it only began somewhere in between.
+        double share = found * (checked && doubtBefore < KNOWN ? 0.5 : 1) * Math.min(1, LONG_AGO / Math.max(0.1, away));
         pose = new Pose(pose.x + share * awayX, pose.y + share * awayY, pose.heading - share * away);
     }
 
