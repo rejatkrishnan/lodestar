@@ -53,6 +53,9 @@ public final class PathFollower {
     /** A robot that got this many inches past a bend goes back to the path before it drives on. */
     private static final double PAST = 1.5;
 
+    /** With how much of its strength a robot that was pushed off its path comes back. The rest keeps it going. */
+    private static final double COMES_BACK = 0.4;
+
     /** This many inches before a stop, the robot gets ready to stop turning as well. */
     private static final double STOPS_TURNING = 4;
 
@@ -358,7 +361,7 @@ public final class PathFollower {
         double most = SpeedPlan.SPARE * tuning.hardestPush(), holds = Math.min(1, observer.floor());
         double share = tuning.correctionShare * holds * strength(Math.abs(crossTrack), back * wx, back * wy);
         double room = Math.min(most, share * Math.min(model.maxAccelX, model.maxAccelY));
-        double wantAcross = approach(-crossTrack, positionGain(), room);
+        double wantAcross = approach(-crossTrack, positionGain(), COMES_BACK * room);
         double bend = at.curvature * progress * along;
         double across = observer.nextVx * nx + observer.nextVy * ny + bend * loop / 2;
         double fixAcross = (wantAcross - across) * atOnce(speedGain());
