@@ -53,8 +53,8 @@ public final class Route {
             left = Math.max(left, y);
             right = Math.max(right, -y);
         }
-        return String.format(Locale.US, "From the middle of the robot, it needs %.0f feet ahead, %.0f to the left, %.0f to the right and"
-                + " %.0f behind.", feet(ahead), feet(left), feet(right), feet(behind));
+        return String.format(Locale.US, "From the middle of the robot, it needs %.0f feet ahead, %.0f to the left, %.0f to the right"
+                + " and %.0f behind.", feet(ahead), feet(left), feet(right), feet(behind));
     }
 
     private static double feet(double inches) {

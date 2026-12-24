@@ -96,6 +96,7 @@ robot.drive.turnTo(90)              // turn on the spot
 robot.drive.face(point)             // turn to face a point
 robot.drive.holdPosition()          // stay put and push back
 robot.drive.pose()                  // where the robot is now
+robot.drive.wheelPowers(() -> mine) // a controller of your own: front left, front right, back left, back right
 ```
 
 Each of these is a [command](mechanisms.md#commands), so they can be put together:

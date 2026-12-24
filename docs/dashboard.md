@@ -12,7 +12,8 @@ It is a page on the robot itself, so it works without internet, and only for peo
 |---|---|
 | Field | The robot, the way it has driven, the planned paths (dashed), and AprilTags, filled in when a camera sees them |
 | Numbers on top | Position, speed, loops per second, the slowest loop, battery, tags in view |
-| Running now | The commands that are running |
+| Driver Station | What your program writes on the Driver Station in [`show`](mechanisms.md#loop-speed) or [`beforeStart`](mechanisms.md#choose-something-before-start) |
+| Running now | The commands that are running, and which step they are at |
 | Subsystems | Every mechanism, moving as it does on the robot, with buttons and sliders |
 | Live values | Every number you can change |
 | Charts | Speed and distance from the path. Point at them to read values. |
@@ -62,8 +63,9 @@ Then open <http://localhost:8888>. It is the same dashboard with a few more butt
 
 1. Choose an OpMode, press **Init**, then **Start**. Changed your code? Save it and press **Init** again. There is no need to restart
    the simulator. If your code has a mistake, the page shows it with its line, and the simulator keeps the code from before.
-2. For driver control, use the keyboard: **W A S D** to move, **Q E** to turn, and **1 2 3 4** for A, B, X and Y. A gamepad works
-   too.
+2. For driver control, use the keyboard. **W A S D** is the left stick, **Q E** the right one, and the arrows are the dpad.
+   **1** to **4** are A, B, X and Y, **5** and **6** the bumpers, **7** and **8** the triggers. The box **Drive the simulated robot**
+   says whether the keys are gamepad 1 or 2. Gamepads plugged into your laptop work too, the first one as gamepad 1.
 3. **Push the robot** and **Tip red HIVE** show how it copes.
 4. Is there a camera in your `Robot.java`? Then start driver control first and turn the robot toward a HIVE. It
    [finds out where it is](cameras.md#in-driver-control).

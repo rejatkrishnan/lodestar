@@ -5,7 +5,8 @@ On a normal day both take the same time. On a rough day, with a heavy robot, a t
 arrives 10% sooner. It slides 0.07 inches past the end there, and Pedro 1.25.
 
 > **This is simulation.** Neither the numbers nor the ranking have been checked on a real robot yet. The simulator was written
-> for Lodestar, too. Everything needed to repeat or challenge the test is in this repository.
+> for Lodestar, too. Everything needed to repeat or challenge the test is in this repository, and two programs
+> [race both on your own robot](race.md).
 
 Pedro Pathing is a very good library, used on real robots by many teams. It is the one to beat, which is why it is here.
 

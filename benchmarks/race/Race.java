@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.race;
 
+import com.pedropathing.algorithm.Algorithm;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarAuto;
@@ -51,22 +52,34 @@ public abstract class Race extends LodestarAuto {
         return route.lodestar.start();
     }
 
+    /**
+     * Have you tuned Pedro Pathing on this robot yourself? Then return your numbers here, and they race, too:
+     * {@code return new Foresight(Constants.foresightConfig);}
+     */
+    protected Algorithm yourPedroPathing() {
+        return null;
+    }
+
     @Override
     protected Command plan() {
         robot.drive.useCameras(false); // Pedro Pathing has none, and both are measured with the odometry wheels
-        PedroTuning tuning;
-        try {
-            tuning = robot.hardware().isSimulated() ? tuneInTheSimulator() : PedroTuning.load(TunePedro.file());
-        } catch (IOException e) {
-            now = "Run \"Race 1: Tune Pedro Pathing\" first.";
-            robot.hardware().warn(now);
-            return waitSeconds(0);
-        }
         PedroPathing pedro = new PedroPathing(robot);
+        boolean simulated = robot.hardware().isSimulated();
         drivers.add(new Driver("Lodestar", robot.drive.follow(route.lodestar)));
-        drivers.add(new Driver("Pedro Pathing", pedro.follow(route.pedro, tuning.algorithm(0.2, 1))));
-        // How hard to brake is the one thing that its tuner leaves to the team. These two numbers were the best in the simulations.
-        drivers.add(new Driver("Pedro Pathing, braking harder", pedro.follow(route.pedro, tuning.algorithm(1, 1.5))));
+        Algorithm yours = simulated ? null : yourPedroPathing(); // the simulator does not know how your robot drives
+        if (yours != null) drivers.add(new Driver("Pedro Pathing, your tuning", pedro.follow(route.pedro, yours)));
+        try {
+            PedroTuning tuning = simulated ? tuneInTheSimulator() : PedroTuning.load(TunePedro.file());
+            drivers.add(new Driver("Pedro Pathing", pedro.follow(route.pedro, tuning.algorithm(0.2, 1))));
+            // How hard to brake is the one thing that its tuner leaves to the team. These two numbers were the best in simulations.
+            drivers.add(new Driver("Pedro Pathing, braking harder", pedro.follow(route.pedro, tuning.algorithm(1, 1.5))));
+        } catch (IOException e) {
+            if (yours == null) {
+                now = "Run \"Race 1: Tune Pedro Pathing\" first.";
+                robot.hardware().warn(now);
+                return waitSeconds(0);
+            }
+        }
 
         List<Command> all = new ArrayList<>();
         for (int round = 0; round < ROUNDS; round++) {

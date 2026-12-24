@@ -3,6 +3,20 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.7.0, December 24, 2026
+
+- **Check the comparison with Pedro Pathing on your own robot.** Two programs tune Pedro with its own tuner, and then drive the same path
+  with both, in turns. The Driver Station shows who stayed closer to the line and who arrived sooner.
+  [How to race](docs/race.md).
+- **Choose something before START.** Write `beforeStart(telemetry)` in your OpMode, and the drivers can set a delay or a plan with the
+  gamepad. [How to do that](docs/mechanisms.md#choose-something-before-start). In the BIOBUZZ autonomous that waits for your partner, the
+  dpad now sets how long.
+- **The dashboard shows what your program writes on the Driver Station,** also in the simulator. "Running now" says what each group of
+  commands is doing at the moment.
+- **The simulator has two complete gamepads,** with triggers, dpad and all buttons, on the keyboard or plugged into your laptop.
+  `aWasPressed()` and its relatives work there, too. `simulator:autos` also finds a mistake in `show(telemetry)`.
+- **`robot.drive.wheelPowers(...)`** turns the wheels with numbers from a controller of your own.
+
 ## 0.6.0, December 23, 2026
 
 The first real robot recorded its whole first evening. This version is what those recordings taught us. The numbers below come from

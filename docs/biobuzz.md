@@ -13,8 +13,9 @@ There are four programs, one for each side of each alliance. As they come, they 
 **Open side:** drives to the launching spot and launches, collects from the LOADING ZONE, goes to the other end of the
 HIVE to launch into the opening that is up now, and parks.
 
-**Closed side:** waits until your partner has tipped the HIVE, then launches, collects, launches again and parks. Agree on
-`PARTNER_TIPS_BY` with your partner before the match.
+**Closed side:** waits until your partner has tipped the HIVE, then launches, collects, launches again and parks. Ask your partner
+before the match when that will be, and set the time with the dpad between INIT and START.
+[This is how that works](mechanisms.md#choose-something-before-start), if you want to choose more.
 
 Everything is written for red and turned around for blue, so each file is one program to maintain.
 

@@ -6,14 +6,15 @@ import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarAuto;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.path.Path;
+import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.Robot;
 
 /**
  * Starts on the side where your HIVE begins with its lowered opening. That is the far side for red and the
  * audience side for blue.
  *
- * <p>The opening on this side comes up once the HIVE tips, so this auto collects first and gives your
- * partner time to tip it. Agree on {@link #PARTNER_TIPS_BY} with them before the match.
+ * <p>The opening on this side comes up once the HIVE tips, so this auto waits until your partner has tipped it.
+ * Ask them before the match when that will be. Your drivers set the time with the dpad between INIT and START.
  *
  * <p>As it stands, it only drives. Fill in the lines marked TODO with your own mechanisms.
  *
@@ -35,9 +36,6 @@ public abstract class ClosedSideAuto extends LodestarAuto {
         }
     }
 
-    /** Seconds into autonomous when your partner will have tipped the HIVE. */
-    private static final double PARTNER_TIPS_BY = 8.0;
-
     // The center of an 18 inch robot with its back against the wall, clear of the FLOWER.
     private static final Pose START = Pose.of(-61.6, -10, 0);
     // Front of the robot in the red LOADING ZONE.
@@ -48,6 +46,9 @@ public abstract class ClosedSideAuto extends LodestarAuto {
     private final Alliance alliance;
     private final Robot robot = use(new Robot());
 
+    /** Seconds into autonomous when your partner will have tipped the HIVE. */
+    private double partnerTipsBy = 8;
+
     protected ClosedSideAuto(Alliance alliance) {
         this.alliance = alliance;
     }
@@ -55,6 +56,13 @@ public abstract class ClosedSideAuto extends LodestarAuto {
     @Override
     protected Pose startPose() {
         return alliance.pose(START);
+    }
+
+    @Override
+    protected void beforeStart(Telemetry telemetry) {
+        if (gamepad1.dpadUpWasPressed()) partnerTipsBy += 0.5;
+        if (gamepad1.dpadDownWasPressed() && partnerTipsBy > 0) partnerTipsBy -= 0.5;
+        telemetry.addData("Your partner tips the HIVE after this many seconds (dpad up, down)", partnerTipsBy);
     }
 
     @Override
@@ -71,7 +79,7 @@ public abstract class ClosedSideAuto extends LodestarAuto {
 
         return sequence(
                 // 1. Go to the launching spot and wait for the HIVE to tip.
-                together(robot.drive.follow(toLaunch), waitSeconds(PARTNER_TIPS_BY)),
+                together(robot.drive.follow(toLaunch), waitSeconds(() -> partnerTipsBy)),
                 launch(),
 
                 // 2. Collect more from the LOADING ZONE.

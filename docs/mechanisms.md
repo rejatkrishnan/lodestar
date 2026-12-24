@@ -55,7 +55,7 @@ together(a, b)               // at the same time, until all are done
 race(a, b)                   // at the same time, until the first is done
 a.with(b)                    // b runs for as long as a does
 a.then(b)                    // a, then b
-waitSeconds(0.5)
+waitSeconds(0.5)             // or waitSeconds(() -> delay)
 waitUntil(robot.launcher::ready).timeout(1.5)
 either(() -> robot.hasPollen(), launch(), park())
 run(() -> count++)           // any code that returns right away
@@ -77,6 +77,30 @@ when(() -> gamepad1.a).onPress(robot.claw.to("closed")).onRelease(robot.claw.to(
 when(() -> gamepad1.b).toggle(robot.launcher.spin(2600));
 when(() -> robot.launcher.ready()).onPress(() -> gamepad1.rumble(200));   // any condition works
 ```
+
+## Choose something before START
+
+Your partner is a different team in every match. So let the drivers choose what depends on it, such as how long to wait, with the
+gamepad between INIT and START:
+
+```java
+private double delay;
+
+@Override
+protected void beforeStart(Telemetry telemetry) {
+    if (gamepad1.dpadUpWasPressed()) delay++;
+    if (gamepad1.dpadDownWasPressed() && delay > 0) delay--;
+    telemetry.addData("Wait before driving, in seconds (dpad up, down)", delay);
+}
+
+@Override
+protected Command plan() {
+    return sequence(waitSeconds(() -> delay), robot.drive.follow(toLaunch), launch());
+}
+```
+
+`plan()` runs at INIT, before anyone has chosen. So write `() -> delay`, which looks it up when its turn comes. For a yes or no it is
+`robot.drive.follow(toPark).onlyIf(() -> parks)`.
 
 ## Actions of your own
 
