@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
+import io.github.rejatkrishnan.lodestar.dashboard.LastRun;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.PoseEstimator;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
@@ -186,6 +187,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
         Telemetry to = copy ? screen.over(driverStation) : driverStation;
         if (begun) show(to);
         else if (!started) beforeStart(to);
+        if (!started && LastRun.trouble() != null) to.addLine("Last run, " + LastRun.opMode() + ": " + LastRun.trouble());
         if (copy) Dashboard.showLines(screen.lines());
     }
 

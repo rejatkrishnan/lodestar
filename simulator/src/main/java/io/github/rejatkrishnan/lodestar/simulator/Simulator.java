@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.hardware.Gamepad;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
+import io.github.rejatkrishnan.lodestar.dashboard.LastRun;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarAuto;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarOpMode;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
@@ -269,6 +270,7 @@ public final class Simulator implements Dashboard.Runner {
         List<String> results = new ArrayList<>();
         for (String name : opModes()) {
             if (!isAutonomous(code.opModes().get(name))) continue;
+            List<String> before = logs.names();
             String problem = tryOnce(name);
             Pose p = problem == null ? hardware.truePose() : null;
             results.add(String.format(Locale.US, "  %-28s ", name) + (problem != null ? problem : String.format(Locale.US,
@@ -276,6 +278,8 @@ public final class Simulator implements Dashboard.Runner {
                     p.headingDegrees())));
             fine &= problem == null;
             end();
+            String trouble = logs.names().equals(before) ? null : LastRun.trouble();
+            if (trouble != null && !trouble.startsWith("The 30 seconds were over")) results.add("      " + trouble); // that is said
         }
         System.out.println();
         for (String line : results) System.out.println(line);
@@ -319,7 +323,7 @@ public final class Simulator implements Dashboard.Runner {
             LodestarRobot robot = opMode.robot();
             hardware = new SimHardware(new SimConfig(), 1);
             hardware.sim.walls(70.5, robot.length(), robot.width());
-            if (withPage) hardware.logs = logs;
+            hardware.logs = logs;
             hardware.saveCalibration(calibrationFor(robot));
             robot.showLive(opMode);
             Dashboard.showOpMode(name);

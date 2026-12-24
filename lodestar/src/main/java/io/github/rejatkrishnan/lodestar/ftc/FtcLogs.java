@@ -38,7 +38,8 @@ final class FtcLogs implements Logs {
                     table.writeTo(out);
                 }
                 if (!unfinished.renameTo(file)) throw new IOException("could not rename " + unfinished);
-            } catch (IOException | RuntimeException e) {
+                table.kept(this, file.getName().substring(0, file.getName().length() - END.length()));
+            } catch (IOException | RuntimeException | OutOfMemoryError e) { // none of them may end the whole app
                 RobotLog.ee("Lodestar", e, "could not save the log");
             }
         }, "Lodestar log");

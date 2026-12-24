@@ -88,12 +88,15 @@ had to leave out, and why. The rest runs without them.
 ./gradlew simulator:autos      (Mac and Linux)
 ```
 
-This drives each of them once, without the page. In a few seconds you see how long each one takes and where it ends:
+This drives each of them once, without the page. In a few seconds you see how long each one takes, where it ends, and what went
+wrong on the way:
 
 ```
-  BLUE far side                finished after  9.8 s at x 34.9, y 56.7, heading 89.8
-  RED audience side            finished after  9.8 s at x -34.9, y -56.7, heading -90.2
+  RED audience side            finished after  9.7 s at x -34.9, y -56.7, heading -90.1
   My auto                      NOT FINISHED after 30 seconds. Still running: [step 2 of 2: wait until]
+  My other auto                finished after  5.2 s at x 0.0, y -46.0, heading 89.3
+      The robot gave up 3.0 in before it was there: follow Path (44.00, -46.00, 180.0 deg) to (-20.00, -66.00, -90.0 deg), 69 in.
+      It had not got any closer for a second, so the program went on with its next step. It stood at the wall. ...
 ```
 
 **In a project you already had**, copy this repository's [`simulator`](../simulator) folder next to `TeamCode`, and add this line to

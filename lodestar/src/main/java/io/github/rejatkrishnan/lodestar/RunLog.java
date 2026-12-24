@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Scheduler;
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
+import io.github.rejatkrishnan.lodestar.dashboard.LastRun;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
@@ -10,6 +11,7 @@ import io.github.rejatkrishnan.lodestar.hardware.Csv;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.season.Game;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -42,6 +44,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     private final String opMode;
     private final Drive drive;
     private final RobotHardware hardware;
+    private final Game game;
     private final List<Mechanism> mechanisms = new ArrayList<>();
     private final List<String> kinds = new ArrayList<>();
     private final View view = new View();
@@ -86,6 +89,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         this.opMode = opMode;
         drive = robot.drive;
         hardware = robot.hardware();
+        game = robot.game();
         cameras = !drive.cameras().isEmpty();
         simulated = hardware.truePose() != null;
         placings = drive.placings;
@@ -323,6 +327,11 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
             if (events.length() > 0) line.append('"').append(events).append('"');
             out.append(line.append(mechanisms.isEmpty() ? ",,,\n" : ",,,,\n"));
         }
+    }
+
+    @Override
+    public void kept(Logs where, String name) {
+        LastRun.look(where.read(name), game);
     }
 
     /** Keeps the commands that have begun and not ended. */

@@ -14,6 +14,9 @@ It also says in words what went wrong, and what to do about it.
 
 The robot keeps its last 40 runs, even when it is switched off. Choose an older one in the list at the top.
 
+**Without a laptop,** press INIT again. The Driver Station then says the most serious thing that went wrong in the last run, and what
+to do about it.
+
 **In the simulator** it is <http://localhost:8888/runs>. Its runs are there until you close it.
 
 **At home, without the robot:** **Save as CSV** puts a run on your laptop. Drop that file on the simulator's page to look at it

@@ -11,6 +11,8 @@ it instead.
 - **Choose something before START.** Write `beforeStart(telemetry)` in your OpMode, and the drivers can set a delay or a plan with the
   gamepad. [How to do that](docs/mechanisms.md#choose-something-before-start). In the BIOBUZZ autonomous that waits for your partner, the
   dpad now sets how long.
+- **The Driver Station says what went wrong in the last run,** as soon as you press INIT again. You no longer need a laptop for the most
+  important thing. `simulator:autos` says it for each autonomous, too.
 - **The dashboard shows what your program writes on the Driver Station,** also in the simulator. "Running now" says what each group of
   commands is doing at the moment.
 - **The simulator has two complete gamepads,** with triggers, dpad and all buttons, on the keyboard or plugged into your laptop.

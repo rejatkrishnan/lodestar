@@ -84,6 +84,7 @@ canvas { display: block; width: 100%; }
 #say.show { opacity: 1; }
 #running, #lines { font: 12.5px/1.5 var(--mono); color: var(--soft); min-height: 1.5em; white-space: pre-line; overflow-wrap: anywhere; }
 #lines { color: var(--ink); white-space: pre-wrap; }
+#lines div { padding-left: 1.5em; text-indent: -1.5em; min-height: 1.5em; }
 .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 3px 7px; font: 12px var(--mono); display: none; white-space: nowrap; }
 kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -291,7 +292,8 @@ function live() {
   if (box.children.length !== cells.length) box.innerHTML = cells.map(() => '<div><span></span><b></b></div>').join('');
   cells.forEach((c, i) => { const d = box.children[i]; d.firstChild.textContent = c[0]; d.lastChild.textContent = c[1] + ' '; const s = document.createElement('small'); s.textContent = c[2]; d.lastChild.append(s); });
   $('running').textContent = state.running.length ? state.running.join('\n') : 'Nothing';
-  $('linesbox').hidden = !state.lines.length; $('lines').textContent = state.lines.join('\n');
+  $('linesbox').hidden = !state.lines.length;
+  $('lines').replaceChildren(...state.lines.map(l => { const d = document.createElement('div'); d.textContent = l; return d; }));
   $('recorded').textContent = Math.round(record[record.length - 1].t - record[0].t) + ' s recorded';
 }
 

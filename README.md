@@ -17,7 +17,7 @@ drives the paths you write.
   path takes and what the robot would touch
 - **A dashboard in your browser**: watch the path and every subsystem, and change numbers while the robot runs
 - **It tells you what went wrong**: after each run a page shows what the robot did, moment by moment, and says in words what to
-  fix, such as a loose plug, a weak wheel or an arm that is blocked
+  fix, such as a loose plug, a weak wheel or an arm that is blocked. The Driver Station says it, too, at the next INIT
 - **A simulator**: run your real autonomous on your laptop, with no robot. Change your code, press Init, and it drives the new one
 - **A check before every match**: the screen says READY only once the gyro has calibrated with nobody touching the robot
 - **It copes with trouble**: a slippery floor, a wall that is closer than you thought, a twisted frame, a Pinpoint that loses power

@@ -262,6 +262,37 @@ public class RunCheckTest {
         assertTrue(report.drives.isEmpty());
     }
 
+    /** The Driver Station says it at the next INIT. */
+    @Test
+    public void remembersWhatWentWrongInTheLastRun() {
+        new Run() {
+            @Override
+            void inEachLoop() {
+                if (isTime(1.2)) hardware.loseOdometry(0.4);
+            }
+        }.log(3);
+        String trouble = LastRun.trouble();
+        assertTrue(trouble, trouble.startsWith("The odometry did not answer for 0.4 s. A loose plug is the usual reason."));
+        assertEquals("RED", LastRun.opMode());
+
+        // A program that is not started does not change that.
+        LodestarRobot waits = new Robot();
+        SimHardware hardware = new SimHardware(new SimConfig(), 1);
+        hardware.logs = new MemoryLogs(1);
+        hardware.saveCalibration(TestRobot.tunedOnce());
+        waits.connect(hardware);
+        for (int i = 0; i < 1500; i++) {
+            waits.loopBeforeStart(true);
+            hardware.advance(0.01);
+        }
+        waits.close();
+        assertEquals("the log was not kept", 1, hardware.logs.names().size());
+        assertEquals(trouble, LastRun.trouble());
+
+        new Run().log(3);
+        assertNull(LastRun.trouble());
+    }
+
     // ---- The robot ---------------------------------------------------------------------------------------
 
     @Test

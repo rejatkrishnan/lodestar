@@ -27,9 +27,11 @@ public final class MemoryLogs implements Logs {
         for (int i = 2; names.contains(name); i++) name = Logs.nameNow(kind, opMode + " " + i); // two within a second
         names.add(0, name);
         tables.add(0, text.toString());
-        if (names.size() <= most) return;
-        names.remove(most);
-        tables.remove(most);
+        if (names.size() > most) {
+            names.remove(most);
+            tables.remove(most);
+        }
+        table.kept(this, name);
     }
 
     @Override

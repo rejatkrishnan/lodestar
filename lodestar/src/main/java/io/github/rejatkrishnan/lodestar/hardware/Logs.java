@@ -11,6 +11,9 @@ public interface Logs {
     /** Writes itself down piece by piece, because all of it at once would take a lot of memory. */
     interface Table {
         void writeTo(Appendable out) throws IOException;
+
+        /** It has been kept under this name. The thread that wrote it calls this. */
+        default void kept(Logs where, String name) {}
     }
 
     /**
