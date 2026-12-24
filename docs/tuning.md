@@ -26,12 +26,15 @@ It finds, in this order:
 1. which way each drive motor turns
 2. which way each odometry wheel counts
 3. where the odometry wheels are, by spinning on the spot
-4. how the robot answers to power in all three directions: friction, speed, weight, reaction time
+4. how the robot answers to power in all three directions: friction, speed, weight, reaction time, and how far the battery drops
 5. how hard the tires can push and brake before they slip, or before a tall robot lifts its wheels
-6. where the robot pulls to by itself when it speeds up or brakes, so that it can steer against that in advance
+6. how much of the robot's weight each wheel carries, so that it can steer against the turn that comes with every hard start
 7. how well it all works, by driving a short path
 
 **It is good when** the last line says it strayed less than 1 inch.
+
+The robot goes on learning while it drives: how much grip this floor has, how its weight stands on the wheels, how late its
+motors react and how strong the battery is. Those start again from the tuning with each OpMode.
 
 One of the automatic tests runs it on 60 different simulated robots: 15 to 42 pounds, 223 to 537 RPM motors, on grippy and
 slippery floors, and wired in every way.
@@ -78,7 +81,7 @@ The defaults suit almost every robot. These are the only numbers to think about.
 
 | Number | Default | Change it when |
 |---|---|---|
-| `tuning().responsiveness` | 1.0 | The robot shakes: try 0.7. It is steady but slow to correct: try 1.3. |
+| `tuning().responsiveness` | 1.0 | The robot shakes. It notices that and corrects more gently by itself, and the [page of the run](runs.md) says which number to write here. |
 | `tuning().grip` | 0.65 | You want to save the last tenth of a second and it stops well: up to 0.8. It slides past the end of paths: try 0.5. |
 | `tuning().maxAcceleration` | What Auto Tune found, or no limit | The robot still lifts its wheels when it starts, stops or changes direction: try 160, and lower it until all wheels stay down. In inches per second squared. Auto Tune, paths and the sticks all respect it. |
 | `tuning().positionTolerance` | 0.5 in | A path should count as finished sooner (bigger) or only when closer (smaller). |

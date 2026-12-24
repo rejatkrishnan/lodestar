@@ -47,9 +47,10 @@ robot does. Lodestar does two things about that.
   Pinpoint's gyro calibrates. If all stays quiet for another half a second, the screen says READY. With two wheels and no
   Pinpoint, Lodestar watches the hub's gyro for a second instead, and learns how quickly it creeps.
 - A robot cannot turn without rolling its odometry wheels. When the heading creeps although they stand still, that is the gyro's
-  mistake. Lodestar measures it at every stop and leaves it out from then on. The gyro was like that on the way there as well,
-  so when the robot drives on, Lodestar also takes out what the mistake did to its position and its heading. In the recording of
-  that real robot, it finds the whole error at the first stop.
+  mistake. Lodestar measures it at every stop and leaves it out from then on. A big mistake shows within a quarter of a second,
+  and for a small one it puts several short stops together. The gyro was like that on the way there as well, so when the robot
+  drives on, Lodestar also takes out what the mistake did to its position and its heading. In the recording of that real robot,
+  it finds the whole error at the first stop.
 
 With two wheels and a hub gyro that creeps by 0.3 degrees per second, the simulated robot ends 0.3 degrees off, just as with a
 perfect gyro. Without all this it would be 5 degrees.
@@ -87,8 +88,16 @@ wherever it has been. That is why a ruler is enough.
 
 ## Where will I be?
 
-A command takes time to reach the wheels: the loop, the hub and the motor. Auto Tune measures that. The follower predicts the
-robot ahead by that much with its motor model, and steers from there.
+A command takes time to reach the wheels, because the hub and the motors need a moment. The follower predicts the robot ahead to the
+moment when its next command arrives there, with its motor model, and steers from there.
+
+A command then works until the next one takes over. So Lodestar works out what corrects an error over that whole time. The fewer
+loops a program has per second, the gentler each correction becomes. In simulation the robot stays on its path with 12 loops a
+second. If it corrected as firmly there as it does with 100, it would shake.
+
+**How late is late?** Auto Tune measures it, and the robot goes on measuring while it drives. Whenever it really gets faster or
+slower, it can see if the wheels did that sooner or later than foretold. If its motors answer 50 ms later than during Auto Tune, it
+knows after the first path.
 
 A small observer also estimates pushes the model does not explain, such as a sloped floor or a dragging wheel, and cancels them.
 
@@ -109,6 +118,17 @@ volts = kS * sign(v) + kV * v + kA * a
 Auto Tune fits these nine numbers, and how hard the tires can push and brake, from about 40 seconds of driving. It compares
 the bend in the measured positions over a tenth of a second with what the volts did in that time. Speeds and accelerations
 worked out from one reading to the next would be too noisy, and would make the robot look quicker than it is.
+
+**Weight on the wheels.** A wheel can only push as hard as the robot's weight presses it on the floor, and the four wheels rarely
+carry the same. A robot that speeds up leans back, so its front wheels carry less. In a frame that is twisted by as little as the
+thickness of a coin, the front left and back right wheels carry less than the other two, or the other way round. And the closer a
+push comes to what a tire can hold, the more of it is lost to slipping. The first real robot that Lodestar drove turned by about 4
+degrees at every start, and always to the same side. Two wheels that carry less do just that.
+
+Lodestar knows what each wheel carries at the moment, and so how much of its push will arrive. It gives the wheels that carry more a
+bigger share, and steers against the turn before there is one. Three numbers describe how a robot stands on its wheels. Auto Tune
+measures them, and the robot goes on learning them whenever it speeds up or brakes. In simulation, a robot with a twisted frame
+turns by 0.2 degrees when it starts, instead of 1.
 
 **Before the path.** Going backward from the end, Lodestar works out the fastest speed at every inch from which the robot can
 still slow down for everything ahead. The limits are each wheel's voltage and grip, not one top speed for the whole robot.
@@ -132,15 +152,19 @@ So the robot is always as fast as its wheels allow, and steering never has to co
 **Closing an error.** Close to the line, the correction is proportional. Far away, it is the highest speed from which the
 robot can still stop on the line, `v = sqrt(2 a d)`. That is why big corrections do not overshoot.
 
-**Turning on the spot, and driving straight to a place.** There is no path here, only a goal. The robot speeds up until it has to brake.
-From then on it brakes just as hard as it takes to stop exactly there, `a = v² / 2d`, worked out again on every loop. If it has to
-drive and turn, it splits the grip of its tires so that it is done with both at the same time. A quarter turn takes 0.6 seconds in
-simulation and goes 0.1 degrees too far.
+**Turning on the spot, and driving straight to a place.** There is no path here, only a goal. The robot speeds up until it has to
+brake. From then on it brakes just as hard as it takes to stop exactly there, `a = v² / 2d`, worked out again on every loop. If it
+has to drive and turn, it splits the grip of its tires so that it is done with both at the same time. A quarter turn takes 0.7
+seconds in simulation and does not go too far.
 
 **Braking.** A motor driver in a REV hub does not brake a wheel that gets a little power in the direction it is turning
 already. The wheel just coasts. Only zero power and reverse power brake it. When a wheel needs less braking than zero power
 gives, Lodestar takes turns between coasting and braking from loop to loop, so that the average is right. The model of the
-robot knows this too, and it knows how far the battery sags under the load of the moment.
+robot knows this too.
+
+**The battery.** Its voltage drops by a volt or two whenever the robot speeds up, and comes back right after. Reading it takes 2 to
+3 milliseconds, a quarter of a fast loop. So Lodestar reads it five times a second. In between it works the voltage out from what
+all motors are told to do, and it learns how far this battery drops.
 
 **Stopping.** The motors go off as soon as the robot would roll to a stop within 0.04 inches of the right place. They come back on
 only if it rests more than 0.12 inches away, or something pushes it. That is why it stands still and quiet at the end.
@@ -150,20 +174,34 @@ watches the gyro inside the Control Hub. When the robot leans more than 3 degree
 run with a third less push until all the wheels stay on the floor. From then on, the push along each axis of the robot is one
 more limit in step 4, and the planned speeds use 70% of it. The rest is kept for corrections.
 
-**Something in the way.** A robot that pushes against a wall shakes, so its measured speed says little. What counts is whether it
-gets closer to where it is going. When it has not for a second, it gives up that drive, and the autonomous goes on. At the end of a
-path it has 0.6 seconds to get exact, and more only while it still gets closer.
+**Something in the way.** A path can run an inch too close to a wall. A robot that pushes against the wall with all its strength
+rubs along it so hard that it gets stuck. So when its wheels push in vain for a moment, it only leans on the wall, with 15% of its
+strength, and uses the rest to slide along. If it does not get closer to its goal for a second, it gives up that drive, and the
+autonomous goes on. At the end of a path it has 0.6 seconds to get exact, and more only while it still gets closer.
 
-**Floors differ.** When the robot takes off, its wheels push about as hard as the tires can. Lodestar compares how quickly it really
-gains speed with what Auto Tune measured. So it knows how much grip this floor has before it brakes for the first time. On a
-slippery floor it plans with less, brakes earlier and corrects more gently. With a third of the usual grip, the simulated robot stops
-0.1 inches past its goal. If it did not know, it would slide 1.5. A robot that touches a wall is slow for another reason, so what
-happens there does not count.
+**Pushed away.** A robot that was pushed off its path comes back with 40% of its strength. With the rest it goes on along the path,
+so the push costs little time.
+
+**Floors differ.** When the robot takes off, its wheels push about as hard as the tires can. Lodestar follows 13 imaginary robots at
+the same time, each on another floor, from very slippery to the one where the robot was tuned. The one that moves most like the real
+robot tells how much grip this floor has. That takes about a tenth of a second, so the robot knows it long before it has to brake.
+On a slippery floor it plans with less, brakes earlier and corrects more gently. With a third of the usual grip, the simulated robot
+stops 0.1 inches past its goal. If it did not know, it would slide 1.5.
+
+A robot that pushes into a wall, slides along one or bounces off it does not gain speed as it should, either. So only the direction
+counts in which it really gets faster, and only once it is farther than it was before.
+
+**Shaking.** A robot that corrects itself more firmly than it can react does too much, has to go back, does too much again, and so
+it shakes. Lodestar knows its delay and corrects as firmly as that allows. For everything else, such as a loose odometry wheel, it
+watches its own motors. When they go back and forth with more than half their strength, six times in a row and more than three times
+a second, it corrects a fifth more gently, and again while that goes on. After about half a minute without shaking it is back to
+normal.
 
 ## Mechanisms
 
 Lifts, arms and turrets use the same idea: a measured model with gravity, a smooth plan that respects top speed and
-acceleration, feedforward from the model, and a spring and damper whose stiffness follows from the measured delay. An arm's
+acceleration, feedforward from the model, and a spring and damper whose stiffness follows from the measured delay. Like the drive, they
+correct more gently when the loops of a program are slow. An arm's
 gravity term changes with the cosine of its angle. A flywheel uses a speed observer, because the hub reports motor speed in
 coarse steps.
 
@@ -195,7 +233,8 @@ robot does not do.
 - **A hit.** No motor can change the speed of a robot by 22 inches per second within a twentieth of a second. Something else did.
 - **Shaking.** The robot swings, and its motors swing at the same rate. If only the robot swings, it is rocking or driving a curve.
 - **A weak drive wheel.** All four wheels move the robot together. Which one does less? A least-squares fit finds how hard each one
-  pushed, from the power that each got and how the robot gained speed with it.
+  pushed, from the power that each got and how the robot gained speed with it. If two wheels across from each other push less, the
+  frame is twisted.
 - **Slow loops.** Each loop is timed in parts, so the page can name the part that took long, and the command that ran then.
 - **One trouble explains another.** After a hit, the robot is off its path and arrives late. Then the page only tells you about the
   hit.
@@ -216,6 +255,9 @@ a point replaces those few characters and nothing else. The times come from the 
 | `path/PathBuilder.java` | Rounded corners, and stops where a path turns back |
 | `control/MotionObserver.java`, `AxisFilter.java`, `RockFinder.java` | Prediction, disturbances and rocking |
 | `control/MotorDriver.java`, `BatteryModel.java` | What a hub motor and the battery really do |
+| `control/WheelLoads.java`, `LoadFinder.java` | How much weight each wheel carries, and how late the wheels react |
+| `control/FloorFinder.java`, `BounceFinder.java` | How much grip the floor has |
+| `control/ShakeFinder.java` | When the robot shakes |
 | `localization/PoseEstimator.java` | The Kalman filter for the position |
 | `localization/WheelOdometry.java`, `HeadingFilter.java` | Two or three wheels, and one of them failing |
 | `localization/SafeOdometry.java`, `JumpCheck.java` | Failed readings |

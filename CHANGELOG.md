@@ -3,6 +3,41 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.6.0, December 23, 2026
+
+The first real robot recorded its whole first evening. This version is what those recordings taught us. The numbers below come from
+the simulator.
+
+- **It stays closer to its path.** On a match day the furthest point of a drive is 0.11 inches off on average, instead of 0.15. For
+  a tall robot that rocks it is 0.13 instead of 0.18. The motors run more smoothly at the same time.
+  [All numbers](docs/comparison.md).
+- **It starts straight.** Many robots turn a little whenever they start hard, always to the same side, because two of their wheels
+  carry less weight than the others. Lodestar now knows what each wheel carries and steers against the turn before there is one. It
+  was 1 degree, and is 0.2 now. The page of the run says which wheels it is, and here is
+  [how to mend it](docs/tuning.md#if-it-says-that-two-wheels-carry-less-weight).
+- **Slow programs drive well, too.** With 25 loops a second or fewer, the robot shook and gave up 1 of 3 drives. Lifts, arms,
+  turrets and flywheels could shake as well. Now all of them stay calm down to 12 loops a second.
+- **Loops are faster.** The computing takes half the time, the battery is read five times a second, and a motor only gets a new
+  command when that changes something.
+- **It no longer needs help against shaking.** The robot learns while it drives how late its motors react. If it shakes all the
+  same, it notices that after a moment and corrects more gently. The page of the run then says which number would suit it.
+- **A path may run an inch too close to a wall.** The robot leans on the wall gently and slides along. Before, it got stuck and gave
+  up.
+- **It judges the floor better.** It knows a slippery floor within a tenth of a second. It no longer takes a wall that it pushes
+  into, slides along or bounces off for one.
+- **`goTo` and `turnTo` stop closer to the place,** 0.07 inches off on average instead of 0.12.
+- **Launchers keep their speed while the robot drives.** A wheel at 3150 RPM stays within 3 RPM on average, instead of 11. Light
+  wheels no longer shoot hundreds of RPM past their speed when they start.
+- **It brakes in one go.** Before, the end of a path could feel like braking twice. And when the battery cannot do everything at
+  once, slowing down now comes first, so that a turn does not go too far.
+- **A gyro that calibrated wrong is found at shorter stops.** Several short ones count together.
+- **The simulator is closer to a real robot.** Walls push on the corners of the robot and turn it, and its Pinpoint is as quick and
+  as exact as a real one.
+
+Your tuning still works. When you have a minute, run **Lodestar 1: Auto Tune** once more, because it now also measures the weight on
+the wheels, how well they hold and how far the battery drops. If `tuning().responsiveness` is in your `Robot.java`, take it out: 1.0
+corrects more firmly than before, about as 1.6 did.
+
 ## 0.5.0, December 23, 2026
 
 After a run you can see what the robot did, and read what went wrong.

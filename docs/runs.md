@@ -37,7 +37,7 @@ somewhere else. So also look at the robot itself. In the simulator, a gray line 
 | Trouble | For example |
 |---|---|
 | It lost track of where it is | A plug of the odometry is loose, or somebody touched the robot while its gyro calibrated |
-| It did not drive as it should | Another robot hit it, a wall was in its way, a path began somewhere else than where the robot was, the floor is slippery, one drive wheel pushes less than the others, two of them carry too little weight, or the robot shakes |
+| It did not drive as it should | Another robot hit it, a wall was in its way, a path began somewhere else than where the robot was, the floor is slippery, one drive wheel pushes less than the others, two of them carry too little weight, the motors react later than in Auto Tune, or the robot shakes |
 | A mechanism did not do its job | The launcher never got to its speed, the arm is blocked, an encoder does not count, or a lift shakes |
 | The program was held up | A wait ended only because its time was up, the 30 seconds were over too early, or some code takes so long that the robot cannot steer meanwhile |
 | The battery is weak | It dropped below 9 volts |
@@ -58,7 +58,9 @@ We broke simulated robots in about 30 ways to test this. After a good run it say
 | `distanceLeft`, `targetSpeed` | How far to the end of the path, and the fastest that it should go at this point |
 | `pathSeconds` | How long the whole path should take |
 | `floorGrip` | The grip of this floor. 1 is as good as where the robot was tuned |
-| `twist` | How unevenly the robot stands on its wheels. Above 0 the front left and back right ones carry less weight than the other two, below 0 they carry more. From 0.04 on it is worth mending |
+| `twist` | How unevenly the robot stands on its wheels. Above 0 the front left and back right ones carry less weight than the other two, below 0 they carry more. From 0.1 on it is worth mending |
+| `reactionMs` | How many milliseconds a command takes until it reaches the wheels, as far as the robot has learned by now |
+| `responsiveness` | How firmly the robot corrects itself. It gets smaller when the robot shakes |
 | `frontLeft` to `backRight` | The power of the drive motors, from -1 to 1 |
 | `volts` | The battery |
 | `odometryRead` | 0 where a reading of the odometry failed |

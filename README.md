@@ -20,11 +20,11 @@ drives the paths you write.
   fix, such as a loose plug, a weak wheel or an arm that is blocked
 - **A simulator**: run your real autonomous on your laptop, with no robot. Change your code, press Init, and it drives the new one
 - **A check before every match**: the screen says READY only once the gyro has calibrated with nobody touching the robot
-- **It copes with trouble**: a slippery floor, a Pinpoint that loses power for a moment, an odometry wheel that jams, a gyro that
-  creeps. The Driver Station says what to check
+- **It copes with trouble**: a slippery floor, a wall that is closer than you thought, a twisted frame, a Pinpoint that loses power
+  for a moment, an odometry wheel that jams, a gyro that creeps. The Driver Station or the page of the run says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.5.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
+> **Status: 0.6.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
 > autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
@@ -115,8 +115,8 @@ it opens there by itself and says [what went wrong](docs/runs.md).
 ## How well does it follow?
 
 The benchmark drives Lodestar and the real Pedro Pathing 3.0.2 code in the same simulated robot, each tuned by
-its own tuner. Lodestar stays about 3 times closer to the path. It arrives 1% later on a normal day and 7% sooner on
-a rough one. This is simulation, not a real field. [Method, all results and limits](docs/comparison.md).
+its own tuner. Lodestar stays about 3.5 times closer to the path. It arrives at the same time on a normal day and 10%
+sooner on a rough one. This is simulation, not a real field. [Method, all results and limits](docs/comparison.md).
 
 ![How far each library strays from its path in five kinds of conditions](benchmarks/results/off-the-path.svg)
 

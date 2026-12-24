@@ -40,7 +40,8 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 
 | The robot | Try |
 |---|---|
-| shakes or buzzes on the path or at the end | Check for a loose odometry wheel and run Auto Tune again. If it still shakes, `tuning().responsiveness = 0.7`. |
+| shakes or buzzes on the path or at the end | Check for a loose odometry wheel and run Auto Tune again. Lodestar notices most shaking and corrects more gently after a moment. The [page of that run](runs.md) then says which `tuning().responsiveness` to write in `Robot.java`. |
+| turns a little to the same side whenever it starts hard | Two of its wheels carry less weight. [What to do](tuning.md#if-it-says-that-two-wheels-carry-less-weight). |
 | stops in the middle of a path, and the Driver Station says that the odometry stopped sending readings | A cable came loose. Push in the plugs of the Pinpoint, or of the odometry wheels, and secure them with tape or a zip tie. |
 | stops for a moment, drives on, and the Driver Station says that the Pinpoint lost its power | Its plug is loose. Lodestar has set the Pinpoint up again, but the robot may be a few inches off. Push the plug in, and secure it with tape or a zip tie. |
 | makes the gamepad buzz three times while you drive | The odometry has stopped sending readings. The sticks still work, so finish the match. Then do what the Driver Station says. |
