@@ -28,7 +28,8 @@ public class TunePedro extends LinearOpMode {
             robot.drive.setPose(Pose.ZERO);
             while (opModeInInit()) {
                 boolean ready = robot.loopBeforeStart(true);
-                telemetry.addLine("Put the robot in the middle of a clear area 4 tiles by 4 tiles.");
+                telemetry.addLine("Put the robot in the middle of a clear strip, 4 tiles long and 2 tiles wide. It has to look along"
+                        + " the strip.");
                 telemetry.addLine("It will drive by itself for two minutes, often at full power. Press STOP to end it at any time.");
                 if (robot.tuning().hardestPush() < 1000) {
                     telemetry.addLine("Careful: this robot can lift its wheels, and this tuner drives and brakes as hard as it can.");

@@ -8,34 +8,34 @@
 <text x="139.6" y="76.5" font-size="13" fill="#191919" text-anchor="start">Pedro Pathing 3.0.2, best settings we found</text>
 <line x1="168.0" y1="94" x2="168.0" y2="374.0" stroke="#b8b8b8"/>
 <text x="168.0" y="391.0" font-size="12" fill="#666666" text-anchor="middle">0.0</text>
-<line x1="371.3" y1="94" x2="371.3" y2="374.0" stroke="#e8e8e8"/>
-<text x="371.3" y="391.0" font-size="12" fill="#666666" text-anchor="middle">0.5</text>
-<line x1="574.7" y1="94" x2="574.7" y2="374.0" stroke="#e8e8e8"/>
-<text x="574.7" y="391.0" font-size="12" fill="#666666" text-anchor="middle">1.0</text>
+<line x1="378.6" y1="94" x2="378.6" y2="374.0" stroke="#e8e8e8"/>
+<text x="378.6" y="391.0" font-size="12" fill="#666666" text-anchor="middle">0.5</text>
+<line x1="589.2" y1="94" x2="589.2" y2="374.0" stroke="#e8e8e8"/>
+<text x="589.2" y="391.0" font-size="12" fill="#666666" text-anchor="middle">1.0</text>
 <text x="740.0" y="391.0" font-size="12" fill="#666666" text-anchor="end">inches</text>
 <text x="156.0" y="125.0" font-size="13" fill="#191919" text-anchor="end">As it was tuned</text>
-<path d="M168 104.0h27.5a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-27.5z" fill="#257de0"/>
-<text x="206.5" y="116.0" font-size="12" fill="#191919" text-anchor="start">0.08</text>
-<path d="M168 121.0h59.6a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-59.6z" fill="#f47230"/>
-<text x="238.6" y="133.0" font-size="12" fill="#191919" text-anchor="start">0.16</text>
+<path d="M168 104.0h26.9a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-26.9z" fill="#257de0"/>
+<text x="205.9" y="116.0" font-size="12" fill="#191919" text-anchor="start">0.07</text>
+<path d="M168 121.0h57.6a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-57.6z" fill="#f47230"/>
+<text x="236.6" y="133.0" font-size="12" fill="#191919" text-anchor="start">0.15</text>
 <text x="156.0" y="181.0" font-size="13" fill="#191919" text-anchor="end">Normal match day</text>
-<path d="M168 160.0h29.5a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-29.5z" fill="#257de0"/>
-<text x="208.5" y="172.0" font-size="12" fill="#191919" text-anchor="start">0.08</text>
-<path d="M168 177.0h121.0a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-121.0z" fill="#f47230"/>
-<text x="300.0" y="189.0" font-size="12" fill="#191919" text-anchor="start">0.31</text>
+<path d="M168 160.0h30.9a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-30.9z" fill="#257de0"/>
+<text x="209.9" y="172.0" font-size="12" fill="#191919" text-anchor="start">0.08</text>
+<path d="M168 177.0h114.6a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-114.6z" fill="#f47230"/>
+<text x="293.6" y="189.0" font-size="12" fill="#191919" text-anchor="start">0.28</text>
 <text x="156.0" y="237.0" font-size="13" fill="#191919" text-anchor="end">Shoved on the way</text>
-<path d="M168 216.0h38.7a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-38.7z" fill="#257de0"/>
-<text x="217.7" y="228.0" font-size="12" fill="#191919" text-anchor="start">0.11</text>
-<path d="M168 233.0h129.6a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-129.6z" fill="#f47230"/>
-<text x="308.6" y="245.0" font-size="12" fill="#191919" text-anchor="start">0.33</text>
+<path d="M168 216.0h41.0a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-41.0z" fill="#257de0"/>
+<text x="220.0" y="228.0" font-size="12" fill="#191919" text-anchor="start">0.11</text>
+<path d="M168 233.0h117.4a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-117.4z" fill="#f47230"/>
+<text x="296.4" y="245.0" font-size="12" fill="#191919" text-anchor="start">0.29</text>
 <text x="156.0" y="293.0" font-size="13" fill="#191919" text-anchor="end">Rough day</text>
-<path d="M168 272.0h23.4a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-23.4z" fill="#257de0"/>
-<text x="202.4" y="284.0" font-size="12" fill="#191919" text-anchor="start">0.07</text>
+<path d="M168 272.0h24.1a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-24.1z" fill="#257de0"/>
+<text x="203.1" y="284.0" font-size="12" fill="#191919" text-anchor="start">0.07</text>
 <path d="M168 289.0h504.0a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-504.0z" fill="#f47230"/>
-<text x="683.0" y="301.0" font-size="12" fill="#191919" text-anchor="start">1.25</text>
+<text x="683.0" y="301.0" font-size="12" fill="#191919" text-anchor="start">1.21</text>
 <text x="156.0" y="349.0" font-size="13" fill="#191919" text-anchor="end">Tall robot that rocks</text>
-<path d="M168 328.0h23.0a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-23.0z" fill="#257de0"/>
-<text x="202.0" y="340.0" font-size="12" fill="#191919" text-anchor="start">0.07</text>
-<path d="M168 345.0h48.2a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-48.2z" fill="#f47230"/>
-<text x="227.2" y="357.0" font-size="12" fill="#191919" text-anchor="start">0.13</text>
+<path d="M168 328.0h24.1a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-24.1z" fill="#257de0"/>
+<text x="203.1" y="340.0" font-size="12" fill="#191919" text-anchor="start">0.07</text>
+<path d="M168 345.0h60.2a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-60.2z" fill="#f47230"/>
+<text x="239.2" y="357.0" font-size="12" fill="#191919" text-anchor="start">0.15</text>
 </svg>

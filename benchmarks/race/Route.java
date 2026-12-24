@@ -20,9 +20,9 @@ public final class Route {
                 new double[] {30, -46, 8, -46}, new double[] {-16, -46}, new double[] {-35, -46, -35, -57});
     }
 
-    /** Around a sharp bend, 57 inches. */
+    /** Around a sharp bend, 57 inches. On a BIOBUZZ field it goes around the corner of the HIVE frame. */
     public static Route tightCurve() {
-        return of("Tight curve", Pose.of(-30, 0, 0), 0, new double[] {10, 0, 10, 30});
+        return of("Tight curve", Pose.of(0, -47, 180), 180, new double[] {-40, -47, -40, -17});
     }
 
     /** Half the way across an 18 inch robot, from corner to corner, and a little more. */

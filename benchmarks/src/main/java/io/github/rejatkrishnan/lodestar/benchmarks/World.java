@@ -23,8 +23,8 @@ final class World {
 
     final SimConfig config = new SimConfig();
     final SimHardware hardware;
-    /** Whether something bumps into the robot on the way. */
-    final boolean pushed;
+    /** Which way something shoves the robot on its way: 1 to the left, -1 to the right, and 0 if nothing does. */
+    final int shove;
 
     private final Random random;
     private double loop = 0.010, jitter = 0;
@@ -41,7 +41,7 @@ final class World {
     private World(Kind kind, boolean tall, long day) {
         random = new Random(day * 7919 + 13);
         if (tall) makeTall();
-        pushed = kind == Kind.PUSHED;
+        shove = kind != Kind.PUSHED ? 0 : day % 2 == 0 ? 1 : -1;
         if (kind != Kind.AS_TUNED) {
             boolean rough = kind == Kind.ROUGH_DAY;
             config.batteryVolts = rough ? between(11.4, 12.4) : between(12.0, 13.6);

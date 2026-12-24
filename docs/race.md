@@ -8,7 +8,8 @@ closer to the line and who arrived sooner. Both together take about ten minutes.
 
 - The robot has been tuned with **Lodestar 1: Auto Tune**, and **Lodestar 3: Test Path** drives well. You need Lodestar 0.7.0 or
   newer.
-- You have a clear area of 4 by 4 tiles, and a charged battery.
+- You have a clear strip of the floor, 4 tiles long and 2 tiles wide, and a charged battery. On a complete BIOBUZZ field, that is
+  beside the HIVE.
 - **Is your robot tall?** Pedro Pathing's tuner drives and brakes as hard as the motors can. If Auto Tune told you that the wheels
   leave the floor, the first program says so again. Stay close to the STOP button, or skip it.
 
@@ -32,13 +33,20 @@ Start. There is nothing to tune there.
 
 ## Drive it
 
-**1. Race 1: Tune Pedro Pathing.** Put the robot in the middle of the clear area. Press INIT, wait for READY, and press START. The
-robot drives for two minutes. Before each of Pedro's measurements, Lodestar drives it to where there is room for the next one.
+**1. Race 1: Tune Pedro Pathing.** Put the robot in the middle of the strip, so that it looks along it. On a BIOBUZZ field, leave a
+good foot between the robot and the frame of the HIVE. Press INIT, wait for READY, and press START. The robot drives for two minutes.
+Before each of Pedro's measurements, Lodestar drives it to where there is room for the next one.
 
-**2. Race 2: BIOBUZZ path**, or **Race 2: Tight curve**. After INIT it says how much room it needs on each side. On a BIOBUZZ field,
-the first one starts where a red robot launches on the audience side: x 44, y -12.75, with its back to the audience. Put a piece of
-tape beside one corner of the robot, and press START. Each of them drives five times. Lodestar drives the robot back to the start
-each time, whoever drove there.
+**2. Race 2: BIOBUZZ path**, or **Race 2: Tight curve**. After INIT it says how much room it needs on each side. Any clear floor will
+do. On a BIOBUZZ field, both start with the back of the robot to the audience:
+
+| | The middle of the robot is |
+|---|---|
+| BIOBUZZ path | where a red robot launches: x 44, y -12.75 |
+| Tight curve | on the crossing of the seams between HIVE and red wall: x 0, y -47 |
+
+Put a piece of tape beside one corner of the robot, and press START. Each of them drives five times. Lodestar drives the robot back
+to the start each time, whoever drove there.
 
 The robot should come back to the tape every time. If it does not, its odometry wheels slip or are not set up well. Then the numbers
 do not say who is better. See [Tuning](tuning.md).
@@ -49,9 +57,9 @@ The Driver Station shows something like this. These numbers are from the simulat
 
 ```
 DONE. This is the average of each one's 5 drives:
-Lodestar: 0.09 in off the path, 0.08 in past the end, stops 0.07 in from it, 3.04 s
-Pedro Pathing: 1.20 in off the path, 0.09 in past the end, stops 0.23 in from it, 3.07 s
-Pedro Pathing, braking harder: 0.86 in off the path, 0.30 in past the end, stops 0.21 in from it, 3.00 s
+Lodestar: 0.08 in off the path, 0.08 in past the end, stops 0.09 in from it, 3.03 s
+Pedro Pathing: 1.02 in off the path, 0.09 in past the end, stops 0.20 in from it, 3.07 s
+Pedro Pathing, braking harder: 0.86 in off the path, 0.15 in past the end, stops 0.17 in from it, 3.01 s
 ```
 
 **Off the path** is the furthest that the robot strayed from the line in each drive. **Past the end** is how far it slid beyond the
@@ -68,7 +76,7 @@ was better. The first real numbers matter more than all of our simulations.
 - **Both run their own code**, on the same robot, with the same wheels, motors, odometry and battery. Lodestar only passes on the
   numbers that Pedro Pathing wants to give the motors.
 - **Pedro Pathing is tuned by its own tuner**, a copy from its Quickstart. It races twice: once as the tuner leaves it, and once with
-  the braking that was best for it in our simulations (`maxBrakingPower` 1 and `brakeAggression` 1.5).
+  the braking that was best for it in our simulations (`maxBrakingPower` 0.7 and `brakeAggression` 1.5).
 - **They take turns.** Every other round goes in the opposite order, so a battery that gets weaker is the same for everybody.
 - **Both are measured in the same way.** A robot has arrived when it is within 1 inch and 2 degrees of the end and slower than
   2 inches per second, and stays so for a quarter of a second. A drive that takes more than 8 seconds or strays more than 18 inches

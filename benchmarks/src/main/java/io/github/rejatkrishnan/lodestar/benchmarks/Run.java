@@ -57,10 +57,10 @@ final class Run {
         Pose p = world.truePose();
         double speed = world.hardware.sim.trueVelocity().speed();
         along = path.closest(p.x, p.y, along, at);
-        if (world.pushed && !bumped && along > 0.4 * path.length()) {
+        if (world.shove != 0 && !bumped && along > 0.4 * path.length()) {
             bumped = true;
             bumpedAt = t;
-            world.hardware.sim.bump(-at.ty * PUSH, at.tx * PUSH, 0.6);
+            world.hardware.sim.bump(-at.ty * PUSH * world.shove, at.tx * PUSH * world.shove, 0.6 * world.shove);
         }
         double off = (p.x - at.x) * -at.ty + (p.y - at.y) * at.tx;
         if (bumped) afterPush.add(new double[] {t - bumpedAt, Math.abs(off)});

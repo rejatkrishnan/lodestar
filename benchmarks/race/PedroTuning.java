@@ -53,7 +53,8 @@ public final class PedroTuning {
 
     /**
      * Runs the tuner on a robot that has been tuned with Lodestar. Between the steps, Lodestar drives the robot to where the next one
-     * has enough room, so that nobody has to carry it. In all it needs 8 by 8 feet, and it has to stand in the middle at first.
+     * has enough room, so that nobody has to carry it. In all it needs 8 by 4 feet. At first it has to stand in the middle and look
+     * along the longer side.
      *
      * @param pass lets time pass, once per loop
      * @param stopped says when somebody has pressed STOP
@@ -88,11 +89,14 @@ public final class PedroTuning {
         });
     }
 
-    /** Where each step begins. The longest ones drive 48 inches at full power, ahead or to the left, and then roll on. */
+    /**
+     * Where each step begins. The longest ones drive 48 inches at full power, ahead or to the left, and then roll on. For those that
+     * go to the left the robot turns first, so all of them go the same way over the floor.
+     */
     private static Pose startOf(String step) {
         if (step.startsWith("Heading")) return Pose.ZERO;
         double before = step.endsWith("Braking") ? 25 : 30; // these two also come back, and roll on behind their start
-        return step.contains("Strafe") ? Pose.of(0, -before, 0) : Pose.of(-before, 0, 0);
+        return Pose.of(-before, 0, step.contains("Strafe") ? -90 : 0);
     }
 
     public Map<String, Double> numbers() {
