@@ -97,6 +97,23 @@ public class WallTest {
         }
     }
 
+    /** Many programs end a path just inside a wall, to be sure that the robot touches it. Its wheels then push in vain for a while. */
+    @Test
+    public void doesNotTakeAWallForASlipperyFloor() {
+        for (double speed : new double[] {5, 8, 12, 40}) {
+            for (int day = 1; day <= 6; day++) {
+                begin(day);
+                hardware.sim.config.rockShare = day % 2 == 0 ? 1.4 : 0; // as a tall robot does
+                Path in = Path.from(START).lineTo(62, -30).lineTo(WALL - WIDE / 2 + 2, -10).maxSpeed(speed).build();
+                robot.run(robot.drive.follow(in));
+                double until = hardware.sim.seconds() + 3 + 8 / speed;
+                while (hardware.sim.seconds() < until) step();
+                run("back out", robot.drive.goTo(40, 0, 90));
+                assertEquals("at " + speed + " in/s into the wall, day " + day, 1, robot.drive.follower().floorGrip(), 0.1);
+            }
+        }
+    }
+
     /** Whoever is hit has to fight back with all its strength. That is no wall. */
     @Test
     public void fightsBackWhenItIsHit() {

@@ -58,9 +58,6 @@ public final class MotionObserver {
      */
     private static final double TURNS = 0.3, ACROSS = 4, BENDS = 0.3;
 
-    /** A robot that pushes and does not get faster than this, in in/s, may stand at a wall. */
-    private static final double MOVES = 4;
-
     /**
      * A robot that loses so much speed, in in/s, while its wheels push ahead with more than this share of the grip has hit something.
      * It says nothing about the floor until it has stopped pushing hard for so many seconds.
@@ -217,7 +214,7 @@ public final class MotionObserver {
         fastest = ahead && along > 0 && use > PUSHES ? Math.max(fastest, speed) : 0;
         if (fx.hit || fy.hit || speed < fastest - LOST) blockedFor = BLOCKED;
         else if (use < HARD) blockedFor = Math.max(0, blockedFor - dt);
-        floors.listen(measuredX, measuredY, x, y, use, c, s, dt, fx.rocks, fy.rocks, ahead && blockedFor == 0, speed > MOVES);
+        floors.listen(measuredX, measuredY, x, y, use, c, s, dt, fx.rocks, fy.rocks, ahead && blockedFor == 0);
         loads.floor = floors.grip();
     }
 
