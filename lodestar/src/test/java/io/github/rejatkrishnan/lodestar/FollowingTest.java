@@ -56,13 +56,21 @@ public class FollowingTest {
         assertEquals(0, hardware.sim.truePose().headingErrorDegrees(sCurve().end()), 2);
     }
 
-    /** A program that also works with a camera may only do 17 to 20 loops a second. The robot neither shakes then nor gives up. */
+    /**
+     * A program that also works with a camera may only do 17 to 20 loops a second. The robot neither shakes then nor gives up, also when
+     * its loops were quick before it began to drive.
+     */
     @Test
     public void drivesCalmlyWithSlowLoops() {
-        for (int day = 1; day <= 6; day++) {
+        for (int day = 1; day <= 12; day++) {
             Random r = new Random(day);
             double loop = day % 2 == 0 ? 0.05 : 0.06;
             begin(new SimConfig(), sCurve().start(), false);
+            for (int i = 0; i < (day > 6 ? 40 : 0); i++) {
+                robot.loop();
+                hardware.advance(0.01);
+            }
+            double began = hardware.sim.seconds();
             Command drive = robot.drive.follow(sCurve());
             robot.run(drive);
             double changes = 0;
@@ -75,7 +83,7 @@ public class FollowingTest {
                     before[i] = powers[i];
                 }
                 hardware.advance(loop * between(r, 0.8, 1.2));
-                assertTrue("took too long", hardware.sim.seconds() < 4);
+                assertTrue("took too long", hardware.sim.seconds() - began < 4);
             }
             assertFalse("gave up", robot.drive.follower().gaveUp());
             assertTrue("its powers changed by " + changes, changes < 16); // half of what a robot does that shakes
@@ -219,9 +227,10 @@ public class FollowingTest {
         assertEquals(0, hardware.sim.truePose().x, 0.4);
         assertEquals(42, hardware.sim.truePose().y, 0.4);
 
-        // A camera is saved as seen from the point it turns around, so it stays right if that line changes.
+        // A camera is saved as seen from the point it turns around, so it stays right if that line changes. That point is a little ahead
+        // of the middle of its wheels, because more of its weight is on the front ones.
         robot.saveCamera("camera", CameraMount.at(7, 1, 9));
-        assertEquals(9, robot.calibration().cameras.get("camera").forward, 0.1);
+        assertEquals(8.9, robot.calibration().cameras.get("camera").forward, 0.1);
         assertEquals(1, robot.calibration().cameras.get("camera").left, 0.1);
     }
 
@@ -253,6 +262,32 @@ public class FollowingTest {
             }
             assertTrue("slid " + past + " in past the end", past < 0.4);
             assertEquals(share, robot.drive.follower().floorGrip(), 0.2);
+        }
+    }
+
+    /**
+     * Some programs only know where the robot starts once a driver has chosen the alliance. Then its position jumps. That looked as if a
+     * wall had thrown it back. So until it was farther than before, it took every floor for the usual one, and slid 10 inches too far.
+     */
+    @Test
+    public void feelsTheFloorAfterItsPositionWasCorrected() {
+        for (double share : new double[] {0.33, 0.5}) {
+            SimConfig c = new SimConfig();
+            c.grip *= share;
+            Pose start = Pose.of(0, -50, 90);
+            begin(c, start, false);
+            robot.drive.setPose(Pose.of(0, 0, 90));
+            while (!robot.loopBeforeStart(true)) hardware.advance(0.012);
+            robot.drive.setPose(start);
+            robot.started(true);
+            robot.run(robot.drive.follow(Path.from(start).lineTo(0, 20).build()));
+            double past = 0;
+            for (double began = hardware.sim.seconds(); hardware.sim.seconds() - began < 5; ) {
+                robot.loop();
+                hardware.advance(0.012);
+                past = Math.max(past, hardware.sim.truePose().y - 20);
+            }
+            assertTrue("slid " + past + " in past the end with " + share + " of the grip", past < 0.4);
         }
     }
 
@@ -294,6 +329,43 @@ public class FollowingTest {
         }
         // About 1 in 500 robots takes off without noticing.
         assertTrue(slid.toString(), slides <= 1);
+    }
+
+    /** Bends are the hardest part of a path: the wheels have to steer, turn and speed up the robot at once. */
+    @Test
+    public void staysOnItsPathOnEveryFloor() {
+        Path swings = Path.from(-40, -20, 0).curveTo(0, -20, 0, 0).curveTo(0, 20, 40, 20).turnTo(120).build();
+        Path strafes = Path.from(-30, -10, 90).lineTo(0, -10).curveTo(20, -10, 20, 15).lineTo(20, 40).turnTo(0).build();
+        double sum = 0, worst = 0;
+        int drives = 0;
+        String which = "";
+        for (int kind = 0; kind < 7; kind++) {
+            for (double twist : new double[] {-0.3, 0, 0.3}) {
+                SimConfig c = body(kind);
+                c.twistedFrame = twist;
+                RobotCalibration tuned = TestRobot.tune(new TestRobot(false, false), new SimHardware(c, 1)).result();
+                double usual = c.grip;
+                for (double share : new double[] {0.7, 0.85, 1}) {
+                    c.grip = share * usual;
+                    for (Path path : new Path[] {swings, strafes}) {
+                        hardware = new SimHardware(c, 3 + drives);
+                        hardware.saveCalibration(tuned);
+                        hardware.place(path.start());
+                        robot = new TestRobot(false, false);
+                        robot.connect(hardware);
+                        while (!robot.loopBeforeStart(true)) hardware.advance(0.012);
+                        robot.drive.setPose(path.start());
+                        double off = follow(path);
+                        sum += off;
+                        drives++;
+                        if (off > worst) which = "robot " + kind + ", twisted by " + twist + ", with " + share + " of the grip";
+                        worst = Math.max(worst, off);
+                    }
+                }
+            }
+        }
+        assertTrue("on average " + sum / drives + " in off", sum / drives < 0.15);
+        assertTrue(worst + " in off: " + which, worst < 1.5);
     }
 
     private static SimConfig body(int kind) {

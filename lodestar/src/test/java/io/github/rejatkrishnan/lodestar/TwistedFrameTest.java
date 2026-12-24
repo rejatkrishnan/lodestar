@@ -27,7 +27,6 @@ public class TwistedFrameTest {
         SimConfig body = new SimConfig();
         body.mass = 11;
         body.inertia = 0.3;
-        body.wheelInertia = 0.001;
         body.halfWheelbase = 0.12;
         body.comHeight = 0.18;
         body.twistedFrame = twist;

@@ -12,11 +12,30 @@ public final class DriveModel {
     /** Volts to overcome friction. */
     public final double kSx, kSy, kSw;
 
+    /**
+     * Volts that hold a wheel back whenever it moves to the side, even a little and while it rolls ahead. Its rollers only turn then,
+     * and they don't turn easily. When the robot turns, its front moves to one side and its back to the other.
+     */
+    final double rollers;
+
+    /** The front wheels are about so many inches in front of the middle, and the back ones as many behind it. */
+    final double reach;
+
+    /** Volts that hold the robot back when it turns, besides its rollers, because it twists its wheels on the floor. */
+    final double scrubs;
+
     /** Volts per (inch/second), or per (radian/second) for turning. */
     public final double kVx, kVy, kVw;
 
     /** Volts per (inch/second^2), or per (radian/second^2) for turning. */
     public final double kAx, kAy, kAw;
+
+    /**
+     * Volts per (inch/second^2) that a motor needs to speed up itself and its wheel, besides the robot. A robot that drives and turns at
+     * once needs that to follow a straight line, because each wheel changes its speed all the time. FTC motors are all alike inside and
+     * only have different gears, so this follows from how fast they turn: a slow motor has to speed up its own insides much more.
+     */
+    final double itself;
 
     /** The hardest the tires can push before they slip: in/s^2, in/s^2 and rad/s^2. */
     public final double maxAccelX, maxAccelY, maxAccelW;
@@ -78,6 +97,10 @@ public final class DriveModel {
         this.kSx = kSx;
         this.kSy = kSy;
         this.kSw = kSw;
+        rollers = Math.max(0, kSy - kSx);
+        reach = kVw / kVx / 2;
+        scrubs = Math.max(0, kSw - kSx - rollers / 2);
+        itself = 0.042 * kVx + 0.00023 / kVx;
         this.kVx = kVx;
         this.kVy = kVy;
         this.kVw = kVw;

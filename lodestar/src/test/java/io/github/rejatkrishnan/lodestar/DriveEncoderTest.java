@@ -59,7 +59,9 @@ public class DriveEncoderTest {
         double rpm = new double[] {223, 312, 435}[i % 3];
         c.freeSpeed = rpm * 2 * Math.PI / 60;
         c.stallTorque = 2.38 * 312 / rpm;
-        c.gearFriction = between(r, 0.04, 0.16) * 312 / rpm;
+        c.gearFriction = between(r, 0.07, 0.2) * 312 / rpm;
+        c.wheelInertia = 0.003 * Math.pow(312 / rpm, 2); // with a higher gear ratio, the inside of the motor turns more often
+        c.rollerDrag = between(r, 0.02, 0.1);
         c.grip = between(r, 0.7, 1);
         c.batteryVolts = between(r, 12.1, 13.8);
         c.commandDelay = between(r, 0.004, 0.03);
@@ -239,8 +241,9 @@ public class DriveEncoderTest {
             h.motorNames = names;
             Person person = new Person(h);
             for (int way = 0; way < 2; way++) {
+                TapeQuestion tape = person.next();
                 Pose from = h.truePose();
-                person.press(person.next(), "A");
+                person.press(tape, "A");
                 TapeQuestion far = person.next();
                 person.enter(far, h.truePose().distanceTo(from));
                 person.press(far, "A");

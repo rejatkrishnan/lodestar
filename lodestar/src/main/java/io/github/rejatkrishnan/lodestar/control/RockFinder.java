@@ -41,7 +41,7 @@ final class RockFinder {
 
     RockFinder() {
         for (int k = 0; k < RATES.length; k++) {
-            filters[k] = new AxisFilter(1, 8, 5000, k == 0 ? 0 : 50, 1);
+            filters[k] = new AxisFilter(1, 400, 8, 5000, k == 0 ? 0 : 50, 1);
             if (k > 0) filters[k].rocks = RATES[k];
         }
     }

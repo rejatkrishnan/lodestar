@@ -181,15 +181,16 @@ public final class MecanumSim implements Drivetrain, Clock {
             double slip = (wheel[i] * c.wheelRadius - cx) * ex - cy * ey;
             double soft = 0.03 + 0.03 * Math.abs(wheel[i] * c.wheelRadius);
             double push = c.grip * load * Math.tanh(slip / soft);
-            double rolling = cx * -ey + cy * ex;
-            double drag = -c.rollerDrag * load * Math.tanh(rolling / 0.04);
+            // The roller itself turns only as far as the wheel does not simply roll ahead.
+            double rolling = (wheel[i] * c.wheelRadius - cx) * ey + cy * ex;
+            double drag = -c.rollerDrag * load * Math.tanh(rolling / 0.06);
 
             double wx = push * ex + drag * -ey, wy = push * ey + drag * ex;
             fx += wx;
             fy += wy;
             torque += (px - c.comForward) * wy - (py - c.comLeft) * wx;
 
-            double net = drive - push * ex * c.wheelRadius;
+            double net = drive - wx * c.wheelRadius;
             double friction = c.gearFriction + c.gearLoss * Math.abs(drive);
             double next = wheel[i] + net / c.wheelInertia * STEP;
             double stop = friction / c.wheelInertia * STEP;

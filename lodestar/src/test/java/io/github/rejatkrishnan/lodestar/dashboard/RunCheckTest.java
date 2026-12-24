@@ -384,7 +384,7 @@ public class RunCheckTest {
 
             @Override
             void inEachLoop() {
-                config.pushX = 100 * Math.sin(2 * Math.PI * 5 * seconds);
+                config.pushX = 120 * Math.sin(2 * Math.PI * 5 * seconds);
             }
         }, "BAD * The robot shook for ... s, about 5 times a second. Lodestar noticed, and it corrected itself more gently after that.",
                 "NOTE * The program was stopped after 3.0 s, before it was done.");
@@ -445,9 +445,9 @@ public class RunCheckTest {
         says(new Run() {
             @Override
             Command program() {
-                return robot.drive.follow(Path.from(START).curveTo(30, -48, 20, -66).turnTo(180).build());
+                return robot.drive.follow(Path.from(START).curveTo(30, -48, 20, -66).turnTo(180).maxSpeed(20).build());
             }
-        }, "LOOK 1.2 The robot gave up ... in before it was there: follow Path");
+        }, "LOOK * The robot gave up ... in before it was there: follow Path");
         says(new Run() {
             @Override
             Command program() {

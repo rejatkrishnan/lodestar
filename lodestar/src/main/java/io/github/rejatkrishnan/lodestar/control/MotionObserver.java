@@ -53,10 +53,10 @@ public final class MotionObserver {
     private final ShakeFinder shakes = new ShakeFinder();
 
     /**
-     * The floor shows itself while the robot pushes ahead: when no more than this share of the push turns it, and when it moves across
-     * the push no faster than this, in in/s, and this share of its speed along the push.
+     * The floor shows itself while the robot pushes ahead: when it moves across the push no faster than this, in in/s, and this share of
+     * its speed along the push.
      */
-    private static final double TURNS = 0.3, ACROSS = 4, BENDS = 0.3;
+    private static final double ACROSS = 4, BENDS = 0.3;
 
     /**
      * A robot that loses so much speed, in in/s, while its wheels push ahead with more than this share of the grip has hit something.
@@ -65,6 +65,9 @@ public final class MotionObserver {
     private static final double LOST = 2, PUSHES = 0.3, HARD = 0.6, BLOCKED = 0.3;
 
     private double fastest, blockedFor;
+
+    /** False when the numbers of the robot are only a guess, see {@link PathFollower#goesByGuesses}. */
+    boolean feelsFloor = true;
 
     /**
      * What shoves a robot looks like rocking at first, but rocking goes back and forth. So when two readings in a row are off to the same
@@ -78,6 +81,26 @@ public final class MotionObserver {
 
     private double offX, offY, wasDone; // how far off the last reading was, and what the motors had done since the one before
 
+    /** A robot that is slower than this for two readings in a row stands still, in in/s and rad/s. */
+    private static final double STANDS = 1, STANDS_TURNED = 0.1;
+
+    /** Nothing pushes a robot harder than with this share of its grip. */
+    private static final double PUSHED = 0.35;
+
+    private boolean slow; // at the last reading
+
+    /**
+     * How hard something holds the robot, which is part of what seems to push it. A wall holds a robot that pushes against it. Unlike
+     * other pushes, that ends as soon as the robot stops pushing.
+     */
+    double heldX, heldY;
+
+    /**
+     * No robot gets so many inches farther than its speed says, and so many more for each second in which nobody looked. Then somebody
+     * has only corrected where it is.
+     */
+    private static final double JUMPS = 0.1, JOLTS = 10;
+
     private double seenX, seenY; // the last speed measured
     private double atX, atY; // where it was then, on the field, or NaN if nobody said
     private final BounceFinder bounces = new BounceFinder();
@@ -89,19 +112,19 @@ public final class MotionObserver {
     double nextVx, nextVy, nextW;
 
     public MotionObserver(DriveModel model) {
-        this(model, new FloorFinder(model.holds));
+        this(model, false);
     }
 
-    private MotionObserver(DriveModel model, FloorFinder floors) {
+    private MotionObserver(DriveModel model, boolean tuning) {
         this.model = model;
-        this.floors = floors;
         loads = new WheelLoads(model);
+        floors = new FloorFinder(loads, model.holds, tuning);
         loadFinder = new LoadFinder(loads);
     }
 
     /** One that finds out how much the wheels hold on the floor where the robot is tuned. Before that, all other floors mean nothing. */
     public static MotionObserver whileTuning(DriveModel model) {
-        return new MotionObserver(model.withHolds(1), FloorFinder.whileTuning());
+        return new MotionObserver(model.withHolds(1), true);
     }
 
     public void reset() {
@@ -183,7 +206,8 @@ public final class MotionObserver {
             floors.reset(vx, vy);
             bounces.reset();
             loadFinder.reset(vx, vy, w);
-            leanX = leanY = offX = offY = wasDone = 0;
+            leanX = leanY = offX = offY = wasDone = heldX = heldY = 0;
+            slow = false;
             seenX = vx;
             seenY = vy;
             lastTime = time;
@@ -216,14 +240,28 @@ public final class MotionObserver {
         double movedX = measuredX * dt, movedY = measuredY * dt;
         if (!Double.isNaN(atX + wasX)) { // that is more exact
             double ch = Math.cos(pose.heading), sh = Math.sin(pose.heading);
-            movedX = (atX - wasX) * ch + (atY - wasY) * sh;
-            movedY = (atY - wasY) * ch - (atX - wasX) * sh;
+            double x = (atX - wasX) * ch + (atY - wasY) * sh, y = (atY - wasY) * ch - (atX - wasX) * sh;
+            // It didn't move when a camera or its program only said that it is somewhere else.
+            if (Math.hypot(x - movedX, y - movedY) < JUMPS + JOLTS * dt) {
+                movedX = x;
+                movedY = y;
+            }
         }
         boolean thrownBack = bounces.listen(movedX, movedY, push.asked[0], push.asked[1], c, s, dt);
-        feelTheFloor(measuredX, measuredY, thrownBack, c, s, dt);
-        fx.push = driven ? limit(fx.push, 0.35 * model.maxAccelX) : 0;
-        fy.push = driven ? limit(fy.push, 0.35 * model.maxAccelY) : 0;
-        fw.push = driven ? limit(fw.push, 0.35 * model.maxAccelW) : 0;
+        if (feelsFloor) feelTheFloor(measuredX, measuredY, thrownBack, c, s, dt);
+        boolean stands = slow;
+        slow = Math.hypot(measuredX, measuredY) < STANDS && Math.abs(measured.omega) < STANDS_TURNED;
+        double mostX = PUSHED * model.maxAccelX, mostY = PUSHED * model.maxAccelY;
+        if (stands && slow) {
+            // Something can hold it harder than that. Then it would seem to move.
+            if (Math.abs(fx.push) > mostX) fx.speed = measuredX;
+            if (Math.abs(fy.push) > mostY) fy.speed = measuredY;
+            floors.reset(measuredX, measuredY);
+        }
+        fx.push = driven ? limit(fx.push, mostX) : 0;
+        fy.push = driven ? limit(fy.push, mostY) : 0;
+        fw.push = driven ? limit(fw.push, PUSHED * model.maxAccelW) : 0;
+        holds(stands && slow, c, s);
         vx = fx.speed;
         vy = fy.speed;
         w = fw.speed;
@@ -231,6 +269,22 @@ public final class MotionObserver {
         dy = fy.push;
         dw = fw.push;
         lastTime = time;
+    }
+
+    /**
+     * Works out how hard something holds the robot. While it stands, all that seems to push it only does that. From then on it is no more
+     * than the robot pushes against it.
+     *
+     * @param c cosine and
+     * @param s sine of how far the robot turned the other way since the last reading
+     */
+    private void holds(boolean stands, double c, double s) {
+        double x = stands ? fx.push : heldX * c - heldY * s, y = stands ? fy.push : heldX * s + heldY * c, held = Math.hypot(x, y);
+        double against = -pushes(x, y) / Math.max(1e-9, held), stays = Math.max(0, Math.min(1, against / Math.max(1e-9, held)));
+        heldX = stays * x;
+        heldY = stays * y;
+        fx.push += heldX - x;
+        fy.push += heldY - y;
     }
 
     /** Says that something is in the way now, so that what the robot does says nothing about the floor. */
@@ -261,13 +315,12 @@ public final class MotionObserver {
         double x = this.push.asked[0], y = this.push.asked[1], use = this.push.use, push = Math.hypot(x, y) + 1e-9;
         double along = (x * fx.speed + y * fy.speed) / push, across = Math.abs(x * fy.speed - y * fx.speed) / push;
         double speed = Math.hypot(fx.speed, fy.speed);
-        boolean ahead = Math.abs(this.push.asked[2]) < TURNS * model.maxAccelW && across < ACROSS + BENDS * along;
+        boolean ahead = across < ACROSS + BENDS * along;
         fastest = ahead && along > 0 && use > PUSHES ? Math.max(fastest, speed) : 0;
         if (fx.hit || fy.hit || speed < fastest - LOST) blocked();
         else if (use < HARD) blockedFor = Math.max(0, blockedFor - dt);
         double gets = thrownBack ? 0 : moves(x / push, y / push);
-        floors.listen(measuredX, measuredY, x, y, use, c, s, dt, fx.rocks, fy.rocks, gets, ahead && blockedFor == 0);
-        loads.floor = floors.grip();
+        floors.listen(measuredX, measuredY, this.push, leanX, leanY, c, s, dt, fx.rocks, fy.rocks, gets, ahead && blockedFor == 0);
     }
 
     /**

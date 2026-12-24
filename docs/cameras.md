@@ -19,12 +19,12 @@ tag's height gives away which one it is. A tag that fits neither, because its HI
 **What to expect.** These are 80 simulated matches with an ordinary webcam, measured with a ruler. The numbers say how many
 inches from its goal the robot stopped.
 
-| | Half of all stops | 95 of 100 stops | Worst of 3,600 |
+| | Half of all stops | 95 of 100 stops | Worst of 3,800 |
 |---|---|---|---|
-| With the webcam | within 0.4 in | within 1.0 in | 2.2 in |
-| Without a camera | within 0.7 in | within 1.9 in | 3.7 in |
+| With the webcam | within 0.4 in | within 0.9 in | 2.2 in |
+| Without a camera | within 0.7 in | within 1.9 in | 3.6 in |
 | With the webcam, and hit by another robot every 25 seconds | within 0.5 in | within 1.4 in | 5.6 in |
-| Without a camera, and hit | within 4.4 in | within 10.4 in | 21 in |
+| Without a camera, and hit | within 4.6 in | within 11.8 in | 20 in |
 
 A Limelight does as well as the webcam. `./gradlew -p benchmarks cameraMatches` repeats all of this in under a minute.
 

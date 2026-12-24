@@ -25,6 +25,7 @@ public final class PedroPosition implements Localizer {
 
     @Override
     public void setPose(com.pedropathing.math.Pose pose) {
+        read.run(); // the robot may have rolled on since the last reading
         zero = odometry.pose();
         start = new Pose(pose.x(), pose.y(), pose.heading());
         look();

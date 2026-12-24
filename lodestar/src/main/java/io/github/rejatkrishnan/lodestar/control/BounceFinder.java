@@ -11,6 +11,9 @@ final class BounceFinder {
     /** A robot that moves so fast against its push, in in/s, brakes or turns around. */
     private static final double BRAKES = 3;
 
+    /** With a weaker push than this, in in/s^2, nothing throws it back. Before START, people push it to its place, for example. */
+    private static final double PUSHES = 10;
+
     /** How far the robot is from the farthest place that its pushes have brought it to, as it sees that itself. */
     private double x, y;
 
@@ -31,7 +34,11 @@ final class BounceFinder {
      * @return true if something threw it back, until it gets farther than it was
      */
     boolean listen(double ahead, double left, double pushX, double pushY, double c, double s, double dt) {
-        double push = Math.max(1e-9, Math.hypot(pushX, pushY)), before = x;
+        double push = Math.hypot(pushX, pushY), before = x;
+        if (push < PUSHES) {
+            reset();
+            return false;
+        }
         x = before * c - y * s + ahead;
         y = before * s + y * c + left;
         double farther = (x * pushX + y * pushY) / push;

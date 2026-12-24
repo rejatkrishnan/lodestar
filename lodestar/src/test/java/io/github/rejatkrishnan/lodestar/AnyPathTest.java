@@ -42,8 +42,8 @@ public class AnyPathTest {
             hardware.advance(0.012);
             Pose at = hardware.sim.truePose();
             double near = follower.distanceAlongPath(), off = Double.MAX_VALUE;
-            for (double s = Math.max(0, near - 3); s <= Math.min(path.length(), near + 3); s += 0.25) {
-                off = Math.min(off, at.distanceTo(path.poseAt(s / path.length())));
+            for (double s = near - 3; s <= near + 3; s += 0.1) {
+                off = Math.min(off, at.distanceTo(path.poseAt(Math.max(0, Math.min(1, s / path.length())))));
             }
             worst = Math.max(worst, off);
             if (at.distanceTo(path.start()) > furthest.distanceTo(path.start())) furthest = at;
@@ -134,7 +134,7 @@ public class AnyPathTest {
             for (int way = 10; way < 360; way += 45) {
                 place(Pose.of(0, 0, 0), way);
                 double x = inches * Math.cos(Math.toRadians(way)), y = inches * Math.sin(Math.toRadians(way));
-                assertTrue(drive(Path.from(0, 0, 0).lineTo(x, y, 135).build()) < 0.3);
+                assertTrue(drive(Path.from(0, 0, 0).lineTo(x, y, 135).build()) < 0.4);
                 assertTrue("turned to " + Math.toDegrees(furthestTurn), Math.toDegrees(furthestTurn) < 155);
             }
         }

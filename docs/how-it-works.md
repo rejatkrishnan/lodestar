@@ -128,6 +128,16 @@ Auto Tune fits these nine numbers, and how hard the tires can push and brake, fr
 the bend in the measured positions over a tenth of a second with what the volts did in that time. Speeds and accelerations
 worked out from one reading to the next would be too noisy, and would make the robot look quicker than it is.
 
+**Rollers.** The rollers of a mecanum wheel do not turn easily, and they turn whenever the wheel moves to the side. That is why it takes
+more volts to strafe than to drive ahead. In a turn the front wheels move to one side and the back wheels to the other, so the rollers
+hold the robot back then, too. Lodestar works that out for the front and the back wheels by themselves. It matters in every bend,
+because a robot that drives ahead and moves only a little to the side has almost all of that friction. The recordings of the first real
+robot showed us this.
+
+**Motors have weight, too.** A part of each push only makes the motor and its wheel turn faster. A robot that turns while it drives
+needs that all the time, even at a steady speed, because each of its wheels has to go now faster and now slower. Lodestar gives each
+wheel that much more.
+
 **A robot in a mirror.** Auto Tune turns each wheel alone and watches the gyro, so it finds out by itself which motors run backward.
 But if the names of the left motors are exchanged with those of the right ones, everything it measures still fits together, only for a
 robot that is its own mirror image. Each path would then come out mirrored, too. The difference shows when a robot drives and turns
@@ -143,12 +153,12 @@ degrees at every start, and always to the same side. Two wheels that carry less 
 
 Lodestar knows what each wheel carries at the moment, and so how much of its push will arrive. It gives the wheels that carry more a
 bigger share, and steers against the turn before there is one. Three numbers describe how a robot stands on its wheels. Auto Tune
-measures them, and the robot goes on learning them whenever it speeds up or brakes. In simulation, a robot with a twisted frame
-turns by 0.2 degrees when it starts, instead of 1.
+measures them, and the robot goes on learning them whenever it speeds up or brakes. In simulation, robots with a twisted frame stay
+closer to their paths because of this, by a tenth on the usual floor and by a quarter on a slippery one.
 
 **Before the path.** Going backward from the end, Lodestar works out the fastest speed at every inch from which the robot can
-still slow down for everything ahead. The limits are each wheel's voltage and grip, not one top speed for the whole robot.
-This happens during INIT.
+still slow down for everything ahead. The limits are what the battery can give to the wheels and what the tires can hold, not one top
+speed for the whole robot. This happens during INIT.
 
 **Stops on the way.** Where a path turns back on itself, no speed above zero would do. Lodestar splits it there and plans each part
 by itself. At such a point the robot comes to rest, turns if it has to, and drives on.
@@ -157,20 +167,25 @@ by itself. At such a point the robot comes to rest, turns if it has to, and driv
 
 1. Find the closest point on the path.
 2. Work out the acceleration to follow the bend (`speed² × curvature`), to turn with the path, and to close any error.
-3. Reserve that at every wheel.
-4. Ask how much is left. All eight limits, voltage and grip at four wheels, are straight lines in one unknown: the acceleration
-   along the path. The answer is an exact interval, found with a few multiplications.
+3. Reserve that at the wheels.
+4. Ask how much is left. All limits, the voltage and the grip, are straight lines in one unknown: the acceleration along the path. The
+   answer is an exact interval, found with a few multiplications.
 5. Speed up or brake with that, up to the planned speed.
 6. Turn it all into volts, divide by the battery voltage, and send.
 
-So the robot is always as fast as its wheels allow, and steering never has to compete with speed.
+So the robot is always as fast as its wheels allow, and steering never has to compete with speed. When the floor turns out to be more
+slippery than that, steering comes first: the robot gets faster or slower along its path only as quickly as it can without sliding off.
+
+**Pairs of wheels.** Four wheels can share a push in many ways. When the front wheels push a little more and the back wheels as much
+less, the robot does not notice. So no wheel has a limit of its own. What counts is what every two wheels can do together. The limits in
+step 4 are those of all six pairs. In step 6, the wheels that can hold more get more to do.
 
 **Closing an error.** Close to the line, the correction is proportional. Far away, it is the highest speed from which the
 robot can still stop on the line, `v = sqrt(2 a d)`. That is why big corrections do not overshoot.
 
 **Turning on the spot, and driving straight to a place.** There is no path here, only a goal. The robot speeds up until it has to
 brake. From then on it brakes just as hard as it takes to stop exactly there, `a = v² / 2d`, worked out again on every loop. If it
-has to drive and turn, it splits the grip of its tires so that it is done with both at the same time. A quarter turn takes 0.7
+has to drive and turn, it splits the grip of its tires so that it is done with both at the same time. A quarter turn takes 0.6
 seconds in simulation and does not go too far.
 
 **Braking.** A motor driver in a REV hub does not brake a wheel that gets a little power in the direction it is turning
@@ -196,18 +211,22 @@ It pushes the way it really slides, even where its path still leads into the wal
 second, it gives up that drive, and the autonomous goes on. At the end of a path it has 0.6 seconds to get exact, and more only
 while it still gets closer.
 
+**Leaving a wall.** A wall holds the robot exactly as hard as the robot pushes. To the observer that looks like something that pushes the
+robot away. But a wall lets go in the instant in which the robot does. So Lodestar counts on what holds the robot only as long as it
+pushes against it, and drives away as quickly as if it had never been there.
+
 **A wall, or no grip?** Wheels that slip look much like a wall at first. The robot pushes, and nothing happens. So after a moment of
 that, it pushes with less than half its strength for 0.15 seconds. Wheels that slipped hold again then, and the robot moves. Only when
-it still does not, something is in the way.
+it still does not, something is in the way. While Auto Tune measures a robot that it does not know yet, it looks for neither.
 
 **Pushed away.** A robot that was pushed off its path comes back with 40% of its strength. With the rest it goes on along the path,
 so the push costs little time.
 
 **Floors differ.** When the robot takes off, its wheels push about as hard as the tires can. Lodestar follows 13 imaginary robots at
-the same time, each on another floor, from very slippery to the one where the robot was tuned. The one that moves most like the real
-robot tells how much grip this floor has. That takes about a tenth of a second, so the robot knows it long before it has to brake.
-On a slippery floor it plans with less, brakes earlier and corrects more gently. With a third of the usual grip, the simulated robot
-stops 0.1 inches past its goal. If it did not know, it would slide 1.5.
+the same time, each on another floor, from very slippery to the one where the robot was tuned. For each of them it works out what every
+wheel does. The one that moves most like the real robot tells how much grip this floor has. That takes about a tenth of a second, so the
+robot knows it long before it has to brake. On a slippery floor it plans with less, brakes earlier and corrects more gently. With a third
+of the usual grip, 48 simulated robots slid 0.2 inches past their goals on average. If they did not know, it would be 8 inches.
 
 A robot that pushes into a wall, slides along one or bounces off it does not gain speed as it should, either. So only the direction
 counts in which it really gets faster, and only once it is farther than it was before.
@@ -217,6 +236,10 @@ it shakes. Lodestar knows its delay and corrects as firmly as that allows. For e
 watches its own motors. When they go back and forth with more than half their strength, six times in a row and more than three times
 a second, it corrects a fifth more gently, and again while that goes on. After about half a minute without shaking it is back to
 normal.
+
+**In driver control.** The stick says which way the robot should go, and how fast. A mecanum robot needs more volts to strafe than to
+drive ahead, and some only to get moving. Lodestar knows from the same model what each wheel needs. So the robot goes where the stick
+points, and equally fast in every direction, whichever way it faces.
 
 ## Mechanisms
 

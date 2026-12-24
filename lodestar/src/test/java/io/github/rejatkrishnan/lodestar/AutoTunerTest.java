@@ -312,9 +312,10 @@ public class AutoTunerTest {
             double rpm = new double[] {223, 312, 435, 537}[r.nextInt(4)];
             c.freeSpeed = rpm * 2 * Math.PI / 60;
             c.stallTorque = 2.38 * 312 / rpm;
-            c.gearFriction = between(r, 0.04, 0.16) * 312 / rpm;
+            c.gearFriction = between(r, 0.07, 0.2) * 312 / rpm;
+            c.wheelInertia = 0.003 * Math.pow(312 / rpm, 2); // with a higher gear ratio, the inside of the motor turns more often
             c.grip = between(r, 0.6, 1);
-            c.rollerDrag = between(r, 0.06, 0.2);
+            c.rollerDrag = between(r, 0.02, 0.1);
             c.batteryVolts = between(r, 12.1, 13.8);
             c.commandDelay = between(r, 0.004, 0.03);
             SimHardware h = new SimHardware(c, i);

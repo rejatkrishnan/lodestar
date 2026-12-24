@@ -29,10 +29,10 @@ public class RockingTest {
         SimConfig c = new SimConfig();
         c.mass = 12;
         c.inertia = 0.36;
-        c.wheelInertia = 0.001;
+        c.wheelInertia = 0.0015;
         c.stallTorque = 1.9;
         c.freeSpeed = 45.5;
-        c.gearFriction = 0.025;
+        c.gearFriction = 0.1;
         c.grip = 1.1;
         c.comHeight = 0.17;
         c.comForward = -0.04;

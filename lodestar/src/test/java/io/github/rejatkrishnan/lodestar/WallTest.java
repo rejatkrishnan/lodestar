@@ -52,6 +52,28 @@ public class WallTest {
         return hardware.sim.seconds() - began;
     }
 
+    /** A wall only pushes back while the robot pushes against it. A robot that drives away must not count on that any more. */
+    @Test
+    public void leavesAWallAsIfItHadNeverPushed() {
+        double[] seconds = new double[2];
+        for (int day = 1; day <= 8; day++) {
+            for (int pushes = 0; pushes < 2; pushes++) {
+                begin(day);
+                Pose back = Pose.of(40, -(WALL - LONG / 2 - 0.5), 90);
+                hardware.place(back);
+                robot.drive.setPose(back);
+                double power = -0.35 * pushes, until = hardware.sim.seconds() + 0.8;
+                robot.run(robot.drive.wheelPowers(() -> new double[] {power, power, power, power}));
+                while (hardware.sim.seconds() < until) step();
+                Pose from = robot.drive.pose();
+                seconds[pushes] += run("away from the wall", robot.drive.follow(Path.from(from)
+                        .curveTo(from.x, from.y + 24, from.x - 24, from.y + 24).turnTo(180).build()));
+                assertTrue("day " + day + ": floor " + robot.drive.follower().floorGrip(), robot.drive.follower().floorGrip() > 0.8);
+            }
+        }
+        assertEquals("seconds without and with a push before", seconds[0], seconds[1], 0.04 * seconds[0]);
+    }
+
     /** Along the wall, as if that were so many inches further away than it is, facing {@code heading} and at the end {@code then}. */
     private static Path along(double heading, double then, double inches) {
         double x = WALL - (heading == 90 ? WIDE : LONG) / 2 + inches;
@@ -95,7 +117,7 @@ public class WallTest {
         body.freeSpeed = 23.4;
         body.stallTorque = 3.33;
         body.gearFriction = 0.21;
-        body.rollerDrag = 0.16;
+        body.rollerDrag = 0.08;
         RobotCalibration tuned = TestRobot.tune(new TestRobot(false, false), new SimHardware(body, 2)).result();
         double x = WALL - LONG / 2 + 2.5;
         for (int day = 1; day <= 6; day++) {

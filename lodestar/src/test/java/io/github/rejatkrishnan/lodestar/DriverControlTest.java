@@ -9,6 +9,7 @@ import com.qualcomm.robotcore.hardware.Gamepad;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarTeleOp;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
@@ -207,5 +208,58 @@ public class DriverControlTest {
         drive(3);
         now = hardware.sim.truePose();
         assertTrue("it went to " + now, now.distanceTo(SPOT) < 2 && Math.abs(now.headingErrorDegrees(SPOT)) < 3);
+    }
+
+    /**
+     * Pushes the sticks and lets go of them only after a second and a half. Returns how the robot moves on the field by then, in in/s.
+     *
+     * @param far how far the stick is out, and {@code degrees} where it points: 0 is up, away from the driver, and 90 is left
+     */
+    private Vec2 goes(double far, double degrees, double turn, double speed) {
+        hardware = new SimHardware(new SimConfig(), 7);
+        hardware.saveCalibration(TestRobot.tunedOnce());
+        hardware.place(Pose.of(-20 * Math.cos(Math.toRadians(degrees)), -20 * Math.sin(Math.toRadians(degrees)), 30));
+        robot = new TestRobot(false, false);
+        robot.connect(hardware);
+        while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
+        robot.drive.setPose(hardware.sim.truePose());
+        robot.started(true);
+        double ahead = far * Math.cos(Math.toRadians(degrees)), left = far * Math.sin(Math.toRadians(degrees));
+        robot.run(robot.drive.sticks(() -> ahead, () -> left, () -> turn).driverFacing(0).speed(() -> speed));
+        for (int i = 0; i < 150; i++) {
+            robot.loop();
+            hardware.advance(0.010);
+        }
+        Twist moves = hardware.sim.trueVelocity().rotate(hardware.sim.truePose().heading);
+        return new Vec2(moves.vx, moves.vy);
+    }
+
+    /** However the robot is turned, and also while it spins. It takes more volts to move it to the side than ahead. */
+    @Test
+    public void goesWhereTheStickPoints() {
+        for (double far : new double[] {0.5, 0.8}) {
+            for (double turn : new double[] {0, 0.4, -0.4}) {
+                double slowest = 1e9, fastest = 0, sum = 0;
+                for (int degrees = 0; degrees < 360; degrees += 15) {
+                    Vec2 moves = goes(far, degrees, turn, 1);
+                    double off = Math.abs(Math.IEEEremainder(Math.toDegrees(moves.angle()) - degrees, 360));
+                    String how = "stick " + far + " out at " + degrees + " degrees, turning " + turn + ": ";
+                    assertTrue(how + off + " degrees beside it", off < 8);
+                    slowest = Math.min(slowest, moves.norm());
+                    fastest = Math.max(fastest, moves.norm());
+                    sum += off;
+                }
+                assertTrue("stick " + far + " out: " + slowest + " to " + fastest + " in/s", fastest < 1.15 * slowest);
+                assertTrue("on average " + sum / 24 + " degrees beside the stick", sum / 24 < 5);
+            }
+        }
+    }
+
+    @Test
+    public void goesAsFastAsTheStickSays() {
+        for (double degrees : new double[] {0, 50, 90, 200}) {
+            assertEquals(0.4, goes(1, degrees, 0, 0.4).norm() / robot.drive.model().topSpeedForward(12.5), 0.04);
+            assertTrue("a small move of the stick does nothing", goes(0.2, degrees, 0, 1).norm() > 2.5);
+        }
     }
 }

@@ -82,8 +82,8 @@ public final class PathFollower {
     /** This many inches before a stop, the robot gets ready to stop turning as well. */
     private static final double STOPS_TURNING = 4;
 
-    /** A robot takes this many times as long as planned, and so many seconds to come to rest at the end. */
-    private static final double LATE = 1.05, SETTLES = 0.1;
+    /** A robot takes so many seconds longer than planned to come to rest at the end. */
+    private static final double SETTLES = 0.1;
 
     /** There are two plans for each path: one for the usual floor, and one for a floor with this share of its grip. */
     private static final double SLIPPERY = 0.5;
@@ -107,7 +107,10 @@ public final class PathFollower {
     private boolean resting;
     private final Progress closer = new Progress(), further = new Progress(); // to its place, and along the path however far beside it
     private double workingSince, restingSince, closeAt; // while holding: on the last inch, with the motors off, and close enough
-    private double loop = 0.012, lastTime = Double.NaN;
+    /** After so many seconds it knows how long the loops take now. */
+    private static final double LEARNS_LOOP = 0.15;
+
+    private double loop = 0.012, lastLoop = loop, lastTime = Double.NaN;
     private double takes; // seconds from working out the powers until the wheels are told, as a rule
     private double crossTrack, headingError, targetSpeed;
     private double fits = 1; // how much of the last correction the wheels could do
@@ -236,16 +239,8 @@ public final class PathFollower {
             Path leg = legs.get(k);
             SpeedPlan speeds = SpeedPlan.compute(leg, model, plan, tuning.grip, most, tuning.stoppingGain());
             double[] its = all[k] = SpeedPlan.times(leg, speeds, model, plan, tuning.grip, most);
-            double before = 0;
-            its[0] = began;
-            for (int i = 1; i < its.length; i++) {
-                double takes = its[i] - before;
-                before = its[i];
-                // The robot keeps to a limit from the team exactly. Only where it drives as fast as it can does it need longer.
-                boolean limited = leg.step() / takes > 0.97 * leg.speedLimitAt(i);
-                its[i] = its[i - 1] + (limited ? takes : LATE * takes);
-            }
-            began = its[its.length - 1] + LATE * SpeedPlan.turnSeconds(turnAfter(legs, k), model, plan);
+            for (int i = 0; i < its.length; i++) its[i] += began;
+            began = its[its.length - 1] + SpeedPlan.turnSeconds(turnAfter(legs, k), model, plan);
         }
         double[] last = all[all.length - 1];
         if (path.stopsAtEnd()) last[last.length - 1] += SETTLES;
@@ -262,7 +257,10 @@ public final class PathFollower {
      */
     public double[] update(double sensed, double now, Pose pose, Twist measured, double volts) {
         if (!Double.isNaN(lastTime) && now > lastTime && now - lastTime < BLIND_AFTER) {
-            loop += 0.1 * (now - lastTime - loop);
+            // A loop that takes long now and then does not count, but two in a row do.
+            double took = Math.min(lastLoop, now - lastTime);
+            lastLoop = now - lastTime;
+            loop += Math.min(1, took / LEARNS_LOOP) * (took - loop);
         }
         lastTime = now;
         observer.measure(sensed, measured, pose);
@@ -291,6 +289,7 @@ public final class PathFollower {
         double next = now + takes + observer.latency();
         observer.foretell(pose, sensed, next, next + loop / 2);
         solver.limitPush(tuning.hardestPush());
+        solver.fullest = tuning.fullest;
         if (mode == Mode.PATH) followPath(safeVolts, pose, now);
         if (mode == Mode.HOLD) holdTarget(target, safeVolts, pose, now);
         return out;
@@ -435,6 +434,7 @@ public final class PathFollower {
         }
 
         double aim = Math.max(along, 4), goX = ux * aim + wx * wantAcross, goY = uy * aim + wy * wantAcross;
+        letGo(goX, goY);
         double alongX = ux, alongY = uy, acrossX = wx, acrossY = wy;
         double slides = remaining > BLOCKED_NEAR ? wall.slidesX * at.tx + wall.slidesY * at.ty : 0;
         if (slides > ALONG_IT) {
@@ -712,6 +712,7 @@ public final class PathFollower {
             aw *= Math.min(1, (1 - kept) / Math.max(1e-6, turning));
         }
 
+        letGo(wantVx * c + wantVy * sn, -wantVx * sn + wantVy * c);
         // The grip is taken care of above, so this is about the battery. When it can't do both, getting faster has to wait for braking.
         boolean faster = rx * observer.pvx + ry * observer.pvy > 0, turnsFaster = aw * observer.pw > 0;
         for (int k = 0; k < 8; k++) {
@@ -748,6 +749,15 @@ public final class PathFollower {
         pushX -= against * ux;
         pushY -= against * uy;
         return strength;
+    }
+
+    /** What only holds the robot, such as a wall, doesn't push it away. So it counts no more than the robot goes against it. */
+    private void letGo(double goX, double goY) {
+        double held = Math.hypot(observer.heldX, observer.heldY) * Math.hypot(goX, goY);
+        if (held < 1e-9) return;
+        double gone = Math.min(1, 1 + (goX * observer.heldX + goY * observer.heldY) / held);
+        pushX -= gone * observer.heldX;
+        pushY -= gone * observer.heldY;
     }
 
     /** How hard the tires can slow the robot down in a direction of the robot, with something to spare, in in/s^2. */
@@ -919,6 +929,15 @@ public final class PathFollower {
     /** Limits speed from now on, in inches per second. Use {@code Double.MAX_VALUE} for no limit. */
     public void limitSpeed(double inchesPerSecond) {
         pathSpeedCap = Math.max(1, inchesPerSecond);
+    }
+
+    /**
+     * Says that the numbers of the robot are only a guess. When a robot needs more volts than they say, that looks like a wall or like
+     * a slippery floor. So this doesn't look for either then.
+     */
+    public void goesByGuesses() {
+        wall.looks = false;
+        observer.feelsFloor = false;
     }
 
     MotionObserver observer() {

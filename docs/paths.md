@@ -127,6 +127,8 @@ the field for blue. That fits BIOBUZZ, whose field looks the same from both side
 }
 ```
 
+- The robot goes where the left stick points, and equally fast in every direction. How far you push the stick makes the speed. Half way
+  out is about a fifth of the top speed, so there is room for exact driving. `speed(0.4)` makes everything 40% as fast.
 - Touch a stick to take over from a drive command.
 - After `goTo` the robot holds its place, even when another robot pushes it, until you move a stick.
 - Let go of the turning stick and the robot keeps its heading while you drive, even when hit. Half a second after you let

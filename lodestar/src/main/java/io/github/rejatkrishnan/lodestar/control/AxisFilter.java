@@ -34,7 +34,7 @@ final class AxisFilter {
     boolean hit;
 
     private final double scale; // squared
-    private final double driving, pushing, rocking, rough;
+    private final double starts, driving, pushing, rocking, rough;
 
     // How unsure it is of each of the four, and how much two of them are wrong together. 0 is the speed, 1 the push, 2 how fast the
     // robot swings and 3 how far. This runs for many filters on every loop, so there are no tables and no loops here.
@@ -48,25 +48,27 @@ final class AxisFilter {
 
     /** One that says how the robot drives forward or sideways. */
     static AxisFilter forDriving() {
-        return new AxisFilter(1, 100, 20000, 7200, 1.44);
+        return new AxisFilter(1, 400, 100, 20000, 7200, 1.44);
     }
 
     /** One that says how the robot turns. Gyros are a lot more exact than odometry wheels, and robots hardly rock that way. */
     static AxisFilter forTurning() {
-        return new AxisFilter(0.1, 120, 6000, 54, 0.11);
+        return new AxisFilter(0.1, 400, 120, 6000, 54, 0.11);
     }
 
     /**
      * The other numbers are squares of in/s, with this scale.
      *
      * @param scale how large numbers are in this direction, compared with inches
+     * @param starts how hard something may push the robot from the beginning
      * @param driving how much the speed changes by itself in a second
      * @param pushing how much a push does
      * @param rocking how much the rocking does
      * @param rough how rough a measurement is
      */
-    AxisFilter(double scale, double driving, double pushing, double rocking, double rough) {
+    AxisFilter(double scale, double starts, double driving, double pushing, double rocking, double rough) {
         this.scale = scale * scale;
+        this.starts = starts;
         this.driving = driving;
         this.pushing = pushing;
         this.rocking = rocking;
@@ -84,7 +86,7 @@ final class AxisFilter {
     void startAgain() {
         p01 = p02 = p03 = p12 = p13 = p23 = p33 = 0;
         p00 = 9 * scale;
-        p11 = 400 * scale;
+        p11 = starts * scale;
         p22 = scale;
     }
 

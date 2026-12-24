@@ -67,7 +67,7 @@ final class LoadFinder {
     }
 
     private static AxisFilter filter(double scale) {
-        return new AxisFilter(scale, 8, 2000, 7200, 1.44);
+        return new AxisFilter(scale, 400, 8, 2000, 7200, 1.44);
     }
 
     void reset(double vx, double vy, double w) {

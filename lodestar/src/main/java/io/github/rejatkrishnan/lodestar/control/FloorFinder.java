@@ -6,17 +6,21 @@ import java.util.Arrays;
  * Finds out how much grip the floor has while the robot drives.
  *
  * <p>It follows the robot once for each of many floors, from very slippery to as good as the one where the robot was tuned, and sees
- * which of them foretells the speed best. On a slippery floor that takes about a tenth of a second of pushing hard. Gentle pushes say
- * nothing, because they arrive on any floor. A robot that gains too little speed then is only heavier than it was. And a robot that
- * pushes in vain may stand at a wall, or slide along one. So it only learns from the direction in which it gains speed.
+ * which of them foretells the speed best. For each floor it works out what every wheel does. On a slippery floor that takes about a
+ * tenth of a second of pushing hard. Gentle pushes say nothing, because they arrive on any floor. A robot that gains too little speed
+ * then is only heavier than it was. And a robot that pushes in vain may stand at a wall, or slide along one. So it only learns from
+ * the direction in which it gains speed.
  */
 final class FloorFinder {
     /** So many floors, and how much grip the most slippery one has, compared with the one where the robot was tuned. */
     private static final int FLOORS = 13;
     private static final double LEAST = 0.18;
 
-    /** The usual floor is so many times likelier than each of the others before the robot has pushed. */
-    private static final double USUAL = 3;
+    /**
+     * The usual floor is so many times likelier than one that is almost like it before the robot has pushed. Floors with less grip are
+     * less likely still. This is how far below 1 the grip is as a rule, a logarithm.
+     */
+    private static final double USUAL = 3, BELOW = 0.7;
 
     /** Rather a little slower than too fast: the floor has less grip than it thinks with this probability. */
     private static final double CAREFUL = 0.4;
@@ -46,11 +50,13 @@ final class FloorFinder {
     /** It is never surer than this, a logarithm, and remembers for so many seconds of pushing. The next tiles may be cleaner. */
     private static final double SUREST = 12, MEMORY = 20;
 
-    /** How hard the wheels can push on each floor, compared with the hardest push that the tuner saw, and how likely it is at first. */
+    /** How much grip each floor has, see {@link #grip}, and how likely that is at first. */
     private final double[] floors = new double[FLOORS], first = new double[FLOORS];
 
-    /** The same for the floor where the robot was tuned, or 1 while it is being tuned. */
-    private final double usual;
+    private final WheelLoads loads;
+
+    /** {@link DriveModel#holds}, or 1 while that is being measured. */
+    private final double holds;
 
     private final boolean tuning;
 
@@ -58,7 +64,7 @@ final class FloorFinder {
     private final double[][][] robots = new double[2][FLOORS][4];
 
     /** How unsure they are, which is the same for all of them. */
-    private final AxisFilter[] shared = {new AxisFilter(1, 8, 500, 200, 1.44), new AxisFilter(1, 8, 500, 200, 1.44)};
+    private final AxisFilter[] shared = {new AxisFilter(1, 100, 8, 100, 200, 1.44), new AxisFilter(1, 100, 8, 100, 200, 1.44)};
 
     /** The speed at the last reading, what the robot gained by its last pushes, and what it would have gained if no wheel ever slipped. */
     private double lastX, lastY, gainedX, gainedY, wantedX, wantedY;
@@ -68,29 +74,32 @@ final class FloorFinder {
     /** Logarithms: how likely each floor makes the readings, compared with the best one. */
     private final double[] likely = new double[FLOORS];
 
-    /** How badly each floor foretold the last reading, and its share of the probability, both only for a moment. */
-    private final double[] off = new double[FLOORS], odds = new double[FLOORS];
+    /**
+     * How badly each floor foretold the last reading, its share of the probability, and how a push speeds the robot up on it. All of
+     * them are only for a moment.
+     */
+    private final double[] off = new double[FLOORS], odds = new double[FLOORS], does = new double[3];
 
+    /**
+     * How much grip this floor has, compared with the one where the robot was tuned. 1 means the same. While it is being tuned, this
+     * is {@link DriveModel#holds}. It is passed on to {@link WheelLoads#floor}.
+     */
     private double grip = 1;
 
-    /** @param holds {@link DriveModel#holds} */
-    FloorFinder(double holds) {
-        this(holds, false);
-    }
-
-    /** One that measures {@link DriveModel#holds}, from how the robot moves while it is tuned. */
-    static FloorFinder whileTuning() {
-        return new FloorFinder(1, true);
-    }
-
-    private FloorFinder(double usual, boolean tuning) {
-        this.usual = usual;
+    /**
+     * @param loads what each wheel carries
+     * @param holds {@link DriveModel#holds}
+     * @param tuning true to measure that, from how the robot moves while it is tuned. {@code holds} is 1 then.
+     */
+    FloorFinder(WheelLoads loads, double holds, boolean tuning) {
+        this.loads = loads;
+        this.holds = holds;
         this.tuning = tuning;
-        double from = tuning ? HOLDS / 2.5 : LEAST * usual, to = tuning ? HOLDS * 2.5 : usual;
+        double from = tuning ? HOLDS / 2.5 : LEAST, to = tuning ? HOLDS * 2.5 : 1;
         for (int i = 0; i < FLOORS; i++) {
             floors[i] = from * Math.pow(to / from, i / (FLOORS - 1.0));
-            double differs = Math.log(floors[i] / HOLDS) / DIFFERS;
-            first[i] = tuning ? Math.exp(-differs * differs / 2) : i == FLOORS - 1 ? USUAL : 1;
+            double differs = tuning ? Math.log(floors[i] / HOLDS) / DIFFERS : Math.log(floors[i]) / BELOW;
+            first[i] = Math.exp(-differs * differs / 2) * (tuning || i < FLOORS - 1 ? 1 : USUAL);
         }
     }
 
@@ -108,40 +117,54 @@ final class FloorFinder {
     /**
      * Takes in a reading.
      *
-     * @param ax what the motors would do to the robot if its wheels never slipped, forward and
-     * @param ay to the left
-     * @param use the same as a share of the hardest push that the tuner saw
+     * @param push what the motors did to the wheels since the last one
+     * @param leanX how far the robot leaned back, and {@code leanY} to the right
      * @param c cosine and
      * @param s sine of how far the robot turned the other way since the last reading
      * @param rocksX how often the robot rocks per second when it drives ahead, and {@code rocksY} to the side
      * @param speed how fast the robot moves in the direction of that push, for certain. 0 while it only gets back to where it was.
      * @param learns false if this says nothing about the floor
      */
-    void listen(double vx, double vy, double ax, double ay, double use, double c, double s, double dt, double rocksX, double rocksY,
-            double speed, boolean learns) {
+    void listen(double vx, double vy, WheelLoads.Push push, double leanX, double leanY, double c, double s, double dt,
+            double rocksX, double rocksY, double speed, boolean learns) {
         shared[0].rocks = rocksX;
         shared[1].rocks = rocksY;
         for (AxisFilter f : shared) {
             f.moveOn(dt);
             f.settle(0); // what one floor gets wrong says nothing about the others
         }
-        if (learns) gain(vx, vy, ax, ay, speed, c, s, dt);
+        if (learns) gain(vx, vy, push.asked[0], push.asked[1], speed, c, s, dt);
         else startAgain(vx, vy);
         double gained = Math.max(1e-9, Math.hypot(gainedX, gainedY));
         double ahead = gainedX / gained / Math.sqrt(shared[0].usual), left = gainedY / gained / Math.sqrt(shared[1].usual);
         for (int i = 0; i < FLOORS; i++) {
             double[] x = robots[0][i], y = robots[1][i];
-            double forward = x[0] * c - y[0] * s, arrives = WheelSolver.arrives(use / floors[i]);
+            double forward = x[0] * c - y[0] * s;
             y[0] = x[0] * s + y[0] * c;
             x[0] = forward;
-            double offX = shared[0].foretell(x, vx, ax * arrives, dt), offY = shared[1].foretell(y, vy, ay * arrives, dt);
+            tryOn(floors[i], push, leanX, leanY);
+            double offX = shared[0].foretell(x, vx, does[0], dt), offY = shared[1].foretell(y, vy, does[1], dt);
             shared[0].correct(x, offX);
             shared[1].correct(y, offY);
             double wrong = offX * ahead + offY * left;
             off[i] = Math.min(ODD, wrong * wrong);
         }
-        double hard = use / usual;
+        double hard = push.use / holds;
         if (gains && hard > GENTLE) judge(Math.min(1, (hard - GENTLE) / (HARD - GENTLE)) / 2, Math.exp(-dt / MEMORY));
+        loads.floor = grip;
+    }
+
+    /** Works out what a push does to the robot on a floor with this much grip. */
+    private void tryOn(double floor, WheelLoads.Push push, double leanX, double leanY) {
+        if (tuning) {
+            // Nobody knows yet what each wheel carries, so all of them slip together.
+            double arrives = WheelSolver.arrives(push.use / floor);
+            does[0] = push.asked[0] * arrives;
+            does[1] = push.asked[1] * arrives;
+        } else {
+            loads.floor = floor;
+            loads.act(push, leanX, leanY, loads.uneven, does);
+        }
     }
 
     private void startAgain(double vx, double vy) {
@@ -178,15 +201,7 @@ final class FloorFinder {
         while (i < last && below > odds[i]) below -= odds[i++];
         // Each floor stands for all those that are closest to it.
         double beside = Math.max(i == 0 ? 0 : -0.5, Math.min(i == last ? 0 : 0.5, below / odds[i] - 0.5));
-        grip = floors[i] * Math.pow(floors[1] / floors[0], beside) / usual;
+        grip = floors[i] * Math.pow(floors[1] / floors[0], beside);
         if (!tuning && (likely[last] > -NEARLY || grip > ALIKE)) grip = 1;
-    }
-
-    /**
-     * How much grip this floor has, compared with the one where the robot was tuned. 1 means the same. While it is being tuned, this
-     * is {@link DriveModel#holds}.
-     */
-    double grip() {
-        return grip;
     }
 }

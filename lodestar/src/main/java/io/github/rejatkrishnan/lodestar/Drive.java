@@ -7,6 +7,7 @@ import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.control.MotorDriver;
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
+import io.github.rejatkrishnan.lodestar.control.WheelSolver;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
@@ -54,6 +55,7 @@ public final class Drive {
     /** A change of a wheel's power that is smaller than this waits. The wheels' friction is about three times as much. */
     private static final double SMALLEST_CHANGE = 0.03;
 
+    private final WheelSolver byStick; // works out what the wheels have to do for a driver
     private final MotorDriver[] drivers = {new MotorDriver(), new MotorDriver(), new MotorDriver(), new MotorDriver()};
 
     private final SpareGyro spare;
@@ -98,6 +100,7 @@ public final class Drive {
         this.tuning = tuning;
         this.clock = clock;
         this.follower = new PathFollower(model, tuning);
+        this.byStick = new WheelSolver(model);
         volts = voltsNow = wheels.voltage();
         odometry.update();
         sensedAt = clock.seconds();
@@ -487,7 +490,10 @@ public final class Drive {
         @Override
         protected void run() {
             double k = slow.getAsDouble();
-            double f = shape(forward.getAsDouble()) * k, l = shape(left.getAsDouble()) * k;
+            double f = forward.getAsDouble(), l = left.getAsDouble(), far = Math.hypot(f, l);
+            double fast = far > 0 ? k * shape(far) / far : 0; // how far the stick is out makes the speed, whichever way it points
+            f *= fast;
+            l *= fast;
             double t = shape(turn.getAsDouble()) * k;
             if (waiting) {
                 if (f == 0 && l == 0 && t == 0) return;
@@ -505,8 +511,7 @@ public final class Drive {
                 l = rl;
             }
             handForward = f;
-            // Strafing needs more voltage for the same speed, so diagonals would bend without this.
-            handLeft = l * model.kVy / model.kVx;
+            handLeft = l;
             handTurn = t;
             double now = clock.seconds();
             if (f != 0 || l != 0 || t != 0) stickMovedAt = now;
@@ -534,9 +539,9 @@ public final class Drive {
 
         private double shape(double v) {
             double a = Math.abs(v);
-            if (a < 0.04) return 0;
+            if (!(a >= 0.04)) return 0;
             a = Math.min(1, (a - 0.04) / 0.96);
-            return Math.signum(v) * (0.35 * a + 0.65 * a * a * a);
+            return Math.signum(v) * (0.25 * a + 0.75 * a * a * a);
         }
     }
 
@@ -647,38 +652,35 @@ public final class Drive {
         for (int i = 0; i < 4; i++) p[i] = Double.isNaN(theirs[i]) ? 0 : Math.max(-1, Math.min(1, theirs[i]));
     }
 
+    /**
+     * A stick says how fast the robot should go, as a share of what it can do. So it goes where the stick points, however it is turned,
+     * though it takes more volts to move it to the side than ahead, and some to get it moving at all.
+     */
     private void handPowers(double[] p) {
-        double t = handTurn, battery = Math.max(8, voltsNow);
+        double battery = Math.max(8, voltsNow), fastest = model.topSpeedForward(battery);
+        double turn = handTurn * model.topSpeedTurn(battery), faster = 0;
         boolean blind = isBlind();
+        Twist now = velocity();
         if (!Double.isNaN(lockedHeading) && !blind) {
             double error = Angles.wrap(lockedHeading - estimator.pose().heading);
-            double want = Math.max(-6, Math.min(6, 7 * error));
-            if (Math.abs(error) < Math.toRadians(0.6) && Math.abs(velocity().omega) < 0.1) want = 0;
-            double v = model.kVw * want + model.kAw * 10 * (want - velocity().omega)
-                    + Math.signum(want) * Math.min(1, Math.abs(want) / 0.2) * model.kSw;
-            t = v / battery;
+            turn = Math.max(-6, Math.min(6, 7 * error));
+            if (Math.abs(error) < Math.toRadians(0.6) && Math.abs(now.omega) < 0.1) turn = 0;
+            faster = 10 * (turn - now.omega);
         }
-        t = Math.max(-1, Math.min(1, t));
-        double f = handForward, l = handLeft, most = tuning.hardestPush();
-        Twist now = velocity();
-        boolean gentle = tuning.limitsAcceleration() && !blind;
-        if (gentle) {
-            f = MotorDriver.gently(f * battery, now.vx, model.kSx, model.kVx, model.kAx * most) / battery;
-            l = MotorDriver.gently(l * battery, now.vy, model.kSy, model.kVy, model.kAy * most) / battery;
+        byStick.keepGoing(handForward * fastest, handLeft * fastest, turn, faster, battery, p);
+        if (!tuning.limitsAcceleration() || blind) {
+            for (int i = 0; i < 4; i++) p[i] /= battery;
+            return;
         }
-        p[0] = f - l - t;
-        p[1] = f + l + t;
-        p[2] = f + l - t;
-        p[3] = f - l + t;
-        double max = 1;
-        for (int i = 0; i < 4; i++) max = Math.max(max, Math.abs(p[i]));
-        for (int i = 0; i < 4; i++) p[i] /= max;
-        if (!gentle) return;
+        double most = tuning.hardestPush(), ahead = (p[0] + p[1] + p[2] + p[3]) / 4, left = (p[1] + p[2] - p[0] - p[3]) / 4;
+        double f = MotorDriver.gently(ahead, now.vx, model.kSx, model.kVx, model.kAx * most) - ahead;
+        double l = MotorDriver.gently(left, now.vy, model.kSy, model.kVy, model.kAy * most) - left;
         double bx = model.kVx * now.vx, by = model.kVy * now.vy, bw = model.kVw * now.omega;
-        p[0] = drivers[0].power(p[0] * battery, bx - by - bw, battery);
-        p[1] = drivers[1].power(p[1] * battery, bx + by + bw, battery);
-        p[2] = drivers[2].power(p[2] * battery, bx + by - bw, battery);
-        p[3] = drivers[3].power(p[3] * battery, bx - by + bw, battery);
+        p[0] = drivers[0].power(p[0] + f - l, bx - by - bw, battery);
+        p[1] = drivers[1].power(p[1] + f + l, bx + by + bw, battery);
+        p[2] = drivers[2].power(p[2] + f + l, bx + by - bw, battery);
+        p[3] = drivers[3].power(p[3] + f - l, bx - by + bw, battery);
+        for (int i = 0; i < 4; i++) p[i] = Math.max(-1, Math.min(1, p[i]));
     }
 
     /** Stops the wheels and cameras. Called when the OpMode ends. */

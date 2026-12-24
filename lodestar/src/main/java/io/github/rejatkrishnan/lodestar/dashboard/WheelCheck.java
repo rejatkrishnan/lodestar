@@ -53,6 +53,7 @@ final class WheelCheck {
     private final float[][] power = new float[4][];
     private final double[][] speed, gained; // ahead, left, turning; and how much of that something pushed it to
     private final double[][] wheel, rubbed; // of each wheel: its speed, and its friction, added up
+    private final double[][] rolled; // the friction of the rollers of the front wheels and of the back wheels, added up
     private final int from, to;
     private double seconds; // all moments together
 
@@ -70,6 +71,7 @@ final class WheelCheck {
         gained = new double[3][n];
         wheel = new double[4][n];
         rubbed = new double[4][n];
+        rolled = new double[2][n];
         for (int k = 0; k < 4; k++) power[k] = table.column(RunReport.WHEELS[k], 0);
         for (int i = 0; i < n; i++) {
             speed[0][i] = ahead[i];
@@ -80,6 +82,9 @@ final class WheelCheck {
                 if (i > 0) rubbed[k][i] = rubbed[k][i - 1] + direction(wheel[k][i]) * (time[i] - time[i - 1]);
             }
             if (i == 0) continue;
+            // Rollers only turn when their wheel moves to the side. In a turn, the front wheels move one way and the back ones the other.
+            rolled[0][i] = rolled[0][i - 1] + direction(speed[1][i] + speed[2][i] / 2) * (time[i] - time[i - 1]);
+            rolled[1][i] = rolled[1][i - 1] + direction(speed[1][i] - speed[2][i] / 2) * (time[i] - time[i - 1]);
             // A robot that turns while it drives ahead moves more and more to its side. Nothing has to push it there.
             double turned = Math.toRadians(turn[i]) * (time[i] - time[i - 1]);
             gained[0][i] = gained[0][i - 1] + speed[0][i] - speed[0][i - 1] - turned * speed[1][i];
@@ -144,9 +149,10 @@ final class WheelCheck {
             for (int k = 0; k < 4; k++) m.push[k] = (pushed[k][b] - pushed[k][a]) / span;
             for (int axis = 0; axis < 3; axis++) {
                 m.change[axis] = (gained[axis][b] - gained[axis][a]) / span;
-                m.rollers[axis] = direction((speed[axis][a] + speed[axis][b]) / 2);
                 for (int k = 0; k < 4; k++) m.gears[axis] += SIGNS[axis][k] * (rubbed[k][b] - rubbed[k][a]) / span;
             }
+            m.rollers[1] = (rolled[0][b] - rolled[0][a] + rolled[1][b] - rolled[1][a]) / span;
+            m.rollers[2] = (rolled[0][b] - rolled[0][a] - rolled[1][b] + rolled[1][a]) / span;
             all.add(m);
             seconds += time[Math.min(to, a + step)] - time[a];
         }

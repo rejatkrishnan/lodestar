@@ -39,7 +39,6 @@ public class TippingTest {
     private static SimConfig light() {
         SimConfig light = new SimConfig();
         light.mass = 11;
-        light.wheelInertia = 0.001;
         return light;
     }
 
@@ -182,7 +181,8 @@ public class TippingTest {
         assertEquals(tuned.hardestPush, loaded.hardestPush, 0.5);
         double off = drive(400, loaded);
         assertEquals("lifted its wheels on a path", 0, leaned, 0.5);
-        assertTrue("stopped " + off + " in off", off < 0.5);
+        // Most of its weight is on the back wheels, so it turns around a point 0.4 in behind its middle.
+        assertTrue("stopped " + off + " in off", off < 0.7);
         sticks(400, loaded);
         assertEquals("lifted its wheels on the sticks", 0, leaned, 0.5);
 

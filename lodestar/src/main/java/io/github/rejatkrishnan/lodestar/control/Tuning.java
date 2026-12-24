@@ -27,6 +27,18 @@ public final class Tuning {
     private static final double NO_LIMIT = 400;
     private double measured = NO_LIMIT;
 
+    /** A wheel has to do no more than this share of what it can. To get the last bit out of it, it would have to slip a lot. */
+    double fullest = 0.97;
+
+    /**
+     * Makes the robot gentler to its wheels, because it counts how far they turn instead of odometry wheels. Each time they slip, it
+     * loses a bit of its place. The harder they push, the more they slip.
+     */
+    public void goesByDriveWheels() {
+        maxAcceleration = 110;
+        fullest = 0.65;
+    }
+
     /** Sets what Auto Tune found out: pushed harder than this, in in/s^2, the robot could lift its wheels. */
     public void staysDownUpTo(double push) {
         measured = push;

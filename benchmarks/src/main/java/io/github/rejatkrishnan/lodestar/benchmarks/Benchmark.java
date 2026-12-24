@@ -70,7 +70,7 @@ public final class Benchmark {
         PedroDriver.Settings best = null;
         double bestScore = Double.MAX_VALUE;
         for (double power : new double[] {0.2, 0.3, 0.45, 0.7, 1.0}) {
-            for (double aggression : new double[] {0.7, 0.85, 1.0, 1.2, 1.5}) {
+            for (double aggression : new double[] {0.4, 0.55, 0.7, 0.85, 1.0, 1.2, 1.5}) {
                 PedroDriver.Settings s = new PedroDriver.Settings();
                 s.maxBrakingPower = power;
                 s.brakeAggression = aggression;

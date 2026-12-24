@@ -45,13 +45,13 @@ final class WheelLoads {
     private final DriveModel model;
     private final double holdsAhead, holdsLeft; // volts
     private final double lags;
-    private final double[] carries = new double[4];
+    private final double[] can = new double[4];
 
     WheelLoads(DriveModel model) {
         this.model = model;
         uneven = new double[] {model.twist, model.weightAhead, model.weightLeft};
         holdsAhead = EVEN * model.holds * model.kAx * model.maxAccelX;
-        holdsLeft = EVEN * model.holds * model.kAy * model.maxAccelY;
+        holdsLeft = EVEN * model.holds * (model.kAy * model.maxAccelY + model.rollers);
         lags = model.kAx / (2 * model.kAw);
     }
 
@@ -64,6 +64,9 @@ final class WheelLoads {
         final double[] asked = new double[3];
         double use;
 
+        /** How much slower it does so because its rollers hold it back, and because it twists its wheels on the floor. */
+        double dragY, dragW;
+
         /** Puts another push in place of so large a share of this one. */
         void mix(Push other, double share) {
             for (int i = 0; i < 4; i++) {
@@ -72,6 +75,8 @@ final class WheelLoads {
             }
             for (int i = 0; i < 3; i++) asked[i] += share * (other.asked[i] - asked[i]);
             use += share * (other.use - use);
+            dragY += share * (other.dragY - dragY);
+            dragW += share * (other.dragW - dragW);
         }
     }
 
@@ -99,33 +104,44 @@ final class WheelLoads {
         }
     }
 
-    /**
-     * What a push does to the robot.
-     *
-     * @param out how fast it speeds up: ahead, to the left, and turning left
-     * @return the share of the push that arrives
-     */
-    double act(Push push, double leanX, double leanY, double[] uneven, double[] out) {
+    /** How hard each wheel can push at most, in volts, when the four are asked to do this. */
+    void hold(Push push, double leanX, double leanY, double[] uneven, double[] out) {
         double[] nets = push.nets;
         double ahead = Math.abs(nets[0] + nets[1] + nets[2] + nets[3]) + 1e-9;
         double left = Math.abs(nets[1] + nets[2] - nets[0] - nets[3]) + 1e-9;
         double holds = floor * (ahead + left) / (ahead / holdsAhead + left / holdsLeft);
-        carry(leanX, leanY, uneven, carries);
-        double x = 0, y = 0, w = 0, all = 1e-9, arrived = 1e-9;
+        carry(leanX, leanY, uneven, out);
         for (int i = 0; i < 4; i++) {
-            double net = nets[i], turns = push.turns[i];
-            double brakes = net * turns < 0 ? 1 + (BRAKES - 1) * Math.min(1, Math.abs(turns) / TURNS) : 1;
-            double does = net * WheelSolver.arrives(net / (holds * brakes * carries[i]));
+            double turns = push.turns[i];
+            out[i] *= nets[i] * turns < 0 ? holds * (1 + (BRAKES - 1) * Math.min(1, Math.abs(turns) / TURNS)) : holds;
+        }
+    }
+
+    /**
+     * What a push does to the robot.
+     *
+     * @param out how fast it speeds up: ahead, to the left, and turning left
+     */
+    void act(Push push, double leanX, double leanY, double[] uneven, double[] out) {
+        hold(push, leanX, leanY, uneven, can);
+        double x = 0, y = 0, w = 0;
+        for (int i = 0; i < 4; i++) {
+            double does = push.nets[i] * WheelSolver.arrives(push.nets[i] / can[i]);
             x += does;
             y += WheelSolver.SY[i] * does;
             w += WheelSolver.SW[i] * does;
-            all += net * net;
-            arrived += net * does;
         }
-        out[0] = x / 4 / model.kAx;
-        out[1] = y / 4 / model.kAy;
-        // Weight that sits off the middle of the wheels lags behind, and that turns the robot.
-        out[2] = w / 4 / model.kAw + lags * (uneven[LEFT] * out[0] - uneven[AHEAD] * out[1]);
-        return arrived / all;
+        double ahead = x / 4 / model.kAx, left = y / 4 / model.kAy;
+        out[0] = ahead;
+        out[1] = left - push.dragY;
+        out[2] = w / 4 / model.kAw - push.dragW + lags(ahead, left, uneven);
+    }
+
+    /**
+     * How quickly the robot begins to turn left by itself when its wheels push it this hard ahead and to the left. Weight that sits off
+     * the middle of the wheels lags behind.
+     */
+    double lags(double ahead, double left, double[] uneven) {
+        return lags * (uneven[LEFT] * ahead - uneven[AHEAD] * left);
     }
 }

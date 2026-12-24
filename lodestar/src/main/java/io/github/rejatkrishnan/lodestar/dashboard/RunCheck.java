@@ -374,7 +374,7 @@ final class RunCheck {
                 tell(at == null ? Kind.LOOK : Kind.NOTE, c.to, c.to, "A time limit stopped the robot on its way", c.what, had
                         + (at == null ? " If that is too short, change the number in `timeout(...)`."
                         : " It stood at " + at + ". That is fine if it was meant to push against that."));
-            } else if (c.how.equals("gave up") && !silent && d.missed > 1) {
+            } else if (c.how.equals("gave up") && !silent && d.missed > (Double.isNaN(d.missedTurn) ? 0.5 : 1)) {
                 boolean slow = d.planned > 0 && took > 2 * d.planned + 2.4; // PathFollower waits no longer than that
                 String then = (slow ? say("After %.1f s instead of %.1f s", took, d.planned) : "It had not got any closer for a second, so")
                         + (run.byHand ? " it stopped trying. " : " the program went on with its next step. ");

@@ -132,19 +132,20 @@ public abstract class LodestarRobot {
      * encoder cables of all four drive motors have to be plugged in.
      *
      * <p>Drive wheels slip, so this is less exact than odometry wheels, and a camera helps a lot. The harder they push, the more they
-     * slip. So this also sets {@code tuning().maxAcceleration} to 110. Write another number after this line to change that.
+     * slip. So this also makes the robot gentler to its wheels, and sets {@code tuning().maxAcceleration} to 110. Write another number
+     * after this line to change that.
      */
     protected final void driveEncoders() {
         odometry(DRIVE_ENCODERS, (h, c) -> h.driveEncoders(motorNames, c));
-        tuning.maxAcceleration = 110;
+        tuning.goesByDriveWheels();
     }
 
     /**
      * Where the odometry wheels are, measured from the middle of the robot. You can leave this out.
      *
-     * <p>Auto Tune finds the wheels by turning the robot, so without this line the robot's position is the
-     * point it turns around: halfway between its front and back wheels. If your drive wheels sit further back
-     * or further forward than the middle of the frame, add this line, and the middle is what counts.
+     * <p>Auto Tune finds the wheels by turning the robot, so without this line the robot's position is the point it turns around. That
+     * is about halfway between its front and back wheels, a little closer to the heavier end. If your drive wheels sit further back or
+     * further forward than the middle of the frame, or one end is much heavier, add this line, and the middle is what counts.
      *
      * @param forwardWheelLeft inches the front-to-back wheel is LEFT of the middle; negative if it is right of it
      * @param strafeWheelInFront inches the side-to-side wheel is IN FRONT of the middle; negative if it is behind

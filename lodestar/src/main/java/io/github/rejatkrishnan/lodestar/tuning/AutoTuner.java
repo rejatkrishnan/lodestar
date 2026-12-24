@@ -68,6 +68,7 @@ public final class AutoTuner {
     private static final double LIFTED = 3, DOWN = 1.5, TIPPED = 45;
     private static final double SPARE = 1.15; // the test runs push this much harder than Lodestar will later
     private static final double SLOW = 0.4; // the power of the slowest runs is less than this
+    private static final double HOLDS = 150; // the wheels of nearly every robot hold a push of so many in/s^2 on clean tiles
     private static final double BRAKES = 1.8; // wheels that brake usually hold so many times better than wheels that speed up
     private static final String[] WHEELS = {"front left", "front right", "back left", "back right"};
 
@@ -79,6 +80,12 @@ public final class AutoTuner {
 
     /** How far mecanum wheels usually slide to the side, compared with how far they drive ahead. */
     private static final double SLIDES = 0.87;
+
+    /**
+     * Driving ahead takes no more than so many times the volts of turning or sliding, and sliding no more than so many times those of
+     * turning. For 240 different robots it was 1.3 and 1.6 at most, and with two motor names swapped 2.2 and 2.7 at least.
+     */
+    private static final double FIGHTS_AHEAD = 1.7, FIGHTS_ASIDE = 2.1;
 
     private final LodestarRobot robot;
     private final RobotHardware hardware;
@@ -733,10 +740,10 @@ public final class AutoTuner {
                 return false;
             }
             double rolled = (ahead ? f : l) - from, share = asked.inches() / rolled;
-            if (asked.isRefused() || !(share > 0.4 && share < 2.5)) {
-                fail("The robot did not " + (ahead ? "drive ahead" : "slide to its left") + ". Two drive motors have each other's"
-                        + " names, or two mecanum wheels are swapped. Check the four motor names in Robot.java. Seen from above, the"
-                        + " rollers of the four wheels have to form an X.");
+            // Nobody has told it the size of the wheels. Once it has driven ahead it knows that, so sliding can't differ as much. And
+            // wheels that push against each other may not even turn.
+            if (asked.isRefused() || rolled < 0.7 * TAPE || !(share > (ahead ? 0.4 : 0.55) && share < (ahead ? 2.5 : 1.6))) {
+                failBecauseOfWheels("The robot did not " + (ahead ? "drive ahead." : "slide to its left."));
                 return true;
             }
             double way = driveWheels.ahead * (ahead ? share : 1), side = ahead ? SLIDES * way : driveWheels.sideways * share;
@@ -774,8 +781,10 @@ public final class AutoTuner {
         void begin() {
             // Before the numbers are known, typical ones are good enough to move slowly.
             Tuning gentle = new Tuning();
+            if (driveWheels != null) gentle.goesByDriveWheels();
             gentle.staysDownUpTo(hardestPush);
             follower = new PathFollower(model == null ? DriveModel.untuned() : model, gentle);
+            if (model == null) follower.goesByGuesses();
             follower.limitSpeed(28);
             follower.hold(place, now);
         }
@@ -938,6 +947,8 @@ public final class AutoTuner {
             }
             double felt = sent;
             if (limited()) {
+                // The slowest runs may not have moved a heavy robot at all. A push that does not move it can't tip it over either.
+                if (!braking && elapsed() > 0.3 && Math.abs(moving) < 5) rough[0] += 5 * dt;
                 double rolls = rough[1] * moving;
                 double wanted = MotorDriver.gently(
                         sent * volts, moving, rough[0], rough[1], rough[2] * hardestPush);
@@ -1056,6 +1067,11 @@ public final class AutoTuner {
         return driveWheels == null ? pods : pods.with(driveWheels);
     }
 
+    private void failBecauseOfWheels(String sign) {
+        fail(sign + " Two drive motors have each other's names, or two mecanum wheels are swapped. Check the four motor names in"
+                + " Robot.java. Seen from above, the rollers of the four wheels have to form an X.");
+    }
+
     private String allWheels() {
         return driveWheels == null ? "the wheels and the odometry wheels" : "the wheels";
     }
@@ -1095,6 +1111,15 @@ public final class AutoTuner {
                 return;
             }
         }
+        if (driveWheels != null) {
+            // Wheels that push against each other have to slip. That takes many more volts than anything else.
+            double ahead = Math.max(fits[0][0] / fits[2][0] / FIGHTS_AHEAD, fits[0][1] / fits[1][1] / FIGHTS_AHEAD);
+            if (ahead > 1 || fits[1][0] > FIGHTS_ASIDE * fits[2][0]) {
+                failBecauseOfWheels("Some wheels push against the others when the robot "
+                        + (ahead > 1 ? "drives ahead." : "slides to the side."));
+                return;
+            }
+        }
         fitError = Math.sqrt(Math.max(0, bestScore) / 3);
         if (fitError > WORST_FIT) {
             fail(String.format(Locale.US, "The measurements do not fit together (they are off by %.1f V). Check that %s are"
@@ -1103,8 +1128,8 @@ public final class AutoTuner {
         }
         for (int a = 0; a < 2 && held; a++) {
             // The robot never went all out, so its best run does not show how much the wheels hold. What got lost of each push does.
-            // They may hold more than the robot can use, and how much more does not matter.
-            double enough = 1.3 * hardestPush, holds = Math.min(enough, logs[a].slipsFrom(bestDelay, fits[a]));
+            // They may hold much more than the robot can use. Gentle runs can't tell how much more, so do not count on it.
+            double enough = Math.max(HOLDS, 1.3 * hardestPush), holds = Math.min(enough, logs[a].slipsFrom(bestDelay, fits[a]));
             grip[a] = Math.max(grip[a], holds);
             brake[a] = Math.max(brake[a], Math.min(enough, BRAKES * holds));
         }

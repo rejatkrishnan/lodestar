@@ -30,8 +30,11 @@ public class SimConfig {
     /** Motor and gearbox, at the output shaft. Defaults: goBILDA 5203, 312 RPM. */
     public double stallTorque = 2.38, stallCurrent = 9.2, freeSpeed = 32.67, freeCurrent = 0.25;
 
-    public double wheelInertia = 0.0055;
-    public double gearFriction = 0.07;
+    /** How hard it is to spin up a wheel and its motor. Most of it is the inside of the motor, which turns 19 times as fast here. */
+    public double wheelInertia = 0.003;
+
+    /** Friction in the gears and bearings, and of the wheel on the soft tiles. */
+    public double gearFriction = 0.14;
 
     /**
      * Share of the motor's torque that is lost in the gears and rollers. It weakens the motor when it drives the
@@ -48,8 +51,11 @@ public class SimConfig {
      */
     public double slides = 1;
 
-    /** Drag of the rollers when they roll sideways, as a fraction of the load. */
-    public double rollerDrag = 0.12;
+    /**
+     * What it takes to turn the rollers, as a fraction of the load. They only turn when the wheel moves to the side or slips. So this
+     * holds a robot back that drifts to the side while it drives ahead, and not one that drives straight.
+     */
+    public double rollerDrag = 0.055;
 
     /**
      * What it takes to twist the rollers on the tiles when the robot turns, in newton meters for all four together.

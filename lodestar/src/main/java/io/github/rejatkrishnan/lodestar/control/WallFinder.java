@@ -47,6 +47,9 @@ final class WallFinder {
     private double leansFrom, began; // how far from its place something holds it, NaN if nothing does, and where that began
     private double fromX, fromY; // a place that it slid away from
 
+    /** False when the numbers of the robot are only a guess, see {@link PathFollower#goesByGuesses}. */
+    boolean looks = true;
+
     /** Which way the robot slides along what is in its way, on the field. Together they are 1 long, or 0 while that is not known. */
     double slidesX, slidesY;
 
@@ -115,6 +118,7 @@ final class WallFinder {
     }
 
     private double judge(double off, double ux, double uy, double bend, double fits, double dt) {
+        if (!looks) return 1;
         double moves = observer.moves(ux, uy), gains = Double.isNaN(speed) ? 0 : moves - speed;
         boolean passed = ux * wayX + uy * wayY < 0;
         speed = moves;
