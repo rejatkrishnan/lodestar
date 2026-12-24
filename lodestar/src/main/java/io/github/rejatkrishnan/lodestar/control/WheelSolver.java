@@ -29,6 +29,12 @@ public final class WheelSolver {
     /** Whoever corrects a push changes how the wheels slip, so it is corrected so many times. Once more would hardly change anything. */
     private static final int ROUNDS = 2;
 
+    /**
+     * When this is 1, each wheel pushes just as hard as it is pressed on the floor, and with 0 all share a push evenly. Robots stay
+     * closest to their paths in between, on grippy and slippery floors, with straight and with twisted frames.
+     */
+    private static final double SHARES = 0.5;
+
     private final DriveModel m;
     private final WheelLoads loads; // or null
 
@@ -194,8 +200,8 @@ public final class WheelSolver {
      * Finds the volts that push each wheel so that together they do this to the robot.
      *
      * <p>Four wheels can share a push in many ways, because the front wheels can always push a little more and the back wheels as much
-     * less without moving the robot any differently. The best way is that each wheel pushes as hard as it is pressed on the floor.
-     * Otherwise the wheels that carry little slip, and mostly not both at once, so that the robot turns.
+     * less without moving the robot any differently. The wheels that carry more of the weight get more to do. Otherwise those that
+     * carry little slip, and mostly not both at once, so that the robot turns.
      */
     private void share(double x, double y, double w, double volts) {
         double uneven = 0, sum = 0, most = 1e9, least = -1e9, front = 0;
@@ -210,7 +216,7 @@ public final class WheelSolver {
             most = Math.min(most, FRONT[i] > 0 ? up : down);
             least = Math.max(least, FRONT[i] > 0 ? -down : -up);
         }
-        if (loads != null) front = Math.max(least, Math.min(most, -uneven / sum));
+        if (loads != null) front = Math.max(least, Math.min(most, -SHARES * uneven / sum));
         for (int i = 0; i < 4; i++) {
             double rolls = back[i] + rubs[i];
             nets[i] = Math.max(-volts, Math.min(volts, rolls + nets[i] + FRONT[i] * front)) - rolls;

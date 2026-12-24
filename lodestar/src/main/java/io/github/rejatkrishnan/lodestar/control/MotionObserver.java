@@ -65,6 +65,8 @@ public final class MotionObserver {
 
     private double fastest, blockedFor;
 
+    private double movesX, movesY; // the last speed measured, without the rocking
+
     /** Predicted state, filled in by {@link #predict}. */
     public double px, py, pHeading, pvx, pvy, pw;
 
@@ -116,6 +118,24 @@ public final class MotionObserver {
         WheelSolver.push(model, command < 0 ? ZERO : powers[slot], command < 0 ? 12 : volts[slot], vx, vy, w, out);
     }
 
+    /**
+     * Works out what the motors did to the wheels between two moments, on average. Most of the time a command reached them in between.
+     *
+     * @return false if none had reached them yet
+     */
+    private boolean push(double from, double to) {
+        int command = active(to);
+        push(command, vx, vy, w, push);
+        if (command < 0) return false;
+        for (double since = arrives(command); since > from; ) {
+            double before = --command < 0 ? from : Math.max(from, arrives(command));
+            push(command, vx, vy, w, later);
+            push.mix(later, (since - before) / (to - before));
+            since = before;
+        }
+        return true;
+    }
+
     /** Takes in a new velocity measurement, robot frame. */
     public void measure(double time, Twist measured) {
         if (time == lastTime) return; // the sensors had nothing new to say
@@ -132,13 +152,13 @@ public final class MotionObserver {
             floors.reset(vx, vy);
             loadFinder.reset(vx, vy, w);
             leanX = leanY = 0;
+            movesX = vx;
+            movesY = vy;
             lastTime = time;
             return;
         }
         double dt = time - lastTime;
-        int command = active(lastTime + dt / 2);
-        boolean driven = command >= 0;
-        push(command, vx, vy, w, push);
+        boolean driven = push(lastTime, time);
         loads.act(push, leanX, leanY, loads.uneven, accel);
         // The robot turns under its own velocity vector, so robot-frame velocity rotates the other way.
         double turn = -w * dt;
@@ -156,6 +176,8 @@ public final class MotionObserver {
         fw.update(measured.omega, accel[2], dt);
         leanX = WheelLoads.leans(leanX, accel[0], dt);
         leanY = WheelLoads.leans(leanY, accel[1], dt);
+        movesX = measuredX - fx.rockSpeed;
+        movesY = measuredY - fy.rockSpeed;
         feelTheFloor(measuredX, measuredY, c, s, dt);
         fx.push = driven ? limit(fx.push, 0.35 * model.maxAccelX) : 0;
         fy.push = driven ? limit(fy.push, 0.35 * model.maxAccelY) : 0;
@@ -183,6 +205,20 @@ public final class MotionObserver {
         else if (use < HARD) blockedFor = Math.max(0, blockedFor - dt);
         floors.listen(measuredX, measuredY, x, y, use, c, s, dt, fx.rocks, fy.rocks, ahead && blockedFor == 0, speed > MOVES);
         loads.floor = floors.grip();
+    }
+
+    /**
+     * How fast the robot moves in some direction, going by its last reading alone.
+     *
+     * @param ux the direction as the robot sees it: ahead, and {@code uy} to its left. Together they are 1 long.
+     */
+    double moves(double ux, double uy) {
+        return movesX * ux + movesY * uy;
+    }
+
+    /** How fast its wheels would make the robot speed up in some direction, in in/s^2, if nothing was in the way and none slipped. */
+    double pushes(double ux, double uy) {
+        return push.asked[0] * ux + push.asked[1] * uy;
     }
 
     /** How much grip this floor has, compared with the one the robot was tuned on. 1 means the same. */

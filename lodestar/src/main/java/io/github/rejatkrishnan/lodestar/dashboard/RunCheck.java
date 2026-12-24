@@ -617,12 +617,13 @@ final class RunCheck {
         boolean[] free = new boolean[table.rows];
         for (int i = start; i <= last; i++) free[i] = Math.abs(off(i)) < 1 && neighbor(i) == null;
         for (int[] hit : hits) Arrays.fill(free, hit[0], Math.min(last, hit[1]) + 1, false);
-        pushes = WheelCheck.strengths(table, start, last, free);
-        if (pushes == null) return;
+        WheelCheck.Strengths found = WheelCheck.strengths(table, start, last, free);
+        if (found == null) return;
+        pushes = found.of;
         int weakest = 0;
         for (int k = 1; k < 4; k++) if (pushes[k] < pushes[weakest]) weakest = k;
         double share = pushes[weakest] / ((4 - pushes[weakest]) / 3);
-        lame = share < 0.6;
+        lame = share + 3 * found.unsure[weakest] < 0.75; // else it can be chance
         // In a twisted frame, one of the two light wheels may be the weakest. Then nothing is wrong with it.
         if (share > 0.35 && (weakest == 0 || weakest == 3 ? twist() > 0 : twist() < 0)) lame = false;
         if (!lame) return;

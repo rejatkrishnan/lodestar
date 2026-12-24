@@ -596,11 +596,13 @@ public final class Drive {
             if (matters(p[i], sent[i])) changed = true;
             else p[i] = sent[i];
         }
-        follower.sent(now, p, volts);
+        double from = clock.seconds();
         if (changed) {
             wheels.setPowers(p[0], p[1], p[2], p[3]);
             System.arraycopy(p, 0, sent, 0, 4);
         }
+        // Telling one wheel after the other can take a hub some milliseconds. What counts is when half of them know.
+        follower.sent((from + clock.seconds()) / 2, p, volts);
     }
 
     /**

@@ -141,6 +141,26 @@ public class AutoTunerTest {
         }
     }
 
+    /** A real hub needs about 10 milliseconds to tell all four motors. That is not how long the robot takes to react. */
+    @Test
+    public void tellsTheHubsTimeFromTheRobots() {
+        double[] found = new double[2];
+        for (int slow = 0; slow < 2; slow++) {
+            for (int seed = 1; seed <= 5; seed++) {
+                SimHardware h = new SimHardware(new SimConfig(), seed);
+                SlowHub hub = new SlowHub(h);
+                if (slow == 1) hub.tellMotorsSlowly();
+                TestRobot robot = new TestRobot(false, false);
+                robot.connect(hub.hardware);
+                AutoTuner tuner = new AutoTuner(robot);
+                while (!tuner.step()) h.advance(0.010);
+                assertNull(tuner.problem());
+                found[slow] += tuner.result().model.latency / 5;
+            }
+        }
+        assertEquals(found[0], found[1], 0.002);
+    }
+
     /** The battery's voltage drops while the motors push. Asking the hub for it takes time, so that is worked out in between. */
     @Test
     public void findsHowFarTheBatteryDrops() {
@@ -247,5 +267,9 @@ public class AutoTunerTest {
         RobotCalibration c = RobotCalibration.parse(old);
         assertTrue(c.tuned);
         check(tuned.model.withHolds(1).withWeight(0, 0, 0).withBatterySag(0), c.model);
+        // On a real hub it had measured how long it takes to tell the motors, too.
+        assertEquals(0.030, RobotCalibration.parse(old.replaceAll("latency=[^;]*;", "latency=0.040;")).model.latency, 1e-9);
+        String now = tuned.toText().replaceAll("latency=[^;]*;", "latency=0.040;");
+        assertEquals(0.040, RobotCalibration.parse(now).model.latency, 1e-9);
     }
 }

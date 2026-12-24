@@ -87,6 +87,7 @@ public final class AutoTuner {
     // Latest readings, with the pod directions found so far applied.
     private double now, dt, volts, f, r, l, h;
     private double[] toWheels = new double[4]; // the powers sent last, as if none of the wheels were reversed
+    private double sentAt; // when the wheels got them. That takes a hub some milliseconds, one wheel after the other
     private boolean twoForward;
     private double headingGoal;
     private double lean; // in degrees
@@ -179,7 +180,7 @@ public final class AutoTuner {
     private void writeTo(Appendable out) throws IOException {
         String[] names = {"forward", "left", "turn"};
         StringBuilder b = new StringBuilder("test,run,seconds,power,volts,position,lean,forwardSpeed,leftSpeed,turnSpeed,"
-                + "frontLeft,frontRight,backLeft,backRight,Lodestar " + Lodestar.VERSION + "\n");
+                + "frontLeft,frontRight,backLeft,backRight,sentAt,Lodestar " + Lodestar.VERSION + "\n");
         for (int a = 0; a < 3; a++) {
             Log d = logs[a];
             for (int run = 0; run < d.starts.size(); run++) {
@@ -187,7 +188,7 @@ public final class AutoTuner {
                     b.append(names[a]).append(',').append(run);
                     for (double v : new double[] {d.t[i] - logs[0].t[0], d.u[i], d.v[i], d.x[i], d.lean[i], d.speed[0][i],
                             d.speed[1][i], Math.toDegrees(d.speed[2][i]), d.wheels[0][i], d.wheels[1][i], d.wheels[2][i],
-                            d.wheels[3][i]}) {
+                            d.wheels[3][i], d.at[i] - logs[0].t[0]}) {
                         b.append(',');
                         Csv.number(b, v);
                     }
@@ -556,7 +557,7 @@ public final class AutoTuner {
         @Override
         boolean run() {
             send(follower.update(now, clock.seconds(), tracker.pose(), tracker.velocity(), volts));
-            follower.sent(clock.seconds(), toWheels, volts);
+            follower.sent(sentAt, toWheels, volts);
             if (!follower.isDone() && elapsed() < 4) return false;
             wheels.setPowers(0, 0, 0, 0);
             stillSince(0.2);
@@ -568,7 +569,9 @@ public final class AutoTuner {
     private void send(double[] w) {
         double[] p = new double[4];
         for (int i = 0; i < 4; i++) p[i] = motorReversed[i] ? -w[i] : w[i];
+        double from = clock.seconds();
         wheels.setPowers(p[0], p[1], p[2], p[3]);
+        sentAt = (from + clock.seconds()) / 2;
         toWheels = w;
     }
 
@@ -705,7 +708,7 @@ public final class AutoTuner {
             lastSent = sent;
             drive(axis == 0 ? sent : 0, axis == 1 ? sent : 0, sent == 0 ? 0 : axis == 2 ? sent : hold);
             // A motor that rolls freely feels only its own volts, and those are a guess.
-            logs[axis].add(now, felt, volts, x, lean, Math.abs(felt - sent) > 0.02, tracker.velocity(), toWheels);
+            logs[axis].add(now, sentAt, felt, volts, x, lean, Math.abs(felt - sent) > 0.02, tracker.velocity(), toWheels);
             if (!braking && elapsed() > 0.8 && Math.abs(x) < (axis == 2 ? 0.2 : 1) && Math.abs(power) > 0.5) {
                 fail("The robot did not move. Check the battery and that nothing is in the way.");
                 return true;
@@ -724,7 +727,7 @@ public final class AutoTuner {
                     : MotorDriver.gently(-Math.signum(moving) * volts, moving, rough[0], rough[1], little);
             double sent = driver.power(wanted, back, volts);
             drive(axis == 0 ? sent : 0, axis == 1 ? sent : 0, 0);
-            logs[axis].add(now, sent, volts, x, lean, true, tracker.velocity(), toWheels);
+            logs[axis].add(now, sentAt, sent, volts, x, lean, true, tracker.velocity(), toWheels);
             landed = lean < DOWN || now - liftedAt > 1;
             lastLean = lean;
             brakeAt = now;
@@ -766,7 +769,7 @@ public final class AutoTuner {
                 result = result.withHardestPush(staysDownUpTo());
             }
             send(follower.update(now, clock.seconds(), p, odometry.velocity(), volts));
-            follower.sent(clock.seconds(), toWheels, volts);
+            follower.sent(sentAt, toWheels, volts);
             if (follower.mode() == PathFollower.Mode.PATH) {
                 worst = Math.max(worst, Math.abs(follower.positionError()));
                 longestPause = Math.max(longestPause, dt);
@@ -797,8 +800,9 @@ public final class AutoTuner {
 
     /** Everything recorded while testing one direction of movement. */
     private static final class Log {
-        double[] t = new double[4096], u = new double[4096], v = new double[4096], x = new double[4096];
-        double[] lean = new double[4096];
+        /** For each loop: when the sensors were read, and the power that the wheels got at the moment {@code at} after that. */
+        double[] t = new double[4096], u = new double[4096], at = new double[4096];
+        double[] v = new double[4096], x = new double[4096], lean = new double[4096];
         boolean[] guess = new boolean[4096]; // the motors rolled freely, so nobody knows which volts they felt
         double[][] speed = new double[3][4096], wheels = new double[4][4096]; // ahead, left and turning, and the power of each wheel
         int n;
@@ -826,11 +830,12 @@ public final class AutoTuner {
             return Math.abs(after - before) / ((t[to] - t[from]) / 2);
         }
 
-        void add(double time, double power, double volts, double position, double leaning, boolean guessed, Twist moves,
-                double[] powers) {
+        void add(double time, double sent, double power, double volts, double position, double leaning, boolean guessed,
+                Twist moves, double[] powers) {
             if (n == t.length) {
                 t = Arrays.copyOf(t, n * 2);
                 u = Arrays.copyOf(u, n * 2);
+                at = Arrays.copyOf(at, n * 2);
                 v = Arrays.copyOf(v, n * 2);
                 x = Arrays.copyOf(x, n * 2);
                 lean = Arrays.copyOf(lean, n * 2);
@@ -839,6 +844,7 @@ public final class AutoTuner {
                 for (int k = 0; k < 4; k++) wheels[k] = Arrays.copyOf(wheels[k], n * 2);
             }
             t[n] = time;
+            at[n] = sent;
             u[n] = power;
             v[n] = volts;
             x[n] = position;
@@ -855,7 +861,7 @@ public final class AutoTuner {
             return run + 1 < starts.size() ? starts.get(run + 1) : n;
         }
 
-        /** The volts sent since the run began, added up over time, for each entry. */
+        /** The volts sent since the run began, added up over time, at each moment {@code at}. */
         double[] voltSeconds;
 
         /**
@@ -873,7 +879,7 @@ public final class AutoTuner {
             for (int run = 0; run < starts.size(); run++) {
                 for (int i = starts.get(run) + 1; i < end(run); i++) {
                     loops[count++] = t[i] - t[i - 1];
-                    voltSeconds[i] = voltSeconds[i - 1] + u[i - 1] * v[i - 1] * (t[i] - t[i - 1]);
+                    voltSeconds[i] = voltSeconds[i - 1] + u[i - 1] * v[i - 1] * (at[i] - at[i - 1]);
                 }
             }
             if (count == 0) return;
@@ -904,9 +910,9 @@ public final class AutoTuner {
             voltTravel = new double[n];
             for (int run = 0; run < starts.size(); run++) {
                 for (int i = starts.get(run) + 1; i < end(run); i++) {
-                    double dt = t[i] - t[i - 1];
-                    travel[i] = travel[i - 1] + (x[i] + x[i - 1]) / 2 * dt;
-                    voltTravel[i] = voltTravel[i - 1] + (voltSeconds[i - 1] + u[i - 1] * v[i - 1] * dt / 2) * dt;
+                    double passed = at[i] - at[i - 1];
+                    travel[i] = travel[i - 1] + (x[i] + x[i - 1]) / 2 * (t[i] - t[i - 1]);
+                    voltTravel[i] = voltTravel[i - 1] + (voltSeconds[i - 1] + u[i - 1] * v[i - 1] * passed / 2) * passed;
                 }
             }
             int skip = 1 + n / 6000; // enough for a good fit, however quick the loops were
@@ -929,11 +935,11 @@ public final class AutoTuner {
         double meanVolts(Window w, double delay) {
             double sum = 0;
             int k = Math.max(starts.get(w.run), w.from - 1);
-            while (k > starts.get(w.run) && t[k] > t[w.from] - delay) k--;
+            while (k > starts.get(w.run) && at[k] > t[w.from] - delay) k--;
             for (int i = w.from; i <= w.to; i++) {
-                double at = t[i] - delay;
-                while (k + 1 < i && t[k + 1] <= at) k++;
-                double past = Math.max(0, at - t[k]);
+                double felt = t[i] - delay;
+                while (k + 1 < i && at[k + 1] <= felt) k++;
+                double past = Math.max(0, felt - at[k]);
                 sum += w.weights[i - w.from] * (voltTravel[k] + voltSeconds[k] * past + u[k] * v[k] * past * past / 2);
             }
             return sum;
@@ -1076,7 +1082,7 @@ public final class AutoTuner {
                 observer.reset();
                 for (int i = d.starts.get(run); i < d.end(run); i++) {
                     observer.measure(d.t[i], new Twist(d.speed[0][i], d.speed[1][i], d.speed[2][i]));
-                    observer.sent(d.t[i], new double[] {d.wheels[0][i], d.wheels[1][i], d.wheels[2][i], d.wheels[3][i]}, d.v[i]);
+                    observer.sent(d.at[i], new double[] {d.wheels[0][i], d.wheels[1][i], d.wheels[2][i], d.wheels[3][i]}, d.v[i]);
                 }
             }
         }

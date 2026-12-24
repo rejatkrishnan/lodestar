@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar;
 
 import io.github.rejatkrishnan.lodestar.control.Clock;
+import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
@@ -16,7 +17,8 @@ import java.util.Random;
 
 /**
  * Simulated hardware on which things take time, as they do on a real hub: restarting the Pinpoint takes a
- * third of a second, a long calculation takes as long as the test says, and the hub can stop for a moment.
+ * third of a second, a long calculation takes as long as the test says, the hub can stop for a moment, and it can be slow to read
+ * the encoders and to tell the motors what to do.
  */
 public final class SlowHub {
     public final RobotHardware hardware;
@@ -25,7 +27,7 @@ public final class SlowHub {
     private double thinking, pauseChance, longestPause;
     private boolean asked;
     private final List<SlowMotor> motors = new ArrayList<>();
-    private boolean slowEncoders, encodersRead, onTime;
+    private boolean slowEncoders, encodersRead, onTime, slowMotors;
     private double readAt;
 
     public SlowHub(SimHardware world) {
@@ -37,6 +39,7 @@ public final class SlowHub {
                     try {
                         Object result = method.invoke(world, args);
                         if (method.getName().equals("motor")) return new SlowMotor((MotorIO) result);
+                        if (method.getName().equals("drivetrain")) return slowToDrive((Drivetrain) result);
                         return method.getName().equals("pinpoint") ? slowToRestart((Odometry) result) : result;
                     } catch (InvocationTargetException e) {
                         throw e.getCause();
@@ -62,6 +65,38 @@ public final class SlowHub {
      */
     public void readEncodersSlowly() {
         slowEncoders = true;
+    }
+
+    /**
+     * Makes the hub take as long as a real one to pass a new power on to a drive motor: 1.3 to 1.9 milliseconds, and twice as long
+     * if that motor stood still. One motor gets it after the other.
+     */
+    void tellMotorsSlowly() {
+        slowMotors = true;
+    }
+
+    private Drivetrain slowToDrive(Drivetrain real) {
+        double[] sent = new double[4];
+        return new Drivetrain() {
+            @Override
+            public void setPowers(double frontLeft, double frontRight, double backLeft, double backRight) {
+                double[] powers = {frontLeft, frontRight, backLeft, backRight};
+                for (int i = 0; i < 4 && slowMotors; i++) {
+                    if (powers[i] == sent[i]) continue;
+                    double takes = (0.0013 + 0.0006 * random.nextDouble()) * (sent[i] == 0 ? 2 : 1);
+                    world.advance(takes / 2);
+                    sent[i] = powers[i];
+                    real.setPowers(sent[0], sent[1], sent[2], sent[3]);
+                    world.advance(takes / 2);
+                }
+                if (!slowMotors) real.setPowers(frontLeft, frontRight, backLeft, backRight);
+            }
+
+            @Override
+            public double voltage() {
+                return real.voltage();
+            }
+        };
     }
 
     /** All encoders are read at once, somewhere in that time, when the first one is asked for. */

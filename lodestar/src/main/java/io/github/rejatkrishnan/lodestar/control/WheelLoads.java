@@ -63,6 +63,16 @@ final class WheelLoads {
         /** How fast the robot would speed up if no wheel ever slipped, and which share of the usual grip that takes. */
         final double[] asked = new double[3];
         double use;
+
+        /** Puts another push in place of so large a share of this one. */
+        void mix(Push other, double share) {
+            for (int i = 0; i < 4; i++) {
+                nets[i] += share * (other.nets[i] - nets[i]);
+                turns[i] += share * (other.turns[i] - turns[i]);
+            }
+            for (int i = 0; i < 3; i++) asked[i] += share * (other.asked[i] - asked[i]);
+            use += share * (other.use - use);
+        }
     }
 
     /** How far the robot leans when it speeds up like this for a while, as a share of what the wheels on one side carry. */

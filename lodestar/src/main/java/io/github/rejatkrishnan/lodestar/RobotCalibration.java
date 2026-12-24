@@ -154,6 +154,12 @@ public final class RobotCalibration {
     /** How the robot's weight stands on its wheels, see {@link DriveModel#twist}. A robot tuned before 0.6.0 has none of these. */
     private static final String[] WEIGHT = {"drive.weight.twist", "drive.weight.forward", "drive.weight.left"};
 
+    /**
+     * Before 0.6.0, the reaction time also had in it how long a hub takes to read its battery and to tell the motors. On the first real
+     * robot that made up the second number. Reaction times shorter than the first one come from a simulator. In seconds.
+     */
+    private static final double ON_A_HUB = 0.025, HUB_TAKES = 0.010;
+
     public Properties toProperties() {
         Properties p = new Properties();
         p.setProperty("version", outdated ? "1" : "2");
@@ -185,7 +191,7 @@ public final class RobotCalibration {
         double[] weight = {model.twist, model.weightAhead, model.weightLeft};
         for (int i = 0; i < 3; i++) if (weight[i] != 0) put(p, WEIGHT[i], weight[i]);
         if (model.batterySag > 0) put(p, "drive.batterySag", model.batterySag);
-        if (model.holds != 1) put(p, "drive.holds", model.holds);
+        put(p, "drive.holds", model.holds);
         if (hardestPush < Double.POSITIVE_INFINITY) put(p, "drive.maxPush", hardestPush);
         if (headingScale != 1) put(p, "heading.scale", headingScale);
         int i = 0;
@@ -212,18 +218,21 @@ public final class RobotCalibration {
                 number(p, "pod.forward.left"), number(p, "pod.forwardRight.left"), number(p, "pod.strafe.forward"),
                 flag(p, "pod.forward.reversed"), flag(p, "pod.forwardRight.reversed"),
                 flag(p, "pod.strafe.reversed"));
+        boolean older = p.getProperty("drive.holds") == null; // from before 0.6.0
+        double latency = number(p, "drive.latency");
+        if (older && latency > ON_A_HUB) latency -= HUB_TAKES;
         DriveModel model = new DriveModel(
                 number(p, "drive.kS.forward"), number(p, "drive.kS.strafe"), number(p, "drive.kS.turn"),
                 number(p, "drive.kV.forward"), number(p, "drive.kV.strafe"), number(p, "drive.kV.turn"),
                 number(p, "drive.kA.forward"), number(p, "drive.kA.strafe"), number(p, "drive.kA.turn"),
                 number(p, "drive.maxAccel.forward"), number(p, "drive.maxAccel.strafe"),
                 number(p, "drive.maxAccel.turn"), number(p, "drive.maxBrake.forward"),
-                number(p, "drive.maxBrake.strafe"), number(p, "drive.latency"));
+                number(p, "drive.maxBrake.strafe"), latency);
         double[] weight = new double[3];
         for (int i = 0; i < 3; i++) if (p.getProperty(WEIGHT[i]) != null) weight[i] = number(p, WEIGHT[i]);
         model = model.withWeight(weight[0], weight[1], weight[2]);
         if (p.getProperty("drive.batterySag") != null) model = model.withBatterySag(number(p, "drive.batterySag"));
-        if (p.getProperty("drive.holds") != null) model = model.withHolds(number(p, "drive.holds"));
+        if (!older) model = model.withHolds(number(p, "drive.holds"));
         if (!model.isPlausible()) throw new IllegalArgumentException("the drive numbers make no sense");
         Map<String, CameraMount> cameras = new LinkedHashMap<>(), camerasInCode = new LinkedHashMap<>();
         for (int i = 0; p.getProperty("camera." + i + ".name") != null; i++) {

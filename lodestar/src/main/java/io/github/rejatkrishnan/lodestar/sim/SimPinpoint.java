@@ -10,6 +10,7 @@ import java.util.function.BooleanSupplier;
 /**
  * A simulated goBILDA Pinpoint. It adds up its wheels and gyro a thousand times a second by itself, so its
  * position is exact, but the moment each reading was taken is not known exactly, and its speeds are noisy.
+ * How much so was measured in the logs of a real robot.
  */
 final class SimPinpoint implements Odometry {
     private final SimPods pods;
@@ -20,10 +21,13 @@ final class SimPinpoint implements Odometry {
     private PodCalibration calibration;
 
     /** How exactly the moment of a reading is known, in seconds. */
-    double jitter = 0.0009;
+    double jitter = 0.0006;
 
     /** Noise of its speeds, in inches per second. */
     double speedNoise = 1.0;
+
+    /** It smooths its speeds over so many seconds. They are about 1.4 ms old when they are read. */
+    private static final double SMOOTHS = 0.0019;
 
     /** Seconds that its gyro takes to calibrate. */
     private static final double CALIBRATION = 0.25;
@@ -75,7 +79,7 @@ final class SimPinpoint implements Odometry {
             awake = Math.abs(turning) > NOISE ? MOMENT : awake - dt;
             // This hides a gyro that is a little wrong, as long as nothing shakes the robot.
             if (error != 0 && awake < 0) turn = 0;
-            double k = Math.min(1, dt / 0.005);
+            double k = Math.min(1, dt / SMOOTHS);
             forward += k * (df / dt - forward);
             strafe += k * (ds / dt - strafe);
             gyro += k * (turn / dt - gyro);

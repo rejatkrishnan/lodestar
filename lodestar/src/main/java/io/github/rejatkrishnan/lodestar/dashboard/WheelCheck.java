@@ -34,6 +34,15 @@ final class WheelCheck {
     /** Inches from the middle of the robot to where the wheels push it around. It does not have to be exact. */
     private static final double ARM = 13;
 
+    /** How hard the wheels pushed. */
+    static final class Strengths {
+        /** Of each wheel, where 1 is the average of the four. */
+        final double[] of = {1, 1, 1, 1};
+
+        /** How far off each of these numbers is as a rule. After a short drive that can be a lot. */
+        final double[] unsure = new double[4];
+    }
+
     /** One moment: how the speeds changed, the push of each wheel, and the friction in the gears and under the wheels. */
     private static final class Moment {
         final double[] change = new double[3], push = new double[4], gears = new double[3], rollers = new double[3];
@@ -45,6 +54,7 @@ final class WheelCheck {
     private final double[][] speed, gained; // ahead, left, turning; and how much of that something pushed it to
     private final double[][] wheel, rubbed; // of each wheel: its speed, and its friction, added up
     private final int from, to;
+    private double seconds; // all moments together
 
     private WheelCheck(RunTable table, int from, int to, boolean[] free) {
         this.from = from;
@@ -79,21 +89,20 @@ final class WheelCheck {
     }
 
     /**
-     * How hard each wheel pushed, where 1 is the average of the four. Null if the robot did not drive enough to say, or if
-     * something else moved it.
+     * How hard each wheel pushed. Null if the robot did not drive enough to say, or if something else moved it.
      *
      * @param free the rows in which nothing but its wheels moved it, as far as that is known
      */
-    static double[] strengths(RunTable table, int from, int to, boolean[] free) {
+    static Strengths strengths(RunTable table, int from, int to, boolean[] free) {
         WheelCheck check = new WheelCheck(table, from, to, free);
-        double[] best = null;
+        Strengths best = null;
         double least = UNEXPLAINED;
         for (double delay : DELAYS) {
             for (double top : TOP_SPEEDS) {
                 List<Moment> all = check.moments(delay, top);
                 if (all.size() < FEWEST) return null;
-                double[] strengths = {1, 1, 1, 1};
-                double unexplained = fit(all, strengths);
+                Strengths strengths = new Strengths();
+                double unexplained = check.fit(all, strengths);
                 if (unexplained >= least) continue;
                 least = unexplained;
                 best = strengths;
@@ -118,26 +127,28 @@ final class WheelCheck {
             }
         }
         List<Moment> all = new ArrayList<>();
+        seconds = 0;
         int step = 1 + (to - from) / MOST;
         for (int a = from; a <= to; a += step) {
             int b = Arrays.binarySearch(time, a, to + 1, (float) (time[a] + SPAN));
             if (b < 0) b = -b - 1;
             if (b > to) break;
-            double seconds = time[b] - time[a], works = 0;
+            double span = time[b] - time[a], works = 0;
             for (int k = 0; k < 4; k++) works += Math.abs(power[k][a]);
             boolean stands = Math.hypot(speed[0][a], speed[1][a]) + Math.abs(speed[2][a]) < 4;
-            if (seconds > 1.8 * SPAN || works < 0.2 || stands) continue;
+            if (span > 1.8 * SPAN || works < 0.2 || stands) continue;
             boolean known = true;
             for (int i = a; i <= b && known; i++) known = answered[i] != 0 && free[i];
             if (!known) continue;
             Moment m = new Moment();
-            for (int k = 0; k < 4; k++) m.push[k] = (pushed[k][b] - pushed[k][a]) / seconds;
+            for (int k = 0; k < 4; k++) m.push[k] = (pushed[k][b] - pushed[k][a]) / span;
             for (int axis = 0; axis < 3; axis++) {
-                m.change[axis] = (gained[axis][b] - gained[axis][a]) / seconds;
+                m.change[axis] = (gained[axis][b] - gained[axis][a]) / span;
                 m.rollers[axis] = direction((speed[axis][a] + speed[axis][b]) / 2);
-                for (int k = 0; k < 4; k++) m.gears[axis] += SIGNS[axis][k] * (rubbed[k][b] - rubbed[k][a]) / seconds;
+                for (int k = 0; k < 4; k++) m.gears[axis] += SIGNS[axis][k] * (rubbed[k][b] - rubbed[k][a]) / span;
             }
             all.add(m);
+            seconds += time[Math.min(to, a + step)] - time[a];
         }
         return all;
     }
@@ -148,7 +159,7 @@ final class WheelCheck {
      *
      * @return the share of what happened that they do not explain
      */
-    private static double fit(List<Moment> all, double[] strengths) {
+    private double fit(List<Moment> all, Strengths strengths) {
         double[][] does = new double[3][];
         double left = 0, happened = 0;
         for (int round = 0; round < 8; round++) {
@@ -160,7 +171,7 @@ final class WheelCheck {
                 double total = 0;
                 for (Moment m : all) {
                     each[0] = 0;
-                    for (int k = 0; k < 4; k++) each[0] += SIGNS[axis][k] * strengths[k] * m.push[k];
+                    for (int k = 0; k < 4; k++) each[0] += SIGNS[axis][k] * strengths.of[k] * m.push[k];
                     each[1] = m.gears[axis];
                     each[2] = m.rollers[axis];
                     count(squares, sums, each, m.change[axis]);
@@ -188,7 +199,13 @@ final class WheelCheck {
             double[] found = solve(squares, sums);
             double average = (found[0] + found[1] + found[2] + found[3]) / 4;
             if (!(average > 0)) return 1;
-            for (int k = 0; k < 4; k++) strengths[k] = found[k] / average;
+            for (int k = 0; k < 4; k++) {
+                strengths.of[k] = found[k] / average;
+                // Moments that lie closer together than their span say nearly the same.
+                double[] one = new double[4];
+                one[k] = 1;
+                strengths.unsure[k] = Math.sqrt(solve(squares, one)[k] * left / 3 * SPAN / seconds);
+            }
         }
         return left / Math.max(1e-9, happened);
     }
@@ -204,17 +221,21 @@ final class WheelCheck {
     private static double[] solve(double[][] squares, double[] sums) {
         int n = sums.length;
         double[] x = sums.clone();
-        for (int i = 0; i < n; i++) squares[i][i] = squares[i][i] * (1 + 1e-6) + 1e-9; // what never happened gives 0
+        double[][] m = new double[n][];
+        for (int i = 0; i < n; i++) {
+            m[i] = squares[i].clone();
+            m[i][i] = m[i][i] * (1 + 1e-6) + 1e-9; // what never happened gives 0
+        }
         for (int i = 0; i < n; i++) {
             for (int r = i + 1; r < n; r++) {
-                double f = squares[r][i] / squares[i][i];
-                for (int c = i; c < n; c++) squares[r][c] -= f * squares[i][c];
+                double f = m[r][i] / m[i][i];
+                for (int c = i; c < n; c++) m[r][c] -= f * m[i][c];
                 x[r] -= f * x[i];
             }
         }
         for (int i = n - 1; i >= 0; i--) {
-            for (int c = i + 1; c < n; c++) x[i] -= squares[i][c] * x[c];
-            x[i] /= squares[i][i];
+            for (int c = i + 1; c < n; c++) x[i] -= m[i][c] * x[c];
+            x[i] /= m[i][i];
         }
         return x;
     }

@@ -18,10 +18,10 @@ final class FloorFinder {
     private static final double USUAL = 3;
 
     /** As long as the usual floor explains the readings nearly as well as the best other one, a logarithm, it is the usual one. */
-    private static final double NEARLY = 0.2;
+    private static final double NEARLY = 0.1;
 
     /** The robot plans with much less than all the grip, so a little less than usual changes nothing. */
-    private static final double ALIKE = 0.9;
+    private static final double ALIKE = 0.95;
 
     /** What {@link DriveModel#holds} is for most robots, and by which share it differs. */
     private static final double HOLDS = 1.1, DIFFERS = 0.3;

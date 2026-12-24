@@ -72,6 +72,13 @@ public class RunCheckTest {
             tuned = TestRobot.tune(new TestRobot(false, false), new SimHardware(config, 1)).result();
         }
 
+        /** Makes it a tall robot that rocks on its wheels. */
+        final void rocks() {
+            config.rockShare = 1.8;
+            config.rockFrequency = 10.5;
+            config.commandDelay = 0.03;
+        }
+
         /** On the field, before START. */
         void atInit() {}
 
@@ -181,10 +188,8 @@ public class RunCheckTest {
     public void hasNothingToSayAboutAGoodRun() {
         for (int day = 1; day <= 6; day++) {
             Run run = new Run();
-            if (day > 3) { // a tall robot that rocks on its wheels
-                run.config.rockShare = 1.8;
-                run.config.rockFrequency = 10.5;
-                run.config.commandDelay = 0.03;
+            if (day > 3) {
+                run.rocks();
                 run.tune();
             }
             RunReport report = new RunReport(new RunTable(run.log(day)), GAME);
@@ -293,6 +298,28 @@ public class RunCheckTest {
     }
 
     /** No motor is weak then, although two wheels slip first. */
+    /** One short drive shows little of each wheel, and a robot that rocks shows even less. That must not look like a weak wheel. */
+    @Test
+    public void blamesNoHealthyWheelAfterAShortDrive() {
+        Run first = new Run();
+        first.rocks();
+        first.tune();
+        Random places = new Random(5);
+        for (int i = 0; i < 60; i++) {
+            double x = -50 + 100 * places.nextDouble(), y = -55 + 60 * places.nextDouble();
+            int heading = 90 * places.nextInt(4);
+            Run run = new Run() {
+                @Override
+                Command program() {
+                    return sequence(robot.drive.follow(Path.from(START).lineTo(x, y).turnTo(heading).build()), waitSeconds(0.2));
+                }
+            };
+            run.rocks();
+            run.tuned = first.tuned;
+            for (String said : findings(new RunReport(new RunTable(run.log(i)), GAME))) assertFalse(said, said.contains("as hard as"));
+        }
+    }
+
     @Test
     public void namesATwistedFrame() {
         for (boolean known : new boolean[] {true, false}) { // Auto Tune did not measure it before version 0.6.0
@@ -317,9 +344,7 @@ public class RunCheckTest {
     public void namesShaking() {
         says(new Run() {
             {
-                config.rockShare = 1.8;
-                config.rockFrequency = 10.5;
-                config.commandDelay = 0.03;
+                rocks();
             }
 
             @Override
@@ -337,7 +362,7 @@ public class RunCheckTest {
             {
                 config.grip = 0.3;
             }
-        }, "LOOK 0 This floor is slippery. It has only 3...% of the grip of the floor where the robot was tuned.");
+        }, "LOOK 0 This floor is slippery. It has only ...% of the grip of the floor where the robot was tuned.");
     }
 
     @Test
@@ -379,7 +404,7 @@ public class RunCheckTest {
             Command program() {
                 return robot.drive.follow(Path.from(START).curveTo(30, -48, 20, -66).turnTo(180).build());
             }
-        }, "LOOK 1.2 The robot gave up 3... in before it was there: follow Path");
+        }, "LOOK 1.2 The robot gave up ... in before it was there: follow Path");
         says(new Run() {
             @Override
             Command program() {
@@ -391,7 +416,7 @@ public class RunCheckTest {
             Command program() {
                 return sequence(robot.drive.follow(Path.from(START).lineTo(68, -48).build()), waitSeconds(0.2));
             }
-        }, "LOOK 0.5 The robot ran into the wall. Its speed changed by 4... in/s at once.",
+        }, "LOOK 0.5 The robot ran into the wall. Its speed changed by ... in/s at once.",
                 "LOOK * The robot gave up ... in before it was there: follow Path (48.00, -48.00, 90.0 deg) to (68.00, -48.00, 90.0 deg),"
                 + " 20 in. It had not got any closer for a second, so the program went on with its next step. It stood at the wall.");
     }

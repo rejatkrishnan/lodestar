@@ -30,7 +30,7 @@ public final class DriveModel {
      */
     public final double holds;
 
-    /** Seconds between a motor command and the robot visibly reacting to it. */
+    /** Seconds from the moment the motors get a command until the robot visibly reacts to it. */
     public final double latency;
 
     /**
@@ -134,7 +134,7 @@ public final class DriveModel {
                 0.034, 0.042, 0.30,
                 140, 115, 17,
                 150, 125,
-                0.035);
+                0.030);
     }
 
     /** Top forward speed at a battery voltage, in inches per second. */

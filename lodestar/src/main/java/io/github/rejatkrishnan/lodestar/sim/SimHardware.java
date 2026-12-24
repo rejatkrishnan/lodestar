@@ -53,6 +53,7 @@ public final class SimHardware implements RobotHardware {
     private WheelOdometry wheels;
     private double battery = Double.NaN, batteryReadAt, batteryInterval = BatteryModel.EVERY;
     private double lostUntil = -1;
+    private double ahead; // seconds that the world has moved further than it was told to
     private RobotCalibration calibration;
     private Properties values;
     private final Random random;
@@ -73,10 +74,11 @@ public final class SimHardware implements RobotHardware {
 
     /** Moves the world forward. Call this once per loop with how long the loop took. */
     public void advance(double seconds) {
-        double left = seconds;
+        double left = seconds - ahead;
         while (left > 1e-9) {
-            double dt = Math.min(0.001, left);
-            sim.advance(dt);
+            double from = sim.seconds();
+            sim.advance(Math.min(0.001, left));
+            double dt = sim.seconds() - from; // the world moves in whole steps
             pods.roll(dt);
             if (pinpoint != null) pinpoint.step(dt);
             double draws = 0;
@@ -88,6 +90,7 @@ public final class SimHardware implements RobotHardware {
             for (SimCamera c : cameras) c.advance();
             left -= dt;
         }
+        ahead = -left;
     }
 
     /** Makes every reading of the odometry fail for a while, as with a loose cable. */
