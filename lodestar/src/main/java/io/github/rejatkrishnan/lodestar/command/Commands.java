@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.command;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -59,6 +60,16 @@ public final class Commands {
                 return elapsed() >= seconds;
             }
         }.named("wait " + seconds + " s");
+    }
+
+    /** The same, for a time that is only known later, such as one that the drivers choose before START. */
+    public static Command waitSeconds(DoubleSupplier seconds) {
+        return new Command() {
+            @Override
+            protected boolean isDone() {
+                return elapsed() >= seconds.getAsDouble();
+            }
+        }.named("wait");
     }
 
     /** Waits until a condition is true. Add {@code .timeout(seconds)} so it can never wait forever. */

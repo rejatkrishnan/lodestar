@@ -13,15 +13,20 @@ import io.github.rejatkrishnan.lodestar.localization.PoseEstimator;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
 /** What {@link LodestarAuto} and {@link LodestarTeleOp} have in common. */
 public abstract class LodestarOpMode extends LinearOpMode {
+    /** Seconds from one picture on the Driver Station to the next. */
+    private static final double SCREEN_EVERY = 0.1;
+
     LodestarOpMode() {}
 
     private LodestarRobot robot;
-    private double nextTelemetry;
-    private boolean ready;
+    private final Screen screen = new Screen();
+    private double nextTelemetry, nextLook;
+    private boolean ready, started;
 
     /** True from the first loop after START in which the robot may move. */
     boolean begun;
@@ -37,6 +42,25 @@ public abstract class LodestarOpMode extends LinearOpMode {
      * call {@code telemetry.update()}.
      */
     protected void show(Telemetry telemetry) {}
+
+    /**
+     * Your own code between INIT and START, for example to choose something with a gamepad. It is called ten times a second, and must
+     * return right away. Paths and commands exist by then, so they have to look up the choice when their turn comes:
+     *
+     * <pre>{@code
+     * private double delay;
+     *
+     * @Override
+     * protected void beforeStart(Telemetry telemetry) {
+     *     if (gamepad1.dpadUpWasPressed()) delay++;
+     *     if (gamepad1.dpadDownWasPressed() && delay > 0) delay--;
+     *     telemetry.addData("Wait before driving, in seconds (dpad up, down)", delay);
+     * }
+     *
+     * // and in plan():  waitSeconds(() -> delay),
+     * }</pre>
+     */
+    protected void beforeStart(Telemetry telemetry) {}
 
     /**
      * Your own code that has to run on every loop, from START on. It must return right away. Start a command from here
@@ -68,6 +92,11 @@ public abstract class LodestarOpMode extends LinearOpMode {
 
     /** Does nothing for a number of seconds, without holding up anything else. */
     protected static Command waitSeconds(double seconds) {
+        return Commands.waitSeconds(seconds);
+    }
+
+    /** The same, for a time that is chosen later, see {@link #beforeStart}. */
+    protected static Command waitSeconds(DoubleSupplier seconds) {
         return Commands.waitSeconds(seconds);
     }
 
@@ -121,11 +150,13 @@ public abstract class LodestarOpMode extends LinearOpMode {
         boolean was = ready;
         ready = robot().loopBeforeStart(startsInAKnownPlace());
         if (ready && !was) isInPlace();
+        if (robot().hardware().isSimulated()) lookAtTheScreen();
         return ready;
     }
 
     /** START has been pressed. */
     public final void startPressed() {
+        started = true;
         if (!ready) isInPlace();
         robot().started(startsInAKnownPlace());
     }
@@ -138,6 +169,24 @@ public abstract class LodestarOpMode extends LinearOpMode {
         }
         if (begun) everyLoop();
         robot().loop();
+        if (robot().hardware().isSimulated()) lookAtTheScreen();
+    }
+
+    /** Lets the simulator show what would be on the Driver Station. A mistake in {@link #show} is found there, too. */
+    private void lookAtTheScreen() {
+        double now = robot().hardware().clock().seconds();
+        if (now < nextLook) return;
+        nextLook = now + SCREEN_EVERY;
+        write(null);
+    }
+
+    /** @param driverStation where the OpMode's own lines go, or null if there is none */
+    private void write(Telemetry driverStation) {
+        boolean copy = driverStation == null || Dashboard.isWatched();
+        Telemetry to = copy ? screen.over(driverStation) : driverStation;
+        if (begun) show(to);
+        else if (!started) beforeStart(to);
+        if (copy) Dashboard.showLines(screen.lines());
     }
 
     @Override
@@ -156,6 +205,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
                 if (telemetryDue()) {
                     telemetry.addLine(r.notReady() != null ? r.notReady() : go ? "READY. Press START."
                             : "WAIT. Hands off the robot, so that its gyro can calibrate.");
+                    write(telemetry);
                     describe(r);
                     telemetry.update();
                 }
@@ -166,7 +216,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
                 tick();
                 if (telemetryDue()) {
                     if (r.notReady() != null) telemetry.addLine(r.notReady());
-                    if (begun) show(telemetry);
+                    write(telemetry);
                     describe(r);
                     telemetry.update();
                 }
@@ -179,7 +229,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
     private boolean telemetryDue() {
         double now = getRuntime();
         if (now < nextTelemetry && nextTelemetry - now < 1) return false;
-        nextTelemetry = now + 0.1;
+        nextTelemetry = now + SCREEN_EVERY;
         return true;
     }
 

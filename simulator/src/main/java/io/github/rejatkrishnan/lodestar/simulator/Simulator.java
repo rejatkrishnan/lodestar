@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.simulator;
 
+import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
@@ -41,6 +42,9 @@ public final class Simulator implements Dashboard.Runner {
 
     /** How often to look whether a file was saved, in milliseconds. */
     private static final int LOOK_AGAIN = 700;
+
+    /** So many numbers say what one gamepad does. */
+    private static final int KEYS = 20;
 
     /** So many runs are kept for the page about them. */
     private static final int RUNS = 20;
@@ -253,13 +257,18 @@ public final class Simulator implements Dashboard.Runner {
 
     // ---- Every autonomous once ------------------------------------------------------------------------------
 
+    /** Whether it ends after 30 seconds on the Driver Station. A LodestarAuto can also be a TeleOp there, which does not end. */
+    private static boolean isAutonomous(Class<?> type) {
+        return LodestarAuto.class.isAssignableFrom(type) && type.isAnnotationPresent(Autonomous.class);
+    }
+
     /** Runs them without the page, as quickly as this computer can. Returns false if one of them did not finish. */
     private boolean tryAutos() {
         withPage = false;
         boolean fine = true;
         List<String> results = new ArrayList<>();
         for (String name : opModes()) {
-            if (!LodestarAuto.class.isAssignableFrom(code.opModes().get(name))) continue;
+            if (!isAutonomous(code.opModes().get(name))) continue;
             String problem = tryOnce(name);
             Pose p = problem == null ? hardware.truePose() : null;
             results.add(String.format(Locale.US, "  %-28s ", name) + (problem != null ? problem : String.format(Locale.US,
@@ -358,18 +367,38 @@ public final class Simulator implements Dashboard.Runner {
         opMode = null;
     }
 
-    private void readKeys(Gamepad g) {
-        String[] p = keys.split(" ");
-        if (p.length < 9) return;
-        g.left_stick_x = Float.parseFloat(p[0]);
-        g.left_stick_y = Float.parseFloat(p[1]);
-        g.right_stick_x = Float.parseFloat(p[2]);
-        g.a = !p[3].equals("0");
-        g.b = !p[4].equals("0");
-        g.x = !p[5].equals("0");
-        g.y = !p[6].equals("0");
-        g.left_bumper = !p[7].equals("0");
-        g.right_bumper = !p[8].equals("0");
+    /**
+     * Gives a gamepad what is pressed on the page. It gets that in the same way as on a robot, so {@code aWasPressed()} and the names of
+     * a PlayStation's buttons work, too.
+     *
+     * @param first where its numbers begin in {@link #keys}
+     */
+    private void readKeys(Gamepad to, int first) {
+        String[] all = keys.split(" ");
+        float[] v = new float[KEYS];
+        for (int i = 0; i < KEYS && first + i < all.length; i++) if (!all[first + i].isEmpty()) v[i] = Float.parseFloat(all[first + i]);
+        Gamepad g = new Gamepad();
+        g.left_stick_x = v[0];
+        g.left_stick_y = v[1];
+        g.right_stick_x = v[2];
+        g.a = v[3] != 0;
+        g.b = v[4] != 0;
+        g.x = v[5] != 0;
+        g.y = v[6] != 0;
+        g.left_bumper = v[7] != 0;
+        g.right_bumper = v[8] != 0;
+        g.right_stick_y = v[9];
+        g.left_trigger = v[10];
+        g.right_trigger = v[11];
+        g.dpad_up = v[12] != 0;
+        g.dpad_down = v[13] != 0;
+        g.dpad_left = v[14] != 0;
+        g.dpad_right = v[15] != 0;
+        g.start = v[16] != 0;
+        g.back = v[17] != 0;
+        g.left_stick_button = v[18] != 0;
+        g.right_stick_button = v[19] != 0;
+        to.fromByteArray(g.toByteArray());
     }
 
     private void runForever() throws InterruptedException {
@@ -379,11 +408,12 @@ public final class Simulator implements Dashboard.Runner {
             while ((r = todo.poll()) != null) r.run();
             if (opMode != null) {
                 try {
-                    readKeys(opMode.gamepad1);
+                    readKeys(opMode.gamepad1, 0);
+                    readKeys(opMode.gamepad2, KEYS);
                     if (started) opMode.tick();
                     else opMode.tickBeforeStart();
                     hardware.advance(LOOP);
-                    if (started && opMode instanceof LodestarAuto && hardware.sim.seconds() - startedAt > AUTONOMOUS) end();
+                    if (started && isAutonomous(opMode.getClass()) && hardware.sim.seconds() - startedAt > AUTONOMOUS) end();
                 } catch (RuntimeException e) {
                     e.printStackTrace();
                     end();

@@ -107,6 +107,11 @@ public abstract class Command {
         group = nameless = true;
     }
 
+    /** What this command is doing, with the name in front that the team gave it, if there is one. */
+    final String titled(String doing) {
+        return nameless ? doing : name() + ": " + doing;
+    }
+
     public final String name() {
         return name != null ? name : getClass().getSimpleName().isEmpty() ? "command" : getClass().getSimpleName();
     }

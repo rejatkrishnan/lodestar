@@ -82,7 +82,8 @@ canvas { display: block; width: 100%; }
 .key i { width: 14px; height: 0; border-top: 2px solid; display: inline-block; }
 #say { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80vw; }
 #say.show { opacity: 1; }
-#running { font: 12.5px/1.5 var(--mono); color: var(--soft); min-height: 1.5em; overflow-wrap: anywhere; }
+#running, #lines { font: 12.5px/1.5 var(--mono); color: var(--soft); min-height: 1.5em; white-space: pre-line; overflow-wrap: anywhere; }
+#lines { color: var(--ink); white-space: pre-wrap; }
 .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 3px 7px; font: 12px var(--mono); display: none; white-space: nowrap; }
 kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -126,6 +127,7 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
   </div>
   <div>
     <div class="stats" id="stats"></div>
+    <section id="linesbox" style="margin-top:14px" hidden><h2>Driver Station</h2><div id="lines"></div></section>
     <section style="margin-top:14px"><h2>Running now</h2><div id="running">Nothing</div></section>
     <section id="partsbox" hidden><h2>Subsystems</h2><div class="parts" id="parts"></div></section>
     <section id="valuesbox" hidden>
@@ -138,9 +140,12 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
       <div class="note">Paste this into the constructor in Robot.java to keep a copy in your code.</div>
       <div class="row" style="margin-top:6px"><button id="copycal">Copy the line</button></div>
     </section>
-    <section id="keysbox" hidden><h2>Drive the simulated robot</h2>
-      <div class="note"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> move, <kbd>Q</kbd> <kbd>E</kbd> turn, in a driver control OpMode.
-      The number keys <kbd>1</kbd> to <kbd>4</kbd> are gamepad A, B, X and Y. A gamepad plugged into this computer works too.</div></section>
+    <section id="keysbox" hidden>
+      <div class="row between"><h2>Drive the simulated robot</h2>
+        <select id="keysfor" aria-label="What the keys are"><option value="1">Keys are gamepad 1</option><option value="2">Keys are gamepad 2</option></select></div>
+      <div class="note"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> are the left stick, <kbd>Q</kbd> <kbd>E</kbd> the right one, and the arrows
+      the dpad. <kbd>1</kbd> to <kbd>4</kbd> are A, B, X and Y, <kbd>5</kbd> <kbd>6</kbd> the bumpers, <kbd>7</kbd> <kbd>8</kbd> the triggers.
+      Gamepads plugged into this computer work too, the first one as gamepad 1.</div></section>
   </div>
 </main>
 <div id="say" role="status"></div>
@@ -285,7 +290,8 @@ function live() {
   const box = $('stats');
   if (box.children.length !== cells.length) box.innerHTML = cells.map(() => '<div><span></span><b></b></div>').join('');
   cells.forEach((c, i) => { const d = box.children[i]; d.firstChild.textContent = c[0]; d.lastChild.textContent = c[1] + ' '; const s = document.createElement('small'); s.textContent = c[2]; d.lastChild.append(s); });
-  $('running').textContent = state.running.length ? state.running.join('\n') : 'Nothing'; $('running').style.whiteSpace = 'pre-line';
+  $('running').textContent = state.running.length ? state.running.join('\n') : 'Nothing';
+  $('linesbox').hidden = !state.lines.length; $('lines').textContent = state.lines.join('\n');
   $('recorded').textContent = Math.round(record[record.length - 1].t - record[0].t) + ' s recorded';
 }
 
@@ -419,18 +425,27 @@ $('csv').onclick = () => {
 };
 
 // ---- Driving the simulated robot -------------------------------------------------------
-const held = new Set(), KEYS = 'wasdqe1234'; let sentKeys = '';
+const held = new Set(), KEYS = [...'wasdqe12345678', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']; let sentKeys = '';
 const typing = e => /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range';
-addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (info && info.simulator && !typing(e) && !e.metaKey && !e.ctrlKey && KEYS.includes(k) && k.length === 1) { held.add(k); e.preventDefault(); } });
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (info && info.simulator && !typing(e) && !e.metaKey && !e.ctrlKey && KEYS.includes(k)) { held.add(k); e.preventDefault(); } });
 addEventListener('keyup', e => held.delete(e.key.toLowerCase())); addEventListener('blur', () => held.clear());
+// Each gamepad is 20 numbers: left stick x and y, right stick x, A, B, X, Y, left and right bumper, right stick y, left and right trigger,
+// dpad up, down, left and right, start, back, left and right stick button.
+function fromKeys() {
+  const has = k => +held.has(k);
+  return [has('d') - has('a'), has('s') - has('w'), has('e') - has('q'), ...[...'123456'].map(has), 0, has('7'), has('8'),
+    ...['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].map(has), 0, 0, 0, 0];
+}
+function fromPad(p) {
+  const stick = i => Math.abs(p.axes[i] || 0) < .06 ? 0 : p.axes[i], down = i => +!!(p.buttons[i] && p.buttons[i].pressed), pull = i => p.buttons[i] ? p.buttons[i].value : 0;
+  return [stick(0), stick(1), stick(2), ...[0, 1, 2, 3, 4, 5].map(down), stick(3), pull(6), pull(7), ...[12, 13, 14, 15, 9, 8, 10, 11].map(down)];
+}
 setInterval(() => {
   if (!info || !info.simulator) return;
-  const has = k => held.has(k) ? 1 : 0; let x = has('d') - has('a'), y = has('s') - has('w'), turn = has('e') - has('q'), buttons = ['1', '2', '3', '4'].map(has), lb = 0, rb = 0;
-  for (const p of navigator.getGamepads ? navigator.getGamepads() : []) if (p && p.connected && p.mapping === 'standard') {
-    const f = v => Math.abs(v) < .06 ? 0 : v; if (Math.abs(p.axes[0]) + Math.abs(p.axes[1]) + Math.abs(p.axes[2]) > .1) { x = f(p.axes[0]); y = f(p.axes[1]); turn = f(p.axes[2]); }
-    for (let i = 0; i < 4; i++) if (p.buttons[i].pressed) buttons[i] = 1; lb = +p.buttons[4].pressed; rb = +p.buttons[5].pressed;
-  }
-  const now = [x.toFixed(2), y.toFixed(2), turn.toFixed(2), ...buttons, lb, rb].join(' ');
+  const pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(p => p && p.connected && p.mapping === 'standard').map(fromPad);
+  const keys = fromKeys(), both = [0, 1].map(i => pads[i] || keys.map(() => 0)), whose = $('keysfor').value - 1;
+  both[whose] = both[whose].map((v, i) => Math.abs(keys[i]) > Math.abs(v) ? keys[i] : v);
+  const now = both.flat().map(v => +v.toFixed(2)).join(' ');
   if (now !== sentKeys) { sentKeys = now; send('keys', now, '', true); }
 }, 50);
 connect(); requestAnimationFrame(frame);

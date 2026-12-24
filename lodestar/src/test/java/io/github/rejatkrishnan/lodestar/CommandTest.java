@@ -56,6 +56,23 @@ public class CommandTest {
     }
 
     @Test
+    public void aGroupSaysWhatItIsDoing() {
+        Command intake = Commands.repeat(() -> {}).named("intake in"), drive = Commands.waitSeconds(0.1).named("drive");
+        Command first = Commands.together(drive, Commands.waitSeconds(0.02).named("claw open")).named("get ready");
+        Command all = Commands.sequence(first.with(intake), Commands.waitSeconds(0.1).named("launch").timeout(1));
+        assertEquals("sequence", all.toString());
+        scheduler.start(all);
+        loops(1);
+        assertEquals("step 1 of 2: get ready: drive and claw open and intake in", all.toString());
+        loops(4);
+        assertEquals("step 1 of 2: get ready: drive and intake in", all.toString());
+        loops(8);
+        assertEquals("step 2 of 2: launch", all.toString());
+        loops(20);
+        assertEquals("sequence", all.toString());
+    }
+
+    @Test
     public void twoCommandsNeverFightOverAMechanism() {
         TestRobot robot = new TestRobot(false, false);
         SimHardware h = new SimHardware(new SimConfig(), 1);

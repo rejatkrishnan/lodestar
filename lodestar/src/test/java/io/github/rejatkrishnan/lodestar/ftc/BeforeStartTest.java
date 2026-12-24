@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import com.qualcomm.robotcore.hardware.Gamepad;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.TestRobot;
@@ -15,6 +16,7 @@ import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.junit.Test;
 
 /** People put the robot in place and load it between INIT and START. That must not spoil its gyro or its position. */
@@ -77,6 +79,35 @@ public class BeforeStartTest {
         protected void bindings() {}
     }
 
+    /** The drivers can make it wait, for example for their alliance partner. */
+    private static final class Waiting extends LodestarAuto {
+        final LodestarRobot robot = use(new Kind(2));
+        double delay;
+        int asked, shown;
+
+        @Override
+        protected Pose startPose() {
+            return START;
+        }
+
+        @Override
+        protected void beforeStart(Telemetry telemetry) {
+            asked++;
+            if (gamepad1.dpadUpWasPressed()) delay++;
+            if (gamepad1.dpadDownWasPressed()) delay--;
+        }
+
+        @Override
+        protected Command plan() {
+            return sequence(waitSeconds(() -> delay), robot.drive.goTo(-40, -20, 0));
+        }
+
+        @Override
+        protected void show(Telemetry telemetry) {
+            shown++;
+        }
+    }
+
     /** Presses INIT. With a Pinpoint, somebody touches the robot in that moment. */
     private <O extends LodestarOpMode> O init(O opMode, int wheels) {
         hardware = new SimHardware(new SimConfig(), day);
@@ -130,6 +161,35 @@ public class BeforeStartTest {
         assertTrue("never ready", ready(auto, 1.3) > 0.4);
         assertTrue("it waited for nothing", drive(auto) < 0.15);
         endsWhereItShould(0.8, 0.6);
+    }
+
+    @Test
+    public void theDriversCanChooseSomethingBeforeStart() {
+        Waiting auto = init(new Waiting(), 2);
+        auto.gamepad1 = new Gamepad();
+        for (int i = 0; i < 4; i++) {
+            Gamepad pressed = new Gamepad();
+            pressed.dpad_up = i < 3;
+            pressed.dpad_down = i == 3;
+            auto.gamepad1.fromByteArray(pressed.toByteArray());
+            ready(auto, 0.3);
+            auto.gamepad1.fromByteArray(new Gamepad().toByteArray());
+            ready(auto, 0.3);
+        }
+        assertEquals("asked ten times a second", 24, auto.asked, 2);
+        assertEquals(2, auto.delay, 0);
+        assertEquals("shown too early", 0, auto.shown);
+        auto.startPressed();
+        double began = hardware.sim.seconds();
+        int before = auto.asked;
+        while (hardware.sim.truePose().distanceTo(START) < 0.05) {
+            auto.tick();
+            hardware.advance(LOOP);
+            assertTrue("never left", hardware.sim.seconds() - began < 5);
+        }
+        assertEquals(2.1, hardware.sim.seconds() - began, 0.15);
+        assertEquals("asked too late", before, auto.asked);
+        assertTrue(auto.shown > 15);
     }
 
     @Test

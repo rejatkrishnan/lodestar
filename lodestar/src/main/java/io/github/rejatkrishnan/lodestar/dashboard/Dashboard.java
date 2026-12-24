@@ -93,6 +93,7 @@ public final class Dashboard {
     private static Server server;
     private static volatile Runner runner;
     private static volatile String opMode = "";
+    private static List<String> lines = Collections.emptyList(); // what the OpMode shows on the Driver Station
     private static volatile Logs logs;
 
     // The robot being shown, and what can be changed on it. Only the robot's own thread touches these.
@@ -115,6 +116,7 @@ public final class Dashboard {
         shownPath = null;
         shownPlans = -1;
         nextSend = 0;
+        lines = Collections.emptyList();
         panel = Panel.empty();
         addTuning(shown.tuning());
         for (Object owner : shown.liveOwners()) addLive(owner);
@@ -167,6 +169,16 @@ public final class Dashboard {
     /** Names the OpMode on the page, and in the log of its run. */
     public static void showOpMode(String name) {
         opMode = name;
+    }
+
+    /** Shows the lines on the page that an OpMode writes on the Driver Station. */
+    public static void showLines(List<String> newLines) {
+        lines = newLines;
+    }
+
+    /** True while the page is open somewhere. */
+    public static boolean isWatched() {
+        return hub.watched();
     }
 
     /** What {@link #showOpMode} was told last. */
@@ -515,6 +527,9 @@ public final class Dashboard {
             for (TagSighting t : d.recentSightings()) j.text(t.landmark.key);
             j.closeList();
         }
+        j.key("lines").openList();
+        for (String each : lines) j.text(each);
+        j.closeList();
         j.key("running").openList();
         List<Command> running = r.scheduler().running();
         for (int i = 0; i < running.size(); i++) j.text(running.get(i).toString());

@@ -26,6 +26,13 @@ final class Groups {
         }
     }
 
+    /** What is going on in a group right now, such as "follow path and intake in". */
+    private static String inside(Command group, Command... all) {
+        StringBuilder b = new StringBuilder();
+        for (Command c : all) if (c.isRunning()) b.append(b.length() == 0 ? "" : " and ").append(c);
+        return b.length() == 0 ? group.name() : group.titled(b.toString());
+    }
+
     static final class Sequence extends Command {
         private final Command[] steps;
         private int index;
@@ -71,7 +78,8 @@ final class Groups {
         @Override
         public String toString() {
             if (index >= steps.length || !isRunning()) return name();
-            return steps.length == 1 ? steps[0].toString() : "step " + (index + 1) + " of " + steps.length + ": " + steps[index];
+            if (steps.length == 1) return steps[0].toString();
+            return titled("step " + (index + 1) + " of " + steps.length + ": " + steps[index]);
         }
     }
 
@@ -107,6 +115,11 @@ final class Groups {
         @Override
         protected void end(boolean interrupted) {
             inner.finish(true); // not for lack of time: it was to start over until something ends all of it
+        }
+
+        @Override
+        public String toString() {
+            return inside(this, inner);
         }
     }
 
@@ -152,6 +165,11 @@ final class Groups {
         protected void end(boolean interrupted) {
             for (Command c : all) cut(c);
         }
+
+        @Override
+        public String toString() {
+            return inside(this, all);
+        }
     }
 
     static final class Race extends Command {
@@ -196,6 +214,11 @@ final class Groups {
         @Override
         protected void end(boolean interrupted) {
             for (Command c : all) cut(c);
+        }
+
+        @Override
+        public String toString() {
+            return inside(this, all);
         }
     }
 
@@ -248,6 +271,14 @@ final class Groups {
             cut(main);
             for (Command c : others) cut(c);
         }
+
+        @Override
+        public String toString() {
+            Command[] all = new Command[others.length + 1];
+            all[0] = main;
+            System.arraycopy(others, 0, all, 1, others.length);
+            return inside(this, all);
+        }
     }
 
     static final class Until extends Command {
@@ -299,7 +330,7 @@ final class Groups {
 
         @Override
         public String toString() {
-            return inner.toString();
+            return inside(this, inner);
         }
     }
 
@@ -346,6 +377,11 @@ final class Groups {
         @Override
         protected void end(boolean interrupted) {
             cut(chosen);
+        }
+
+        @Override
+        public String toString() {
+            return chosen == null ? name() : inside(this, chosen);
         }
     }
 
@@ -397,7 +433,7 @@ final class Groups {
 
         @Override
         public String toString() {
-            return inner == null ? name() : inner.toString();
+            return inner == null ? name() : inside(this, inner);
         }
     }
 }
