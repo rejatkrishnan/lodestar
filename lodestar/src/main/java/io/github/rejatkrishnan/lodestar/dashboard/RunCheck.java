@@ -61,6 +61,9 @@ final class RunCheck {
     /** A floor with less than this share of the grip that the robot was tuned with is worth a word. */
     private static final double SLIPPERY = 0.6;
 
+    /** Motors that react so many milliseconds later than in Auto Tune are worth a word. A slow start looks like less than that. */
+    private static final double LATE = 18;
+
     /** Seconds that one loop, or most of the loops, should not take. */
     private static final double SLOW_LOOP = 0.06, SLOW_LOOPS = 0.025;
 
@@ -121,6 +124,7 @@ final class RunCheck {
         wheels();
         floor();
         frame();
+        reaction();
         shaking();
         beginnings();
         offThePath();
@@ -507,10 +511,29 @@ final class RunCheck {
             add(Kind.LOOK, shakes, what, "Its wheels slip on this floor. Run Auto Tune here. If it still shakes, lower"
                     + " **Responsiveness**.");
         } else {
-            add(Kind.BAD, shakes, what, "Lower **Responsiveness** on the dashboard step by step, to 0.8 for example, until it stops."
-                    + " Then write the number in `Robot.java`: `tuning().responsiveness = 0.8;`. A loose odometry wheel can be the"
-                    + " reason, too.");
+            String calmed = calmed();
+            add(Kind.BAD, shakes, what, (calmed == null ? "Lower **Responsiveness** on the dashboard step by step, to 0.7 for example,"
+                    + " until it stops. Then write the number in `Robot.java`: `tuning().responsiveness = 0.7;`."
+                    : "Lodestar noticed, and it corrected itself more gently after that. Write it in `Robot.java`, and it does so from the"
+                    + " start: `tuning().responsiveness = " + calmed + ";`.") + " A loose odometry wheel can be the reason, too.");
         }
+    }
+
+    /** How firmly the robot still corrected itself after it began to shake, or null if it was as firm as always. */
+    private String calmed() {
+        float[] firm = table.column("responsiveness");
+        if (firm == null) return null;
+        double least = firm[start];
+        for (int i = start; i <= last; i++) least = Math.min(least, firm[i]);
+        return least > 0.9 * firm[start] ? null : say("%.1f", Math.max(0.1, least));
+    }
+
+    /** Motors that react later than Auto Tune has measured. The robot notices that while it drives, but not before. */
+    private void reaction() {
+        float[] reacts = table.column("reactionMs");
+        if (reacts == null || lame || usualGrip < SLIPPERY || twist() != 0 || reacts[last] - reacts[start] < LATE) return;
+        add(Kind.LOOK, start, last, say("The drive motors reacted after about %.0f ms. In Auto Tune it was %.0f ms", reacts[last],
+                reacts[start]), "Lodestar notices that while it drives, but it begins every run less exactly. Run Auto Tune again.");
     }
 
     /** True if the robot has been where it should stay for half a second already. */

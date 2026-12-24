@@ -83,6 +83,20 @@ public class FollowingTest {
         }
     }
 
+    /** Motors that react much later than in Auto Tune would make the robot shake. It notices on its first path how late they are. */
+    @Test
+    public void noticesThatItsMotorsReactLater() {
+        for (int late : new int[] {20, 30, 40}) {
+            SimConfig config = new SimConfig();
+            config.commandDelay += 0.001 * late;
+            begin(config, sCurve().start(), false);
+            double tuned = robot.drive.follower().reactionTime();
+            assertTrue("strayed too far", follow(sCurve()) < 0.7);
+            assertFalse("gave up", robot.drive.follower().gaveUp());
+            assertEquals(late, 1000 * (robot.drive.follower().reactionTime() - tuned), 14);
+        }
+    }
+
     /** Hub motors do not brake at low power, readings are noisy and tuning is never perfect. It must still stop. */
     @Test
     public void stopsWithoutSlidingPast() {

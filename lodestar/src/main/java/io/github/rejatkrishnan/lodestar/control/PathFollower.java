@@ -263,7 +263,7 @@ public final class PathFollower {
             }
             return out;
         }
-        double next = now + takes + model.latency;
+        double next = now + takes + observer.latency();
         observer.foretell(pose, sensed, next, next + loop / 2);
         solver.limitPush(tuning.hardestPush());
         if (mode == Mode.PATH) followPath(safeVolts, pose, now);
@@ -361,7 +361,7 @@ public final class PathFollower {
         double wantAcross = approach(-crossTrack, positionGain(), room);
         double bend = at.curvature * progress * along;
         double across = observer.nextVx * nx + observer.nextVy * ny + bend * loop / 2;
-        double fixAcross = (wantAcross - across) * atOnce(tuning.velocityGain());
+        double fixAcross = (wantAcross - across) * atOnce(speedGain());
         // Tires hold better when they slow the robot down than when they speed it up.
         double stopping = Math.min(most, share * Math.min(model.maxBrakeX, model.maxBrakeY));
         fixAcross = clamp(fixAcross, fixAcross * across < 0 ? Math.max(room, stopping) : room);
@@ -372,11 +372,11 @@ public final class PathFollower {
         double together = Math.max(0, Math.min(1, 1 - (early - 0.1) / 0.2));
 
         // Along the path: the speed limit a moment from now tells us how hard to push or brake.
-        targetSpeed = Math.min(plannedSpeed(s + Math.max(0, progress) / tuning.velocityGain()), pathSpeedCap);
+        targetSpeed = Math.min(plannedSpeed(s + Math.max(0, progress) / speedGain()), pathSpeedCap);
         double off = Math.abs(crossTrack);
         if (off > 1) targetSpeed *= Math.max(0.25, 1 - (off - 1) / 8);
         if (Math.abs(at.headingRate) > 0.1 && early < -0.2) targetSpeed *= Math.max(0.1, 1 + (early + 0.2) / 0.5);
-        double wantAccel = (targetSpeed - observer.nextVx * at.tx - observer.nextVy * at.ty) * atOnce(tuning.velocityGain());
+        double wantAccel = (targetSpeed - observer.nextVx * at.tx - observer.nextVy * at.ty) * atOnce(speedGain());
 
         // Turning: rotate with the path, plus correction, but no faster than it can stop turning at the end.
         double quick = quickToTurn();
@@ -390,7 +390,7 @@ public final class PathFollower {
                 wantTurn = clamp(wantTurn, Math.max(1, Math.abs(approach(left, headingGain, turnRoom))));
             }
         }
-        double turnWithPath = at.headingAccel * together * progress * progress, firm = atOnce(tuning.headingVelocityGain() * quick);
+        double turnWithPath = at.headingAccel * together * progress * progress, firm = atOnce(turnGain(quick));
         double fixTurn = clamp((wantTurn - observer.nextW - turnWithPath * loop / 2) * firm, turnRoom);
         // Speeding up along the path speeds up the turn, too. Not while it has to turn slower.
         double tooFast = (observer.pw - wantTurn) * Math.signum(turnPerAlong * wantAccel);
@@ -502,17 +502,27 @@ public final class PathFollower {
         return Math.min(gain / (1 + gain * loop / 2), AT_ONCE / loop);
     }
 
+    /** How firmly to correct the speed. A robot that has shaken does all of this more gently, see {@link ShakeFinder}. */
+    private double speedGain() {
+        return tuning.velocityGain() * observer.calm();
+    }
+
+    /** The same for turning. */
+    private double turnGain(double quick) {
+        return tuning.headingVelocityGain() * quick * observer.calm();
+    }
+
     /** A robot swings around its place unless it corrects its speed so many times as firmly as its place. */
     private static final double FIRMER = 1.8;
 
     /** How firmly to correct the place, which has to be gentler in a slow loop, too. */
     private double positionGain() {
-        return Math.min(tuning.positionGain(), atOnce(tuning.velocityGain()) / FIRMER);
+        return Math.min(tuning.positionGain() * observer.calm(), atOnce(speedGain()) / FIRMER);
     }
 
     /** The same for the heading. */
     private double headingGain(double quick) {
-        return Math.min(tuning.headingGain() * quick, atOnce(tuning.headingVelocityGain() * quick) / FIRMER);
+        return Math.min(tuning.headingGain() * quick * observer.calm(), atOnce(turnGain(quick)) / FIRMER);
     }
 
     /** On a slippery floor the robot corrects its turning more gently, or it would swing back and forth. 1 is the usual. */
@@ -528,6 +538,16 @@ public final class PathFollower {
     /** Whether the robot stands unevenly on its wheels, as far as it has noticed by now, see {@link DriveModel#twist}. */
     public double twist() {
         return observer.loads.uneven[WheelLoads.TWIST];
+    }
+
+    /** How many seconds a command takes until the wheels do what it says, as far as the robot has noticed by now. */
+    public double reactionTime() {
+        return observer.latency();
+    }
+
+    /** How firmly the robot corrects itself now: {@link Tuning#responsiveness}, or less once it has begun to shake. */
+    public double responsiveness() {
+        return tuning.responsiveness * observer.calm();
     }
 
     /** How close to its place a robot rests, in inches and radians, and how far off it goes back to work. */
@@ -593,7 +613,7 @@ public final class PathFollower {
         double dirX = distance < 1e-6 ? 0 : ex / distance, dirY = distance < 1e-6 ? 0 : ey / distance;
         double ux = dirX * c + dirY * sn, uy = -dirX * sn + dirY * c; // the way there, in the robot frame
         double holds = Math.min(1, observer.floor()), quick = quickToTurn(), strength = strength(distance, ux, uy);
-        double fix = atOnce(tuning.velocityGain());
+        double fix = atOnce(speedGain());
         double room = Math.min(SpeedPlan.SPARE * tuning.hardestPush(), tuning.grip * holds * gripAlong(ux, uy));
         double turnRoom = TURN_SHARE * holds * model.maxAccelW;
         // It plans to be there and to have turned at the same time. Each gets as much of the grip as that takes.
@@ -617,7 +637,7 @@ public final class PathFollower {
         }
         double way = headingError < 0 ? -1 : 1, turn = Math.abs(headingError), gain = headingGain(quick);
         getThere(turn, observer.pw * way, observer.nextW * way, turn > 0.002 ? 0.12 : 0, 1e6,
-                gain, 2 * gain, atOnce(tuning.headingVelocityGain() * quick), turnRoom);
+                gain, 2 * gain, atOnce(turnGain(quick)), turnRoom);
         double wantW = way * wantSpeed, aw = clamp(way * wantAccel, model.maxAccelW);
 
         // When both together ask for more grip than there is, each keeps at least its share.

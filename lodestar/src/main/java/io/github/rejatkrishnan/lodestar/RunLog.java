@@ -24,6 +24,7 @@ import java.util.Locale;
 final class RunLog implements Scheduler.Watcher, Logs.Table {
     private static final String DRIVING = "seconds,x,y,heading,forwardSpeed,leftSpeed,turnSpeed,mode,"
             + "targetX,targetY,targetHeading,positionError,headingError,distanceLeft,targetSpeed,pathSeconds,floorGrip,twist,"
+            + "reactionMs,responsiveness,"
             + "frontLeft,frontRight,backLeft,backRight,volts,"
             + "odometryRead,gyroError,sensorsMs,commandsMs,mechanismsMs,motorsMs";
     private static final String CAMERAS = ",tagsInView,tagsUsed,sureToInches";
@@ -266,6 +267,8 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         data[i++] = f.path() == null ? 0 : (float) f.expectedSeconds();
         data[i++] = (float) f.floorGrip();
         data[i++] = (float) f.twist();
+        data[i++] = (float) (1000 * f.reactionTime());
+        data[i++] = (float) f.responsiveness();
         for (int k = 0; k < 4; k++) data[i++] = (float) power[k];
         data[i++] = (float) drive.voltageNow();
         data[i++] = drive.odometry().readFailed() ? 0 : 1;

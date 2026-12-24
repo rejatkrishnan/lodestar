@@ -353,8 +353,17 @@ public class RunCheckTest {
             void inEachLoop() {
                 config.pushX = 100 * Math.sin(2 * Math.PI * 5 * seconds);
             }
-        }, "BAD * The robot shook for ... s, about 5 times a second. Lower **Responsiveness**",
+        }, "BAD * The robot shook for ... s, about 5 times a second. Lodestar noticed, and it corrected itself more gently after that.",
                 "NOTE * The program was stopped after 3.0 s, before it was done.");
+    }
+
+    @Test
+    public void namesLateMotors() {
+        says(new Run() {
+            {
+                config.commandDelay += 0.035;
+            }
+        }, "LOOK 0 The drive motors reacted after about ... ms. In Auto Tune it was ... ms. Lodestar notices that while it drives");
     }
 
     @Test

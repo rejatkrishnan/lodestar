@@ -33,7 +33,7 @@ public final class MotionObserver {
     /** What becomes of the push of each wheel, and who learns that. */
     final WheelLoads loads;
     private final LoadFinder loadFinder;
-    private final WheelLoads.Push push = new WheelLoads.Push(), later = new WheelLoads.Push();
+    private final WheelLoads.Push push = new WheelLoads.Push(), earlier = new WheelLoads.Push(), later = new WheelLoads.Push();
 
     /** How far the robot leans back and to the right, see {@link WheelLoads#leans(double)}. */
     private double leanX, leanY;
@@ -43,10 +43,14 @@ public final class MotionObserver {
 
     private static final double[] ZERO = new double[4];
 
+    /** No command reaches the wheels in less than so many seconds. */
+    private static final double SOONEST = 0.004;
+
     /** Looks ahead in steps of so many seconds at most. */
     private static final double STEP = 0.012;
 
     private final FloorFinder floors;
+    private final ShakeFinder shakes = new ShakeFinder();
 
     /**
      * The floor shows itself while the robot pushes ahead: when no more than this share of the push turns it, and when it moves across
@@ -112,7 +116,12 @@ public final class MotionObserver {
 
     /** When a command reaches the wheels. */
     private double arrives(int command) {
-        return times[command % HISTORY] + model.latency;
+        return times[command % HISTORY] + latency();
+    }
+
+    /** How many seconds a command takes to reach the wheels, as far as the robot has noticed by now. See {@link DriveModel#latency}. */
+    double latency() {
+        return Math.max(SOONEST, model.latency + loadFinder.late());
     }
 
     /** Works out what the motors do to the wheels after this command. */
@@ -126,14 +135,14 @@ public final class MotionObserver {
      *
      * @return false if none had reached them yet
      */
-    private boolean push(double from, double to) {
+    private boolean push(double from, double to, WheelLoads.Push out) {
         int command = active(to);
-        push(command, vx, vy, w, push);
+        push(command, vx, vy, w, out);
         if (command < 0) return false;
         for (double since = arrives(command); since > from; ) {
             double before = --command < 0 ? from : Math.max(from, arrives(command));
             push(command, vx, vy, w, later);
-            push.mix(later, (since - before) / (to - before));
+            out.mix(later, (since - before) / (to - before));
             since = before;
         }
         return true;
@@ -161,8 +170,10 @@ public final class MotionObserver {
             return;
         }
         double dt = time - lastTime;
-        boolean driven = push(lastTime, time);
+        boolean driven = push(lastTime, time, push);
+        push(lastTime - LoadFinder.SHIFT, time - LoadFinder.SHIFT, earlier);
         loads.act(push, leanX, leanY, loads.uneven, accel);
+        shakes.listen(time, dt, push.asked[0] / model.maxAccelX, push.asked[1] / model.maxAccelY, push.asked[2] / model.maxAccelW);
         // The robot turns under its own velocity vector, so robot-frame velocity rotates the other way.
         double turn = -w * dt;
         double c = Math.cos(turn), s = Math.sin(turn);
@@ -170,7 +181,7 @@ public final class MotionObserver {
         finder.listen(measuredX, measuredY, accel, c, s, dt);
         fx.rocks = finder.rate(0);
         fy.rocks = finder.rate(1);
-        loadFinder.listen(measuredX, measuredY, measured.omega, push, leanX, leanY, c, s, dt, fx.rocks, fy.rocks,
+        loadFinder.listen(measuredX, measuredY, measured.omega, push, earlier, leanX, leanY, c, s, dt, fx.rocks, fy.rocks,
                 driven && blockedFor == 0);
         fx.speed = rx;
         fy.speed = ry;
@@ -229,6 +240,11 @@ public final class MotionObserver {
     /** How much grip this floor has, compared with the one the robot was tuned on. 1 means the same. */
     public double floor() {
         return loads.floor;
+    }
+
+    /** How firmly the robot should correct itself, compared with the usual. Less than 1 once it has shaken. */
+    double calm() {
+        return shakes.calm();
     }
 
     /** The same robot, with its weight standing on its wheels as it has learned by now. */
