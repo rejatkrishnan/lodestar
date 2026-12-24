@@ -214,7 +214,7 @@ public final class MotionObserver {
         fastest = ahead && along > 0 && use > PUSHES ? Math.max(fastest, speed) : 0;
         if (fx.hit || fy.hit || speed < fastest - LOST) blockedFor = BLOCKED;
         else if (use < HARD) blockedFor = Math.max(0, blockedFor - dt);
-        floors.listen(measuredX, measuredY, x, y, use, c, s, dt, fx.rocks, fy.rocks, ahead && blockedFor == 0);
+        floors.listen(measuredX, measuredY, x, y, use, c, s, dt, fx.rocks, fy.rocks, moves(x / push, y / push), ahead && blockedFor == 0);
         loads.floor = floors.grip();
     }
 

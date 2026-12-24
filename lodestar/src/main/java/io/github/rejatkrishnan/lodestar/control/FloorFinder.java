@@ -33,12 +33,13 @@ final class FloorFinder {
     /** Pushes that ask for less than the first share of the grip do not count, and those that ask for more than the second one do in full. */
     private static final double GENTLE = 0.7, HARD = 1.2;
 
-    /** A reading counts for no more than one that is 3 times as far off as usual. Something else happened then. */
-    private static final double ODD = 9;
+    /** A reading counts for no more than one that is twice as far off as usual. Something else happened then. */
+    private static final double ODD = 4;
 
     /**
-     * What it takes to learn from a push: the robot must gain so much speed by it at first, and so much from then on, in in/s. To the
-     * side it may gain no more than the third number and this share of it. That is about the last pushes: they fade within so many seconds.
+     * What it takes to learn from a push: the robot must gain so much speed by it at first, in in/s. From then on it must gain so much,
+     * and move so fast that way. To the side it may gain no more than the third number and this share of it. That is about the last
+     * pushes: they fade within so many seconds.
      */
     private static final double GAINS = 2, KEEPS = 1, ASIDE = 1.5, BENDS = 0.3, FADES = 0.1;
 
@@ -113,17 +114,18 @@ final class FloorFinder {
      * @param c cosine and
      * @param s sine of how far the robot turned the other way since the last reading
      * @param rocksX how often the robot rocks per second when it drives ahead, and {@code rocksY} to the side
+     * @param speed how fast the robot moves in the direction of that push, for certain
      * @param learns false if this says nothing about the floor
      */
     void listen(double vx, double vy, double ax, double ay, double use, double c, double s, double dt, double rocksX, double rocksY,
-            boolean learns) {
+            double speed, boolean learns) {
         shared[0].rocks = rocksX;
         shared[1].rocks = rocksY;
         for (AxisFilter f : shared) {
             f.moveOn(dt);
             f.settle(0); // what one floor gets wrong says nothing about the others
         }
-        if (learns) gain(vx, vy, ax, ay, c, s, dt);
+        if (learns) gain(vx, vy, ax, ay, speed, c, s, dt);
         else startAgain(vx, vy);
         double gained = Math.max(1e-9, Math.hypot(gainedX, gainedY));
         double ahead = gainedX / gained / Math.sqrt(shared[0].usual), left = gainedY / gained / Math.sqrt(shared[1].usual);
@@ -150,7 +152,7 @@ final class FloorFinder {
     }
 
     /** Finds out whether the robot gains speed by its last pushes, and in the direction of them. */
-    private void gain(double vx, double vy, double ax, double ay, double c, double s, double dt) {
+    private void gain(double vx, double vy, double ax, double ay, double speed, double c, double s, double dt) {
         double fade = Math.exp(-dt / FADES), gained = gainedX, wanted = wantedX;
         gainedX = fade * (gained * c - gainedY * s) + vx - (lastX * c - lastY * s);
         gainedY = fade * (gained * s + gainedY * c) + vy - (lastX * s + lastY * c);
@@ -160,7 +162,7 @@ final class FloorFinder {
         lastY = vy;
         double all = Math.max(1e-9, Math.hypot(wantedX, wantedY));
         double ahead = (gainedX * wantedX + gainedY * wantedY) / all, aside = Math.abs(gainedX * wantedY - gainedY * wantedX) / all;
-        gains = ahead > (gains ? KEEPS : GAINS) && aside < ASIDE + BENDS * ahead;
+        gains = ahead > (gains ? KEEPS : GAINS) && speed > KEEPS && aside < ASIDE + BENDS * ahead;
     }
 
     /** Finds the floor of which it is this likely that the real one has even less grip. */
