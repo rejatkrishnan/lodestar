@@ -99,6 +99,7 @@ it opens there by itself and says [what went wrong](docs/runs.md).
 | | |
 |---|---|
 | [Your first robot test](docs/first-test.md) | One page to follow at the robot, from the first download to a driven path |
+| [Cheat sheet](docs/cheat-sheet.md) | Everything a team writes, on one page |
 | [Setup](docs/setup.md) | New or existing project, wiring, every line of `Robot.java` |
 | [Switching from Pedro Pathing or Road Runner](docs/switching.md) | The same autonomous in both, coordinates, and what becomes what |
 | [Tuning](docs/tuning.md) | Drivetrain, odometry wheels, flywheel, lift, arm, turret, claw, intake and camera, step by step |

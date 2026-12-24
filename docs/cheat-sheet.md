@@ -1,0 +1,180 @@
+# Cheat sheet
+
+Everything a team writes, on one page. Each heading links to the guide that explains it.
+
+## [Robot.java](setup.md#describe-your-robot)
+
+```java
+public class Robot extends LodestarRobot {
+    public final Roller intake = add(new Roller("intake"));
+    public final Flywheel launcher = add(new Flywheel("launcher").shot(28, 2600).shot(60, 3300));   // inches away, RPM
+    public final PositionMotor lift = add(PositionMotor.lift("liftLeft", "liftRight"));             // inches
+    public final PositionMotor arm = add(PositionMotor.arm("arm"));                                 // degrees, 0 is level
+    public final PositionMotor turret = add(PositionMotor.turret("turret"));                        // degrees, 0 is ahead
+    public final Positions claw = add(new Positions("claw").at("open", 0.20).at("closed", 0.55));
+
+    public Robot() {
+        motors("frontLeft", "frontRight", "backLeft", "backRight");
+        pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);             // or twoWheels(...), or threeWheels(...)
+        webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));     // in front of the middle, left of it, above the floor
+        game(new Biobuzz());
+        size(17, 17);                                                // length and width in inches
+    }
+
+    public Command launch() {
+        return Commands.sequence(Commands.waitUntil(launcher::ready).timeout(1.2), intake.in().timeout(0.8));
+    }
+}
+```
+
+Then run these on the Driver Station, in this order: **1: Auto Tune**, **2: Test Drive**, **3: Test Path**, **5: Tune Mechanisms**.
+Run **4: Calibrate Camera** only if the screen asks for it.
+
+## [Autonomous](biobuzz.md)
+
+```java
+@Autonomous(name = "My auto", preselectTeleOp = "My driver control")
+public class MyAuto extends LodestarAuto {
+    private final Robot robot = use(new Robot());
+    private final Pose start = Pose.of(61.6, -12.75, 180);
+    private double delay;
+
+    @Override
+    protected Pose startPose() {
+        return start;
+    }
+
+    @Override
+    protected Command plan() {
+        Path toLaunch = Path.from(start).lineTo(44, -12.75).build();
+        Path toLoading = Path.after(toLaunch)
+                .curveTo(30, -46, 8, -46).turnTo(-90)
+                .lineTo(-16, -46)
+                .curveTo(-35, -46, -35, -57)
+                .build();
+        return sequence(
+                waitSeconds(() -> delay),
+                robot.drive.follow(toLaunch).with(robot.launcher.spin(2600)),
+                robot.launch(),
+                robot.drive.follow(toLoading).with(robot.intake.in()));
+    }
+
+    @Override
+    protected void beforeStart(Telemetry telemetry) {                // if the drivers may choose something
+        if (gamepad1.dpadUpWasPressed()) delay++;
+        if (gamepad1.dpadDownWasPressed() && delay > 0) delay--;
+        telemetry.addData("Seconds to wait (dpad up, down)", delay);
+    }
+
+    @Override
+    protected void show(Telemetry telemetry) {                       // your own lines after START
+        telemetry.addData("Launcher", robot.launcher.rpm());
+    }
+}
+```
+
+Before a match: INIT, put the robot in its place, let go, wait for **READY**, START.
+
+## [Driver control](paths.md#driver-control)
+
+```java
+@TeleOp(name = "My driver control")
+public class MyDriverControl extends LodestarTeleOp {
+    private final Robot robot = use(new Robot());
+
+    @Override
+    protected void bindings() {
+        driveWith(gamepad1).speed(() -> gamepad1.left_bumper ? 0.4 : 1.0);
+        when(() -> gamepad1.right_bumper).whileHeld(robot.intake.in());
+        when(() -> gamepad1.a).onPress(robot.claw.to("closed")).onRelease(robot.claw.to("open"));
+        when(() -> gamepad1.b).toggle(robot.launcher.spin(2600));
+        when(() -> gamepad1.x).onPress(robot.drive.goTo(44, -12.75, 180));
+        when(() -> robot.launcher.ready()).onPress(() -> gamepad1.rumble(200));
+    }
+}
+```
+
+## [Where things are](paths.md#where-things-are)
+
+Inches and degrees. The middle of the field is (0, 0). Seen from the red wall, +x is to the right and +y is away from you. Heading 0
+faces +x, and turning left makes it bigger. A pose is the middle of the robot.
+
+## [Paths](paths.md#make-a-path)
+
+```java
+Path path = Path.from(44, -12.75, 90)     // x, y, heading. Or Path.after(otherPath)
+        .curveTo(30, -46, 8, -46)         // bend toward (30, -46), end at (8, -46)
+        .turnTo(180)                      // face 180 degrees at the end of that piece
+        .lineTo(-16, -46)                 // straight
+        .through(new Vec2(-36, -38), new Vec2(-46, -20))    // a smooth curve through points
+        .faceForward()                    // the front points along the path. Or faceBackward(), facePoint(x, y)
+        .maxSpeed(20)                     // for this piece and the next ones, until fullSpeed()
+        .lineTo(-46, 0)
+        .doAt(0.5, robot.lift.to(18))     // half way along the last piece
+        .build();
+```
+
+`alliance.path(path)`, `alliance.pose(pose)` and `alliance.point(x, y)` turn what you wrote for red around for blue.
+
+## [Driving](paths.md#drive-it)
+
+```java
+robot.drive.follow(path)                  // stays on the path, then holds its end
+robot.drive.goTo(44, -12.75, 180)         // straight there, from wherever the robot is
+robot.drive.turnTo(90)
+robot.drive.face(new Vec2(0, 0))
+robot.drive.holdPosition()
+robot.drive.pose()                        // where the robot is
+robot.drive.distanceTo(new Vec2(0, 0))
+```
+
+## [Mechanisms](mechanisms.md)
+
+```java
+robot.intake.in()                         // out(), spin(0.5)
+robot.launcher.spinUp(2600)               // finishes at that speed. spin(2600) goes on, off() ends it
+robot.launcher.trackDistance(() -> robot.drive.distanceTo(new Vec2(0, 0)))
+robot.launcher.ready()
+robot.lift.to(18)                         // finishes when it is there, and holds
+robot.lift.manual(() -> -gamepad2.left_stick_y)
+robot.lift.atGoal()
+robot.turret.follow(() -> 30)             // an angle that may change all the time
+robot.claw.to("closed")
+```
+
+## [Commands](mechanisms.md#commands)
+
+```java
+sequence(a, b, c)                         // one after another
+together(a, b)                            // at the same time, until all are done
+race(a, b)                                // at the same time, until the first is done
+a.with(b)                                 // b runs for as long as a does
+waitSeconds(0.5)
+waitUntil(() -> robot.launcher.ready()).timeout(1.5)       // give every wait a timeout
+either(() -> robot.lift.atGoal(), a, b)   // a if that is true, otherwise b
+run(() -> count++)                        // any code that returns right away
+a.timeout(2)                              // until(condition), onlyIf(condition), after(0.3), repeatedly()
+```
+
+Never use `sleep` or a `while` loop in a command or a button. The robot cannot steer meanwhile.
+
+## [Numbers you may want to change](tuning.md#if-you-want-to-change-how-it-drives)
+
+```java
+tuning().responsiveness = 0.7;            // lower if the robot shakes. The page of the run says which number
+tuning().grip = 0.5;                      // lower if it slides past the end of paths. Up to 0.8 to be quicker
+tuning().maxAcceleration = 160;           // only for a tall robot that still lifts its wheels
+```
+
+They go into the constructor in `Robot.java`. Everything else is measured.
+
+## On your laptop
+
+| | On the robot's Wi-Fi | In the simulator |
+|---|---|---|
+| [Dashboard](dashboard.md): watch, and change numbers | <http://192.168.43.1:8888> | <http://localhost:8888> |
+| [Draw paths](paths.md#draw-it-in-your-browser) | <http://192.168.43.1:8888/paths> | <http://localhost:8888/paths> |
+| [What the robot did, and what went wrong](runs.md) | <http://192.168.43.1:8888/runs> | <http://localhost:8888/runs> |
+
+`./gradlew simulator:run` starts the simulator, and `./gradlew simulator:autos` tries every autonomous once. On Windows, write
+`.\gradlew` instead. At a competition, put `noDashboard();` into `Robot.java`.

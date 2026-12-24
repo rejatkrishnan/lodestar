@@ -18,6 +18,7 @@ it instead.
 - **The simulator has two complete gamepads,** with triggers, dpad and all buttons, on the keyboard or plugged into your laptop.
   `aWasPressed()` and its relatives work there, too. `simulator:autos` also finds a mistake in `show(telemetry)`.
 - **`robot.drive.wheelPowers(...)`** turns the wheels with numbers from a controller of your own.
+- **A [cheat sheet](docs/cheat-sheet.md)** with everything a team writes, on one page.
 
 ## 0.6.0, December 23, 2026
 
