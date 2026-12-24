@@ -22,6 +22,8 @@ it instead.
 - **Robots with a `maxAcceleration` know their grip.** Auto Tune took 1.3 times that limit for what the tires hold, on every floor. So on
   a slippery one, some of these robots went 1 to 2 inches wide in tight curves. Now it measures the grip, also with gentle pushes. If
   your `Robot.java` has a `maxAcceleration`, run Auto Tune once more.
+- **Auto Tune works with a very low `maxAcceleration`,** too. Under about 80 it could not measure some robots, and others went a few
+  feet too far.
 - **Lodestar 4: Calibrate Camera** says right away if the robot has to be tuned first.
 
 Your tuning still works.

@@ -25,7 +25,7 @@ drives the paths you write.
   for a moment, an odometry wheel that jams, a gyro that creeps. The Driver Station or the page of the run says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.8.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
+> **Status: 0.9.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
 > autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 

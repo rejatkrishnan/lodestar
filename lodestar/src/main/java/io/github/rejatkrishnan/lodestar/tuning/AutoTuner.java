@@ -67,6 +67,7 @@ public final class AutoTuner {
     // How far the robot leans, in degrees. With all its wheels on the floor it is less than 3.
     private static final double LIFTED = 3, DOWN = 1.5, TIPPED = 45;
     private static final double SPARE = 1.15; // the test runs push this much harder than Lodestar will later
+    private static final double SLOW = 0.4; // the power of the slowest runs is less than this
     private static final double BRAKES = 1.8; // wheels that brake usually hold so many times better than wheels that speed up
     private static final String[] WHEELS = {"front left", "front right", "back left", "back right"};
 
@@ -837,8 +838,9 @@ public final class AutoTuner {
             headingGoal = h + Angles.wrap((axis == 1 ? SIDEWAYS : 0) + within(MOST_SLANT, slant) - p.heading);
         }
 
+        /** Nothing holds the slowest runs back. They push no harder than the first steps did, and show how this robot answers to a push. */
         private boolean limited() {
-            return axis != 2 && hardestPush < 1e5;
+            return axis != 2 && hardestPush < 1e5 && Math.abs(power) > SLOW;
         }
 
         /** kS, kV and kA from the runs so far in this direction. Good enough to go easy on a robot that tips. */
@@ -899,7 +901,7 @@ public final class AutoTuner {
             // Brake early enough to stop inside the test area. Coasting takes further than braking hard.
             boolean fast = Math.abs(power) > 0.8;
             double lag = speed * (dt + 0.02);
-            double braked = speed * speed / Math.min(260, 1.7 * hardestPush);
+            double braked = speed * speed / Math.min(260, 1.6 * hardestPush);
             double toEdge = edge - Math.signum(power) * p.x;
             double left = Math.min(ROOM - 2 - Math.abs(x), toEdge) - lag;
             boolean full = axis != 2 && braked > left;

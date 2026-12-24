@@ -21,7 +21,7 @@ Each bar is the furthest point of a drive, averaged over all drives. On a normal
 
 ![Share of drives that stayed this close to the path](../benchmarks/results/every-drive.svg)
 
-The furthest any Lodestar drive strayed on a match day was 0.32 inches. For Pedro it was 1.13 inches.
+The furthest any Lodestar drive strayed on a match day was 0.32 inches. For Pedro it was 1.16 inches.
 
 ![One BIOBUZZ drive](../benchmarks/results/along-one-route.svg)
 
@@ -59,7 +59,7 @@ is within a tenth of an inch of its path after 0.6 seconds, as close as it was b
 
 ## Why Lodestar follows more closely
 
-| | Lodestar 0.8.0 | Pedro Pathing 3.0.2 |
+| | Lodestar 0.9.0 | Pedro Pathing 3.0.2 |
 |---|---|---|
 | In a bend | Calculates the sideways push the bend needs and gives it to the wheels first | Corrects once the robot is already off the line |
 | Speed in a bend | Slows down exactly as much as the tires need | Full power, unless you set a limit |
@@ -69,7 +69,7 @@ is within a tenth of an inch of its path after 0.6 seconds, as close as it was b
 | A robot that rocks | Finds out how quickly it rocks, and leaves that out of the measured speed | Its follower uses the speed from the odometry as it comes |
 | Camera | Webcam and Limelight built in. It learns how the camera really sits, how late its pictures are and where each tag really hangs, and throws out bad sightings. | A filter that blends in positions you supply. Reading the camera and sorting out bad sightings is up to you. |
 | No odometry wheels | Counts how far the drive motors turn, which is [less exact](setup.md#no-odometry-wheels) | Version 3.0.2 has nothing for that |
-| Tuning | One program, 52 seconds of driving | One guided tuner, 95 seconds of driving in the same simulator |
+| Tuning | One program, 54 seconds of driving | One guided tuner, 95 seconds of driving in the same simulator |
 | Flywheels, lifts, arms, claws | Built in, with guided tuning | Not part of the path follower |
 
 The Pedro column describes the source code of version 3.0.2 and its Quickstart, as of December 2026.
@@ -96,44 +96,44 @@ Averages over nine routes. "Best settings" are the best of 25 combinations we tr
 | | Lodestar, as its tuner leaves it | Lodestar with `grip` 0.8 | Pedro, as its tuner leaves it | Pedro, best settings we found |
 |---|---|---|---|---|
 | **As it was tuned** | | | | |
-| Seconds to arrive | 1.80 | 1.78 | 1.82 | 1.80 |
+| Seconds to arrive | 1.79 | 1.78 | 1.81 | 1.80 |
 | Furthest from the path, in | 0.09 | 0.09 | 0.48 | 0.45 |
-| Past the end, in | 0.08 | 0.10 | 0.10 | 0.15 |
-| Stops this far from the end, in | 0.08 | 0.09 | 0.12 | 0.12 |
+| Past the end, in | 0.07 | 0.09 | 0.08 | 0.14 |
+| Stops this far from the end, in | 0.07 | 0.09 | 0.12 | 0.13 |
 | **Normal match day** | | | | |
 | Seconds to arrive | 1.83 | 1.80 | 1.88 | 1.85 |
-| Furthest from the path, in | 0.11 | 0.11 | 0.50 | 0.46 |
-| Past the end, in | 0.09 | 0.08 | 0.23 | 0.28 |
+| Furthest from the path, in | 0.11 | 0.11 | 0.49 | 0.46 |
+| Past the end, in | 0.08 | 0.08 | 0.23 | 0.28 |
 | Stops this far from the end, in | 0.10 | 0.10 | 0.15 | 0.16 |
 | **Shoved on the way** | | | | |
-| Seconds to arrive | 1.87 | 1.85 | 2.02 | 1.89 |
-| Furthest from the path, in | 1.66 | 1.66 | 2.42 | 1.69 |
-| Past the end, in | 0.09 | 0.10 | 0.83 | 0.29 |
-| Stops this far from the end, in | 0.10 | 0.10 | 0.17 | 0.16 |
+| Seconds to arrive | 1.87 | 1.86 | 2.03 | 1.89 |
+| Furthest from the path, in | 1.66 | 1.66 | 2.42 | 1.70 |
+| Past the end, in | 0.09 | 0.10 | 0.84 | 0.29 |
+| Stops this far from the end, in | 0.10 | 0.10 | 0.17 | 0.17 |
 | **Rough day** | | | | |
-| Seconds to arrive | 2.05 | 2.00 | 2.34 | 2.26 |
-| Furthest from the path, in | 0.15 | 0.15 | 0.60 | 0.55 |
-| Past the end, in | 0.06 | 0.07 | 1.28 | 1.21 |
-| Stops this far from the end, in | 0.09 | 0.09 | 0.22 | 0.23 |
+| Seconds to arrive | 2.06 | 2.01 | 2.33 | 2.26 |
+| Furthest from the path, in | 0.15 | 0.15 | 0.60 | 0.56 |
+| Past the end, in | 0.06 | 0.07 | 1.24 | 1.18 |
+| Stops this far from the end, in | 0.09 | 0.10 | 0.23 | 0.23 |
 | **Tall robot that rocks** | | | | |
-| Seconds to arrive | 1.83 | 1.81 | 1.92 | 1.89 |
+| Seconds to arrive | 1.84 | 1.80 | 1.92 | 1.89 |
 | Furthest from the path, in | 0.13 | 0.13 | 0.52 | 0.50 |
-| Past the end, in | 0.06 | 0.08 | 0.23 | 0.15 |
-| Stops this far from the end, in | 0.10 | 0.09 | 0.16 | 0.15 |
+| Past the end, in | 0.07 | 0.06 | 0.23 | 0.12 |
+| Stops this far from the end, in | 0.10 | 0.10 | 0.16 | 0.15 |
 
 On a normal match day, route by route:
 
 | Route | Seconds: Lodestar | Pedro, best | Furthest off, in: Lodestar | Pedro, best |
 |---|---|---|---|---|
-| BIOBUZZ: start to launching spot | 0.75 | 0.76 | 0.06 | 0.11 |
-| BIOBUZZ: launching spot to LOADING ZONE | 2.98 | 3.02 | 0.14 | 0.84 |
-| BIOBUZZ: LOADING ZONE to far launching spot | 1.63 | 1.65 | 0.15 | 0.42 |
-| BIOBUZZ: launching spot to parking | 1.61 | 1.68 | 0.15 | 0.52 |
-| 48 inches straight | 1.32 | 1.31 | 0.06 | 0.17 |
-| 48 inches sideways | 1.32 | 1.32 | 0.06 | 0.16 |
-| S-curve | 2.43 | 2.42 | 0.11 | 0.62 |
-| Tight curve | 1.66 | 1.65 | 0.11 | 0.76 |
-| S-curve while turning half way around | 2.75 | 2.83 | 0.19 | 0.54 |
+| BIOBUZZ: start to launching spot | 0.75 | 0.75 | 0.06 | 0.10 |
+| BIOBUZZ: launching spot to LOADING ZONE | 2.98 | 3.02 | 0.14 | 0.86 |
+| BIOBUZZ: LOADING ZONE to far launching spot | 1.63 | 1.65 | 0.14 | 0.43 |
+| BIOBUZZ: launching spot to parking | 1.61 | 1.67 | 0.14 | 0.51 |
+| 48 inches straight | 1.32 | 1.31 | 0.06 | 0.18 |
+| 48 inches sideways | 1.32 | 1.32 | 0.07 | 0.15 |
+| S-curve | 2.43 | 2.42 | 0.11 | 0.60 |
+| Tight curve | 1.66 | 1.66 | 0.11 | 0.74 |
+| S-curve while turning half way around | 2.75 | 2.83 | 0.19 | 0.53 |
 
 Every drive, 1,485 for each of the four columns, is in [`runs.csv`](../benchmarks/results/runs.csv).
 
@@ -172,7 +172,7 @@ cd lodestar
 
 On Windows, write `.\gradlew` instead. It takes about a minute and needs Java 17 or newer. It writes the charts and tables on this page to `benchmarks/results`.
 
-The numbers here were measured with version 0.8.0. Older versions stray further from the path in the same simulator: 0.5.0 by 0.15
+The numbers here were measured with version 0.9.0. Older versions stray further from the path in the same simulator: 0.5.0 by 0.15
 inches on a match day instead of 0.11, and by 0.18 inches with the tall robot instead of 0.13. After a shove, 0.7.0 needs 0.04
 seconds longer.
 

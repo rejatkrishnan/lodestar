@@ -143,6 +143,33 @@ public class AutoTunerTest {
         System.out.println("Auto Tune with twisted frames: " + strip);
     }
 
+    /** A robot that has to go easy takes longer to speed up, and longer to stop. */
+    @Test
+    public void staysInItsStripWithALowLimit() {
+        Strip strip = new Strip();
+        for (double mass : new double[] {8, 12, 16}) {
+            SimConfig c = new SimConfig();
+            c.mass = mass;
+            c.inertia = 0.03 * mass;
+            c.freeSpeed = 537 * 2 * Math.PI / 60;
+            c.stallTorque = 2.38 * 312 / 537;
+            SimHardware h = new SimHardware(c, 5);
+            TestRobot robot = new TestRobot(false, false);
+            robot.tuning().maxAcceleration = 60;
+            robot.connect(h);
+            AutoTuner tuner = new AutoTuner(robot);
+            while (!tuner.step()) {
+                h.advance(0.012);
+                strip.look(h);
+            }
+            String who = mass + " kg: ";
+            assertNull(who + tuner.problem(), tuner.problem());
+            assertTrue(who + "strayed " + tuner.testPathError(), tuner.testPathError() < 0.5);
+            strip.check(who);
+        }
+        System.out.println("Auto Tune with a low limit: " + strip);
+    }
+
     /** On a real hub the calculation takes a while. The robot must still go back before it drives the test path. */
     @Test
     public void staysInItsStripOnASlowHub() {
