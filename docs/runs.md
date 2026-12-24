@@ -39,7 +39,7 @@ somewhere else. So also look at the robot itself. In the simulator, a gray line 
 
 | Trouble | For example |
 |---|---|
-| It lost track of where it is | A plug of the odometry is loose, or somebody touched the robot while its gyro calibrated |
+| It lost track of where it is | A plug of the odometry is loose, encoder cables are mixed up, or somebody touched the robot while its gyro calibrated |
 | It did not drive as it should | Another robot hit it, a wall was in its way, a path began somewhere else than where the robot was, the floor is slippery, one drive wheel pushes less than the others, two of them carry too little weight, the motors react later than in Auto Tune, or the robot shakes |
 | A mechanism did not do its job | The launcher never got to its speed, the arm is blocked, an encoder does not count, or a lift shakes |
 | The program was held up | A wait ended only because its time was up, the 30 seconds were over too early, or some code takes so long that the robot cannot steer meanwhile |
@@ -66,7 +66,7 @@ We broke simulated robots in about 30 ways to test this. After a good run it say
 | `responsiveness` | How firmly the robot corrects itself. It gets smaller when the robot shakes |
 | `frontLeft` to `backRight` | The power of the drive motors, from -1 to 1 |
 | `volts` | The battery |
-| `odometryRead` | 0 where a reading of the odometry failed |
+| `odometryRead` | 1 for a good reading of the odometry, 0 for one that failed, and 2 while the drive wheels stood in for it |
 | `gyroError` | How many degrees per second the gyro was found to count too much. That is already left out of the heading |
 | `sensorsMs`, `commandsMs`, `mechanismsMs`, `motorsMs` | What took the time in each loop |
 | `tagsInView`, `tagsUsed`, `sureToInches` | With a camera: the tags it sees, how many readings it has used so far, and how exactly it knows its place |

@@ -77,6 +77,7 @@ final class RunCheck {
     private final RunTable table;
     private final int start, last;
     private final float[] time, x, y, heading, vx, vy, mode, off;
+    private final float[] read; // 0 where a reading of the odometry failed, and 2 where the drive wheels stood in for it. Null in old logs
     private final double[] fx, fy; // speed on the field
     private final List<Finding> all = new ArrayList<>();
 
@@ -107,6 +108,7 @@ final class RunCheck {
         vy = table.column("leftSpeed", 0);
         mode = table.column("mode");
         off = table.column("positionError", 0);
+        read = table.column("odometryRead");
         fx = new double[table.rows];
         fy = new double[table.rows];
         for (int i = 0; i < table.rows; i++) {
@@ -164,32 +166,54 @@ final class RunCheck {
 
     // ---- Knowing where it is -----------------------------------------------------------------------------
 
+    /** What the robot itself has said about its odometry when that did not work. */
+    private final List<RunTable.Event> aboutOdometry = new ArrayList<>();
+
     private void odometry() {
-        float[] read = table.column("odometryRead");
         if (read == null) return;
+        List<int[]> missing = new ArrayList<>();
         int from = -1, failed = 0;
-        double longest = 0, total = 0;
+        double longest = 0, alone = 0, blind = 0; // seconds: with nothing to go by in this one, and in the worst one
         for (int i = start; i <= last; i++) {
-            if (read[i] == 0) {
+            if (read[i] != 1) {
                 failed++;
                 if (from < 0) from = i;
+                if (read[i] == 0 && i > start) alone += time[i] - time[i - 1];
                 if (i < last) continue;
             }
             if (from < 0) continue;
             double seconds = time[i] - time[from];
             if (seconds > SILENT) {
-                silences.add(new int[] {from, i});
+                missing.add(new int[] {from, i});
+                // The drive wheels know nearly as well where it is. When the odometry is back, it may find out that it is somewhere else.
+                silences.add(new int[] {alone > SILENT ? from : i, i});
                 longest = Math.max(longest, seconds);
-                total += seconds;
+                blind = Math.max(blind, alone);
             }
             from = -1;
+            alone = 0;
         }
         String cables = "A loose plug is the usual reason. Push in the plugs of the odometry, and secure them with a zip tie or"
                 + " tape.";
-        int n = silences.size();
+        int n = missing.size();
+        for (RunTable.Event e : table.events) {
+            if (!e.verb.equals("warning") || !e.what.startsWith("The Pinpoint") && !e.what.startsWith("The odometry")) continue;
+            boolean then = false;
+            for (int[] m : missing) then |= e.row <= m[1] && (e.row >= m[0] || m[0] <= start + 1);
+            if (then || e.row < start) aboutOdometry.add(e); // if it was all right again before START, there is nothing to tell
+            String[] said = e.what.split("(?<=\\.) ");
+            if (!then || said[0].contains("not answer") || said[0].contains("stopped sending")) continue;
+            cables = said[0] + " " + (e.what.contains("cable") ? cables : said[1]);
+        }
         if (n > 0) {
-            add(Kind.BAD, silences.get(0)[0], silences.get(n - 1)[1], say("The odometry did not answer for %.1f s", longest)
-                    + (n == 1 ? "" : say(", and %d times in all", n)), cables);
+            boolean never = missing.get(0)[0] <= start + 1 && missing.get(0)[1] == last;
+            String what = never ? "The odometry did not answer in this run" : say("The odometry did not answer for %.1f s", longest)
+                    + (n == 1 ? "" : say(", and %d times in all", n));
+            boolean helped = blind <= SILENT;
+            add(Kind.BAD, missing, what + (helped ? ". The robot went by its drive wheels instead" : ""), cables + (helped
+                    ? " Drive wheels slip, so it may have been a few inches off its path."
+                    : " Next time, the drive wheels can stand in for it: plug in the encoder cables of all four drive motors, and run Auto"
+                    + " Tune."));
         } else if (failed > 5 && failed > 0.01 * (last - start)) {
             add(Kind.LOOK, start, last, say("%d readings of the odometry failed", failed), cables);
         }
@@ -220,6 +244,7 @@ final class RunCheck {
             while (time[i] - time[before] > AT_ONCE) before++;
             double change = Math.hypot(fx[i] - fx[before], fy[i] - fy[before]);
             if (mode[i] == RunReport.IDLE || change < HIT || time[i] - time[i - 1] > AT_ONCE) continue;
+            if (read != null && read[i] == 2) continue; // it was a drive wheel that slipped
             int[] latest = hits.isEmpty() ? null : hits.get(hits.size() - 1);
             if (latest != null && time[before] - time[latest[1]] < 0.5) latest[1] = i;
             else hits.add(new int[] {before, i});
@@ -810,7 +835,7 @@ final class RunCheck {
     private void warnings() {
         for (RunTable.Event e : table.events) {
             if (!e.verb.equals("warning")) continue;
-            if (!silences.isEmpty() && e.what.startsWith("The odometry stopped")) continue; // that is told
+            if (aboutOdometry.contains(e)) continue; // that is told
             int row = Math.min(e.row, last), point = e.what.indexOf(". ");
             String first = point < 0 ? e.what : e.what.substring(0, point);
             if (first.endsWith(".")) first = first.substring(0, first.length() - 1);

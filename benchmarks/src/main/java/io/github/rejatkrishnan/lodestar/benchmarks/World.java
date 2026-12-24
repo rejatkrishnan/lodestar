@@ -26,6 +26,12 @@ final class World {
     /** Which way something shoves the robot on its way: 1 to the left, -1 to the right, and 0 if nothing does. */
     final int shove;
 
+    /** The Pinpoint stops answering half way along each path, and does not come back. */
+    boolean losesPinpoint;
+
+    /** Whether that has happened. */
+    boolean pinpointIsLost;
+
     private final Random random;
     private double loop = 0.010, jitter = 0;
 

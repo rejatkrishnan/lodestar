@@ -12,7 +12,8 @@ import java.util.function.DoubleSupplier;
  * slip as a rule. What changes from one moment to the next stays, so this is less exact than wheels that only roll along.
  *
  * <p>An encoder stops counting when its cable comes off. Then the robot would seem to drive only three quarters as far as it does. But
- * the wheel on the other end of the diagonal rolls alike, so that one stands in for it.
+ * the wheel on the other end of the diagonal rolls alike, so that one stands in for it. Nothing helps when the cables are mixed up, see
+ * {@link CableCheck}.
  */
 public final class DriveWheelOdometry implements Odometry {
     /** An encoder has failed when it should have counted for so many inches and has not. */
@@ -21,13 +22,15 @@ public final class DriveWheelOdometry implements Odometry {
     /** What it missed until then comes back little by little: this share of the rest with each reading. */
     private static final double COMES_BACK = 0.05;
 
-    private static final String[] NAMES = {"front left", "front right", "back left", "back right"};
+    static final String[] NAMES = {"front left", "front right", "back left", "back right"};
 
     private final DoubleSupplier[] encoders;
     private final DoubleSupplier gyro;
     private final Clock clock;
     private final WheelOdometry odometry; // which takes the robot for one with two odometry wheels in its middle
     private DriveWheels wheels;
+    private CableCheck cables; // null as long as nobody knows how the encoders count
+    private double[] powers;
     private final RawPods raw = new RawPods();
 
     private double readAt, heading, headingWas = Double.NaN;
@@ -36,7 +39,7 @@ public final class DriveWheelOdometry implements Odometry {
     private final double[] should = new double[4]; // what an encoder that stood still should have counted in that step
     private final double[] missing = new double[4]; // the same since it counted last
     private final double[] madeUp = new double[4], owed = new double[4]; // what has been counted for it, and still has to be
-    private final double[] all = new double[4];
+    private final double[] all = new double[4], rolled = new double[4];
     private final boolean[] failed = new boolean[4];
 
     /** @param encoders of the front left, front right, back left and back right motor, in ticks */
@@ -50,7 +53,9 @@ public final class DriveWheelOdometry implements Odometry {
     }
 
     private void use(PodCalibration calibration) {
-        wheels = calibration.driveWheels != null ? calibration.driveWheels : DriveWheels.untuned();
+        boolean known = calibration.driveWheels != null;
+        wheels = known ? calibration.driveWheels : DriveWheels.untuned();
+        cables = known ? new CableCheck() : null;
     }
 
     @Override
@@ -67,10 +72,22 @@ public final class DriveWheelOdometry implements Odometry {
         if (!odometry.readFailed()) believe();
     }
 
+    @Override
+    public void pushed(double[] powers) {
+        this.powers = powers;
+    }
+
+    /** True once it is certain that somebody has mixed up the cables. */
+    boolean cablesAreMixedUp() {
+        return cables != null && cables.areMixedUp();
+    }
+
     private void read() {
         double now = 0, before = 0;
+        boolean first = Double.isNaN(headingWas); // they have been counting since the hub was switched on
         for (int i = 0; i < 4; i++) {
             ticks[i] = encoders[i].getAsDouble();
+            if (first) counted[i] = ticks[i];
             step[i] = ticks[i] - counted[i];
             now += Math.abs(ticks[i]);
             before += Math.abs(counted[i]);
@@ -78,7 +95,7 @@ public final class DriveWheelOdometry implements Odometry {
         heading = gyro.getAsDouble();
         // When a hub cannot be read, all of them suddenly say zero.
         boolean nothing = now == 0 && before > 8;
-        double turned = Double.isNaN(headingWas) ? 0 : heading - headingWas;
+        double turned = first ? 0 : heading - headingWas;
         for (int i = 0; i < 4; i++) {
             // As long as an encoder has not failed, it may stand still when the one on the other end does.
             should[i] = step[i] == 0 && (failed[i] || step[3 - i] != 0) ? wheels.expected(i, step, turned) : 0;
@@ -88,6 +105,10 @@ public final class DriveWheelOdometry implements Odometry {
 
     /** The last reading was good. */
     private void believe() {
+        if (cables != null && powers != null) {
+            for (int i = 0; i < 4; i++) rolled[i] = wheels.rolled(i, step[i] == 0 ? should[i] : step[i]) * wheels.ahead;
+            cables.add(rolled, powers);
+        }
         for (int i = 0; i < 4; i++) {
             madeUp[i] += COMES_BACK * owed[i];
             owed[i] -= COMES_BACK * owed[i];
@@ -130,11 +151,15 @@ public final class DriveWheelOdometry implements Odometry {
 
     @Override
     public boolean readFailed() {
-        return odometry.readFailed();
+        return odometry.readFailed() || cablesAreMixedUp();
     }
 
     @Override
     public String problem() {
+        if (cablesAreMixedUp()) {
+            return "The encoders of the drive motors do not count the way their motors push. Are their cables mixed up? Check them, and run"
+                    + " Auto Tune.";
+        }
         for (int i = 0; i < 4; i++) {
             if (failed[i]) {
                 return "The encoder of the " + NAMES[i] + " drive motor has stopped counting. Lodestar goes on with the other three."
@@ -157,6 +182,11 @@ public final class DriveWheelOdometry implements Odometry {
     @Override
     public double driftPerInch() {
         return 0.12;
+    }
+
+    @Override
+    public boolean usesDriveWheels() {
+        return true;
     }
 
     @Override

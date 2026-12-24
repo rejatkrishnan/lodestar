@@ -17,9 +17,28 @@ final class PinpointOdometry implements Odometry {
     /** Its wheels stand still while they roll less than this, in inches, and for this many seconds. */
     private static final double STILL = 0.01, STILL_FOR = 0.15;
 
+    /** Asking a Pinpoint takes as long when it does not answer. After the first number of seconds it is only asked so often. */
+    private static final double PATIENT = 0.5, ASKS_EVERY = 0.1;
+
+    /** What is wrong for so many seconds is worth a word. That is sooner than others say that they miss its readings. */
+    private static final double WORTH_SAYING = 0.2;
+
+    /**
+     * Its position is no longer right after it has not seen one of its wheels for so many seconds. The drive wheels know better where the
+     * robot is, however short that was. Without them, it does less harm to pass over a moment.
+     */
+    private static final double SPOILS = 0.05;
+
+    /** A wheel that rolls this far, in inches, is plugged in, whatever the Pinpoint says. */
+    private static final double COUNTS = 0.2;
+
     // What a Pinpoint has said last, and how it was set up. It goes on counting while no OpMode runs.
     private static Pose lastRead;
     private static PodCalibration lastSetUp;
+
+    // Whether it has seen both of its wheels since the app was started. If not, perhaps it cannot see this kind of wheel.
+    private static boolean seesWheels;
+    private static final Wheel X = new Wheel(), Y = new Wheel();
 
     private final GoBildaPinpointDriver pinpoint;
     private final OdometryPod pod;
@@ -33,6 +52,11 @@ final class PinpointOdometry implements Odometry {
     private double lastTime = Double.NaN, calibratingSince = Double.NaN;
     private boolean failed;
 
+    // While it does not answer, or while something is wrong with it
+    private boolean strange; // it has not answered since this program began, so it is not set up either
+    private double silentSince = Double.NaN, asksAt, faultSince = Double.NaN;
+    private String trouble;
+
     // After a power cut
     private boolean remembers; // false if it cannot say how it is set up
     private boolean interrupted, startsOver, calibratedAgain, restarted;
@@ -43,12 +67,30 @@ final class PinpointOdometry implements Odometry {
     // against how the position changes and use whichever reading of it fits.
     private double fixedMiss, robotMiss;
 
+    /** One of its two wheels. */
+    private static final class Wheel {
+        private int seenAt; // what it had counted when the Pinpoint saw it last
+        private boolean counts; // although the Pinpoint does not see it
+
+        boolean isMissing(boolean seen, int count, double enough) {
+            if (seen) seenAt = count;
+            else if (Math.abs(count - seenAt) > enough) counts = true;
+            return !seen && !counts;
+        }
+    }
+
     PinpointOdometry(GoBildaPinpointDriver pinpoint, OdometryPod pod, PodCalibration calibration, Clock clock) {
         this.pinpoint = pinpoint;
         this.pod = pod;
         this.clock = clock;
         movedMeanwhile = lastRead == null ? null : movedSince(lastRead, lastSetUp);
         calibrate(calibration);
+    }
+
+    /** Afterwards it is as if the app had just been started. */
+    static void forget() {
+        lastRead = null;
+        seesWheels = X.counts = Y.counts = false;
     }
 
     /** Null if it lost its power in the meantime, or if another program has set it to zero. */
@@ -75,31 +117,18 @@ final class PinpointOdometry implements Odometry {
                 c.strafeReversed ? EncoderDirection.REVERSED : EncoderDirection.FORWARD);
     }
 
-    /** The gyro calibrates for about a quarter of a second. This only happens during INIT. */
+    /** The gyro calibrates for about a quarter of a second. This only happens during INIT, and when Auto Tune begins. */
     private void waitUntilReady() {
         double start = Clock.SYSTEM.seconds(); // the real time, also in tests
         try {
             Thread.sleep(300);
             while (Clock.SYSTEM.seconds() - start < 1.5) {
                 pinpoint.update();
-                if (pinpoint.getDeviceStatus() == DeviceStatus.READY) return;
+                if (answered() && pinpoint.getDeviceStatus() != DeviceStatus.CALIBRATING) return;
                 Thread.sleep(10);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return;
-        }
-        if (!answered()) {
-            throw new IllegalStateException("The Pinpoint does not answer. Check its cable, and that it is on the right"
-                    + " I2C port in the robot configuration.");
-        }
-        DeviceStatus status = pinpoint.getDeviceStatus();
-        if (status == DeviceStatus.FAULT_X_POD_NOT_DETECTED || status == DeviceStatus.FAULT_Y_POD_NOT_DETECTED
-                || status == DeviceStatus.FAULT_NO_PODS_DETECTED) {
-            throw new IllegalStateException("The Pinpoint cannot see "
-                    + (status == DeviceStatus.FAULT_X_POD_NOT_DETECTED ? "the wheel on its X port"
-                            : status == DeviceStatus.FAULT_Y_POD_NOT_DETECTED ? "the wheel on its Y port"
-                            : "either odometry wheel") + ". Check the cable.");
         }
     }
 
@@ -123,10 +152,32 @@ final class PinpointOdometry implements Odometry {
         return restarted;
     }
 
+    /** What it says is wrong with it, in words, or null. */
+    private String fault() {
+        DeviceStatus status = pinpoint.getDeviceStatus();
+        if (status == DeviceStatus.READY) seesWheels = true;
+        if (status == DeviceStatus.FAULT_IMU_RUNAWAY) return "The Pinpoint says that its gyro does not work. Switch the robot off and on.";
+        boolean none = status == DeviceStatus.FAULT_NO_PODS_DETECTED;
+        double enough = COUNTS * pod.ticksPerInch;
+        boolean noX = X.isMissing(!none && status != DeviceStatus.FAULT_X_POD_NOT_DETECTED, pinpoint.getEncoderX(), enough);
+        boolean noY = Y.isMissing(!none && status != DeviceStatus.FAULT_Y_POD_NOT_DETECTED, pinpoint.getEncoderY(), enough);
+        if (noX && noY) return "The Pinpoint cannot see its odometry wheels. Check their cables.";
+        return noX || noY ? "The Pinpoint cannot see the odometry wheel on its " + (noX ? "X" : "Y") + " port. Check that cable." : null;
+    }
+
+    /** Its counts have begun again from somewhere else. That does not mean that its wheels roll. */
+    private void lookAtWheels() {
+        X.seenAt = pinpoint.getEncoderX();
+        Y.seenAt = pinpoint.getEncoderY();
+    }
+
     @Override
     public String problem() {
-        return powerCuts == 0 ? null : "The Pinpoint lost its power for a moment, so the robot may be a few inches off from now"
-                + " on. Check the Pinpoint's cable.";
+        if (trouble != null) return trouble;
+        if (powerCuts > 0) {
+            return "The Pinpoint lost its power for a moment, so the robot may be a few inches off from now on. Check the Pinpoint's cable.";
+        }
+        return startsOver ? "The Pinpoint answers now. It takes over once the robot has stood still for half a second." : null;
     }
 
     @Override
@@ -151,10 +202,12 @@ final class PinpointOdometry implements Odometry {
         setUp();
         pinpoint.resetPosAndIMU();
         waitUntilReady();
-        calibratingSince = Double.NaN;
+        calibratingSince = silentSince = faultSince = Double.NaN;
         lastTime = Double.NaN;
-        interrupted = startsOver = false;
-        remembers = !hasForgotten(calibration);
+        interrupted = startsOver = failed = false;
+        strange = !answered();
+        remembers = !strange && !hasForgotten(calibration);
+        lookAtWheels();
         update();
     }
 
@@ -172,13 +225,18 @@ final class PinpointOdometry implements Odometry {
         if (!hasForgotten(calibration)) {
             interrupted = false;
         } else if (++forgot >= 2) { // this could have been a failed read as well
-            interrupted = false;
-            startsOver = true;
-            calibratedAgain = false;
-            stillSince = Double.NaN;
             powerCuts++;
-            setUp();
+            startOver();
         }
+    }
+
+    private void startOver() {
+        strange = interrupted = false;
+        startsOver = true;
+        calibratedAgain = false;
+        stillSince = Double.NaN;
+        setUp();
+        lookAtWheels();
     }
 
     /** True once its gyro has calibrated again. For that, the robot has to stand still for about half a second. */
@@ -199,6 +257,7 @@ final class PinpointOdometry implements Odometry {
     @Override
     public void update() {
         restarted = false;
+        if (!Double.isNaN(silentSince) && clock.seconds() < asksAt) return;
         pinpoint.update();
         double now = clock.seconds();
         double x = pinpoint.getPosX(DistanceUnit.INCH), y = pinpoint.getPosY(DistanceUnit.INCH);
@@ -210,19 +269,42 @@ final class PinpointOdometry implements Odometry {
         boolean calibrated = !failed && pinpoint.getDeviceStatus() != DeviceStatus.CALIBRATING;
         if (now - calibratingSince > (calibrated ? 0.3 : 1)) calibratingSince = Double.NaN;
         if (failed) {
+            if (Double.isNaN(silentSince)) silentSince = now;
+            if (now - silentSince > PATIENT) asksAt = now + ASKS_EVERY;
+            if (strange) {
+                trouble = "The Pinpoint does not answer. Check its cable, and that it is on the right I2C port in the robot configuration.";
+            } else if (now - silentSince > WORTH_SAYING) {
+                trouble = "The Pinpoint does not answer any more. Check its cable.";
+            }
             interrupted = remembers;
             forgot = 0;
             return;
         }
-        if (interrupted) lookForPowerCut();
+        silentSince = Double.NaN;
+        trouble = null;
+        if (strange) startOver();
+        else if (interrupted) lookForPowerCut();
         raw.forward = pinpoint.getEncoderX() / pod.ticksPerInch;
         raw.strafe = pinpoint.getEncoderY() / pod.ticksPerInch;
         raw.heading = h;
-        if (startsOver && isReadyAgain(now)) {
+        String fault = fault();
+        boolean first = Double.isNaN(lastTime), standIn = calibration.driveWheels != null;
+        if (fault == null) {
+            restarted = now - faultSince > (standIn ? 0 : SPOILS);
+            faultSince = Double.NaN;
+        } else {
+            if (Double.isNaN(faultSince)) faultSince = now;
+            if (first || now - faultSince > WORTH_SAYING) trouble = fault;
+        }
+        // If it has never seen its wheels, that may be wrong. The drive wheels can stand in until one of them rolls. Without them the robot
+        // would never move. When a program begins, nothing has gone wrong yet, and Auto Tune sees for itself which wheel rolls.
+        boolean spoiled = fault != null && !first && (seesWheels || standIn);
+        if (startsOver && !spoiled && isReadyAgain(now)) {
             startsOver = false;
             restarted = true;
+            remembers = !hasForgotten(calibration);
         }
-        failed = interrupted || startsOver;
+        failed = interrupted || startsOver || spoiled;
         if (failed) return;
 
         double c = Math.cos(h), s = Math.sin(h);

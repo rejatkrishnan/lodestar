@@ -30,13 +30,27 @@ public final class Tuning {
     /** A wheel has to do no more than this share of what it can. To get the last bit out of it, it would have to slip a lot. */
     double fullest = 0.97;
 
+    /** The same two for a robot that has to spare its wheels. */
+    private static final double SPARED = 110, SPARED_SHARE = 0.65;
+
+    private boolean spares;
+
     /**
      * Makes the robot gentler to its wheels, because it counts how far they turn instead of odometry wheels. Each time they slip, it
      * loses a bit of its place. The harder they push, the more they slip.
      */
     public void goesByDriveWheels() {
-        maxAcceleration = 110;
-        fullest = 0.65;
+        maxAcceleration = SPARED;
+        fullest = SPARED_SHARE;
+    }
+
+    /** The same only for now, because the drive wheels stand in for the odometry. A driver may still do with them what they want. */
+    public void spareWheels(boolean now) {
+        spares = now;
+    }
+
+    double fullest() {
+        return spares ? Math.min(SPARED_SHARE, fullest) : fullest;
     }
 
     /** Sets what Auto Tune found out: pushed harder than this, in in/s^2, the robot could lift its wheels. */
@@ -51,6 +65,11 @@ public final class Tuning {
 
     /** The hardest push the robot may get, in in/s^2. */
     public double hardestPush() {
+        return spares ? Math.min(SPARED, hardestPushByHand()) : hardestPushByHand();
+    }
+
+    /** The same while a driver drives. */
+    double hardestPushByHand() {
         return limitsAcceleration() ? Math.min(maxAcceleration, measured) : 1e6;
     }
 

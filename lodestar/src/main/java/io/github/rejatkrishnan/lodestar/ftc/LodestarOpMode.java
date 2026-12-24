@@ -207,6 +207,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
                 if (telemetryDue()) {
                     telemetry.addLine(r.notReady() != null ? r.notReady() : go ? "READY. Press START."
                             : "WAIT. Hands off the robot, so that its gyro can calibrate.");
+                    if (r.odometryProblem() != null) telemetry.addLine(r.odometryProblem());
                     write(telemetry);
                     describe(r);
                     telemetry.update();
@@ -238,8 +239,9 @@ public abstract class LodestarOpMode extends LinearOpMode {
     private void describe(LodestarRobot r) {
         Pose p = r.pose();
         PoseEstimator e = r.drive.localization();
+        String how = r.odometryProblem() == null ? "" : r.drive.isBlind() ? ", not measured any more" : ", by the drive wheels";
         if (r.drive.isLost()) telemetry.addData("Position", "not known until the camera sees tags");
-        else telemetry.addData(e.isGuess() ? "Position, counted from INIT" : "Position", "x %.1f  y %.1f  heading %.1f", p.x, p.y,
+        else telemetry.addData("Position" + (e.isGuess() ? ", counted from INIT" : "") + how, "x %.1f  y %.1f  heading %.1f", p.x, p.y,
                     p.headingDegrees());
         if (!r.drive.cameras().isEmpty()) {
             String tags = r.drive.tagsInView() + (r.drive.tagsInView() == 1 ? " tag" : " tags") + " in view";

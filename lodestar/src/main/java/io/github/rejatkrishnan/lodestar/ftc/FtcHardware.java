@@ -217,12 +217,17 @@ public final class FtcHardware implements RobotHardware {
     @Override
     public Odometry driveEncoders(String[] motors, RobotCalibration calibration) {
         Pose moved = movedMeanwhile();
-        DoubleSupplier[] encoders = new DoubleSupplier[4];
-        for (int i = 0; i < 4; i++) encoders[i] = ticks(motors[i]);
         DriveWheelOdometry wheels =
-                new DriveWheelOdometry(encoders, gyroNeeded(), calibration.pods, Clock.SYSTEM).after(moved);
+                new DriveWheelOdometry(driveTicks(motors), gyroNeeded(), calibration.pods, Clock.SYSTEM).after(moved);
         lastWheels = wheels::movedSince;
         return wheels;
+    }
+
+    @Override
+    public DoubleSupplier[] driveTicks(String[] motors) {
+        DoubleSupplier[] encoders = new DoubleSupplier[4];
+        for (int i = 0; i < 4; i++) encoders[i] = ticks(motors[i]);
+        return encoders;
     }
 
     /** How far the robot has moved since the last OpMode, or null. */

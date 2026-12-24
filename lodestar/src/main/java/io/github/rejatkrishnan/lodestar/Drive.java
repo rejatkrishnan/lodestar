@@ -104,9 +104,7 @@ public final class Drive {
         volts = voltsNow = wheels.voltage();
         odometry.update();
         sensedAt = clock.seconds();
-        PoseEstimator.Settings settings = new PoseEstimator.Settings();
-        settings.driftPerInch = odometry.driftPerInch();
-        estimator = new PoseEstimator(settings);
+        estimator = new PoseEstimator();
         estimator.reset(Pose.ZERO, odometry.pose(), sensedAt);
         estimator.guess();
     }
@@ -555,11 +553,13 @@ public final class Drive {
     /** Reads the sensors and updates the pose. The robot calls this at the start of each loop. */
     void sense() {
         looping = true;
+        odometry.pushed(sent);
         odometry.update();
         double now = clock.seconds();
         if (!odometry.readFailed()) {
             double before = sensedAt;
             sensedAt = now;
+            estimator.odometryDrifts(odometry.driftPerInch());
             estimator.odometry(now, odometry.pose());
             if (odometry.restarted()) carryOn(before, now);
             else spare.follow(now, estimator.pose().heading);
@@ -611,6 +611,14 @@ public final class Drive {
                 guessed ? 1 + 0.3 * p.distanceTo(seen) : Math.min(72, 1 + 40 * missed),
                 known ? 0.03 : Math.min(1, 0.03 + missed));
         if (lost) estimator.guess();
+    }
+
+    /**
+     * True while the robot goes by how far its drive wheels turn, because it has no odometry wheels, or because those do not answer. It
+     * knows less well where it is then.
+     */
+    public boolean usesDriveWheels() {
+        return odometry.usesDriveWheels();
     }
 
     /** True when the odometry has not said anything for a while. The robot then only follows the driver's sticks. */

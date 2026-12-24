@@ -33,19 +33,37 @@ The two wheels at the ends of a diagonal roll alike, except for a turn, and the 
 counting while the other goes on, its cable has come off. Lodestar then counts the other one for both, and puts in little by little
 what it missed until it noticed.
 
-**Failed readings.** A loose cable or a busy hub makes a reading fail, and the FTC SDK then hands over zeros as if they had
-been measured. Lodestar ignores those, and any jump that no robot could make. Meanwhile it goes by its motors. After a
-quarter of a second without a reading it stops, and after two seconds it gives up the path.
+**Mixed-up encoder cables** are worse, because all four go on counting. If somebody plugs them into the wrong ports after Auto Tune, the
+robot thinks that it moves in ways in which it does not, and runs away. But each motor pushes its own wheel. So over a few inches, each
+encoder has to count the way its motor pushes, and the whole robot has to go the way all four push. Lodestar multiplies how hard something
+was pushed by how far it went, and adds that up. When one of these sums falls far enough below zero, the robot stops and says so. It
+noticed 397 of 400 simulated mix-ups, half of them within 4 inches. In 3,200 programs with the right cables it was never wrong.
 
-A driver can go on without odometry. The hub's own gyro takes over, so "forward" on the stick stays the same direction on the
+**Failed readings.** A loose cable or a busy hub makes a reading fail, and the FTC SDK then hands over zeros as if they had
+been measured. Lodestar ignores those, and any jump that no robot could make. Meanwhile it goes by its motors. If nothing can stand in for
+the odometry, the robot stops after a quarter of a second without a reading, and gives up the path after two seconds.
+
+**The drive wheels stand in for a Pinpoint** that fails in a match, because its plug has come off or static electricity has shut it
+down. From one loop to the next, the robot then goes by the encoders of its four drive motors and the hub's gyro. Auto Tune measures
+beforehand how these encoders count. While the Pinpoint works, the robot looks at them every 10 inches, to see that they still count
+like that. Without the Pinpoint it starts and brakes more gently, because drive wheels that push hard slip. We let the Pinpoint die in
+800 random programs, and every robot finished its program. Five seconds later they were 1.1 inches off on average. Two more failures
+end the same way:
+
+- **It is dead from the beginning.** The program starts anyway, and the robot plays that match by its drive wheels.
+- **It works, but says that it cannot see one of its two wheels,** because that cable has come off. The robot would think that it no longer
+  moves that way, and run away.
+
+**A Pinpoint that comes back.** When its plug only loosens for a moment, a Pinpoint forgets which way its wheels count and where they sit.
+It starts again from zero, and it calibrates its gyro while the robot is still moving. Lodestar notices that its settings are gone, and
+sets it up again. The drive wheels finish the path. Once the robot has stood still for half a second, the Pinpoint's gyro has calibrated
+again, and it takes over from there. In 21 simulated power cuts the robot ended 0.4 inches from its place on average and lost no time. If
+the drive wheels cannot stand in, it stops on the way for the Pinpoint's gyro, and works out from the motors how far it rolled in the
+meantime. Then it was 0.6 inches on average, and it lost 0.9 seconds.
+
+**A driver can go on without any odometry.** The hub's own gyro takes over, so "forward" on the stick stays the same direction on the
 field. If that gyro does not answer either, the sticks count from the robot's own front. The gamepad buzzes, and the Driver
 Station says what is wrong.
-
-**A Pinpoint without power.** When its plug loosens for a moment, a Pinpoint forgets which way its wheels count and where they
-sit. It starts again from zero, and it calibrates its gyro while the robot is still moving. Lodestar notices that its settings
-are gone and stops the robot. It sets the Pinpoint up again, takes the heading from the hub's gyro, works out from the motors
-how far the robot rolled in the meantime, and finishes the path. In 21 simulated power cuts the robot ended 1 to 4 inches from
-its place, and lost 1 to 1.5 seconds.
 
 **A gyro that creeps.** A gyro first has to learn what standing still looks like, which takes a quarter of a second. If someone
 touches the robot just then, its heading creeps for the whole match. We have seen a quarter of a degree per second on a real
@@ -310,13 +328,14 @@ a point replaces those few characters and nothing else. The times come from the 
 | `control/ShakeFinder.java` | When the robot shakes |
 | `localization/PoseEstimator.java` | The Kalman filter for the position |
 | `localization/WheelOdometry.java`, `HeadingFilter.java` | Two or three wheels, and one of them failing |
-| `localization/DriveWheelOdometry.java` | Robots without odometry wheels, and an encoder cable that comes off |
+| `localization/DriveWheelOdometry.java`, `CableCheck.java` | Robots without odometry wheels, and encoder cables that come off or are mixed up |
+| `localization/StandIn.java` | The drive wheels stand in when the Pinpoint fails |
 | `localization/SafeOdometry.java`, `JumpCheck.java` | Failed readings |
 | `localization/ReadyCheck.java`, `SteadyGyro.java` | A gyro that creeps |
 | `ftc/PinpointOdometry.java` | The Pinpoint, and what happens when it loses its power |
 | `SpareGyro.java` | The hub's gyro, for when the odometry fails |
 | `tuning/AutoTuner.java` | The tuning procedure |
-| `tuning/Recording.java` | How its test runs become numbers |
+| `tuning/Recording.java`, `EncoderFit.java` | How its test runs become numbers, and how the encoders of the drive motors count |
 | `ftc/HubLevel.java` | How far the robot leans |
 | `mechanism/PositionMotorTuner.java`, `MotorFit.java` | Mechanism tuning |
 | `mechanism/Flywheel.java`, `MotorObserver.java` | How fast a mechanism moves right now |

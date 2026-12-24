@@ -272,7 +272,7 @@ public class RunCheckTest {
             }
         }.log(3);
         String trouble = LastRun.trouble();
-        assertTrue(trouble, trouble.startsWith("The odometry did not answer for 0.4 s. A loose plug is the usual reason."));
+        assertTrue(trouble, trouble.startsWith("The odometry did not answer for 0.4 s. The robot went by its drive wheels instead."));
         assertEquals("RED", LastRun.opMode());
 
         // A program that is not started does not change that.
@@ -297,18 +297,44 @@ public class RunCheckTest {
 
     @Test
     public void namesALooseSensor() {
-        says(new Run() {
+        Run loose = new Run() {
             @Override
             void inEachLoop() {
                 if (isTime(1.2)) hardware.loseOdometry(0.4);
             }
-        }, "BAD 1.2 The odometry did not answer for 0.4 s. A loose plug is the usual reason.");
+        };
+        says(loose, "BAD 1.2 The odometry did not answer for 0.4 s. The robot went by its drive wheels instead. A loose plug is the"
+                + " usual reason...Drive wheels slip");
+        loose.tuned = loose.tuned.withDrive(loose.tuned.motorReversed, loose.tuned.pods.with(null), loose.tuned.model);
+        says(loose, "BAD 1.2 The odometry did not answer for 0.4 s. A loose plug is the usual reason...Next time, the drive wheels can"
+                + " stand in for it");
+        says(new Run() {
+            @Override
+            void atInit() {
+                hardware.loseOdometry(1000);
+            }
+        }, "BAD 0 The odometry did not answer in this run. The robot went by its drive wheels instead. A loose plug is the usual reason.");
         says(new Run() {
             @Override
             void inEachLoop() {
                 if (isTime(0.01)) hardware.spoilGyro(0.5);
             }
         }, "NOTE * The gyro counted 0.5...degrees a second too much.");
+    }
+
+    /** It needs them when the odometry fails, so somebody should know before that. */
+    @Test
+    public void namesEncodersThatDoNotCount() {
+        for (int[] cables : new int[][] {{1, 0, 2, 3}, {0, 1, 2, -1}}) {
+            says(new Run() {
+                @Override
+                void atInit() {
+                    hardware.encoderCables = cables;
+                }
+            }, "LOOK * The encoder" + (cables[3] < 0 ? " of the back right drive motor does not count. Check its cable."
+                    : "s of the drive motors do not count how the robot drives. Check their cables, and run Auto Tune. Until then, the drive"
+                    + " wheels cannot stand in when the odometry fails."));
+        }
     }
 
     @Test

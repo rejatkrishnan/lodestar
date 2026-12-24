@@ -22,11 +22,12 @@ drives the paths you write.
   fix, such as a loose plug, a weak wheel or an arm that is blocked. The Driver Station says it, too, at the next INIT
 - **A simulator**: run your real autonomous on your laptop, with no robot. Change your code, press Init, and it drives the new one
 - **A check before every match**: the screen says READY only once the gyro has calibrated with nobody touching the robot
-- **It copes with trouble**: a slippery floor, a wall that is closer than you thought, a twisted frame, a Pinpoint that loses power
-  for a moment, an odometry wheel that jams, a gyro that creeps. The Driver Station or the page of the run says what to check
+- **It copes with trouble**: a slippery floor, a wall that is closer than you thought, a twisted frame, an odometry wheel that jams, a
+  gyro that creeps. If the Pinpoint dies in the middle of a match, the robot finishes its autonomous by the encoders of its drive motors.
+  The Driver Station or the page of the run says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.11.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
+> **Status: 0.12.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
 > autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 

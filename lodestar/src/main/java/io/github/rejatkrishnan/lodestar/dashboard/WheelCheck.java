@@ -143,7 +143,7 @@ final class WheelCheck {
             boolean stands = Math.hypot(speed[0][a], speed[1][a]) + Math.abs(speed[2][a]) < 4;
             if (span > 1.8 * SPAN || works < 0.2 || stands) continue;
             boolean known = true;
-            for (int i = a; i <= b && known; i++) known = answered[i] != 0 && free[i];
+            for (int i = a; i <= b && known; i++) known = answered[i] == 1 && free[i];
             if (!known) continue;
             Moment m = new Moment();
             for (int k = 0; k < 4; k++) m.push[k] = (pushed[k][b] - pushed[k][a]) / span;

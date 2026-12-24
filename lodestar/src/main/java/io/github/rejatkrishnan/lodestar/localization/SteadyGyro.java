@@ -100,7 +100,7 @@ public final class SteadyGyro implements Odometry {
         strafeForward = pods.strafeForward;
         lever = Math.max(0.5, Math.hypot(forwardLeft, strafeForward));
         // Drive wheels count in much larger steps, and their gears have some play. So a turn of two ticks can stay hidden.
-        if (pods.driveWheels != null) lever = STILL * pods.driveWheels.turning / 2;
+        if (sensor.usesDriveWheels() && pods.driveWheels != null) lever = STILL * pods.driveWheels.turning / 2;
         sensed = pose = sensor.pose();
         readAt = clock.seconds();
         forget();
@@ -361,6 +361,16 @@ public final class SteadyGyro implements Odometry {
     @Override
     public double driftPerInch() {
         return sensor.driftPerInch();
+    }
+
+    @Override
+    public boolean usesDriveWheels() {
+        return sensor.usesDriveWheels();
+    }
+
+    @Override
+    public void pushed(double[] powers) {
+        sensor.pushed(powers);
     }
 
     @Override

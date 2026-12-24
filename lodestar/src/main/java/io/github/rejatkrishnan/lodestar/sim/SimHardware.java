@@ -206,14 +206,20 @@ public final class SimHardware implements RobotHardware {
 
     @Override
     public Odometry driveEncoders(String[] names, RobotCalibration c) {
+        DriveWheelOdometry next = new DriveWheelOdometry(driveTicks(names), pods::gyro, c.pods, sim).after(movedMeanwhile());
+        wheels = next::movedSince;
+        return next;
+    }
+
+    /** They go on when the cable of a Pinpoint is loose. */
+    @Override
+    public DoubleSupplier[] driveTicks(String[] names) {
         DoubleSupplier[] encoders = new DoubleSupplier[4];
         for (int i = 0; i < 4; i++) {
             int motor = i;
-            encoders[i] = encoder(() -> count(motor));
+            encoders[i] = () -> lost() && pinpoint == null ? 0 : count(motor);
         }
-        DriveWheelOdometry next = new DriveWheelOdometry(encoders, pods::gyro, c.pods, sim).after(movedMeanwhile());
-        wheels = next::movedSince;
-        return next;
+        return encoders;
     }
 
     @Override

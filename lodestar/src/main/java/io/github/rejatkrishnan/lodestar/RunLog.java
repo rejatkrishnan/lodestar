@@ -239,10 +239,11 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     }
 
     /**
+     * @param byDriveWheels true while the drive wheels stand in for the odometry
      * @param gyroError what the gyro was found to count too much, in degrees per second
      * @param waiting true before START
      */
-    void add(double seconds, double gyroError, boolean waiting) {
+    void add(double seconds, boolean byDriveWheels, double gyroError, boolean waiting) {
         if (Double.isNaN(began)) began = last = seconds;
         else if (waiting && seconds - last < WHILE_WAITING) return;
         room = Math.min(BURST, room + STEADY * (seconds - last));
@@ -275,7 +276,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         data[i++] = (float) f.responsiveness();
         for (int k = 0; k < 4; k++) data[i++] = (float) power[k];
         data[i++] = (float) drive.voltageNow();
-        data[i++] = drive.odometry().readFailed() ? 0 : 1;
+        data[i++] = drive.odometry().readFailed() ? 0 : byDriveWheels ? 2 : 1;
         data[i++] = (float) gyroError;
         for (int k = 0; k < 4; k++) data[i++] = (float) (1000 * parts[k]);
         if (cameras) {

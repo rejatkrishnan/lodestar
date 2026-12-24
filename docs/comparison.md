@@ -57,9 +57,27 @@ Another robot adds 25 inches per second sideways, part way along: from the right
 controller can prevent the first inch and a half, because the tires are already slipping. Lodestar comes back a little sooner. Half a
 second after the shove it is 0.3 inches from its path on average, and Pedro 0.5.
 
+## When the Pinpoint fails
+
+The plug of a Pinpoint can come off in a crash, and static electricity can shut it down. In 360 drives on normal match days, we let it stop
+answering half way along the path, for good. This is where the robot ended up:
+
+| | Inches from the end of its path, on average | At most |
+|---|---|---|
+| Lodestar, with the encoder cables of the drive motors plugged in | 0.7 | 1.4 |
+| Pedro Pathing, Pinpoint with firmware 1 or 2 | 51 | 110 |
+| Pedro Pathing, Pinpoint with newer firmware | 44 | 122 |
+
+Lodestar notices that the readings fail, and lets the encoders of the drive motors and the Control Hub's gyro
+[stand in for the Pinpoint](how-it-works.md#where-am-i). Without those cables it stops on the way.
+
+Pedro's class for the Pinpoint takes every value as it comes. When a Pinpoint does not answer, the FTC SDK hands over the last values again
+and again, or zeros if the firmware is newer. So Pedro's robot thinks that it does not move, or that it is somewhere else. In three of four
+drives only a wall stopped it. A team can prevent that: look at the status of the Pinpoint in your own code, and stop the robot yourself.
+
 ## Why Lodestar follows more closely
 
-| | Lodestar 0.11.0 | Pedro Pathing 3.0.2 |
+| | Lodestar 0.12.0 | Pedro Pathing 3.0.2 |
 |---|---|---|
 | In a bend | Calculates the sideways push the bend needs and gives it to the wheels first | Corrects once the robot is already off the line |
 | Speed in a bend | Slows down exactly as much as the tires need | Full power, unless you set a limit |
@@ -67,6 +85,7 @@ second after the shove it is 0.3 inches from its path on average, and Pedro 0.5.
 | Weight on the wheels | Knows how the robot leans when it speeds up or brakes, and which wheels stand on the floor more lightly, as in a twisted frame. Each wheel pushes as hard as it can hold. | All four wheels push by the same rule |
 | Battery | Every command is corrected for the battery voltage | Its mecanum drive sends the same power whatever the battery |
 | A robot that rocks | Finds out how quickly it rocks, and leaves that out of the measured speed | Its follower uses the speed from the odometry as it comes |
+| A Pinpoint that fails | The encoders of the drive motors stand in for it | Its class for the Pinpoint does not look at the Pinpoint's status |
 | Camera | Webcam and Limelight built in. It learns how the camera really sits, how late its pictures are and where each tag really hangs, and throws out bad sightings. | A filter that blends in positions you supply. Reading the camera and sorting out bad sightings is up to you. |
 | No odometry wheels | Counts how far the drive motors turn, which is [less exact](setup.md#no-odometry-wheels) | Version 3.0.2 has nothing for that |
 | Tuning | One program, 54 seconds of driving | One guided tuner, 91 seconds of driving in the same simulator |
@@ -174,8 +193,11 @@ cd lodestar
 
 On Windows, write `.\gradlew` instead. It takes about a minute and needs Java 17 or newer. It writes the charts and tables on this page to `benchmarks/results`.
 
-The numbers here were measured with version 0.11.0. Version 0.9.0 strays a little further in the same simulator: 0.13 inches on a match
-day instead of 0.12, 0.18 on a rough day instead of 0.14, and 0.15 with the tall robot instead of 0.13.
+`./gradlew -p benchmarks lostPinpoint` repeats the drives in which the Pinpoint fails, in about 15 seconds.
+
+The numbers here were measured with version 0.11.0, and those of the Pinpoint that fails with 0.12.0. As long as the odometry works, both
+drive alike. Version 0.9.0 strays a little further in the same simulator: 0.13 inches on a match day instead of 0.12, 0.18 on a rough day
+instead of 0.14, and 0.15 with the tall robot instead of 0.13.
 
 The code is in [`benchmarks/`](../benchmarks). If you know a fairer way to set up Pedro, please
 [open an issue](https://github.com/rejatkrishnan/lodestar/issues).

@@ -122,6 +122,16 @@ public final class SafeOdometry implements Odometry {
     }
 
     @Override
+    public boolean usesDriveWheels() {
+        return sensor.usesDriveWheels();
+    }
+
+    @Override
+    public void pushed(double[] powers) {
+        sensor.pushed(powers);
+    }
+
+    @Override
     public void calibrate(PodCalibration calibration) {
         sensor.calibrate(calibration);
         sensed = pose = sensor.pose();

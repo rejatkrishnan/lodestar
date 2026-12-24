@@ -15,7 +15,10 @@ public final class PodCalibration {
     public final boolean forwardRightReversed;
     public final boolean strafeReversed;
 
-    /** How the drive wheels count if the robot has nothing else to measure with, or null. The numbers above are then 0 or false. */
+    /**
+     * How the drive wheels count, or null if nobody has measured that. Without odometry wheels the robot goes by them, and the numbers
+     * above are 0 or false. With odometry wheels they are for when those fail.
+     */
     public final DriveWheels driveWheels;
 
     public PodCalibration(
@@ -36,7 +39,7 @@ public final class PodCalibration {
         this.driveWheels = driveWheels;
     }
 
-    /** The same for a robot that counts how far its drive wheels turn. */
+    /** The same with what is known about the drive wheels, or null. */
     public PodCalibration with(DriveWheels wheels) {
         return new PodCalibration(forwardLeft, forwardRightLeft, strafeForward,
                 forwardReversed, forwardRightReversed, strafeReversed, wheels);

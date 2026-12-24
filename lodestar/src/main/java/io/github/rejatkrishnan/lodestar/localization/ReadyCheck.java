@@ -39,6 +39,13 @@ public final class ReadyCheck {
         quietAtFirst = odometry.watchesGyro() && !calibrates ? WATCHED : QUIET;
     }
 
+    /** The same for what the robot goes by now. It starts again if that is another one, because the odometry has failed or works again. */
+    public ReadyCheck of(SteadyGyro now) {
+        if (now == odometry) return this;
+        odometry.rest(false);
+        return new ReadyCheck(now);
+    }
+
     /**
      * Call this on every loop between INIT and START, after reading the odometry.
      *

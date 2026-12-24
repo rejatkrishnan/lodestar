@@ -2,10 +2,12 @@ package io.github.rejatkrishnan.lodestar;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
@@ -19,6 +21,7 @@ import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
 import io.github.rejatkrishnan.lodestar.tuning.TapeQuestion;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Random;
 import org.junit.Test;
@@ -330,7 +333,16 @@ public class DriveEncoderTest {
         assertEquals(was.ahead, is.ahead, 1e-6);
         assertEquals(was.sideways, is.sideways, 1e-6);
         assertEquals(was.turning, is.turning, 0.01);
-        assertNull(RobotCalibration.parse(TestRobot.tunedOnce().toText()).pods.driveWheels);
+    }
+
+    /** With odometry wheels, Auto Tune finds the same without a tape measure. */
+    @Test
+    public void odometryWheelsMeasureTheSame() {
+        DriveWheels tape = tunedOnce().pods.driveWheels, pods = TestRobot.tunedOnce().pods.driveWheels;
+        assertArrayEquals(tape.reversed, pods.reversed);
+        assertEquals(1, pods.ahead / tape.ahead, 0.015);
+        assertEquals(1, pods.sideways / tape.sideways, 0.015);
+        assertEquals(1, pods.turning / tape.turning, 0.015);
     }
 
     /** A robot that was tuned with odometry wheels does not know how its drive wheels count. */
@@ -374,6 +386,72 @@ public class DriveEncoderTest {
             sum += off;
         }
         System.out.printf(Locale.US, "An encoder cable comes off on the way: %.2f in from the end on average%n", sum / 4);
+    }
+
+    /** The same cable is still off in the next program. The encoders have been counting since the hub was switched on. */
+    @Test
+    public void startsWithThreeEncoders() {
+        SimHardware h = new SimHardware(new SimConfig(), 10);
+        h.saveCalibration(tunedOnce());
+        LodestarRobot robot = new Rookie(false);
+        robot.connect(h);
+        robot.run(robot.drive.goTo(40, 0, 0));
+        run(robot, h, 2);
+        robot.close();
+        for (int i = 0; i < 4; i++) {
+            h.encoderCables = new int[] {0, 1, 2, 3};
+            h.encoderCables[i] = -1;
+            Pose start = Pose.of(-40, 0, 0);
+            h.place(start);
+            robot = new Rookie(false);
+            robot.connect(h);
+            robot.drive.setPose(start);
+            robot.run(robot.drive.goTo(0, 0, 0));
+            run(robot, h, 2);
+            assertEquals(WHEELS[i], 0, h.truePose().distanceTo(Pose.of(0, 0, 0)), 2);
+            robot.close();
+        }
+    }
+
+    /** Somebody has plugged the encoder cables into other ports since Auto Tune. A robot that believed them would run away. */
+    @Test
+    public void stopsWhenItsCablesAreMixedUp() {
+        Path path = Path.from(-36, -24, 0).lineTo(-12, -24).curveTo(12, -24, 12, 0).lineTo(12, 36).turnTo(90).build();
+        double sum = 0, worst = 0;
+        int ways = 0;
+        for (int code = 0; code < 256; code++) {
+            int[] cables = {code & 3, code >> 2 & 3, code >> 4 & 3, code >> 6};
+            if ((1 << cables[0] | 1 << cables[1] | 1 << cables[2] | 1 << cables[3]) != 15) continue; // one is there twice
+            SimHardware h = new SimHardware(new SimConfig(), code);
+            h.saveCalibration(tunedOnce());
+            h.encoderCables = cables;
+            h.place(path.start());
+            LodestarRobot robot = new Rookie(false);
+            robot.connect(h);
+            robot.drive.setPose(path.start());
+            Command drive = robot.drive.follow(path);
+            robot.run(drive);
+            run(robot, h, 7);
+            assertFalse(robot.scheduler().isRunning(drive));
+            Pose is = h.truePose();
+            String who = Arrays.toString(cables) + " at " + is + ": ", problem = robot.odometryProblem();
+            if (Arrays.equals(cables, new int[] {0, 1, 2, 3})) {
+                assertNull(who + problem, problem);
+                assertEquals(who, 0, is.distanceTo(path.end()), 3);
+                continue;
+            }
+            assertTrue(who + problem, problem != null && problem.contains("mixed up"));
+            assertTrue(who, robot.drive.isBlind() && h.sim.trueVelocity().speed() < 0.1);
+            double off = Double.POSITIVE_INFINITY;
+            for (int k = 0; k <= 100; k++) off = Math.min(off, path.poseAt(k / 100.0).distanceTo(is));
+            sum += off;
+            worst = Math.max(worst, off);
+            ways++;
+        }
+        System.out.printf(Locale.US, "Encoder cables are mixed up in %d ways: the robot stops %.1f in from its path on average, %.1f in at"
+                + " most%n", ways, sum / ways, worst);
+        assertEquals(23, ways);
+        assertTrue(worst < 12);
     }
 
     /** An autonomous is cut off, the robot rolls on, somebody pushes it a little, and then driver control starts. */

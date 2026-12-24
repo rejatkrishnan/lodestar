@@ -2,7 +2,6 @@ package io.github.rejatkrishnan.lodestar.ftc;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
@@ -25,11 +24,13 @@ public class PinpointTest {
     private float x, y, heading, speedX;
     private int forwardTicks, version = 3, status = READY, command;
     private boolean unplugged;
+    private int reads;
 
     private byte[] read(int register, int count) {
         ByteBuffer b = ByteBuffer.allocate(Math.max(40, count)).order(ByteOrder.LITTLE_ENDIAN);
         // The SDK hands over zeros when a read fails. So does this.
         if (!unplugged && register == VERSION) b.putInt(version);
+        if (register == BULK) reads++;
         if (!unplugged && register == BULK) {
             b.putInt(status).putInt(700).putInt(forwardTicks).putInt(0);
             b.putFloat(x).putFloat(y).putFloat(heading).putFloat(speedX).putFloat(0).putFloat(0);
@@ -133,10 +134,33 @@ public class PinpointTest {
         assertFalse(pinpoint.isCalibrating());
     }
 
+    /** The robot can still play the match, so the program must start. */
     @Test
     public void saysWhenThePinpointDoesNotAnswer() {
         unplugged = true;
-        IllegalStateException e = assertThrows(IllegalStateException.class, this::connect);
-        assertTrue(e.getMessage(), e.getMessage().contains("does not answer"));
+        PinpointOdometry odometry = connect();
+        assertTrue(odometry.readFailed());
+        assertTrue(odometry.problem(), odometry.problem().contains("does not answer"));
+    }
+
+    /** Waiting for an answer takes time. A robot that goes by its drive wheels has none to lose. */
+    @Test
+    public void asksASilentPinpointOnlyNowAndThen() throws InterruptedException {
+        PinpointOdometry odometry = connect();
+        unplugged = true;
+        reads = 0;
+        double began = Clock.SYSTEM.seconds();
+        while (Clock.SYSTEM.seconds() < began + 1.5) {
+            odometry.update();
+            assertTrue(odometry.readFailed());
+            Thread.sleep(5);
+        }
+        assertTrue("asked " + reads + " times", reads > 50 && reads < 130);
+        unplugged = false;
+        x = 254;
+        Thread.sleep(110);
+        odometry.update();
+        assertFalse(odometry.readFailed());
+        assertEquals(10, odometry.pose().x, 1e-3);
     }
 }

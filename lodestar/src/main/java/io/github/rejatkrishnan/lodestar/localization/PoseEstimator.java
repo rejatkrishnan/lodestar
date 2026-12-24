@@ -333,6 +333,11 @@ public final class PoseEstimator {
         farthest = inches;
     }
 
+    /** Says how exact the odometry is from now on, see {@link Settings#driftPerInch}. */
+    public void odometryDrifts(double perInch) {
+        settings.driftPerInch = perInch;
+    }
+
     /** Moves the estimate by however far the odometry has moved. */
     public void odometry(double now, Pose odometry) {
         double dt = now - time[head];

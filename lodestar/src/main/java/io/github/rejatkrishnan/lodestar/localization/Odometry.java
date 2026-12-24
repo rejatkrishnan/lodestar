@@ -62,6 +62,17 @@ public interface Odometry {
         return 0.03;
     }
 
+    /** True while this counts how far the drive wheels turn, which slip when they push hard. */
+    default boolean usesDriveWheels() {
+        return false;
+    }
+
+    /**
+     * Says how hard the drive motors have pushed since the last {@link #update}, from -1 to 1: front left, front right, back left, back
+     * right. A sensor that looks at these motors can then tell whether each of its encoders belongs to the right one.
+     */
+    default void pushed(double[] powers) {}
+
     /** Uses new wheel positions and directions straight away. */
     default void calibrate(PodCalibration calibration) {}
 

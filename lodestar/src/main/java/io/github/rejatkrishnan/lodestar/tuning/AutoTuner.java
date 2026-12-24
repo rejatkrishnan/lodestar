@@ -30,6 +30,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.DoubleSupplier;
 
 /**
  * Measures everything the controller needs to know about a robot, by driving it for about a minute.
@@ -116,6 +117,11 @@ public final class AutoTuner {
     private double forwardLeft, rightLeft, strafeForward;
     private DriveWheels driveWheels; // what is known by now about how they count, or null if there are odometry wheels
     private final double[][] counted = new double[4][]; // by all four encoders, while each wheel turned alone
+    private final DoubleSupplier[] encoders; // of the drive motors, for the day when the odometry wheels fail, or null
+    private final double[] ticksBefore = new double[4]; // what they had counted when this step began
+    private double forwardBefore, strafeBefore, headingBefore;
+    private final List<double[]> steadyDrives = new ArrayList<>(); // how far the odometry wheels rolled, and what the encoders counted
+    private DriveWheels standIn; // how they count, or null
     private DriveModel model;
     private double quickestAhead; // speed of the last run ahead, to the left or counter-clockwise, in in/s
     private RobotCalibration result;
@@ -170,6 +176,7 @@ public final class AutoTuner {
         odometry.calibrate(PodCalibration.none());
         twoForward = !Double.isNaN(odometry.raw().forwardRight);
         if (odometry.raw().ticks != null) driveWheels = DriveWheels.untuned();
+        encoders = driveWheels == null ? robot.hardware().driveTicks(robot.motorNames()) : null;
         clock = hardware.clock();
         wheels = hardware.drivetrain(robot.motorNames(), new boolean[4]);
         hardware.readVoltageOften(true);
@@ -220,7 +227,8 @@ public final class AutoTuner {
         if (odometry.readFailed()) {
             // Nothing new to learn from. The motors go on as they were, but not for long.
             if (clock.seconds() - now < PathFollower.BLIND_AFTER) return false;
-            fail("The odometry stopped sending readings. Check its cables and tune again.");
+            String its = odometry.problem();
+            fail((its != null ? its : "The odometry stopped sending readings. Check its cables.") + " Then tune again.");
             stop();
             return true;
         }
@@ -270,9 +278,36 @@ public final class AutoTuner {
     }
 
     private void next() {
+        if (encoders != null) lookAtEncoders();
         step = steps.get(++index);
         restartClock();
         step.begin();
+    }
+
+    /** Remembers how far the odometry wheels rolled in this step, and what the encoders of the drive motors counted in the meantime. */
+    private void lookAtEncoders() {
+        Odometry.RawPods raw = odometry.raw();
+        double[] drive = {raw.forward - forwardBefore, raw.strafe - strafeBefore, h - headingBefore, 0, 0, 0, 0};
+        for (int i = 0; i < 4; i++) {
+            double counts = encoders[i].getAsDouble();
+            drive[3 + i] = counts - ticksBefore[i];
+            ticksBefore[i] = counts;
+        }
+        forwardBefore = raw.forward;
+        strafeBefore = raw.strafe;
+        headingBefore = h;
+        if (step != null && step.isSteady()) steadyDrives.add(drive);
+    }
+
+    /** Works out how the encoders of the drive motors count, now that it is known where the odometry wheels are. */
+    private void understandEncoders() {
+        EncoderFit fit = new EncoderFit();
+        for (double[] drive : steadyDrives) {
+            double ahead = drive[0] * (forwardReversed ? -1 : 1) + forwardLeft * drive[2];
+            double left = drive[1] * (strafeReversed ? -1 : 1) - strafeForward * drive[2];
+            fit.add(ahead, left, drive[2], Arrays.copyOfRange(drive, 3, 7));
+        }
+        standIn = fit.result();
     }
 
     /** Working out the numbers and restarting the Pinpoint take a while. The next step starts after that. */
@@ -369,6 +404,11 @@ public final class AutoTuner {
         void begin() {}
 
         abstract boolean run();
+
+        /** True if all wheels roll along in this step, and hardly slip. */
+        boolean isSteady() {
+            return false;
+        }
 
         double elapsed() {
             return now - stepStarted;
@@ -799,6 +839,11 @@ public final class AutoTuner {
         }
 
         @Override
+        boolean isSteady() {
+            return true;
+        }
+
+        @Override
         boolean run() {
             send(follower.update(now, clock.seconds(), tracker.pose(), tracker.velocity(), volts));
             follower.sent(sentAt, toWheels, volts);
@@ -839,6 +884,11 @@ public final class AutoTuner {
             this.axis = axis;
             this.power = power;
             this.broughtBack = broughtBack;
+        }
+
+        @Override
+        boolean isSteady() {
+            return Math.abs(power) < 0.6;
         }
 
         @Override
@@ -1083,7 +1133,7 @@ public final class AutoTuner {
     private PodCalibration pods() {
         PodCalibration pods =
                 new PodCalibration(forwardLeft, rightLeft, strafeForward, forwardReversed, rightReversed, strafeReversed);
-        return driveWheels == null ? pods : pods.with(driveWheels);
+        return pods.with(driveWheels == null ? standIn : driveWheels);
     }
 
     private void failBecauseOfWheels(String sign) {
@@ -1162,6 +1212,7 @@ public final class AutoTuner {
             return;
         }
         model = withWeight().withBatterySag(batterySag());
+        if (encoders != null) understandEncoders();
         result = robot.calibration().withDrive(motorReversed, pods(), model).withOdometry(robot.odometryKind())
                 .withHardestPush(staysDownUpTo());
         robot.tuning().staysDownUpTo(staysDownUpTo());
@@ -1279,6 +1330,12 @@ public final class AutoTuner {
             }
             out.add(String.format(Locale.US, "Strafe wheel: %.2f in %s its turning point",
                     Math.abs(strafeForward), strafeForward >= 0 ? "in front of" : "behind"));
+            // Odometry wheels that are plugged into a hub only fail together with it, and then nothing can stand in for them.
+            if (robot.odometryKind().equals("Pinpoint")) {
+                out.add(standIn != null ? "If the Pinpoint fails in a match, the drive wheels stand in for it."
+                        : "If the Pinpoint fails in a match, the robot stops. For the drive wheels to stand in for it, plug in the encoder"
+                        + " cables of all four drive motors, and run Auto Tune again.");
+            }
         }
         out.add(String.format(Locale.US, "Top speed at 12 V: %.0f in/s forward, %.0f in/s sideways, %.0f deg/s turning",
                 model.topSpeedForward(12), model.topSpeedStrafe(12), Math.toDegrees(model.topSpeedTurn(12))));

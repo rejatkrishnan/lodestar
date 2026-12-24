@@ -344,8 +344,10 @@ public final class PathFollower {
         }
         double next = now + takes + observer.latency();
         observer.foretell(pose, sensed, next, next + loop / 2);
-        solver.limitPush(tuning.hardestPush());
-        solver.fullest = tuning.fullest;
+        solver.limitPush(byHand && aim == null ? tuning.hardestPushByHand() : tuning.hardestPush());
+        solver.fullest = tuning.fullest();
+        // From now on it may push less hard than when it planned this path, or harder.
+        if (mode == Mode.PATH && plans.most != tuning.hardestPush()) plans = prepare(path, volts);
         if (mode == Mode.PATH) followPath(safeVolts, pose, now);
         if (mode == Mode.HOLD) holdTarget(target, safeVolts, pose, now);
         if (byHand) followSticks(safeVolts);

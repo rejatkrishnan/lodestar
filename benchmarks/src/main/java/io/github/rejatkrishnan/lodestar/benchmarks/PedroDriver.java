@@ -1,6 +1,8 @@
 package io.github.rejatkrishnan.lodestar.benchmarks;
 
 import com.pedropathing.follower.Follower;
+import com.pedropathing.localization.Localizer;
+import com.pedropathing.localization.MotionState;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
@@ -28,6 +30,12 @@ final class PedroDriver {
     Settings settings = new Settings();
     double tuningSeconds;
 
+    /**
+     * What the FTC SDK's driver hands over for a Pinpoint that no longer answers. For firmware 1 and 2 it is the last values again
+     * and again, and for newer ones it is zeros.
+     */
+    boolean zerosWhenLost;
+
     /** @param calibration where the odometry wheels are and which motors are backward, which both share */
     PedroDriver(World workshop, RobotCalibration calibration) {
         this.calibration = calibration;
@@ -53,6 +61,37 @@ final class PedroDriver {
         });
     }
 
+    /** Pedro Pathing's class for the Pinpoint takes every value as it comes, and these are zeros. */
+    private static final class Zeros implements Localizer {
+        private final PedroPosition position;
+        private final World world;
+
+        Zeros(PedroPosition position, World world) {
+            this.position = position;
+            this.world = world;
+        }
+
+        @Override
+        public MotionState state() {
+            return world.pinpointIsLost ? MotionState.zero() : position.state();
+        }
+
+        @Override
+        public void update() {
+            position.update();
+        }
+
+        @Override
+        public void setPose(com.pedropathing.math.Pose pose) {
+            position.setPose(pose);
+        }
+
+        @Override
+        public void reset() {
+            position.reset();
+        }
+    }
+
     private PedroWheels wheels(World world) {
         Drivetrain motors = world.hardware.drivetrain(new String[] {"fl", "fr", "bl", "br"}, calibration.motorReversed);
         return new PedroWheels((powers, brakes) -> {
@@ -69,7 +108,8 @@ final class PedroDriver {
         PedroPosition position = position(world, () -> {
             if (!ready[0]) world.advance();
         });
-        Follower follower = new Follower(position, wheels(world), tuned.algorithm(settings.maxBrakingPower, settings.brakeAggression));
+        Localizer seen = zerosWhenLost ? new Zeros(position, world) : position;
+        Follower follower = new Follower(seen, wheels(world), tuned.algorithm(settings.maxBrakingPower, settings.brakeAggression));
         follower.setPose(new com.pedropathing.math.Pose(from.x, from.y, from.heading));
         for (int i = 0; i < 10; i++) follower.update(0.01);
         ready[0] = true;

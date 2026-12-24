@@ -1,7 +1,7 @@
 package io.github.rejatkrishnan.lodestar.localization;
 
 /**
- * How the encoders of the four drive motors count, for a robot without odometry wheels. Auto Tune measures it.
+ * How the encoders of the four drive motors count, for a robot without odometry wheels, or for when those fail. Auto Tune measures it.
  *
  * <p>Wheels always come in this order: front left, front right, back left, back right.
  */
@@ -37,8 +37,12 @@ public final class DriveWheels {
     }
 
     /** What an encoder has counted, as if it counted up when its wheel rolls forward. */
+    double rolled(int wheel, double ticks) {
+        return reversed[wheel] ? -ticks : ticks;
+    }
+
     private double rolled(int wheel, double[] ticks) {
-        return reversed[wheel] ? -ticks[wheel] : ticks[wheel];
+        return rolled(wheel, ticks[wheel]);
     }
 
     /** How far the robot has moved ahead, in inches, when the encoders have counted this much. */
@@ -58,6 +62,12 @@ public final class DriveWheels {
         double sum = 0;
         for (int i = 0; i < 4; i++) sum += TURN[i] * rolled(i, ticks);
         return sum / 4;
+    }
+
+    /** What an encoder counts while the robot moves this far, in inches and radians. */
+    double counts(int wheel, double forward, double left, double turned) {
+        double rolls = forward / ahead + LEFT[wheel] * left / sideways + TURN[wheel] * turned * turning;
+        return reversed[wheel] ? -rolls : rolls;
     }
 
     /** How far its left side has rolled, in inches. That also changes when the robot turns on the spot. */

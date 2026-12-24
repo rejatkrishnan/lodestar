@@ -20,7 +20,10 @@ import java.util.Random;
 import java.util.function.DoubleSupplier;
 import org.junit.Test;
 
-/** A loose cable, a sensor that restarts and a program that is stopped must never make the robot lurch. */
+/**
+ * A loose cable, a sensor that restarts and a program that is stopped must never make the robot lurch. These robots don't know how the
+ * encoders of their drive motors count, because nobody has plugged them in. {@link StandInTest} is about the others.
+ */
 public class LostReadingTest {
     private static final Pose START = Pose.of(-40, -20, 0);
 
@@ -42,7 +45,7 @@ public class LostReadingTest {
     private void begin(int wheels) {
         hardware = new SimHardware(new SimConfig(), 5);
         RobotCalibration tuned = TestRobot.tunedOnce();
-        PodCalibration pods = tuned.pods;
+        PodCalibration pods = tuned.pods.with(null);
         if (wheels == 3) pods = new PodCalibration(3.2, -5.6, -4.1, false, false, false);
         hardware.saveCalibration(tuned.withDrive(tuned.motorReversed, pods, tuned.model));
         hardware.place(START);
@@ -228,7 +231,8 @@ public class LostReadingTest {
     @Test
     public void stopsWhenTheGyroOfTwoWheelsFails() {
         hardware = new SimHardware(new SimConfig(), 5);
-        hardware.saveCalibration(TestRobot.tunedOnce());
+        RobotCalibration tuned = TestRobot.tunedOnce();
+        hardware.saveCalibration(tuned.withDrive(tuned.motorReversed, tuned.pods.with(null), tuned.model));
         hardware.place(START);
         double[] failsAt = {1e9};
         robot = new LodestarRobot() {

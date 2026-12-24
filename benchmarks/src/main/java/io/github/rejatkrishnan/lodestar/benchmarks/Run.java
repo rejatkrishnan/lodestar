@@ -62,6 +62,10 @@ final class Run {
             bumpedAt = t;
             world.hardware.sim.bump(-at.ty * PUSH * world.shove, at.tx * PUSH * world.shove, 0.6 * world.shove);
         }
+        if (world.losesPinpoint && !world.pinpointIsLost && along > 0.5 * path.length()) {
+            world.pinpointIsLost = true;
+            world.hardware.loseOdometry(2 * LONGEST);
+        }
         double off = (p.x - at.x) * -at.ty + (p.y - at.y) * at.tx;
         if (bumped) afterPush.add(new double[] {t - bumpedAt, Math.abs(off)});
         if (along < path.length() - 0.5) {

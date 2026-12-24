@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.ftc;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
@@ -195,6 +196,25 @@ public class TuningOpModesTest {
         run(new TuningOpModes.AutoTune(), () -> new Robot(true), "DONE", () -> {});
         assertFalse(screens.toString(), screens.toString().contains("tape"));
         assertTrue(hub.loadCalibration().tuned);
+        assertTrue(screen, screen.contains("If the Pinpoint fails in a match, the drive wheels stand in for it."));
+
+        // Many teams leave the encoder cables of their drive motors out.
+        hub.encoderCables = new int[] {-1, 1, -1, -1};
+        hub.place(Pose.ZERO);
+        run(new TuningOpModes.AutoTune(), () -> new Robot(true), "DONE", () -> {});
+        assertTrue(screen, screen.contains("plug in the encoder cables of all four drive motors"));
+        assertNull(hub.loadCalibration().pods.driveWheels);
+    }
+
+    /** It could only measure nonsense then. */
+    @Test
+    public void doesNotTuneWithoutTheOdometry() {
+        hub.saveCalibration(TestRobot.tunedOnce());
+        hub.loseOdometry(1000);
+        for (LinearOpMode each : new LinearOpMode[] {new TuningOpModes.AutoTune(), new TuningOpModes.CalibrateCamera()}) {
+            Exception e = assertThrows(IllegalStateException.class, () -> run(each, WithCamera::new, "START", () -> {}));
+            assertTrue(e.getMessage(), e.getMessage().contains("odometry does not answer"));
+        }
     }
 
     @Test

@@ -3,6 +3,27 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.12.0, December 24, 2026
+
+- **When the Pinpoint fails in a match, the drive wheels stand in for it.** Its plug can come off in a crash, and static electricity can
+  shut it down. Until now the robot stopped then. Now it goes on by the encoders of its four drive motors and the gyro of the Control Hub,
+  until the Pinpoint answers again. We let the Pinpoint die on the way in 800 random programs. Every robot finished its program, and five
+  seconds later they were 1.1 inches off on average. [What happens without that](docs/comparison.md#when-the-pinpoint-fails)
+- **To get this,** plug in the encoder cables of all four drive motors, and run Auto Tune once more. It measures how they count, and says at
+  the end whether the drive wheels can stand in. As long as the Pinpoint works, the robot drives as before.
+- **A Pinpoint that does not answer at INIT** no longer ends the program. The Driver Station says what to check, and you can still plug it
+  in before the match. If that does not help, the robot plays the match by its drive wheels.
+- **The cable of an odometry wheel comes off at the Pinpoint.** The Pinpoint then says that it cannot see that wheel. Lodestar did not
+  listen, thought that the robot no longer moved that way, and the robot ran away. Now the drive wheels stand in here, too.
+- **It says more exactly what is wrong.** The Driver Station and the [page of the run](docs/runs.md) name the cable to check, for example
+  "The Pinpoint cannot see the odometry wheel on its X port". In driver control the gamepad buzzes three times.
+- **Without odometry wheels: mixed-up encoder cables.** If somebody plugs the encoder cables of the drive motors into the wrong ports after
+  Auto Tune, the robot notices within a few inches, stops and says so. Until now it ran away from its path.
+- **Without odometry wheels: a mistake is fixed.** When a program began while one encoder cable was off, the robot thought that it stood up
+  to 28 inches from where it was.
+
+Your tuning still works.
+
 ## 0.11.0, December 24, 2026
 
 For this version a computer wrote thousands of random programs, for 240 different simulated robots on all kinds of floors, and another one

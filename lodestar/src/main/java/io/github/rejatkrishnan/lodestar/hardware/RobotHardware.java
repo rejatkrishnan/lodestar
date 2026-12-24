@@ -28,6 +28,15 @@ public interface RobotHardware extends Devices {
         throw new UnsupportedOperationException("This hardware cannot count how far the drive wheels turn.");
     }
 
+    /**
+     * What the encoders of the drive motors count, in ticks. They all say 0 when they cannot be read. Null if this hardware cannot tell.
+     *
+     * @param motors front left, front right, back left, back right
+     */
+    default DoubleSupplier[] driveTicks(String[] motors) {
+        return null;
+    }
+
     TagCamera webcam(String name, CameraMount mount, TagMap map);
 
     TagCamera limelight(String name, CameraMount mount, TagMap map);

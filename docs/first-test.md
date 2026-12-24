@@ -11,7 +11,8 @@ Follow this at the robot. It takes about 30 minutes, and you need a charged batt
 - [ ] The rollers of the four mecanum wheels form an **X** when you look down from above.
 - [ ] The odometry wheels touch the floor and turn freely.
 - [ ] **Pinpoint:** the wheel that rolls when the robot drives forward is in its **X** port, and the one that
-      rolls sideways is in its **Y** port.
+      rolls sideways is in its **Y** port. Plug in the encoder cables of the four drive motors, too. If the Pinpoint fails in a match, the
+      robot [drives on with them](setup.md#odometry-wheels).
 - [ ] **No Pinpoint:** the odometry wheels are plugged into encoder ports 0 or 3 if you can. Those two ports
       count fast wheels without missing any.
 - [ ] **No odometry wheels:** the encoder cables of all four drive motors are plugged in, each in the port with the same number

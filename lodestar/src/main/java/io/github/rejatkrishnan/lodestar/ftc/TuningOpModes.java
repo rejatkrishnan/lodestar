@@ -100,6 +100,7 @@ public final class TuningOpModes {
             try {
                 Dashboard.showOpMode("Auto Tune");
                 robot.connect(hardware.apply(hardwareMap));
+                robot.needsOdometry();
                 robot.hardware().clearWarnings(); // they are about the old tuning
                 robot.drive.useCameras(false);
                 telemetry.addLine("AUTO TUNE");
@@ -262,6 +263,7 @@ public final class TuningOpModes {
             try {
                 Dashboard.showOpMode("Calibrate Camera");
                 robot.connect(hardware.apply(hardwareMap));
+                robot.needsOdometry();
                 robot.drive.useCameras(false);
                 String missing = robot.drive.cameras().isEmpty()
                         ? "Robot.java has no camera. Add webcam(...) or limelight(...) first." : robot.notReady();

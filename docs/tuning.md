@@ -13,7 +13,7 @@ robot measures the rest and saves it.
 | Camera | Usually none. **Lodestar 4: Calibrate Camera** if the Driver Station asks for it | 20 seconds | Put a tag in view |
 
 Results are saved on the robot and stay there when you download new code. **Tune again** after you change wheels, gears,
-motors, odometry wheels or the weight by more than about 5 pounds.
+motors, odometry wheels or the weight by more than about 5 pounds, and after you plug an encoder into another port.
 
 ## Drivetrain and odometry wheels
 
@@ -31,9 +31,12 @@ It finds, in this order:
 4. how the robot answers to power in all three directions: friction, speed, weight, reaction time, and how far the battery drops
 5. how hard the tires can push and brake before they slip, or before a tall robot lifts its wheels
 6. how much of the robot's weight each wheel carries, so that it can steer against the turn that comes with every hard start
-7. how well it all works, by driving a short path
+7. how the encoders of the drive motors count, if they are plugged in
+8. how well it all works, by driving a short path
 
-**It is good when** the line about the test path says that it strayed less than 1 inch.
+**It is good when** the line about the test path says that it strayed less than 1 inch. With a Pinpoint, the last lines also say what the
+robot does if the Pinpoint fails in a match: the drive wheels stand in for it, or it stops.
+[Which cables that takes](setup.md#odometry-wheels)
 
 The robot goes on learning while it drives: how much grip this floor has, how its weight stands on the wheels, how late its
 motors react and how strong the battery is. Those start again from the tuning with each OpMode.

@@ -34,7 +34,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.11.0'                              // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.12.0'                              // and this
    }
    ```
 
@@ -103,6 +103,11 @@ port. If nothing else is plugged into the port, add a motor with that name to th
 **Pinpoint wiring:** the forward wheel goes in the X port and the strafe wheel in the Y port. Connect the Pinpoint to an
 I2C port, and choose "goBILDA Pinpoint Odometry Computer" in the configuration.
 
+**With a Pinpoint, also plug in the encoder cables of all four drive motors,** each in the encoder port with the same number as its motor.
+If the Pinpoint fails in a match, for example because its plug comes off, the drive wheels then stand in for it, and the robot finishes
+its autonomous. Without them it stops. Auto Tune says at the end whether that works. A Pinpoint leaves those ports free, so this costs
+nothing. [What that is worth](comparison.md#when-the-pinpoint-fails)
+
 The Control Hub may be mounted any way you like. There is nothing to tell Lodestar about it. Just leave its gyro alone: your
 own code should not call `resetYaw()`.
 
@@ -125,7 +130,8 @@ as with a Pinpoint. But the worst one was 2.5 inches off, and 1.3 with a Pinpoin
 - **Gentle starts.** `driveEncoders()` also sets `tuning().maxAcceleration` to 110, and no wheel pushes with more than two thirds of
   what it can hold. For quicker drives that end less exactly, write a higher `maxAcceleration` after that line.
 
-If the encoder cable of one motor comes off in a match, the robot goes on with the other three, and the Driver Station names it.
+If the encoder cable of one motor comes off in a match, the robot goes on with the other three, and the Driver Station names it. If
+somebody mixes the cables up after Auto Tune, the robot notices that within a few inches, stops and says so.
 
 Do you get odometry wheels later? Change that one line and run Auto Tune again. Your paths and programs stay as they are.
 
