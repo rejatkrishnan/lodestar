@@ -272,6 +272,37 @@ public class MechanismTuningTest {
         return past;
     }
 
+    /** A program that also looks through a camera may have only 20 loops in a second. The tuning was done with a hundred. */
+    @Test
+    public void staysCalmInAProgramWithSlowLoops() {
+        SimMotor arm = hardware.simMotor("arm"), lift = hardware.simMotor("lift");
+        robot.arm.doTune(new Person(arm, 0, -540, 120, -600, 120));
+        robot.lift.doTune(new Person(lift, 0, 2640, 0));
+        quickestLoop = 45;
+        pauses = false;
+        View now = new View();
+        double past = 0;
+        for (double share : new double[] {0.8, 0.1, 0.8}) {
+            double angle = 100 * share, height = 20 * share, way = Math.signum(share - 0.5);
+            robot.arm.aim(angle);
+            robot.lift.aim(height);
+            int turns = 0;
+            double before = 0, latest = 0;
+            for (int i = 0; i < 60; i++) {
+                loopOnce();
+                past = Math.max(past, way * (arm.truePosition() / -6 - angle));
+                robot.arm.doView(now);
+                if ((now.power - latest) * (latest - before) < 0 && Math.abs(now.power - latest) > 0.05) turns++;
+                before = latest;
+                latest = now.power;
+            }
+            assertEquals(angle, arm.truePosition() / -6, 1);
+            assertEquals(height, lift.truePosition() / 132, 0.15);
+            assertTrue("the power of the arm turned around " + turns + " times", turns < 14);
+        }
+        assertTrue("it went past by " + past, past < 2);
+    }
+
     /** Someone moved the lift before INIT, so its 0 is somewhere in the middle. */
     @Test
     public void findsTheBottomFromAnywhere() {

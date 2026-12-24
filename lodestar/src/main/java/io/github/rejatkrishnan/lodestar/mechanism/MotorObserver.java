@@ -51,7 +51,7 @@ final class MotorObserver {
         move(time);
         double missed = measured - position, share = 1 - Math.exp(-2 * QUICKNESS * dt);
         position += share * missed;
-        speed += QUICKNESS / 2 * share * missed;
+        speed += Math.min(QUICKNESS / 2 * share, 1 / dt) * missed; // it has been wrong since the last reading at most
     }
 
     void lookAhead(double time) {

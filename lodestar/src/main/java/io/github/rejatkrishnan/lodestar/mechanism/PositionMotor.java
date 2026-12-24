@@ -353,11 +353,10 @@ public final class PositionMotor extends Mechanism {
         double now = devices.clock().seconds();
         dt = now - time;
         time = now;
-        loopTime += 0.05 * (Math.min(dt, 0.06) - loopTime);
+        loopTime += 0.05 * (Math.min(dt, 0.1) - loopTime);
         if (modelled) {
             if (motors[0].readOnTime()) motion.read(motors[0].readAt(), position);
-            // Look ahead to the middle of the time that this loop's power will be in charge.
-            motion.lookAhead(time + delay + loopTime / 2);
+            motion.lookAhead(time + delay); // to the moment when this loop's power reaches the motor
         }
         double battery = Math.max(8, devices.voltage());
         if (tuningNow && !Double.isNaN(testVolts)) {
@@ -367,38 +366,41 @@ public final class PositionMotor extends Mechanism {
         double hold = modelled ? kG * gravityShape() : 12 * gravity * gravityShape();
         if (byHand) {
             boolean blocked = !homing && (manual > 0 && position >= max || manual < 0 && position <= min);
-            drive((blocked ? 0 : manual * battery) + hold, hold, battery);
+            drive((blocked ? 0 : manual * battery) + hold, hold, battery, motion.soonSpeed);
             return;
         }
         if (!holding || !isSetUp()) {
             send(0, battery);
             return;
         }
-        dt = Math.min(dt, 0.05);
+        dt = Math.min(dt, 0.1);
         advancePlan(dt);
         double pushing = plannedPush(dt);
-        double volts;
+        double volts, willMove = speed;
         if (modelled) {
-            // Correct like a spring and damper that fit the model.
-            double spring = kA * rate * rate + 0.6 * kV * rate, damper = Math.max(0, 2 * rate * kA - kV);
-            double error = planned - motion.soon;
+            // Correct like a spring and damper that fit the model. This power works for a whole loop, and all the time it changes what
+            // is wrong. So it is the one that corrects like that on average, and not one that only fits its first moment.
+            double spring = kA * rate * rate + 0.6 * kV * rate, damper = Math.max(2 * rate * kA, kV), half = loopTime / 2;
+            double slower = plannedSpeed - pushing * half - motion.soonSpeed; // than planned, when the power begins to work
+            double behind = planned - (plannedSpeed - pushing * half / 2) * half - motion.soon + slower * half; // in the middle
+            double faster = (spring * behind + damper * slower) / (kA + damper * half + spring * half * half / 2);
+            willMove = plannedSpeed - slower + faster * half;
             double friction = plannedSpeed != 0 ? Math.signum(plannedSpeed)
-                    : Math.max(-1, Math.min(1, error / (0.2 * tolerance)));
+                    : Math.max(-1, Math.min(1, behind / (0.2 * tolerance)));
             learnExtra(spring, dt);
-            volts = spring * error + damper * (plannedSpeed - motion.soonSpeed)
-                    + kV * plannedSpeed + kA * pushing + 0.9 * kS * friction + hold + extra;
+            volts = kA * (pushing + faster) + kV * willMove + 0.9 * kS * friction + hold + extra;
         } else {
             learnExtra(12 * kP, dt);
             volts = 12 * (kP * (planned - position) + 0.12 * kP * (plannedSpeed - speed)
                     + 0.5 * plannedSpeed / topSpeed) + hold + extra;
         }
-        drive(volts, hold, battery);
+        drive(volts, hold, battery, willMove);
     }
 
     /** Sends power that pushes it like these volts would, also when that means to brake gently. */
-    private void drive(double volts, double hold, double battery) {
+    private void drive(double volts, double hold, double battery, double willMove) {
         // Numbers written by hand say little about the motor, so then this only keeps a load from dropping.
-        double back = modelled ? kV * motion.soonSpeed : hold * speed < 0 ? 6 * speed / topSpeed : 0;
+        double back = modelled ? kV * willMove : hold * speed < 0 ? 6 * speed / topSpeed : 0;
         send(driver.power(volts, back, battery) * battery, battery);
     }
 

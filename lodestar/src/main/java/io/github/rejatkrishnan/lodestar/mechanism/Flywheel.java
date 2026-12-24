@@ -45,9 +45,13 @@ public final class Flywheel extends Mechanism {
 
     // volts = kS + kV rpm + kA (rpm per second)
     private double kS, kV, kA;
+    private double delay = 0.012; // seconds until a new power reaches the motor
     private boolean modelled;
     private double trim, angle, lastTicks;
     private double time, readAt; // the model has come this far, and the encoder was read then
+    private double loopTime = 0.01; // on average
+    private final double[] sentAt = new double[16], sentPower = new double[16];
+    private int sent;
     private int oddSide; // the last reading was well above (1) or below (-1) what the model expected
     private double usual; // the speed over the last moment
     private double startedAt = -1, ticksThen, voltSeconds; // when it began to speed up from rest, for its weight
@@ -115,6 +119,7 @@ public final class Flywheel extends Mechanism {
         kS = t.get("kS");
         kV = t.get("kV");
         kA = t.get("kA");
+        if (t.containsKey("delay")) delay = t.get("delay"); // older files don't have it
         modelled = true;
     }
 
@@ -139,6 +144,7 @@ public final class Flywheel extends Mechanism {
         }
         target = power = 0;
         trim = rpm = 0;
+        sent = 0;
         angle = lastTicks = motors[0].ticks();
         time = readAt = motors[0].readAt();
         startedAt = -1;
@@ -217,7 +223,9 @@ public final class Flywheel extends Mechanism {
     protected void update(double dt) {
         if (motors.length == 0) return;
         battery = Math.max(8, devices.voltage());
-        measure(devices.clock().seconds());
+        double now = devices.clock().seconds();
+        loopTime += 0.05 * (Math.min(now - time, 0.1) - loopTime);
+        measure(now);
         if (tuningNow) {
             send(testVolts / battery);
             return;
@@ -233,28 +241,72 @@ public final class Flywheel extends Mechanism {
         } else {
             readySince = -1;
         }
-        double firmness = Math.max(3 * kV, 10 * kA - kV);
+        // This power works for a whole loop. So push as hard as makes the error shrink by the right share until the next one.
+        double settling = kA / kV, faded = Math.exp(-loopTime / settling);
+        double firmness = kV * (faded - Math.exp(-Math.max(4 / settling, 14) * loopTime)) / (1 - faded);
         // Learn what the model misses, such as a warm motor. While the speed still changes there is nothing to learn from.
         usual += (rpm - usual) * (1 - Math.exp(-dt / 0.15));
         boolean calm = Math.abs(rpm - usual) < 0.006 * target && Math.abs(error) < 0.1 * target;
         if (calm && power < 0.98 && !coasts()) {
             trim = Math.max(-2, Math.min(2, trim + (firmness + kV) * error * Math.min(dt, 0.05)));
         }
-        double volts = Math.max(1e-3, kS + kV * target + trim + firmness * error);
+        double soon = rpmAt(time + delay);
+        double volts = Math.max(1e-3, kS + kV * target + trim + firmness * (target - soon));
         // Brake only on the way down to a lower speed. Close to the target, friction is enough.
-        slowing = -error > (slowing ? tolerance / 3 : tolerance);
+        slowing = soon - target > (slowing ? tolerance / 3 : tolerance);
         if (!modelled && power == 0 && Math.abs(rpm) < 60) {
             startedAt = time;
             ticksThen = lastTicks;
             voltSeconds = 0;
         }
-        send(slowing ? driver.power(volts, kV * rpm, battery) : volts / battery);
+        send(slowing ? driver.power(volts, kV * soon, battery) : volts / battery);
+    }
+
+    private boolean coasts() {
+        return coasts(power);
     }
 
     /** With less power than the turning motor makes by itself, the hub lets it coast. */
-    private boolean coasts() {
-        double given = power * battery, back = kV * rpm;
+    private boolean coasts(double at) {
+        double given = at * battery, back = kV * rpm;
         return given == 0 || given * back > 0 && Math.abs(given) < Math.abs(back);
+    }
+
+    /** The speed it will have at this moment. */
+    private double rpmAt(double moment) {
+        double nowTime = time, nowAngle = angle, nowRpm = rpm, nowVoltSeconds = voltSeconds;
+        follow(moment);
+        double then = rpm;
+        time = nowTime;
+        angle = nowAngle;
+        rpm = nowRpm;
+        voltSeconds = nowVoltSeconds;
+        return then;
+    }
+
+    /** Follows the model until this moment, however long that is, with the power that reaches the motor on the way. */
+    private void follow(double until) {
+        double perTurn = ticksPerTurn / 60;
+        int next = Math.max(0, sent - sentAt.length + 1);
+        while (next < sent && sentAt[next % sentAt.length] + delay <= time) next++;
+        while (time < until) {
+            double end = next < sent ? Math.min(until, sentAt[next % sentAt.length] + delay) : until, dt = end - time;
+            double given = next > 0 ? sentPower[(next - 1) % sentAt.length] : 0;
+            double against = (Math.abs(rpm) > 1 ? kS * Math.signum(rpm) : 0) + trim, average, after;
+            if (coasts(given)) { // only friction slows it down
+                after = rpm - Math.signum(rpm) * Math.min(Math.abs(rpm), Math.max(0, against * Math.signum(rpm)) / kA * dt);
+                average = (rpm + after) / 2;
+            } else {
+                double lasting = (given * battery - against) / kV, settling = kA / kV, faded = Math.exp(-dt / settling);
+                after = lasting + (rpm - lasting) * faded;
+                average = lasting + (rpm - lasting) * settling / dt * (1 - faded);
+            }
+            rpm = after;
+            angle += average * perTurn * dt;
+            voltSeconds += given * battery * dt;
+            time = end;
+            next++;
+        }
     }
 
     /**
@@ -264,22 +316,12 @@ public final class Flywheel extends Mechanism {
     private void measure(double now) {
         double perTurn = ticksPerTurn / 60, dt = now - time;
         if (dt <= 0) return;
-        time = now;
-        voltSeconds += power * battery * dt;
-        double average = rpm;
-        if (!tuningNow) { // follow the model through this loop, however long it was
-            double against = (Math.abs(rpm) > 1 ? kS * Math.signum(rpm) : 0) + trim, after;
-            if (coasts()) { // only friction slows it down
-                after = rpm - Math.signum(rpm) * Math.min(Math.abs(rpm), Math.max(0, against * Math.signum(rpm)) / kA * dt);
-                average = (rpm + after) / 2;
-            } else {
-                double lasting = (power * battery - against) / kV, settling = kA / kV, faded = Math.exp(-dt / settling);
-                after = lasting + (rpm - lasting) * faded;
-                average = lasting + (rpm - lasting) * settling / dt * (1 - faded);
-            }
-            rpm = after;
+        if (tuningNow) { // nothing is known about it yet
+            angle += rpm * perTurn * dt;
+            time = now;
+        } else {
+            follow(now);
         }
-        angle += average * perTurn * dt;
         // Reading an encoder can take half of a loop, and the model is good enough for a few loops.
         if (!tuningNow && time - readAt < (target > 0 || Math.abs(rpm) > 60 ? 0.02 : 0.1)) return;
         double ticks = motors[0].ticks(), read = motors[0].readAt();
@@ -290,13 +332,13 @@ public final class Flywheel extends Mechanism {
             // One odd reading is mostly a hub that took long to answer. Two in a row are real: after a launch, follow quickly.
             double most = 1 + 0.001 * Math.abs(rpm) * perTurn;
             int side = missed > most ? 1 : missed < -most ? -1 : 0;
-            if (side == 0 || side != oddSide) missed = Math.max(-most, Math.min(most, missed));
-            else if (side < 0) rate = 80;
+            if (side == 0 || oddSide == 0) missed = Math.max(-most, Math.min(most, missed));
+            else if (side < 0 && oddSide < 0) rate = 80;
             oddSide = side;
         }
-        double k = 1 - Math.exp(-2 * rate * (read - readAt));
+        double since = read - readAt, k = 1 - Math.exp(-2 * rate * since);
         angle += k * missed;
-        rpm += rate / 2 * k * missed / perTurn;
+        rpm += Math.min(rate / 2 * k, 1 / since) * missed / perTurn; // it has been wrong since the last reading at most
         lastTicks = ticks;
         readAt = read;
         if (startedAt >= 0) weigh();
@@ -324,6 +366,10 @@ public final class Flywheel extends Mechanism {
 
     private void send(double newPower) {
         power = Math.max(-1, Math.min(1, newPower));
+        if (sent == 0 || power != sentPower[(sent - 1) % sentAt.length]) {
+            sentAt[sent % sentAt.length] = time;
+            sentPower[sent++ % sentAt.length] = power;
+        }
         for (int i = 0; i < motors.length; i++) {
             boolean on = !tuningNow || testMotor < 0 || testMotor == i;
             motors[i].setPower(!on ? 0 : powerFlipped[i] ? -power : power);
@@ -387,10 +433,11 @@ public final class Flywheel extends Mechanism {
         fit.sent(time, testedVolts());
     }
 
-    void useModel(double newS, double newV, double newA) {
+    void useModel(double newS, double newV, double newA, double newDelay) {
         kS = newS;
         kV = newV;
         kA = newA;
+        delay = newDelay;
         maxRpm = (12 - kS) / kV;
         modelled = true;
         trim = 0;
@@ -416,6 +463,7 @@ public final class Flywheel extends Mechanism {
         t.put("kS", kS);
         t.put("kV", kV);
         t.put("kA", kA);
+        t.put("delay", delay);
         return t;
     }
 

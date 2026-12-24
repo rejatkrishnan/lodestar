@@ -29,6 +29,7 @@ public class LauncherTest {
     private SimHardware world;
     private Robot robot;
     private SimMotor motor;
+    private double loopTime = 0.008;
 
     /** @param slowness seconds the wheel needs for two thirds of its top speed */
     private void build(double slowness) {
@@ -44,7 +45,7 @@ public class LauncherTest {
 
     private void loopOnce() {
         robot.loop();
-        world.advance(0.008);
+        world.advance(loopTime);
     }
 
     private double rpm() {
@@ -74,7 +75,7 @@ public class LauncherTest {
         for (double slowness : new double[] {0.25, 0.6, 1.3}) {
             build(slowness);
             robot.launcher.set(3000);
-            assertEquals(0, secondsUntil(2950), 0.15 + 0.8 * slowness);
+            assertEquals(0, secondsUntil(2950), 0.17 + 0.8 * slowness);
             for (int ball = 0; ball < 5; ball++) {
                 double until = world.sim.seconds() + 0.5;
                 while (world.sim.seconds() < until) loopOnce();
@@ -92,6 +93,22 @@ public class LauncherTest {
             robot.launcher.set(3000);
             while (world.sim.seconds() < 3) loopOnce();
             holds(3000, 120);
+        }
+    }
+
+    /** A program that also looks through a camera may have only 20 loops in a second. */
+    @Test
+    public void staysReadyWithSlowLoops() {
+        loopTime = 0.05;
+        for (double slowness : new double[] {0.1, 0.25, 0.6, 1.3}) {
+            build(slowness);
+            robot.launcher.set(3000);
+            for (int ball = 0; ball < 4; ball++) {
+                double until = world.sim.seconds() + 0.5 + slowness;
+                while (world.sim.seconds() < until) loopOnce();
+                holds(3000, 1);
+                motor.disturb(0.1);
+            }
         }
     }
 

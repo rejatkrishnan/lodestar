@@ -94,7 +94,7 @@ final class FlywheelTuner {
             throw new TuningConsole.Problem("The measurements did not agree with each other. Check for a loose wheel or "
                     + "belt, charge the battery, and try again.");
         }
-        m.useModel(fit.kS, fit.kV, fit.kA);
+        m.useModel(fit.kS, fit.kV, fit.kA, fit.delay);
     }
 
     private Map<String, Double> test() {
