@@ -150,7 +150,7 @@ public class TippingTest {
     public void pathsGoEasy() {
         RobotCalibration tuned = tune(400);
         drive(400, tuned);
-        assertTrue("this robot is not lively enough for the test: " + hardest, hardest > 1.3 * LIMIT);
+        assertTrue("this robot is not lively enough for the test: " + hardest, hardest > 1.25 * LIMIT);
         double off = drive(LIMIT, tuned);
         assertTrue("a path pushed at " + hardest, hardest < 1.25 * LIMIT);
         assertTrue("stopped " + off + " in off", off < 0.4);

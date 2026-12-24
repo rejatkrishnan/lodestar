@@ -51,8 +51,8 @@ public class Robot extends LodestarRobot {
 
 Motor directions and odometry wheel positions are not in there because the robot finds them itself.
 
-**3. Tune.** Press Run. Put the robot in the middle of a clear area 3 tiles by 3 tiles. On the Driver
-Station, run **Lodestar 1: Auto Tune**. After about a minute it says DONE.
+**3. Tune.** Press Run. Clear a strip of the floor, 3 tiles long and 2 tiles wide, and put the robot in the middle of it, looking
+along the strip. On the Driver Station, run **Lodestar 1: Auto Tune**. After about a minute it says DONE.
 
 **4. Check.** Run **Lodestar 2: Test Drive**, then **Lodestar 3: Test Path**.
 

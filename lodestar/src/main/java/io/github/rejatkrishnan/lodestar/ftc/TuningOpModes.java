@@ -71,7 +71,8 @@ public final class TuningOpModes {
                 robot.drive.useCameras(false);
                 telemetry.addLine("AUTO TUNE");
                 telemetry.addLine();
-                telemetry.addLine("Put the robot in the middle of a clear area 3 tiles by 3 tiles.");
+                telemetry.addLine("Clear a strip of the floor, 3 tiles long and 2 tiles wide.");
+                telemetry.addLine("Put the robot in the middle, so that its front looks along the strip.");
                 telemetry.addLine("It will drive by itself for about a minute. Press STOP to end it at any time.");
                 telemetry.addLine();
                 telemetry.addData("Battery", "%.1f V%s", robot.drive.voltage(),

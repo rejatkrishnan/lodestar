@@ -5,7 +5,7 @@ robot measures the rest and saves it.
 
 | Part | Program | Time | You do |
 |---|---|---|---|
-| Drivetrain and odometry wheels | **Lodestar 1: Auto Tune** | 1 minute | Clear 3 by 3 tiles and press START |
+| Drivetrain and odometry wheels | **Lodestar 1: Auto Tune** | 1 minute | Clear 3 by 2 tiles and press START |
 | Flywheel | **Lodestar 5: Tune Mechanisms** | 20 seconds | Say if it spins the right way |
 | Lift, arm or turret | **Lodestar 5: Tune Mechanisms** | 1 minute | Move it to its ends by hand |
 | Claw or other servo | **Lodestar 5: Tune Mechanisms** | 1 minute | Nudge it with the D-pad |
@@ -18,8 +18,10 @@ motors, odometry wheels or the weight by more than about 5 pounds.
 ## Drivetrain and odometry wheels
 
 1. Charge the battery. It should read over 12.5 V.
-2. Put the robot in the middle of a clear area 3 tiles by 3 tiles, on the same kind of floor you compete on.
-3. Run **Lodestar 1: Auto Tune** and press START.
+2. Clear a strip 3 tiles long and 2 tiles wide, on the same kind of floor you compete on. On a complete BIOBUZZ field, there is one
+   on each side of the HIVE.
+3. Put the robot in the middle of the strip, so that its front looks along it.
+4. Run **Lodestar 1: Auto Tune** and press START.
 
 It finds, in this order:
 

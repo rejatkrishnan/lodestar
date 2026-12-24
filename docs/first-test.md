@@ -1,7 +1,7 @@
 # Your first robot test
 
-Follow this at the robot. It takes about 30 minutes, and you need a charged battery and a clear area of
-3 tiles by 3 tiles.
+Follow this at the robot. It takes about 30 minutes, and you need a charged battery and a clear strip of the floor,
+3 tiles long and 2 tiles wide. On a complete BIOBUZZ field, there is one on each side of the HIVE.
 
 > **Keep a finger on STOP.** From step 4 on, the robot drives by itself. STOP on the Driver Station ends it
 > at once.
@@ -52,8 +52,11 @@ so build the project once before you switch.
 
 ## 4. Auto Tune (1 minute)
 
-- [ ] Put the robot in the middle of the clear area and run **Lodestar 1: Auto Tune**.
-- [ ] It turns each wheel, drives a little, spins, and then drives back and forth, faster and faster.
+- [ ] Put the robot in the middle of the strip, so that its front looks along it. It drives up to 2 feet both ways, and nothing may be
+      in its way there.
+- [ ] Run **Lodestar 1: Auto Tune**.
+- [ ] It turns each wheel, drives a little, spins, and then drives back and forth, faster and faster. Then it turns to the side and
+      slides back and forth.
 - [ ] It ends with **DONE** and a list. Good numbers look like this:
 
 | Line | What to expect |

@@ -60,42 +60,94 @@ public class AutoTunerTest {
         assertNull(tuner.result());
     }
 
-    /** The Driver Station tells people to clear 3 tiles by 3 tiles, so the robot must stay inside that. */
+    /**
+     * The Driver Station tells people to clear a strip 3 tiles long and 2 tiles wide. This is how much of that is left over at
+     * each end and at each side, for the largest robot there is, 18 inches by 18 inches.
+     */
+    private static final class Strip {
+        private double atTheEnds = 1000, atTheSides = 1000;
+
+        void look(SimHardware h) {
+            Pose p = h.truePose();
+            double reach = 9 * (Math.abs(Math.cos(p.heading)) + Math.abs(Math.sin(p.heading)));
+            atTheEnds = Math.min(atTheEnds, 1.5 * 23.5 - Math.abs(p.x) - reach);
+            atTheSides = Math.min(atTheSides, 23.5 - Math.abs(p.y) - reach);
+        }
+
+        void check(String who) {
+            assertTrue(who + toString(), atTheEnds > 0 && atTheSides > 0);
+        }
+
+        @Override
+        public String toString() {
+            return String.format(Locale.US, "%.1f in left at the ends of the strip, and %.1f in at its sides", atTheEnds, atTheSides);
+        }
+    }
+
     @Test
-    public void staysInsideThreeTiles() {
+    public void staysInItsStrip() {
         SimHardware h = new SimHardware(new SimConfig(), 5);
         TestRobot robot = new TestRobot(false, false);
         robot.connect(h);
         AutoTuner tuner = new AutoTuner(robot);
-        double furthest = 0;
+        Strip strip = new Strip();
         while (!tuner.step()) {
             h.advance(0.010);
-            furthest = Math.max(furthest, Math.max(Math.abs(h.truePose().x), Math.abs(h.truePose().y)));
+            strip.look(h);
         }
-        System.out.printf("The auto-tuner moved the robot's center %.1f in from where it started%n", furthest);
-        assertTrue("moved " + furthest + " in", furthest < 24.5);
+        System.out.println("Auto Tune: " + strip);
+        strip.check("");
+    }
+
+    /** At full power, a robot that stands on two of its wheels goes to the side, and it does so most on a slippery floor. */
+    @Test
+    public void staysInItsStripWithATwistedFrame() {
+        Strip strip = new Strip();
+        for (int i = 0; i < 16; i++) {
+            Random r = new Random(i);
+            SimConfig c = new SimConfig();
+            c.mass = between(r, 8, 13);
+            c.inertia = 0.03 * c.mass;
+            c.grip = between(r, 0.6, 0.8);
+            c.twistedFrame = i % 2 == 0 ? 0.28 : -0.28;
+            c.comHeight = between(r, 0.13, 0.22);
+            c.rockShare = i % 4 < 2 ? 0 : 1.3;
+            c.commandDelay = between(r, 0.005, 0.03);
+            SimHardware h = new SimHardware(c, i);
+            TestRobot robot = new TestRobot(i % 3 == 0, false);
+            robot.connect(h);
+            AutoTuner tuner = new AutoTuner(robot);
+            double loop = between(r, 0.008, 0.025);
+            while (!tuner.step()) {
+                h.advance(loop * between(r, 0.8, 1.3));
+                strip.look(h);
+            }
+            assertNull("robot " + i + ": " + tuner.problem(), tuner.problem());
+            strip.check("robot " + i + ": ");
+        }
+        System.out.println("Auto Tune with twisted frames: " + strip);
     }
 
     /** On a real hub the calculation takes a while. The robot must still go back before it drives the test path. */
     @Test
-    public void staysInsideThreeTilesOnASlowHub() {
+    public void staysInItsStripOnASlowHub() {
         SimHardware h = new SimHardware(new SimConfig(), 5);
         SlowHub hub = new SlowHub(h);
         TestRobot robot = new TestRobot(false, false);
         robot.connect(hub.hardware);
         AutoTuner tuner = new AutoTuner(robot);
-        double furthest = 0;
+        Strip strip = new Strip();
         Pose checkedFrom = null;
         do {
             h.advance(0.010);
             if (tuner.label().equals("Working out the numbers")) hub.thinkFor(5);
             if (checkedFrom == null && tuner.label().startsWith("Checking the result")) checkedFrom = h.truePose();
-            furthest = Math.max(furthest, Math.max(Math.abs(h.truePose().x), Math.abs(h.truePose().y)));
+            strip.look(h);
         } while (!tuner.step());
-        assertEquals(0, checkedFrom.distanceTo(Pose.of(-10, -14, 0)), 3);
+        assertEquals(0, checkedFrom.distanceTo(Pose.of(-18, -8, 0)), 3);
         assertNull(tuner.problem());
         assertTrue("strayed " + tuner.testPathError(), tuner.testPathError() < 0.5);
-        assertTrue("moved " + furthest + " in", furthest < 24.5);
+        strip.check("");
     }
 
     /** Readings from a real robot are noisy. That must not make the robot look quicker than it is. */
@@ -177,7 +229,8 @@ public class AutoTunerTest {
     /** Light and heavy, slow and fast, grippy and slippery, wired in every way, with slow and quick loops. */
     @Test
     public void tunesManyDifferentRobots() {
-        double furthest = 0, worst = 0;
+        double worst = 0;
+        Strip strip = new Strip();
         for (int i = 0; i < 60; i++) {
             Random r = new Random(500 + i * 7919L);
             SimConfig c = new SimConfig();
@@ -211,7 +264,7 @@ public class AutoTunerTest {
             AutoTuner tuner = new AutoTuner(robot);
             while (!tuner.step()) {
                 h.advance(loop * between(r, 0.8, 1.3));
-                furthest = Math.max(furthest, Math.max(Math.abs(h.truePose().x), Math.abs(h.truePose().y)));
+                strip.look(h);
             }
             String who = String.format(Locale.US, "robot %d (%.0f kg, %.0f RPM): ", i, c.mass, rpm);
             assertNull(who + tuner.problem(), tuner.problem());
@@ -221,9 +274,8 @@ public class AutoTunerTest {
             assertTrue(who + "strayed " + tuner.testPathError(), tuner.testPathError() < 1);
             worst = Math.max(worst, tuner.testPathError());
         }
-        System.out.printf("60 different robots: strayed %.2f in at most on the test path, and moved %.1f in from the start%n",
-                worst, furthest);
-        assertTrue("moved " + furthest + " in", furthest < 24.5);
+        System.out.printf("60 different robots: strayed %.2f in at most on the test path, %s%n", worst, strip);
+        strip.check("");
     }
 
     private static double between(Random r, double low, double high) {
