@@ -448,8 +448,8 @@ final class RunCheck {
      */
     private double twist() {
         float[] twist = table.column("twist");
-        // Auto Tune measures it more exactly than one run can, and on a slippery floor a run is wrong by twice as much.
-        double enough = (usualGrip > SLIPPERY ? 1.5 : 3) * DriveModel.TWISTED;
+        // Auto Tune measures it more exactly than one run can, and a run on a slippery floor is less sure than others.
+        double enough = (usualGrip > SLIPPERY ? 1.5 : 2) * DriveModel.TWISTED;
         return twist == null || Math.abs(twist[last]) < enough ? 0 : twist[last];
     }
 

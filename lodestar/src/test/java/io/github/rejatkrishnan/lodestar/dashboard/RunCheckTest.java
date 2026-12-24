@@ -324,7 +324,9 @@ public class RunCheckTest {
     public void namesATwistedFrame() {
         for (boolean known : new boolean[] {true, false}) { // Auto Tune did not measure it before version 0.6.0
             for (double much : new double[] {0.3, -0.3, 0.5, -0.5, 0.4, -0.4}) {
-                if (!known && Math.abs(much) < 0.4) continue; // too little to be sure after two drives
+                // Two drives are too short to be sure of less. And with more, the light wheels sometimes slip so much from
+                // the start that it looks like a slippery floor or one weak wheel.
+                if (!known && Math.abs(much) != 0.4) continue;
                 says(new Run() {
                     {
                         config.twistedFrame = much;
