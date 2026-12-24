@@ -1,6 +1,7 @@
 package com.pedropathing.utils;
 
 import java.util.concurrent.TimeUnit;
+import org.firstinspires.ftc.teamcode.race.tuner.Time;
 
 /**
  * Takes the place of Pedro Pathing's Timer, with the same methods, but runs on simulated time. Without it
@@ -14,11 +15,11 @@ public class Timer {
     }
 
     public void reset() {
-        started = SimTime.nanoTime();
+        started = Time.nanoTime();
     }
 
     public long nanoseconds() {
-        return SimTime.nanoTime() - started;
+        return Time.nanoTime() - started;
     }
 
     public double get(TimeUnit unit) {

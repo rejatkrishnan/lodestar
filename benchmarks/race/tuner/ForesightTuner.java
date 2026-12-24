@@ -1,18 +1,14 @@
-package org.firstinspires.ftc.teamcode.pedro.procedures;
+package org.firstinspires.ftc.teamcode.race.tuner;
 
 import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.drivetrain.Drivetrain;
 import com.pedropathing.localization.Localizer;
 import com.pedropathing.math.Pose;
 import com.pedropathing.math.Vector2D;
-import com.pedropathing.tuning.autotune.Inputs;
-import com.pedropathing.tuning.autotune.Procedure;
-import com.pedropathing.tuning.autotune.TuningOpMode;
 import com.pedropathing.utils.Angle;
 import com.pedropathing.utils.Control;
 import com.pedropathing.utils.Utils;
 import com.qualcomm.robotcore.hardware.HardwareMap;
-import com.qualcomm.robotcore.util.ElapsedTime;
 
 import java.util.*;
 import java.util.function.Function;
@@ -234,7 +230,7 @@ class ForwardVelocity extends TuningOpMode<Double> {
             velocities.add(0.0);
         }
 
-        com.pedropathing.utils.SimTime.sleep(1000);
+        Time.sleep(1000);
         waitForStart();
         localizer.setPose(Pose.zero());
         localizer.update();
@@ -300,7 +296,7 @@ class StrafeVelocity extends TuningOpMode<Double> {
             velocities.add(0.0);
         }
 
-        com.pedropathing.utils.SimTime.sleep(1000);
+        Time.sleep(1000);
         waitForStart();
         localizer.setPose(Pose.zero());
         localizer.update();
@@ -364,7 +360,7 @@ class ForwardDeceleration extends TuningOpMode<Double> {
         localizer.update();
 
         DrivePowers power = new DrivePowers(1, 0, 0);
-        com.pedropathing.utils.SimTime.sleep(1000);
+        Time.sleep(1000);
         waitForStart();
         localizer.setPose(Pose.zero());
         localizer.update();
@@ -378,7 +374,7 @@ class ForwardDeceleration extends TuningOpMode<Double> {
             double currentVelocity = localizer.twist().toVector2D().x();
             if (Math.abs(currentVelocity) > velocity) {
                 previousVelocity = currentVelocity;
-                previousTimeNano = com.pedropathing.utils.SimTime.nanoTime();
+                previousTimeNano = Time.nanoTime();
 
                 stopping = true;
                 drivetrain.stop(false);
@@ -393,7 +389,7 @@ class ForwardDeceleration extends TuningOpMode<Double> {
             localizer.update();
             drivetrain.stop(false);
             double currentVelocity = localizer.twist().toVector2D().x();
-            long currentTimeNano = com.pedropathing.utils.SimTime.nanoTime();
+            long currentTimeNano = Time.nanoTime();
             double dt = (currentTimeNano - previousTimeNano) / 1e9;
 
             if (dt > 0) {
@@ -468,7 +464,7 @@ class StrafeDeceleration extends TuningOpMode<Double> {
         localizer.update();
 
         DrivePowers power = new DrivePowers(0, 1, 0);
-        com.pedropathing.utils.SimTime.sleep(1000);
+        Time.sleep(1000);
         waitForStart();
         localizer.setPose(Pose.zero());
         localizer.update();
@@ -482,7 +478,7 @@ class StrafeDeceleration extends TuningOpMode<Double> {
             double currentVelocity = localizer.twist().toVector2D().y();
             if (Math.abs(currentVelocity) > velocity) {
                 previousVelocity = currentVelocity;
-                previousTimeNano = com.pedropathing.utils.SimTime.nanoTime();
+                previousTimeNano = Time.nanoTime();
 
                 stopping = true;
                 drivetrain.stop(false);
@@ -497,7 +493,7 @@ class StrafeDeceleration extends TuningOpMode<Double> {
             drivetrain.stop(false);
             localizer.update();
             double currentVelocity = localizer.twist().toVector2D().y();
-            long currentTimeNano = com.pedropathing.utils.SimTime.nanoTime();
+            long currentTimeNano = Time.nanoTime();
             double dt = (currentTimeNano - previousTimeNano) / 1e9;
 
             if (dt > 0) {
@@ -579,7 +575,7 @@ class HeadingBraking extends TuningOpMode<List<Double>> {
 
         POWERS = biasedGradient(trials, maxPower, minPower, bias);
 
-        com.pedropathing.utils.SimTime.sleep(1000);
+        Time.sleep(1000);
         waitForStart();
         localizer.setPose(Pose.zero());
         localizer.update();
@@ -725,7 +721,7 @@ class HeadingTuner extends TuningOpMode<Double> {
         vMax = 0;
         lastTime = 0.0;
 
-        com.pedropathing.utils.SimTime.sleep(1000);
+        Time.sleep(1000);
         waitForStart();
         localizer.setPose(Pose.zero());
         localizer.update();
@@ -858,7 +854,7 @@ class ForwardBraking extends TuningOpMode<List<Double>> {
 
         List<Double> coefficients = Collections.emptyList();
 
-        com.pedropathing.utils.SimTime.sleep(1000);
+        Time.sleep(1000);
         waitForStart();
         localizer.setPose(Pose.zero());
         localizer.update();
@@ -1034,7 +1030,7 @@ class StrafeBraking extends TuningOpMode<List<Double>> {
 
         List<Double> coefficients = Collections.emptyList();
 
-        com.pedropathing.utils.SimTime.sleep(1000);
+        Time.sleep(1000);
         waitForStart();
         localizer.setPose(Pose.zero());
         localizer.update();
@@ -1199,7 +1195,7 @@ class ForwardTranslational extends TuningOpMode<List<Double>> {
         vMax = 0;
         lastTime = 0.0;
 
-        com.pedropathing.utils.SimTime.sleep(1000);
+        Time.sleep(1000);
         waitForStart();
         localizer.setPose(Pose.zero());
         localizer.update();
@@ -1330,7 +1326,7 @@ class StrafeTranslational extends TuningOpMode<List<Double>> {
         vMax = 0;
         lastTime = 0.0;
 
-        com.pedropathing.utils.SimTime.sleep(1000);
+        Time.sleep(1000);
         waitForStart();
         localizer.setPose(Pose.zero());
         localizer.update();

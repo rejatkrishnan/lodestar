@@ -13,8 +13,11 @@ dependencies {
     implementation 'com.pedropathing:core:3.0.2'
 }
 
-// Pedro Pathing's own tuning procedure, with small stand-ins for the FTC classes it uses.
-sourceSets.main.java.srcDir 'pedro-tuner'
+// What the race on a real robot is made of drives here, too. Its two programs need a robot.
+sourceSets.main.java {
+    srcDir 'race'
+    exclude 'Race.java', 'TunePedro.java'
+}
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17

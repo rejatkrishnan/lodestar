@@ -1,10 +1,12 @@
 package io.github.rejatkrishnan.lodestar;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import com.qualcomm.robotcore.hardware.Gamepad;
+import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarTeleOp;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
@@ -145,6 +147,34 @@ public class DriverControlTest {
         robot.close();
         next(false, -90);
         assertAngle("up", hardware.sim.truePose().headingDegrees(), up());
+    }
+
+    /** A team can write its own controller. The wheels do exactly what it says, and stop as soon as it ends. */
+    @Test
+    public void theWheelsFollowATeamsOwnNumbers() {
+        TestRobot.restartApp();
+        start(false, Pose.of(0, 0, 0), 90);
+        robot.drive.setPose(Pose.of(0, 0, 0));
+        Command own = robot.drive.wheelPowers(() -> {
+            double push = Math.max(-0.4, Math.min(0.4, 0.08 * (20 - robot.pose().x)));
+            return new double[] {push, push, push, push};
+        });
+        robot.run(own);
+        drive(3);
+        assertEquals("it did not get there", 20, hardware.sim.truePose().x, 1.5);
+        robot.drive.setPose(Pose.of(0, 0, 0));
+        drive(0.5);
+        assertEquals(0.4, robot.drive.lastPowers()[2], 0);
+        robot.scheduler().cancel(own);
+        drive(0.02);
+        for (double each : robot.drive.lastPowers()) assertEquals(0, each, 0);
+
+        robot.run(robot.drive.wheelPowers(() -> new double[] {0.5, Double.NaN, 3, -0.004}));
+        drive(0.02);
+        assertArrayEquals(new double[] {0.5, 0, 1, -0.004}, robot.drive.lastPowers(), 0);
+        robot.run(robot.drive.goTo(SPOT)); // another command takes over
+        drive(4);
+        assertTrue("it is at " + robot.pose(), robot.pose().distanceTo(SPOT) < 1);
     }
 
     /** A robot that does not know where it is must not drive off to a spot on the field. */

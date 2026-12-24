@@ -9,12 +9,13 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.firstinspires.ftc.teamcode.race.Route;
 
 /** Races Lodestar against Pedro Pathing on the same routes with the same simulated robots. */
 public final class Benchmark {
     private static final int DAYS = 40;
 
-    private final List<Route> routes = Route.all();
+    private final List<Route> routes = Routes.all();
     private final Rivals usual, tall;
 
     public static void main(String[] args) throws IOException {
@@ -41,7 +42,7 @@ public final class Benchmark {
             lodestar = new LodestarDriver(World.workshop(tall));
             System.out.printf("Lodestar's auto-tuner took %.0f s of robot time.%n", lodestar.tuningSeconds);
             pedro = new PedroDriver(World.workshop(tall), lodestar.calibration);
-            System.out.printf("Pedro Pathing's Foresight Tuner took %.0f s of robot time: %s%n", pedro.tuningSeconds, pedro.tuned);
+            System.out.printf("Pedro Pathing's Foresight Tuner took %.0f s of robot time: %s%n", pedro.tuningSeconds, pedro.tuned.numbers());
             best = improvePedro(pedro, tall ? World.Kind.TALL_ROBOT : World.Kind.MATCH_DAY);
             System.out.println("Best settings found for Pedro Pathing: " + best);
         }

@@ -76,6 +76,7 @@ public final class Drive {
     private boolean assumed; // nobody has, so it is taken to face the same way as the driver
     private double refusedAt = Double.NEGATIVE_INFINITY;
 
+    private Supplier<double[]> own; // where the wheels' powers come from while the team's code makes them
     private boolean byHand;
     private boolean staying; // it holds the place where it was when it was told to
     private double handForward, handLeft, handTurn;
@@ -292,6 +293,29 @@ public final class Drive {
      */
     public StickDrive sticks(DoubleSupplier forward, DoubleSupplier left, DoubleSupplier turn) {
         return new StickDrive(forward, left, turn);
+    }
+
+    /**
+     * Turns the wheels with numbers of your own, for example to try a controller that you have written yourself. On every loop, as
+     * soon as the robot knows where it is, this asks for four powers from -1 to 1: front left, front right, back left, back right. A
+     * positive one rolls that corner of the robot forward. The wheels stop when the command ends.
+     *
+     * <pre>{@code robot.drive.wheelPowers(() -> mine.powersFor(robot.pose(), robot.drive.velocity()))}</pre>
+     */
+    public Command wheelPowers(Supplier<double[]> powers) {
+        return new Command() {
+            @Override
+            protected void start() {
+                release();
+                if (trusted) own = powers;
+                else refusedAt = clock.seconds();
+            }
+
+            @Override
+            protected void end(boolean interrupted) {
+                own = null;
+            }
+        }.needs(this).named("wheel powers");
     }
 
     /** Limits path speed from now on, in inches per second. */
@@ -591,9 +615,10 @@ public final class Drive {
         double now = clock.seconds();
         double[] p = follower.update(sensedAt, now, estimator.pose(), odometry.velocity(), volts);
         if (byHand) handPowers(p);
+        if (own != null) ownPowers(p);
         boolean changed = false;
         for (int i = 0; i < 4; i++) {
-            if (matters(p[i], sent[i])) changed = true;
+            if (own != null ? p[i] != sent[i] : matters(p[i], sent[i])) changed = true;
             else p[i] = sent[i];
         }
         double from = clock.seconds();
@@ -612,6 +637,11 @@ public final class Drive {
     private static boolean matters(double power, double before) {
         return Math.signum(power) != Math.signum(before) || Math.abs(power) >= 1 && power != before
                 || Math.abs(power - before) > SMALLEST_CHANGE;
+    }
+
+    private void ownPowers(double[] p) {
+        double[] theirs = own.get();
+        for (int i = 0; i < 4; i++) p[i] = Double.isNaN(theirs[i]) ? 0 : Math.max(-1, Math.min(1, theirs[i]));
     }
 
     private void handPowers(double[] p) {
