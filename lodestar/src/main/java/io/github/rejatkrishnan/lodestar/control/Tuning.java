@@ -6,8 +6,8 @@ package io.github.rejatkrishnan.lodestar.control;
  */
 public final class Tuning {
     /**
-     * How hard the robot fights to stay on the path. 1 is the default. Try 0.7 if the robot shakes, and
-     * 1.3 if it is steady but slow to correct.
+     * How hard the robot fights to stay on the path. 1 is the default. A robot that shakes notices that and corrects
+     * itself more gently, and the page of that run then says which number to write here.
      */
     public double responsiveness = 1.0;
 
