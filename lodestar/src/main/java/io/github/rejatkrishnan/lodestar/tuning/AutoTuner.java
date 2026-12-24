@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Measures everything the controller needs to know about a robot, by driving it for about 45 seconds.
+ * Measures everything the controller needs to know about a robot, by driving it for about a minute.
  *
  * <ol>
  *   <li>Turns each wheel alone and watches the gyro, to learn which motors are reversed.
@@ -63,10 +63,11 @@ public final class AutoTuner {
     private static final double TEST_FROM_X = -18, TEST_FROM_Y = -8; // where the test path begins
     private static final double TAPE = 16; // inches in front of the start, and behind it, where a distance to measure begins and ends
     private static final double WORST_FIT = 2.5; // volts
-    private static final double MIRRORED = 0.3; // see Recording. At most 0.23 with the right motor names, and at least 0.36 with others
+    private static final double MIRRORED = 0.3; // see Recording. At most 0.24 with the right motor names, and at least 0.36 with others
     // How far the robot leans, in degrees. With all its wheels on the floor it is less than 3.
     private static final double LIFTED = 3, DOWN = 1.5, TIPPED = 45;
     private static final double SPARE = 1.15; // the test runs push this much harder than Lodestar will later
+    private static final double BRAKES = 1.8; // wheels that brake usually hold so many times better than wheels that speed up
     private static final String[] WHEELS = {"front left", "front right", "back left", "back right"};
 
     /** An encoder of a drive motor that counts less than this while its wheel turns the robot isn't plugged in. */
@@ -588,7 +589,7 @@ public final class AutoTuner {
         double hh, hf, hr, hl, ht;
 
         Spin() {
-            super("Spinning to find the odometry wheels");
+            super(driveWheels == null ? "Spinning to find the odometry wheels" : "Spinning to see how its wheels count");
         }
 
         @Override
@@ -1068,13 +1069,8 @@ public final class AutoTuner {
             grip[a] = logs[a].hardest(false);
             brake[a] = Math.max(grip[a], logs[a].hardest(true));
             clean[a] = 0.72 * grip[a];
-            if (held && a != 2) {
-                // Close to tipping over, the wheels on the light side slip.
-                clean[a] = Math.min(clean[a], 0.75 * hardestPush);
-                // The tires never slipped. They hold more than the robot may use, and how much more does not matter.
-                grip[a] = Math.max(grip[a], 1.3 * hardestPush);
-                brake[a] = Math.max(brake[a], grip[a]);
-            }
+            // Close to tipping over, the wheels on the light side slip.
+            if (held && a != 2) clean[a] = Math.min(clean[a], 0.75 * hardestPush);
         }
         // The delay is the same for all three, so choose the one that explains all of them best.
         double bestDelay = 0.03, bestScore = Double.MAX_VALUE;
@@ -1102,6 +1098,13 @@ public final class AutoTuner {
             fail(String.format(Locale.US, "The measurements do not fit together (they are off by %.1f V). Check that %s are"
                     + " tight, charge the battery and tune again.", fitError, allWheels()));
             return;
+        }
+        for (int a = 0; a < 2 && held; a++) {
+            // The robot never went all out, so its best run does not show how much the wheels hold. What got lost of each push does.
+            // They may hold more than the robot can use, and how much more does not matter.
+            double enough = 1.3 * hardestPush, holds = Math.min(enough, logs[a].slipsFrom(bestDelay, fits[a]));
+            grip[a] = Math.max(grip[a], holds);
+            brake[a] = Math.max(brake[a], Math.min(enough, BRAKES * holds));
         }
         model = new DriveModel(
                 Math.max(0, fits[0][0]), Math.max(0, fits[1][0]), Math.max(0, fits[2][0]),

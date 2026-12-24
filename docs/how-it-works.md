@@ -24,6 +24,15 @@ other wheels and the gyro. If it turns out that a turn never happened, it also c
 In 5,900 simulated drives with such a wheel, the heading was never more than 0.4 degrees off. The robot ended 0.2 inches from its
 place on average when the wheel only stopped for a moment, 0.6 when it stayed stuck, and 1.9 in the worst case.
 
+**No odometry wheels.** Then the encoders of the four drive motors tell how far the robot goes, and the hub's gyro tells how it turns.
+How many ticks make an inch depends on the wheels, the gears, and how much the rollers give way when the robot slides to the side.
+Nothing on the robot can see that, so Auto Tune asks somebody with a tape measure. Wheels that push always slip a little, and more so
+the harder they push. So the robot starts and brakes more gently, and it is still less exact.
+
+The two wheels at the ends of a diagonal roll alike, except for a turn, and the gyro knows that. When one of the two encoders stops
+counting while the other goes on, its cable has come off. Lodestar then counts the other one for both, and puts in little by little
+what it missed until it noticed.
+
 **Failed readings.** A loose cable or a busy hub makes a reading fail, and the FTC SDK then hands over zeros as if they had
 been measured. Lodestar ignores those, and any jump that no robot could make. Meanwhile it goes by its motors. After a
 quarter of a second without a reading it stops, and after two seconds it gives up the path.
@@ -115,9 +124,16 @@ height, so six filters listen while it drives, each for another rate, and the on
 volts = kS * sign(v) + kV * v + kA * a
 ```
 
-Auto Tune fits these nine numbers, and how hard the tires can push and brake, from about 40 seconds of driving. It compares
+Auto Tune fits these nine numbers, and how hard the tires can push and brake, from about 30 seconds of driving. It compares
 the bend in the measured positions over a tenth of a second with what the volts did in that time. Speeds and accelerations
 worked out from one reading to the next would be too noisy, and would make the robot look quicker than it is.
+
+**A robot in a mirror.** Auto Tune turns each wheel alone and watches the gyro, so it finds out by itself which motors run backward.
+But if the names of the left motors are exchanged with those of the right ones, everything it measures still fits together, only for a
+robot that is its own mirror image. Each path would then come out mirrored, too. The difference shows when a robot drives and turns
+at the same time. Its wheels have to push it into the bend, and in a mirror that push goes the wrong way. Auto Tune looks at both
+bends of its test path for that. With 240 simulated robots, each with the right names and with exchanged ones, it was never wrong, and
+the recordings of a real robot show the same clear difference.
 
 **Weight on the wheels.** A wheel can only push as hard as the robot's weight presses it on the floor, and the four wheels rarely
 carry the same. A robot that speeds up leans back, so its front wheels carry less. In a frame that is twisted by as little as the
@@ -175,9 +191,14 @@ run with a third less push until all the wheels stay on the floor. From then on,
 more limit in step 4, and the planned speeds use 70% of it. The rest is kept for corrections.
 
 **Something in the way.** A path can run an inch too close to a wall. A robot that pushes against the wall with all its strength
-rubs along it so hard that it gets stuck. So when its wheels push in vain for a moment, it only leans on the wall, with 15% of its
-strength, and uses the rest to slide along. If it does not get closer to its goal for a second, it gives up that drive, and the
-autonomous goes on. At the end of a path it has 0.6 seconds to get exact, and more only while it still gets closer.
+rubs along it so hard that it gets stuck. So it only leans on the wall, with 15% of its strength, and uses the rest to slide along.
+It pushes the way it really slides, even where its path still leads into the wall. If it does not get closer to its goal for a
+second, it gives up that drive, and the autonomous goes on. At the end of a path it has 0.6 seconds to get exact, and more only
+while it still gets closer.
+
+**A wall, or no grip?** Wheels that slip look much like a wall at first. The robot pushes, and nothing happens. So after a moment of
+that, it pushes with less than half its strength for 0.15 seconds. Wheels that slipped hold again then, and the robot moves. Only when
+it still does not, something is in the way.
 
 **Pushed away.** A robot that was pushed off its path comes back with 40% of its strength. With the rest it goes on along the path,
 so the push costs little time.
@@ -260,11 +281,13 @@ a point replaces those few characters and nothing else. The times come from the 
 | `control/ShakeFinder.java` | When the robot shakes |
 | `localization/PoseEstimator.java` | The Kalman filter for the position |
 | `localization/WheelOdometry.java`, `HeadingFilter.java` | Two or three wheels, and one of them failing |
+| `localization/DriveWheelOdometry.java` | Robots without odometry wheels, and an encoder cable that comes off |
 | `localization/SafeOdometry.java`, `JumpCheck.java` | Failed readings |
 | `localization/ReadyCheck.java`, `SteadyGyro.java` | A gyro that creeps |
 | `ftc/PinpointOdometry.java` | The Pinpoint, and what happens when it loses its power |
 | `SpareGyro.java` | The hub's gyro, for when the odometry fails |
 | `tuning/AutoTuner.java` | The tuning procedure |
+| `tuning/Recording.java` | How its test runs become numbers |
 | `ftc/HubLevel.java` | How far the robot leans |
 | `mechanism/PositionMotorTuner.java`, `MotorFit.java` | Mechanism tuning |
 | `mechanism/Flywheel.java`, `MotorObserver.java` | How fast a mechanism moves right now |

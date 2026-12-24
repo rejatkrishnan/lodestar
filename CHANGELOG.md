@@ -3,6 +3,29 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.9.0, December 24, 2026
+
+- **It drives without odometry wheels.** Write `driveEncoders();` in `Robot.java`, and the robot counts how far its drive motors turn.
+  Auto Tune then asks you twice for a distance that you measure with a tape. It is less exact this way: after an autonomous with four
+  paths, 24 simulated robots were 0.8 inches off on average, and 0.3 with a Pinpoint.
+  [How to set it up](docs/setup.md#no-odometry-wheels).
+- **Auto Tune needs less room:** a strip 3 tiles long and 2 tiles wide, instead of 3 by 3 tiles. So it fits beside the HIVE on a
+  complete BIOBUZZ field. Put the robot in the middle, with its front looking along the strip.
+- **Auto Tune notices motor names in the wrong order.** If the names of the left motors were exchanged with those of the right ones, or
+  the front ones with the back ones, it finished without a word, and the robot then drove every path mirrored. Now it stops and says
+  which names to swap.
+- **It no longer takes slipping wheels for a wall.** On a floor with less grip than the one where it was tuned, a robot with a twisted
+  frame sometimes believed that something was in its way. It then held back, and drove on up to 8 inches beside its path. Now it pushes
+  gently for a moment when it is in doubt, and knows. In 3,600 simulated drives on such a floor, that happened 49 times before. Now it
+  is 2 times, and the worst drive is 1.5 inches off.
+- **It gets along walls better.** Weak robots that hit a wall at an angle could get stuck there. Now they push the way they slide.
+- **Robots with a `maxAcceleration` know their grip.** Auto Tune took 1.3 times that limit for what the tires hold, on every floor. So on
+  a slippery one, some of these robots went 1 to 2 inches wide in tight curves. Now it measures the grip, also with gentle pushes. If
+  your `Robot.java` has a `maxAcceleration`, run Auto Tune once more.
+- **Lodestar 4: Calibrate Camera** says right away if the robot has to be tuned first.
+
+Your tuning still works.
+
 ## 0.8.0, December 24, 2026
 
 - **It recovers better from other robots.** A shove in the middle of a path costs 0.09 seconds instead of 0.14. A robot whose motors

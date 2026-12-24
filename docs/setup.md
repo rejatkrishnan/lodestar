@@ -78,6 +78,7 @@ public class Robot extends LodestarRobot {
 | `pinpoint(name, wheel)` | A goBILDA Pinpoint with two odometry wheels. |
 | `twoWheels(forward, strafe, wheel)` | Two odometry wheels in motor encoder ports. The Control Hub's gyro gives the heading, and Lodestar takes out how much it creeps. |
 | `threeWheels(left, right, strafe, wheel)` | Three odometry wheels in motor encoder ports. The Control Hub's gyro keeps the heading right, and helps out if the left or the right wheel fails. |
+| `driveEncoders()` | No odometry wheels. The robot counts how far its drive motors turn. See [below](#no-odometry-wheels). |
 | `odometryWheelsAt(left, inFront)` | Only if the drive wheels are not centered in the frame. See [below](#if-the-drive-wheels-are-not-centered-in-the-frame). |
 | `webcam(name, mount)`, `limelight(name, mount)` | A camera. You can have several. See [Cameras](cameras.md). |
 | `game(new Biobuzz())` | This season's AprilTags and field picture. |
@@ -105,6 +106,28 @@ I2C port, and choose "goBILDA Pinpoint Odometry Computer" in the configuration.
 The Control Hub may be mounted any way you like. There is nothing to tell Lodestar about it. Just leave its gyro alone: your
 own code should not call `resetYaw()`.
 
+### No odometry wheels
+
+Write `driveEncoders();` instead of `pinpoint(...)`. Lodestar then counts how far the four drive motors turn, and the Control Hub's
+gyro gives the heading. Everything else stays the same: paths, commands, cameras and the dashboard.
+
+1. Plug in the encoder cables of all four drive motors, each in the encoder port with the same number as its motor.
+2. Get a tape measure and some tape for Auto Tune. It [asks you twice](tuning.md#without-odometry-wheels) how far it has driven.
+
+**What to expect.** Wheels that push always slip a little, so the robot is less sure where it is. We let 24 different simulated robots
+drive an autonomous with four paths, 27 feet in all. In the end they were 0.8 inches from the right place on average, and 0.3 with
+a Pinpoint. These things help:
+
+- **A flat frame.** If two wheels carry less weight, they slip whenever the robot starts. With twisted frames it was 2.7 inches.
+  [How to check](tuning.md#if-it-says-that-two-wheels-carry-less-weight)
+- **A [camera](cameras.md).** When another robot pushes yours, its wheels hardly turn, and only a camera notices.
+- **Gentle starts.** `driveEncoders()` also sets `tuning().maxAcceleration` to 110. For quicker drives that end less exactly, write a
+  higher number after that line.
+
+If the encoder cable of one motor comes off in a match, the robot goes on with the other three, and the Driver Station names it.
+
+Do you get odometry wheels later? Change that one line and run Auto Tune again. Your paths and programs stay as they are.
+
 ### If the drive wheels are not centered in the frame
 
 Auto Tune finds the odometry wheels by spinning, so it measures from the point the robot turns around: halfway between
@@ -115,6 +138,7 @@ from the middle of the frame to both odometry wheels, and add one line below `pi
 odometryWheelsAt(3.0, -6.5);   // the forward wheel is 3 inches left of the middle, the strafe wheel 6.5 inches behind it
 ```
 
-Right and behind are minus. With three wheels, write the left one, the right one, then the strafe wheel. From then on the
+Right and behind are minus. With three wheels, write the left one, the right one, then the strafe wheel. Without odometry wheels,
+write where the middle of the four drive wheels is: `odometryWheelsAt(0, -1.5)` if they sit 1.5 inches too far back. From then on the
 middle of the frame is the robot's position, for starting places, paths and cameras. You do not have to tune again.
 **Lodestar 2: Test Drive** says where the robot turns around, so you can check it.

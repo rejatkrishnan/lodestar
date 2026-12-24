@@ -49,6 +49,8 @@ import java.util.Map;
  *
  * <p>Names in quotes are the ones in the robot configuration on the Driver Station. Motor directions,
  * odometry wheel positions and motor constants are not here because Auto Tune measures them.
+ *
+ * <p>A robot without a Pinpoint says {@link #twoWheels}, {@link #threeWheels} or {@link #driveEncoders} instead.
  */
 public abstract class LodestarRobot {
     /** Drives the robot. It is ready once INIT has been pressed. */

@@ -5,7 +5,7 @@ robot measures the rest and saves it.
 
 | Part | Program | Time | You do |
 |---|---|---|---|
-| Drivetrain and odometry wheels | **Lodestar 1: Auto Tune** | 1 minute | Clear 3 by 2 tiles and press START |
+| Drivetrain and odometry wheels | **Lodestar 1: Auto Tune** | 1 minute | Clear 3 by 2 tiles and press START. Without odometry wheels, also [measure two distances](#without-odometry-wheels) |
 | Flywheel | **Lodestar 5: Tune Mechanisms** | 20 seconds | Say if it spins the right way |
 | Lift, arm or turret | **Lodestar 5: Tune Mechanisms** | 1 minute | Move it to its ends by hand |
 | Claw or other servo | **Lodestar 5: Tune Mechanisms** | 1 minute | Nudge it with the D-pad |
@@ -33,13 +33,28 @@ It finds, in this order:
 6. how much of the robot's weight each wheel carries, so that it can steer against the turn that comes with every hard start
 7. how well it all works, by driving a short path
 
-**It is good when** the last line says it strayed less than 1 inch.
+**It is good when** the line about the test path says that it strayed less than 1 inch.
 
 The robot goes on learning while it drives: how much grip this floor has, how its weight stands on the wheels, how late its
 motors react and how strong the battery is. Those start again from the tuning with each OpMode.
 
 One of the automatic tests runs it on 60 different simulated robots: 15 to 42 pounds, 223 to 537 RPM motors, on grippy and
 slippery floors, and wired in every way.
+
+### Without odometry wheels
+
+Nothing on the robot can tell how far it goes while its drive wheels turn. So Auto Tune asks you, and waits as long as you need.
+
+1. Near the beginning it stops and says **MEASURE 1 OF 2**. Put a strip of tape on the floor along the back edge of the robot, step
+   back, and press **A** on the gamepad. The robot drives about 3 feet ahead.
+2. Measure from the tape to the back edge of the robot. The Driver Station already shows about the right number. Change it with the
+   D-pad, up and down by a tenth of an inch, right and left by an inch, and press **A**.
+3. The same again for sliding to the left. This time the tape goes along the right side of the robot.
+
+If the robot goes anywhere else, press **B**. Then two motors have each other's names.
+
+The next time, it offers to keep both numbers. Press **B** for that. Measure again after you change the wheels or the motors, or if the
+robot always stops too early or too late.
 
 ### If it says that two wheels carry less weight
 
@@ -54,7 +69,8 @@ each time it speeds up. Lodestar measures that and steers against it, but a flat
 
 ### Correct the distance
 
-Odometry wheels are made very precisely, so most teams can skip this. Open **Lodestar 2: Test Drive**, press **INIT but
+Odometry wheels are made very precisely, so most teams can skip this. (Without odometry wheels you have already measured it in Auto
+Tune.) Open **Lodestar 2: Test Drive**, press **INIT but
 not START** so that the motors stay off, and wait for **READY**. Then push the robot exactly 48 inches forward along a
 tape measure. If **y** went up by 47.4 instead of 48, write that in `Robot.java`:
 
@@ -85,7 +101,7 @@ The defaults suit almost every robot. These are the only numbers to think about.
 |---|---|---|
 | `tuning().responsiveness` | 1.0 | The robot shakes. It notices that and corrects more gently by itself, and the [page of the run](runs.md) says which number to write here. |
 | `tuning().grip` | 0.65 | You want to save the last tenth of a second and it stops well: up to 0.8. It slides past the end of paths: try 0.5. |
-| `tuning().maxAcceleration` | What Auto Tune found, or no limit | The robot still lifts its wheels when it starts, stops or changes direction: try 160, and lower it until all wheels stay down. In inches per second squared. Auto Tune, paths and the sticks all respect it. |
+| `tuning().maxAcceleration` | What Auto Tune found, or no limit. Without odometry wheels 110 | The robot still lifts its wheels when it starts, stops or changes direction: try 160, and lower it until all wheels stay down. In inches per second squared. Auto Tune, paths and the sticks all respect it. |
 | `tuning().positionTolerance` | 0.5 in | A path should count as finished sooner (bigger) or only when closer (smaller). |
 | `tuning().headingTolerance` | 1.5° | The same, for the heading. |
 | `tuning().settleTimeout` | 0.6 s | At the end of a path the robot takes this long to get exact, and longer only while it still gets closer. Make it smaller if it waits too long there. |

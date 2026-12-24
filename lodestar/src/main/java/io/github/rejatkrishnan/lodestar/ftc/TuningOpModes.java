@@ -3,10 +3,12 @@ package io.github.rejatkrishnan.lodestar.ftc;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManager;
 import com.qualcomm.robotcore.hardware.Gamepad;
+import com.qualcomm.robotcore.hardware.HardwareMap;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
@@ -22,6 +24,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
@@ -58,6 +61,9 @@ public final class TuningOpModes {
                 .setName(name).setGroup("Lodestar").setFlavor(OpModeMeta.Flavor.TELEOP).build();
     }
 
+    /** Finds the robot's hardware. Tests put a simulated robot here. */
+    static Function<HardwareMap, RobotHardware> hardware = FtcHardware::new;
+
     private static LodestarRobot newRobot() {
         if (maker == null) throw new IllegalStateException("TuningOpModes.register(...) was never called.");
         return maker.get();
@@ -93,7 +99,7 @@ public final class TuningOpModes {
             LodestarRobot robot = newRobot();
             try {
                 Dashboard.showOpMode("Auto Tune");
-                robot.connect(new FtcHardware(hardwareMap));
+                robot.connect(hardware.apply(hardwareMap));
                 robot.hardware().clearWarnings(); // they are about the old tuning
                 robot.drive.useCameras(false);
                 telemetry.addLine("AUTO TUNE");
@@ -255,10 +261,12 @@ public final class TuningOpModes {
             LodestarRobot robot = newRobot();
             try {
                 Dashboard.showOpMode("Calibrate Camera");
-                robot.connect(new FtcHardware(hardwareMap));
+                robot.connect(hardware.apply(hardwareMap));
                 robot.drive.useCameras(false);
-                if (robot.drive.cameras().isEmpty()) {
-                    telemetry.addLine("Robot.java has no camera. Add webcam(...) or limelight(...) first.");
+                String missing = robot.drive.cameras().isEmpty()
+                        ? "Robot.java has no camera. Add webcam(...) or limelight(...) first." : robot.notReady();
+                if (missing != null) {
+                    telemetry.addLine(missing);
                     telemetry.update();
                     waitForStart();
                     return;
@@ -348,7 +356,7 @@ public final class TuningOpModes {
             LodestarRobot robot = newRobot();
             try {
                 Dashboard.showOpMode("Tune Mechanisms");
-                robot.connect(new FtcHardware(hardwareMap));
+                robot.connect(hardware.apply(hardwareMap));
                 robot.drive.useCameras(false);
                 telemetry.addLine("TUNE MECHANISMS");
                 telemetry.addLine();

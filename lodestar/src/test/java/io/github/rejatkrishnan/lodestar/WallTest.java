@@ -22,10 +22,14 @@ public class WallTest {
     private Random random;
 
     private void begin(int day) {
+        begin(new SimConfig(), TestRobot.tunedOnce(), day);
+    }
+
+    private void begin(SimConfig body, RobotCalibration tuned, int day) {
         random = new Random(day);
-        hardware = new SimHardware(new SimConfig(), day);
+        hardware = new SimHardware(body, day);
         hardware.sim.walls(WALL, LONG, WIDE);
-        hardware.saveCalibration(TestRobot.tunedOnce());
+        hardware.saveCalibration(tuned);
         hardware.place(START);
         robot = new TestRobot(false, false);
         robot.connect(hardware);
@@ -71,6 +75,48 @@ public class WallTest {
                     // To turn next to a wall, it has to push itself away from it.
                     assertTrue(what + ": took " + took + " s instead of " + free, took < (way[0] == way[1] ? 1.5 : 1.8) * free);
                 }
+            }
+        }
+    }
+
+    /**
+     * This robot has slow motors, tires that hold little and a twisted frame. Where it hits a wall at an angle, only its two light wheels
+     * push along its path. They push it into the wall as well, so it creeps along at first. It must not give up then.
+     */
+    @Test
+    public void goesOnWhereItHitsAWallAtAnAngle() {
+        SimConfig body = new SimConfig();
+        body.mass = 11;
+        body.inertia = 0.28;
+        body.halfTrack = 0.131;
+        body.comHeight = 0.15;
+        body.twistedFrame = -0.25;
+        body.grip = 0.6;
+        body.freeSpeed = 23.4;
+        body.stallTorque = 3.33;
+        body.gearFriction = 0.21;
+        body.rollerDrag = 0.16;
+        RobotCalibration tuned = TestRobot.tune(new TestRobot(false, false), new SimHardware(body, 2)).result();
+        double x = WALL - LONG / 2 + 2.5;
+        for (int day = 1; day <= 6; day++) {
+            begin(body, tuned, day);
+            Path path = Path.from(START).lineTo(56, -40).turnTo(180).lineTo(x, -30).lineTo(x, 15).turnTo(90).lineTo(48, 34).build();
+            run("day " + day, robot.drive.follow(path));
+            assertFalse("day " + day + ": gave up at " + hardware.sim.truePose(), robot.drive.follower().gaveUp());
+            assertEquals("day " + day, 0, hardware.sim.truePose().distanceTo(path.end()), 0.8);
+        }
+    }
+
+    /** Teams end a path in a wall to be sure that the robot touches it. Then it can't get there, and must not try for long. */
+    @Test
+    public void doesNotTryForLongToGetToAPlaceInAWall() {
+        Path[] paths = {Path.from(START).curveTo(48, -20, 66, -10).turnTo(0).build(), Path.from(START).lineTo(68, -48).build(),
+                Path.from(START).curveTo(30, -48, 20, -66).turnTo(180).build()};
+        for (Path path : paths) {
+            for (int day = 1; day <= 3; day++) {
+                begin(day);
+                double took = run("into the wall", robot.drive.follow(path)), planned = robot.drive.follower().expectedSeconds();
+                assertTrue(path + " took " + took + " s instead of " + planned, took < planned + 1.3);
             }
         }
     }

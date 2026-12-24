@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar.tuning;
 
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.control.MotionObserver;
+import io.github.rejatkrishnan.lodestar.control.WheelSolver;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import java.util.ArrayList;
@@ -227,6 +228,34 @@ final class Recording {
             model = new double[] {-x[1] / x[0], -x[2] / x[0], 1 / x[0]};
         }
         return null;
+    }
+
+    /**
+     * Finds the push from which on the wheels slip, from how much of each push got lost. It sees on which of many floors the robot would
+     * have sped up most like it did.
+     *
+     * @param fit what {@link #fit} found with this delay
+     * @return how quickly the robot would speed up by that push if nothing got lost, or 0 if it was never pushed
+     */
+    double slipsFrom(double delay, double[] fit) {
+        List<double[]> pushes = new ArrayList<>(); // the volts that pushed, and those that arrived
+        for (Window w : windows) {
+            if (Math.abs(w.speed) < 5 || w.turnsBack) continue;
+            double way = Math.signum(w.speed), push = meanVolts(w, delay) * way - fit[0] - fit[1] * w.speed * way;
+            if (push > 0) pushes.add(new double[] {push, w.accel * way * fit[2]});
+        }
+        double found = 0, least = Double.MAX_VALUE;
+        for (double holds = 0.8; holds < 20 && !pushes.isEmpty(); holds *= 1.05) {
+            double sum = 0;
+            for (double[] p : pushes) {
+                double miss = p[0] * WheelSolver.arrives(p[0] / holds) - p[1];
+                sum += Math.min(4, miss * miss); // when it is off by more than 2 volts, something else happened
+            }
+            if (sum >= least) continue;
+            least = sum;
+            found = holds;
+        }
+        return found / fit[2];
     }
 
     private static double[] solve3(double[][] m) {

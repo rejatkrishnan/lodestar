@@ -280,7 +280,7 @@ public final class WheelSolver {
      * @return how much of it arrives. On the first real robot that was 90% of a push that asks for two thirds, and 75% of one that
      *     asks for all of it.
      */
-    static double arrives(double use) {
+    public static double arrives(double use) {
         double squared = use * use;
         return 1 / Math.sqrt(Math.sqrt(1 + squared * squared));
     }

@@ -9,7 +9,8 @@ drives the paths you write.
 
 ![The Lodestar dashboard: field with the planned and driven paths, subsystems moving, and numbers you can change](docs/images/dashboard.png)
 
-- **Mecanum drive with 2 or 3 odometry wheels**, with or without a goBILDA Pinpoint
+- **Mecanum drive with 2 or 3 odometry wheels**, with or without a goBILDA Pinpoint. It drives
+  [without odometry wheels](docs/setup.md#no-odometry-wheels), too, only less exactly
 - **Webcams or a Limelight** put the robot right again after a hit, even with BIOBUZZ's moving AprilTags. Measure where the
   camera sits with a ruler, and the robot learns the rest
 - **Flywheels, lifts, arms, turrets, claws and intakes** that also tune themselves
@@ -30,7 +31,8 @@ drives the paths you write.
 
 ## Start here
 
-You need Android Studio, an FTC robot with SDK 12 and mecanum wheels, and odometry wheels.
+You need Android Studio and an FTC robot with SDK 12 and mecanum wheels. Odometry wheels make it exact, but you can start
+[without them](docs/setup.md#no-odometry-wheels).
 
 **1. Get it.** Clone this repository and open the folder in Android Studio. It is the normal FTC robot
 project with Lodestar already in it. Do you have a project already? [Add Lodestar to it](docs/setup.md#add-lodestar-to-a-project-you-already-have) with two lines.

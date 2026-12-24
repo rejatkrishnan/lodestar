@@ -68,6 +68,7 @@ is within a tenth of an inch of its path after 0.6 seconds, as close as it was b
 | Battery | Every command is corrected for the battery voltage | Its mecanum drive sends the same power whatever the battery |
 | A robot that rocks | Finds out how quickly it rocks, and leaves that out of the measured speed | Its follower uses the speed from the odometry as it comes |
 | Camera | Webcam and Limelight built in. It learns how the camera really sits, how late its pictures are and where each tag really hangs, and throws out bad sightings. | A filter that blends in positions you supply. Reading the camera and sorting out bad sightings is up to you. |
+| No odometry wheels | Counts how far the drive motors turn, which is [less exact](setup.md#no-odometry-wheels) | Version 3.0.2 has nothing for that |
 | Tuning | One program, 52 seconds of driving | One guided tuner, 95 seconds of driving in the same simulator |
 | Flywheels, lifts, arms, claws | Built in, with guided tuning | Not part of the path follower |
 

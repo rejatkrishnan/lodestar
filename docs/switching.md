@@ -106,7 +106,7 @@ does, write 72 instead of 70.75. Drive to one old pose to be sure.
 
 | Pedro Pathing 3 | Pedro Pathing 2 | Lodestar |
 |---|---|---|
-| `Constants.java` | `Constants.java` | The names in `Robot.java`. The rest is measured. |
+| `Constants.java` | `Constants.java` | The names in `Robot.java`, and [which odometry you have](setup.md#describe-your-robot). The rest is measured. |
 | `follower.setPose(start)` | `follower.setStartingPose(start)` | `startPose()` |
 | `line(a, b)` | `new BezierLine(a, b)` | `Path.from(a).lineTo(x, y)` |
 | `curve(a, bend, b)` | `new BezierCurve(a, bend, b)` | `Path.from(a).curveTo(bendX, bendY, x, y)` |
@@ -150,6 +150,7 @@ are. Headings change from radians to degrees.
 | Road Runner 1.0 | Lodestar |
 |---|---|
 | `PARAMS` in `MecanumDrive.java` | The names in `Robot.java`. The rest is measured. |
+| `DriveLocalizer`, `TwoDeadWheelLocalizer`, `ThreeDeadWheelLocalizer`, `PinpointLocalizer` | `driveEncoders()`, `twoWheels(...)`, `threeWheels(...)`, `pinpoint(...)` in [`Robot.java`](setup.md#describe-your-robot) |
 | `new Pose2d(x, y, Math.toRadians(90))` | `Pose.of(x, y, 90)` |
 | `drive.actionBuilder(start)` | `Path.from(start)` |
 | `.strafeTo(new Vector2d(x, y))`, `.lineToX(x)`, `.lineToY(y)` | `.lineTo(x, y)` |

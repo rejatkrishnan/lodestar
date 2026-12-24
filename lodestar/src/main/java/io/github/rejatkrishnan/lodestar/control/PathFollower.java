@@ -33,6 +33,7 @@ public final class PathFollower {
     private final Tuning tuning;
     private final MotionObserver observer;
     private final WheelSolver solver;
+    final WallFinder wall;
     private final PathSample at = new PathSample();
     private final double[] out = new double[4];
     private final MotorDriver[] drivers = {new MotorDriver(), new MotorDriver(), new MotorDriver(), new MotorDriver()};
@@ -49,6 +50,9 @@ public final class PathFollower {
 
     /** A robot that is blocked this many inches before a turn back, for this many seconds, turns back there. */
     private static final double BLOCKED_NEAR = 6, BLOCKED_FOR = 0.4;
+
+    /** A robot follows a wall that it slides along when at least this share of the way along the wall is a way along its path. */
+    private static final double ALONG_IT = 0.25;
 
     /** A robot that got this many inches past a bend goes back to the path before it drives on. */
     private static final double PAST = 1.5;
@@ -101,13 +105,11 @@ public final class PathFollower {
     private boolean finished = true;
     private boolean timedOut;
     private boolean resting;
-    private double best = Double.NaN, bestAt; // the most progress so far, in inches, and when it was made
+    private final Progress closer = new Progress(), further = new Progress(); // to its place, and along the path however far beside it
     private double workingSince, restingSince, closeAt; // while holding: on the last inch, with the motors off, and close enough
     private double loop = 0.012, lastTime = Double.NaN;
     private double takes; // seconds from working out the powers until the wheels are told, as a rule
     private double crossTrack, headingError, targetSpeed;
-    private double leansFrom = Double.NaN; // how far off its place it was held, in inches, NaN if nothing is in the way
-    private double inVain, pushedBy; // seconds of pushing without getting closer, and how many inches it was pushed away lately
     private double fits = 1; // how much of the last correction the wheels could do
     private double pushX, pushY; // what else pushes the robot, as far as it pushes back
     private Pose rolledTo; // where the robot stopped after its odometry failed
@@ -117,6 +119,7 @@ public final class PathFollower {
         this.tuning = tuning;
         this.observer = new MotionObserver(model);
         this.solver = new WheelSolver(model, observer.loads);
+        this.wall = new WallFinder(model, observer);
         this.battery = new BatteryModel(model.batterySag);
     }
 
@@ -168,10 +171,10 @@ public final class PathFollower {
             expected += SpeedPlan.turnSeconds(turnAfter(legs, i), model, plan);
         }
         s = 0;
-        leansFrom = Double.NaN;
-        inVain = pushedBy = 0;
+        wall.reset();
         startedAt = now;
-        best = Double.NaN;
+        closer.reset();
+        further.reset();
         finished = false;
         timedOut = false;
         resting = false;
@@ -184,15 +187,15 @@ public final class PathFollower {
         target = pose;
         mode = Mode.HOLD;
         path = null;
-        leansFrom = Double.NaN;
-        inVain = pushedBy = 0;
+        wall.reset();
         finished = false;
         timedOut = false;
         resting = false;
         startedAt = now;
         workingSince = now;
         expected = 0;
-        settledBy = best = Double.NaN;
+        settledBy = Double.NaN;
+        closer.reset();
     }
 
     /** Stops controlling the wheels. */
@@ -349,7 +352,8 @@ public final class PathFollower {
             if (stops) {
                 mode = Mode.HOLD;
                 workingSince = now;
-                settledBy = best = Double.NaN;
+                settledBy = Double.NaN;
+                closer.reset();
             } else {
                 finished = true;
                 // Keep rolling along the last direction until the next path takes over.
@@ -378,11 +382,11 @@ public final class PathFollower {
 
         // Across the path: bend with it, and close the error without overshooting.
         double most = SpeedPlan.SPARE * tuning.hardestPush(), holds = Math.min(1, observer.floor());
-        double share = tuning.correctionShare * holds * strength(Math.abs(crossTrack), back * wx, back * wy);
+        double bend = at.curvature * progress * along;
+        double share = tuning.correctionShare * holds * strength(Math.abs(crossTrack), back * wx, back * wy, Math.max(0, back * bend));
         double room = Math.min(most, share * Math.min(model.maxAccelX, model.maxAccelY));
         double ends = Math.max(1, remaining) / Math.max(10, Math.hypot(observer.pvx, observer.pvy)); // in so many seconds
         double wantAcross = clamp(approach(-crossTrack, positionGain(), COMES_BACK * room), calmly(crossTrack, BACK, BACK_FROM, ends));
-        double bend = at.curvature * progress * along;
         double across = observer.nextVx * nx + observer.nextVy * ny + bend * loop / 2;
         double fixAcross = (wantAcross - across) * atOnce(speedGain());
         // Tires hold better when they slow the robot down than when they speed it up.
@@ -400,6 +404,8 @@ public final class PathFollower {
         if (off > FAR_OFF) targetSpeed *= Math.max(0.25, 1 - (off - FAR_OFF) / 8);
         if (Math.abs(at.headingRate) > 0.1 && early < -0.2) targetSpeed *= Math.max(0.1, 1 + (early + 0.2) / 0.5);
         double wantAccel = (targetSpeed - observer.nextVx * at.tx - observer.nextVy * at.ty) * atOnce(speedGain());
+        // Wheels that slip only hold again when they push gently in every direction.
+        if (wall.isTrying()) wantAccel = Math.min(0, wantAccel);
 
         // Turning: rotate with the path, plus correction, but no faster than it can stop turning at the end.
         double quick = quickToTurn();
@@ -428,16 +434,30 @@ public final class PathFollower {
             fixTurn *= Math.max(0, Math.min(1, Math.toDegrees(Math.abs(turned)) / TURNED_AWAY - 1));
         }
 
-        double aim = Math.max(along, 4);
+        double aim = Math.max(along, 4), goX = ux * aim + wx * wantAcross, goY = uy * aim + wy * wantAcross;
+        double alongX = ux, alongY = uy, acrossX = wx, acrossY = wy;
+        double slides = remaining > BLOCKED_NEAR ? wall.slidesX * at.tx + wall.slidesY * at.ty : 0;
+        if (slides > ALONG_IT) {
+            // Something is in the way, and the robot slides along it. Where its path leads into that, it only pushes along it.
+            double sx = wall.slidesX * c + wall.slidesY * sn, sy = wall.slidesY * c - wall.slidesX * sn;
+            if ((uy * sx - ux * sy) * back > 0) {
+                goX = aim * sx;
+                goY = aim * sy;
+                alongX = slides * sx;
+                alongY = slides * sy;
+                acrossX = -sy;
+                acrossY = sx;
+            }
+        }
         double mustBrake = Math.min(0, wantAccel + 20);
         double scale = 1;
         double accel = 0;
         for (int k = 0; k < 12; k++) {
             double a = bend + fixAcross * scale;
             solver.load(observer.pvx, observer.pvy, observer.pw,
-                    ux * aim + wx * wantAcross, uy * aim + wy * wantAcross, wantTurn,
-                    wx * a, wy * a, turnWithPath + fixTurn * scale,
-                    ux, uy, turnPerAlong,
+                    goX, goY, wantTurn,
+                    acrossX * a, acrossY * a, turnWithPath + fixTurn * scale,
+                    alongX, alongY, turnPerAlong,
                     pushX, pushY, observer.disturbanceTurn());
             if (shoved) {
                 accel = solver.steady(Math.max(Math.min(0, wantAccel), Math.min(wantAccel, solver.strongest(volts))));
@@ -455,7 +475,7 @@ public final class PathFollower {
 
         watch(now);
         // Something is in the way just before the point where the robot turns back anyway, such as a wall.
-        if (!last && remaining < BLOCKED_NEAR && now - bestAt > BLOCKED_FOR) {
+        if (!last && remaining < BLOCKED_NEAR && now - closer.at > BLOCKED_FOR) {
             double fromX = at.tx, fromY = at.ty;
             legs.get(leg + 1).sample(0, at);
             if (fromX * at.tx + fromY * at.ty < 0) leaveCorner();
@@ -510,7 +530,9 @@ public final class PathFollower {
 
     private Path leaveCorner() {
         before += legs.get(leg++).length();
-        cornerSince = best = Double.NaN;
+        cornerSince = Double.NaN;
+        closer.reset();
+        further.reset();
         findPlace(legs.get(leg), 0);
         return legs.get(leg);
     }
@@ -648,7 +670,7 @@ public final class PathFollower {
         }
         double dirX = distance < 1e-6 ? 0 : ex / distance, dirY = distance < 1e-6 ? 0 : ey / distance;
         double ux = dirX * c + dirY * sn, uy = -dirX * sn + dirY * c; // the way there, in the robot frame
-        double holds = Math.min(1, observer.floor()), quick = quickToTurn(), strength = strength(distance, ux, uy);
+        double holds = Math.min(1, observer.floor()), quick = quickToTurn(), strength = strength(distance, ux, uy, 0);
         double fix = atOnce(speedGain());
         double room = Math.min(SpeedPlan.SPARE * tuning.hardestPush(), tuning.grip * holds * gripAlong(ux, uy));
         double turnRoom = TURN_SHARE * holds * model.maxAccelW;
@@ -710,56 +732,17 @@ public final class PathFollower {
     }
 
     /**
-     * When something is in the way, the robot leans on it with this share of its strength. Something is in the way when the robot is
-     * at least so many inches away from its place and moves slower than {@code STANDS}, in in/s, while its wheels push. When they push
-     * with all their strength it knows after so many seconds, otherwise later.
-     */
-    private static final double LEANS = 0.15, HELD_AT = 0.25, STANDS = 4, IN_VAIN = 0.15;
-
-    /**
-     * A robot that was pushed more than so many inches away from its place fights back, for about so many seconds. One that turns while
-     * it leans on something moves away as well, but no faster than if it was {@code REACH} inches long.
-     */
-    private static final double PUSHED = 0.2, FIGHTS = 0.3, REACH = 10;
-
-    /**
-     * How much of its strength the robot uses to get to its place, at most. A path can run an inch too close to a wall, or a bit of the
-     * field stands where nobody expects it. A robot that pushes against that with all its strength rubs along it so hard that it gets
-     * stuck, and it can't turn. So it only leans on it, and pushes harder again as soon as it gets closer.
+     * How much of its strength the robot uses to get to its place, at most. That is all of it, unless something is in the way.
      *
      * @param off how far away its place is, in inches
      * @param ux which way that is, as the robot sees it, {@code uy} to its left
+     * @param bend how hard it pushes that way only to follow a bend, in in/s^2
      */
-    private double strength(double off, double ux, double uy) {
+    private double strength(double off, double ux, double uy, double bend) {
         pushX = observer.disturbanceX();
         pushY = observer.disturbanceY();
-        if (off > HELD_AT) {
-            double moves = observer.moves(ux, uy), turns = moves < 0 ? Math.min(-moves, REACH * Math.abs(observer.pw)) : 0;
-            pushedBy = Math.max(0, pushedBy * (1 - loop / FIGHTS) - (moves + turns) * loop);
-            if (pushedBy > PUSHED) {
-                leansFrom = Double.NaN;
-                inVain = 0;
-            } else if (moves > STANDS) {
-                inVain = 0;
-            } else if (moves > -STANDS) {
-                double full = fits * Math.min(model.maxAccelX, model.maxAccelY);
-                inVain += Math.max(0, observer.pushes(ux, uy) / full - LEANS) * loop;
-            }
-            if (inVain > IN_VAIN) {
-                leansFrom = off;
-                inVain = 0;
-            }
-        } else {
-            pushedBy = inVain = 0;
-        }
-        if (Double.isNaN(leansFrom)) return 1;
-        leansFrom = Math.max(leansFrom, off);
-        double strength = LEANS + leansFrom - off;
-        if (strength >= 1 || off < RESTS_AT) {
-            leansFrom = Double.NaN;
-            return 1;
-        }
-        observer.blocked();
+        double strength = wall.strength(off, ux, uy, bend, fits, loop);
+        if (wall.isFree()) return 1;
         // The wall pushes back. Pushing harder because of that would be no leaning.
         double against = Math.min(0, pushX * ux + pushY * uy);
         pushX -= against * ux;
@@ -799,14 +782,23 @@ public final class PathFollower {
         wantAccel = (wantSpeed - rolls) * firm - brakes;
     }
 
-    /** Seconds since the robot last got closer to where it goes. One that pushes against a wall shakes, but gets no closer. */
-    private double withoutProgress(double now, double inches) {
-        // When something pushed it away, it starts again from there.
-        if (!(inches < best + 0.25 && inches > best - 1)) {
-            best = inches;
-            bestAt = now;
+    /** The most inches that the robot has made so far, and when that was. One that pushes against a wall shakes, but makes none. */
+    private static final class Progress {
+        double inches, at;
+
+        void reset() {
+            inches = Double.NaN;
         }
-        return now - bestAt;
+
+        /** Takes in how far it is now, and tells how many seconds ago it last made progress. */
+        double missingFor(double now, double made) {
+            // When something pushed it away, it starts again from there.
+            if (!(made < inches + 0.25 && made > inches - 1)) {
+                inches = made;
+                at = now;
+            }
+            return now - at;
+        }
     }
 
     /** Ends a path or a turn that is blocked or takes far too long, so an autonomous never freezes. */
@@ -820,11 +812,14 @@ public final class PathFollower {
                 settledBy = now + tuning.settleTimeout + turning;
             }
             double patience = now > settledBy ? Math.min(MOMENT, tuning.settleTimeout) : Math.max(STARTS, tuning.settleTimeout);
-            if (withoutProgress(now, -crossTrack - turn) > patience) finished = timedOut = true;
+            if (closer.missingFor(now, -crossTrack - turn) > patience) finished = timedOut = true;
             return;
         }
         double away = Math.hypot(at.x - observer.px, at.y - observer.py);
-        if (withoutProgress(now, s - away - turn) > 1 || now - startedAt > expected * 2 + 2.5) {
+        boolean stuck = closer.missingFor(now, s - away - turn) > 1, stands = further.missingFor(now, s - turn) > 1;
+        // A robot that slides along a wall gets on, even where the path leads further into the wall. If it ends there, that is no use.
+        boolean slides = wall.leans() && !stands && legs.get(leg).length() - s > BLOCKED_NEAR;
+        if (stuck && !slides || now - startedAt > expected * 2 + 2.5) {
             finished = timedOut = true;
             target = new Pose(observer.px, observer.py, observer.pHeading);
             mode = Mode.HOLD;

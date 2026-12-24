@@ -241,6 +241,33 @@ public class AutoTunerTest {
         }
     }
 
+    /**
+     * A team can limit how hard its robot pushes, so that it keeps its wheels on the floor. Auto Tune then never makes the tires slip, and
+     * has to find out from gentler pushes how much they hold.
+     */
+    @Test
+    public void findsTheGripInSpiteOfALimit() {
+        for (double twist : new double[] {0, 0.25}) {
+            for (double grip : new double[] {0.6, 0.75, 0.9}) {
+                double[] found = new double[2];
+                for (int i = 0; i < 2; i++) {
+                    SimConfig body = new SimConfig();
+                    body.mass = 10.2;
+                    body.inertia = 0.3;
+                    body.grip = grip;
+                    body.twistedFrame = twist;
+                    TestRobot robot = new TestRobot(false, false);
+                    robot.tuning().maxAcceleration = i == 0 ? 400 : 160;
+                    AutoTuner tuner = TestRobot.tune(robot, new SimHardware(body, 4));
+                    assertNotNull(tuner.problem(), tuner.result());
+                    assertTrue("strayed " + tuner.testPathError(), tuner.testPathError() < 0.5);
+                    found[i] = Math.min(tuner.result().model.maxAccelX, tuner.result().model.maxAccelY);
+                }
+                assertEquals("twisted by " + twist + ", grip " + grip, found[0], found[1], 0.25 * found[0]);
+            }
+        }
+    }
+
     /** Light and heavy, slow and fast, grippy and slippery, wired in every way, with slow and quick loops. */
     @Test
     public void tunesManyDifferentRobots() {

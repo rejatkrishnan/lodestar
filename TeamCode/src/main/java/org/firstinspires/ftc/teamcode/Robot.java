@@ -32,10 +32,11 @@ public class Robot extends LodestarRobot {
         // STEP 1: the four drive motors. Their directions do not matter. Auto Tune finds them.
         motors("frontLeft", "frontRight", "backLeft", "backRight");
 
-        // STEP 2: odometry wheels. Keep ONE of these three lines.
+        // STEP 2: odometry wheels. Keep ONE of these four lines. The last one is for robots without any.
         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
         // twoWheels("forward", "strafe", OdometryPod.GOBILDA_4_BAR);
         // threeWheels("left", "right", "strafe", OdometryPod.GOBILDA_4_BAR);
+        // driveEncoders();
 
         // Are the drive wheels not centered in the frame? Then say where the odometry wheels are, in inches from the
         // middle of the robot: how far LEFT the forward wheel is, then how far IN FRONT the strafe wheel is.
