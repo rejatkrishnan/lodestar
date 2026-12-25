@@ -150,6 +150,13 @@ public final class SimHardware implements RobotHardware {
         }
     }
 
+    /** On a real robot, lifts, arms and turrets are still where the last program has left them. */
+    public void leaveMechanismsWhereTheyWere(LodestarRobot robot) {
+        for (Mechanism m : robot.mechanisms()) {
+            if (m instanceof PositionMotor) ((PositionMotor) m).leaveWhereItWas(all(((PositionMotor) m).motorNames())[0]);
+        }
+    }
+
     private SimMotor[] all(String[] names) {
         SimMotor[] found = new SimMotor[names.length];
         for (int i = 0; i < names.length; i++) found[i] = motors.get(names[i]);

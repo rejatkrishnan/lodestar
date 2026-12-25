@@ -169,6 +169,11 @@ public final class SlowHub {
             readEncoders();
             return speed;
         }
+
+        @Override
+        public double amps() {
+            return real.amps();
+        }
     }
 
     private double seconds() {

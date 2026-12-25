@@ -9,27 +9,119 @@ package io.github.rejatkrishnan.lodestar.mechanism;
 final class MotorObserver {
     private static final int HISTORY = 32;
     private static final double QUICKNESS = 45; // per second, how fast the encoder corrects the model
+    private static final double TOO_FAST = 30; // volts for a speed that no mechanism has, not even next to one that runs the other way
+    private static final double LEARNS = 15; // per second, how fast it learns what the model does not know
 
     private final double[] sentAt = new double[HISTORY], sentVolts = new double[HISTORY], sentHold = new double[HISTORY];
     private int sent;
-    private double at, position, speed;
-    private double kS, kV, kA, delay;
+    private final MotorModel model;
+    private double at;
+    private WeightFinder weight; // null when the weight in the model has been measured
+    private double faster; // what the model said last about how the speed changes
 
     /** Where it will be, and how fast, at the moment given to {@link #lookAhead}. */
     double soon, soonSpeed;
 
-    void useModel(double friction, double perSpeed, double perAcceleration, double secondsToArrive) {
-        kS = friction;
-        kV = perSpeed;
-        kA = perAcceleration;
-        delay = secondsToArrive;
+    /** Volts that something else pushes it up with, or down if they are negative: a load, another robot, or an obstacle. And the most it believes. */
+    double unknown, most;
+
+    /** Where it would be by now, and how fast, if it had gone on without its encoder since the last tick. And the load then, like {@link #unknown}. */
+    double unseen, unseenSpeed, usual;
+
+    /** It cannot be anywhere else. */
+    double lowest = -Double.MAX_VALUE, highest = Double.MAX_VALUE;
+
+    private double unseenAt, counted; // up to when it has followed that, and what the encoder said at its last tick
+
+    MotorObserver(MotorModel motor) {
+        model = motor;
+    }
+
+    /** The weight in the model is only a guess, so it looks for the right one, and puts that into the model. */
+    void findWeight() {
+        weight = new WeightFinder(model.kA);
+        weight.begin(at, model.position);
+    }
+
+    /** The weight in the model has been measured. */
+    void knowsWeight() {
+        weight = null;
+    }
+
+    /** Something keeps it from moving as it should, or has just let go of it. */
+    void isHeld() {
+        if (weight != null) weight.isHeld();
     }
 
     /** It is standing still here. */
-    void reset(double time, double newPosition) {
+    void reset(double time, double position) {
         at = time;
-        position = newPosition;
-        speed = 0;
+        model.position = soon = position;
+        model.speed = soonSpeed = unknown = 0;
+        if (weight != null) weight.begin(time, position);
+        hasCounted(position);
+    }
+
+    private void hasCounted(double measured) {
+        counted = measured;
+        unseen = model.position;
+        unseenSpeed = model.speed;
+        unseenAt = at;
+    }
+
+    double position() {
+        return model.position;
+    }
+
+    double speed() {
+        return model.speed;
+    }
+
+    /** Goes on by the model alone, without the encoder. */
+    void follow(double time) {
+        move(time, null);
+        double place = Math.max(lowest, Math.min(highest, model.position));
+        if (place != model.position) model.speed = 0;
+        model.position = place;
+    }
+
+    /** How far it should have moved since the last tick. */
+    double missing() {
+        return Math.abs(unseen - counted);
+    }
+
+    /** The volts that the motor has got at least all the time between these two moments, with their sign, or 0 if they have changed sides. */
+    double leastBetween(double from, double to) {
+        double up = Double.MAX_VALUE, down = Double.MAX_VALUE;
+        for (int i = sent - 1; i >= Math.max(0, sent - HISTORY + 1); i--) {
+            if (sentAt[i % HISTORY] < to) {
+                up = Math.min(up, sentVolts[i % HISTORY]);
+                down = Math.min(down, -sentVolts[i % HISTORY]);
+            }
+            if (sentAt[i % HISTORY] <= from) return up > 0 ? up : down > 0 ? -down : 0;
+        }
+        return 0;
+    }
+
+    /** The encoder has not counted since its last tick, and the mechanism has moved on. */
+    void believeUnseen() {
+        at = unseenAt;
+        model.position = unseen;
+        model.speed = unseenSpeed;
+        unknown = usual;
+    }
+
+    private void goOnUnseen(double time) {
+        double nowAt = at, position = model.position, speed = model.speed, load = unknown;
+        believeUnseen();
+        follow(time);
+        unseen = model.position;
+        unseenSpeed = model.speed;
+        unseenAt = at;
+        at = nowAt;
+        model.position = position;
+        model.speed = speed;
+        unknown = load;
     }
 
     /**
@@ -44,71 +136,66 @@ final class MotorObserver {
         sentHold[sent++ % HISTORY] = hold;
     }
 
-    /** Takes a new reading of the encoder. */
-    void read(double time, double measured) {
+    /**
+     * Takes a new reading of the encoder.
+     *
+     * @param tick how far it moves for one tick
+     * @param learns false if it should not learn anything about {@link #unknown} from it
+     */
+    void read(double time, double measured, double tick, boolean learns) {
         double dt = time - at;
-        if (dt <= 0) return;
-        move(time);
-        double missed = measured - position, share = 1 - Math.exp(-2 * QUICKNESS * dt);
-        position += share * missed;
-        speed += Math.min(QUICKNESS / 2 * share, 1 / dt) * missed; // it has been wrong since the last reading at most
+        if (dt < 0) return;
+        move(time, weight);
+        double missed = measured - model.position;
+        if (Math.abs(missed) > TOO_FAST / model.kV * Math.max(dt, 0.005)) { // no motor does that, so the encoder has jumped
+            reset(time, measured);
+            return;
+        }
+        if (weight != null) {
+            weight.isAt(measured, time);
+            // What has been taken for something unknown so far was in part a wrong weight.
+            unknown += (weight.weight() - model.kA) * faster;
+            model.kA = weight.weight();
+        }
+        double share = 1 - Math.exp(-2 * QUICKNESS * dt);
+        model.position += share * missed;
+        double faster = Math.min(QUICKNESS / 2 * share, 1 / dt) * missed; // it has been wrong since the last reading at most
+        model.speed += faster;
+        if (learns) unknown = Math.max(-most, Math.min(most, unknown + LEARNS * model.kA * faster));
+        if (Math.abs(measured - counted) > 1.5 * tick) hasCounted(measured); // a loose cable can bring a single tick now and then
+        else goOnUnseen(time);
     }
 
     void lookAhead(double time) {
-        double nowAt = at, nowPosition = position, nowSpeed = speed;
-        move(time);
-        soon = position;
-        soonSpeed = speed;
+        double nowAt = at, position = model.position, speed = model.speed;
+        move(time, null);
+        soon = model.position;
+        soonSpeed = model.speed;
         at = nowAt;
-        position = nowPosition;
-        speed = nowSpeed;
-    }
-
-    /** Follows the model until this moment, with the volts that reach the motor on the way. */
-    private void move(double until) {
-        int next = Math.max(0, sent - HISTORY + 1);
-        while (next < sent && sentAt[next % HISTORY] + delay <= at) next++;
-        while (at < until) {
-            double end = next < sent ? Math.min(until, sentAt[next % HISTORY] + delay) : until;
-            if (next > 0) push(sentVolts[(next - 1) % HISTORY], sentHold[(next - 1) % HISTORY], end - at);
-            else push(0, 0, end - at);
-            at = end;
-            next++;
-        }
-    }
-
-    private void push(double given, double hold, double dt) {
-        if (given * speed > 0 && Math.abs(given) < kV * Math.abs(speed)) dt = coast(given, hold, dt);
-        push(given - hold, dt);
+        model.position = position;
+        model.speed = speed;
     }
 
     /**
-     * With less power than the motor makes by itself, it coasts: only friction and gravity change its speed.
+     * Follows the model until this moment, with the volts that reach the motor on the way.
      *
-     * @return the time left when it has become slow enough for the motor to push again
+     * @param feels who wants to know how hard it was pushed, or null
      */
-    private double coast(double given, double hold, double dt) {
-        double slowing = -(hold + kS * Math.signum(speed)) / kA, end = given / kV;
-        double time = slowing * speed < 0 ? Math.min(dt, (end - speed) / slowing) : dt;
-        position += (speed + slowing * time / 2) * time;
-        speed += slowing * time;
-        return dt - time;
-    }
-
-    private void push(double volts, double dt) {
-        if (dt <= 0) return;
-        if (speed == 0 && Math.abs(volts) <= kS) return; // friction holds it
-        double way = speed != 0 ? Math.signum(speed) : Math.signum(volts);
-        double lasting = (volts - kS * way) / kV; // the speed it would end up with
-        double settling = kA / kV, faded = Math.exp(-dt / settling), after = lasting + (speed - lasting) * faded;
-        if (after * way < 0) { // it stops on the way, and friction may keep it there
-            double stop = settling * Math.log((speed - lasting) / -lasting);
-            position += lasting * stop + speed * settling;
-            speed = 0;
-            if (Math.abs(volts) > kS) push(volts, dt - stop);
-            return;
+    private void move(double until, WeightFinder feels) {
+        int next = Math.max(0, sent - HISTORY + 1);
+        while (next < sent && sentAt[next % HISTORY] + model.delay <= at) next++;
+        while (at < until) {
+            double end = next < sent ? Math.min(until, sentAt[next % HISTORY] + model.delay) : until;
+            int last = (next - 1) % HISTORY;
+            double seconds = end - at, before = model.speed;
+            if (next > 0) model.move(sentVolts[last], sentHold[last] - unknown, seconds);
+            else model.move(0, 0, seconds);
+            if (feels != null && seconds > 0) {
+                faster = (model.speed - before) / seconds;
+                feels.push(model.kA * faster - unknown, seconds);
+            }
+            at = end;
+            next++;
         }
-        position += lasting * dt + (speed - lasting) * settling * (1 - faded);
-        speed = after;
     }
 }

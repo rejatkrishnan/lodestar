@@ -58,7 +58,7 @@ public abstract class LodestarTeleOp extends LodestarOpMode {
 
     @Override
     public final void prepare() {
-        robot().drive.resume(180); // from where autonomous ended
+        robot().resume(180); // from where autonomous ended
         robot().scheduler().pauseButtons(true);
         bindings();
     }

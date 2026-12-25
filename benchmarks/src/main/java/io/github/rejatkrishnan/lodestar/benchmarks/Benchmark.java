@@ -5,7 +5,9 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -65,25 +67,34 @@ public final class Benchmark {
         return runs;
     }
 
-    /** Tries settings Pedro Pathing's tuner leaves to the team, and keeps the ones that suit it best. */
+    /**
+     * Tries settings that Pedro Pathing's tuner leaves to the team, and keeps the ones with which it arrives soonest. Several are nearly
+     * as good, so the best six are compared on all the days of the race itself.
+     */
     private PedroDriver.Settings improvePedro(PedroDriver pedro, World.Kind kind) {
-        PedroDriver.Settings best = null;
-        double bestScore = Double.MAX_VALUE;
+        List<PedroDriver.Settings> all = new ArrayList<>();
         for (double power : new double[] {0.2, 0.3, 0.45, 0.7, 1.0}) {
             for (double aggression : new double[] {0.4, 0.55, 0.7, 0.85, 1.0, 1.2, 1.5}) {
                 PedroDriver.Settings s = new PedroDriver.Settings();
                 s.maxBrakingPower = power;
                 s.brakeAggression = aggression;
-                pedro.settings = s;
-                double score = 0;
-                for (Route r : routes) for (Run run : race(pedro::drive, r, kind, 6)) score += run.time;
-                if (score < bestScore) {
-                    bestScore = score;
-                    best = s;
-                }
+                all.add(s);
             }
         }
-        return best;
+        return quickest(pedro, kind, quickest(pedro, kind, all, 6).subList(0, 6), DAYS).get(0);
+    }
+
+    private List<PedroDriver.Settings> quickest(PedroDriver pedro, World.Kind kind, List<PedroDriver.Settings> tried, int days) {
+        Map<PedroDriver.Settings, Double> seconds = new HashMap<>();
+        for (PedroDriver.Settings s : tried) {
+            pedro.settings = s;
+            double all = 0;
+            for (Route r : routes) for (Run run : race(pedro::drive, r, kind, days)) all += run.time;
+            seconds.put(s, all);
+        }
+        List<PedroDriver.Settings> sorted = new ArrayList<>(tried);
+        sorted.sort(Comparator.comparing(seconds::get));
+        return sorted;
     }
 
     private void go(File out) throws IOException {

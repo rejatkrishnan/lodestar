@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
@@ -17,9 +18,10 @@ import org.junit.Test;
 /** A launcher as they are: nobody tuned it, the hub answers when it likes, and each ball slows it down. */
 public class LauncherTest {
     private static final class Robot extends LodestarRobot {
-        final Flywheel launcher = add(new Flywheel("launcher"));
+        final Flywheel launcher;
 
-        Robot() {
+        Robot(double ticksPerTurn) {
+            launcher = add(new Flywheel("launcher").ticksPerTurn(ticksPerTurn));
             motors("a", "b", "c", "d");
             pinpoint("p", OdometryPod.GOBILDA_4_BAR);
             hideDashboard();
@@ -29,17 +31,24 @@ public class LauncherTest {
     private SimHardware world;
     private Robot robot;
     private SimMotor motor;
-    private double loopTime = 0.008;
+    private double loopTime = 0.008, ticksPerTurn = 28;
 
     /** @param slowness seconds the wheel needs for two thirds of its top speed */
     private void build(double slowness) {
+        build(slowness, false, false);
+    }
+
+    private void build(double slowness, boolean unplugged, boolean countsBackward) {
         world = new SimHardware(new SimConfig(), 1);
+        world.motor("launcher");
+        motor = world.simMotor("launcher");
+        motor.encoderOff = unplugged;
+        motor.countsBackward = countsBackward;
         world.saveCalibration(TestRobot.tunedOnce());
         SlowHub hub = new SlowHub(world);
         hub.readEncodersSlowly();
-        robot = new Robot();
+        robot = new Robot(ticksPerTurn);
         robot.connect(hub.hardware);
-        motor = world.simMotor("launcher");
         motor.timeConstant = slowness;
     }
 
@@ -144,5 +153,180 @@ public class LauncherTest {
         motor.highestTicks = free;
         while (world.sim.seconds() < 2.5) loopOnce();
         holds(3000, 5);
+    }
+
+    private double secondsFor(Command command) {
+        double began = world.sim.seconds();
+        robot.run(command);
+        while (robot.scheduler().isRunning(command) && world.sim.seconds() - began < 10) loopOnce();
+        return world.sim.seconds() - began;
+    }
+
+    private void runFor(double seconds) {
+        double until = world.sim.seconds() + seconds;
+        while (world.sim.seconds() < until) loopOnce();
+    }
+
+    private boolean says(String words) {
+        for (String problem : robot.problems()) if (problem.contains(words)) return true;
+        return false;
+    }
+
+    /** The second ball must not go before the first one has been made up for. */
+    @Test
+    public void waitsForItsSpeedAfterABall() {
+        for (double slowness : new double[] {0.25, 0.6, 1.3}) {
+            build(slowness);
+            robot.launcher.set(3000);
+            runFor(1 + 2 * slowness);
+            for (int ball = 0; ball < 10; ball++) {
+                runFor(0.4 + 0.007 * ball);
+                assertTrue(robot.launcher.ready());
+                motor.disturb(0.12);
+                double began = world.sim.seconds();
+                while (robot.launcher.ready()) loopOnce();
+                assertEquals("noticed", 0, world.sim.seconds() - began, 0.09);
+                while (!robot.launcher.ready()) loopOnce();
+                assertEquals("slowness " + slowness, 3000, rpm(), 75);
+                assertEquals("again", 0, world.sim.seconds() - began, 0.2 + 0.1 * slowness);
+            }
+        }
+    }
+
+    /** It brakes on the way to a lower speed, and lets go in time. */
+    @Test
+    public void slowsDownWithoutFallingBelow() {
+        for (double slowness : new double[] {0.25, 0.6, 1.3}) {
+            build(slowness);
+            robot.launcher.set(4500);
+            runFor(1 + 2 * slowness);
+            double seconds = secondsFor(robot.launcher.spinUp(2500)), lowest = rpm();
+            assertEquals("slowness " + slowness, 0, seconds, 0.2 + 0.8 * slowness);
+            for (int i = 0; i < 100; i++) {
+                loopOnce();
+                lowest = Math.min(lowest, rpm());
+            }
+            assertEquals("slowness " + slowness, 2500, lowest, 60);
+        }
+    }
+
+    /** Someone forgot to plug it in. The wheel must neither run away nor keep an autonomous waiting. */
+    @Test
+    public void launchesWithoutItsEncoder() {
+        for (double slowness : new double[] {0.25, 0.4, 0.7}) {
+            build(slowness, true, false);
+            runFor(1);
+            assertFalse(says("encoder"));
+            assertEquals("slowness " + slowness, 0, secondsFor(robot.launcher.spinUp(3000)), 1.2);
+            assertTrue(says("launcher's encoder does not count. Check its cable."));
+            runFor(1);
+            assertTrue(robot.launcher.ready());
+            assertEquals("slowness " + slowness, 3000, rpm(), 450);
+            motor.encoderOff = false;
+            runFor(0.6);
+            assertEquals(rpm(), robot.launcher.rpm(), 30);
+            assertTrue(says("launcher's encoder did not count for a moment."));
+        }
+    }
+
+    @Test
+    public void goesOnWhenItsCableComesOff() {
+        for (double later = 0; later < 0.02; later += 0.0025) {
+            build(0.6);
+            robot.launcher.set(3000);
+            runFor(2.5);
+            world.advance(later);
+            motor.encoderOff = true;
+            double until = world.sim.seconds() + 2;
+            int loops = 0, ready = 0;
+            while (world.sim.seconds() < until) {
+                loopOnce();
+                assertEquals(3000, rpm(), 300);
+                loops++;
+                if (robot.launcher.ready()) ready++;
+            }
+            assertTrue("ready in " + ready + " of " + loops + " loops", ready > 0.95 * loops);
+            assertTrue(says("does not count"));
+        }
+    }
+
+    @Test
+    public void turnsAnEncoderAroundThatCountsDown() {
+        build(0.6, false, true);
+        assertEquals(0, secondsFor(robot.launcher.spinUp(3000)), 0.8);
+        assertEquals(3000, rpm(), 75);
+        assertTrue(says("Write ticksPerTurn(-28) in Robot.java."));
+        ticksPerTurn = -28;
+        build(0.6, false, true);
+        assertEquals(0, secondsFor(robot.launcher.spinUp(3000)), 0.8);
+        assertEquals(3000, rpm(), 75);
+        assertTrue(robot.problems().toString(), robot.problems().isEmpty());
+    }
+
+    /** The encoder does not count then either, or too slowly, but nothing is wrong with that. */
+    @Test
+    public void saysWhenItsMotorGetsNoPower() {
+        for (boolean atInit : new boolean[] {true, false}) {
+            build(0.6);
+            motor.friction = 0.05;
+            motor.powerOff = atInit;
+            if (!atInit) {
+                assertEquals(0, secondsFor(robot.launcher.spinUp(3000)), 0.8);
+                motor.powerOff = true;
+                runFor(0.5);
+            }
+            assertEquals("the autonomous goes on", 0, secondsFor(robot.launcher.spinUp(3000)), 3);
+            assertFalse(robot.launcher.ready());
+            assertEquals("[launcher's motor gets no power. Check its cable.]", robot.problems().toString());
+            motor.powerOff = false;
+            assertEquals("plugged in again", 0, secondsFor(robot.launcher.spinUp(3000)), 1.2);
+            assertEquals(3000, rpm(), 75);
+            assertTrue(robot.problems().toString(), robot.problems().isEmpty());
+        }
+    }
+
+    /** A hand that turns the wheel back is no reason to doubt the encoder. */
+    @Test
+    public void isNotConfusedByAHand() {
+        build(0.6);
+        for (int i = 0; i < 40; i++) {
+            motor.moveTo(motor.truePosition() - 3);
+            loopOnce();
+        }
+        secondsFor(robot.launcher.spinUp(3000));
+        assertEquals(3000, rpm(), 75);
+        assertTrue(robot.problems().toString(), robot.problems().isEmpty());
+    }
+
+    /** The autonomous goes on, the encoder is not to blame, and the motor does not burn. */
+    @Test
+    public void givesUpAJam() {
+        build(0.6);
+        double free = motor.highestTicks;
+        motor.highestTicks = motor.truePosition() + 2;
+        assertEquals(2.1, secondsFor(robot.launcher.spinUp(3000)), 0.2);
+        assertFalse(robot.launcher.ready());
+        assertFalse(robot.launcher.isBlocked());
+        runFor(1.2);
+        assertTrue(robot.launcher.isBlocked());
+        double draws = 0;
+        for (int i = 0; i < 100; i++) {
+            loopOnce();
+            draws = Math.max(draws, motor.amps());
+        }
+        assertEquals(0, draws, 2.5);
+        assertTrue(robot.problems().toString(), robot.problems().isEmpty());
+        motor.highestTicks = free;
+        assertEquals(0, secondsUntil(2950), 0.8);
+        assertFalse(robot.launcher.isBlocked());
+    }
+
+    /** A target that the battery cannot give must not keep an autonomous waiting either. */
+    @Test
+    public void givesUpASpeedThatItCannotReach() {
+        build(0.6);
+        assertEquals(5.5, secondsFor(robot.launcher.spinUp(8000)), 2);
+        assertTrue("as fast as it can be", rpm() > 6300);
+        assertFalse(robot.launcher.ready());
     }
 }

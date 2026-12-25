@@ -24,7 +24,7 @@ public final class StandIn implements Odometry {
      */
     private static final double FITS = 0.35, KEEPS = 0.9, BELIEVED = 18;
 
-    /** The cables of two wheels on one diagonal are off when both should have rolled so many inches and have not even begun to. */
+    /** The cable of a wheel is off when it should have rolled so many inches and has not even begun to. */
     private static final double ROLLS = 2;
 
     /** The drivers hear of it once the odometry has been silent for so many seconds. */
@@ -65,7 +65,7 @@ public final class StandIn implements Odometry {
 
     // What the encoders should have counted lately, and by how much they were off, in inches for each of them
     private double should, off;
-    private int silent = -1; // the one that did not count when it was looked at last, or -1
+    private int silent = -1; // the one that did not count when it had to, or -1
 
     /**
      * @param encoders of the front left, front right, back left and back right motor, in ticks, or null if there are none
@@ -202,16 +202,15 @@ public final class StandIn implements Odometry {
     private void compare() {
         double all = 0, wrong = 0;
         boolean pairIsSilent = false;
-        silent = -1;
         for (int i = 0; i < 4; i++) {
-            if (step[i] == 0 && step[3 - i] != 0) {
-                silent = i; // its cable is off, and DriveWheelOdometry makes up for one of those
-                continue;
-            }
             double expected = wheels.driveWheels.counts(i, ahead, left, turned), inch = wheels.driveWheels.ahead;
+            boolean stays = step[i] == 0 && Math.abs(expected) * inch > ROLLS;
+            if (stays && step[3 - i] != 0) silent = i;
+            else if (step[i] != 0 && silent == i) silent = -1;
+            if (silent == i) continue; // DriveWheelOdometry makes up for one of those
+            pairIsSilent |= stays;
             all += Math.abs(expected) * inch / 4;
             wrong += Math.abs(step[i] - expected) * inch / 4;
-            pairIsSilent |= step[i] == 0 && Math.abs(expected) * inch > ROLLS;
         }
         should = KEEPS * should + all;
         off = KEEPS * off + (pairIsSilent ? all : Math.min(all, wrong));

@@ -1,0 +1,790 @@
+package io.github.rejatkrishnan.lodestar.mechanism;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.dashboard.View;
+import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.sim.SimConfig;
+import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import io.github.rejatkrishnan.lodestar.sim.SimMotor;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Random;
+import org.junit.Before;
+import org.junit.Test;
+
+/** Tuned lifts, arms and turrets in programs that change their mind, and with people and game pieces in the way. */
+public class PositionMotorTest {
+    /** Ticks in one inch and in one degree. */
+    private static final double INCH = 50, DEGREE = 8;
+
+    /** The highest place of the lift, in inches. */
+    private static final double TOP = 26;
+
+    private static final class Robot extends LodestarRobot {
+        final PositionMotor lift = add(PositionMotor.lift("lift"));
+        final PositionMotor arm = add(PositionMotor.arm("arm"));
+        final PositionMotor turret = add(PositionMotor.turret("turret"));
+
+        Robot() {
+            motors("a", "b", "c", "d");
+            pinpoint("p", OdometryPod.GOBILDA_4_BAR);
+            hideDashboard();
+        }
+    }
+
+    private final Random uneven = new Random(3);
+    private SimHardware hardware;
+    private Robot robot;
+    private SimMotor lift, arm, turret;
+
+    @Before
+    public void build() {
+        build(new String[0]);
+    }
+
+    private void build(String... missing) {
+        PositionMotor.forgetAll();
+        hardware = new SimHardware(new SimConfig(), 1);
+        hardware.motor("lift");
+        lift = hardware.simMotor("lift");
+        lift.lowestTicks = 0;
+        lift.highestTicks = TOP * INCH;
+        lift.pull = 0.12;
+        lift.friction = 0.05;
+        lift.delay = 0.02;
+        hardware.motor("arm");
+        arm = hardware.simMotor("arm");
+        arm.turnsLikeAnArm(DEGREE, 0);
+        arm.lowestTicks = -40 * DEGREE;
+        arm.highestTicks = 120 * DEGREE;
+        arm.pull = 0.2;
+        arm.friction = 0.04;
+        arm.timeConstant = 0.12;
+        hardware.motor("turret");
+        turret = hardware.simMotor("turret");
+        turret.lowestTicks = -170 * DEGREE;
+        turret.highestTicks = 170 * DEGREE;
+        turret.friction = 0.06;
+        connectTuned(missing);
+    }
+
+    private void connectTuned(String... missing) {
+        hardware.saveCalibration(RobotCalibration.untuned()
+                .withMechanism("lift", numbers(lift, INCH, missing))
+                .withMechanism("arm", numbers(arm, DEGREE, missing))
+                .withMechanism("turret", numbers(turret, DEGREE, missing)));
+        robot = new Robot();
+        robot.connect(hardware);
+    }
+
+    /** What the tuner finds for this motor. */
+    private static Map<String, Double> numbers(SimMotor m, double unit, String... missing) {
+        double free = m.freeSpeed / unit, delay = m.delay + 0.002;
+        Map<String, Double> n = new LinkedHashMap<>();
+        n.put("reversed", 0.0);
+        n.put("flip0", 0.0);
+        n.put("ticksPerUnit", unit);
+        n.put("start", 0.0);
+        n.put("low", m.lowestTicks / unit);
+        n.put("high", m.highestTicks / unit);
+        n.put("topSpeed", 0.7 * free);
+        n.put("acceleration", 0.35 * free / m.timeConstant);
+        n.put("kS", 12 * m.friction);
+        n.put("kG", 12 * m.pull);
+        n.put("tilt", 0.0);
+        n.put("kV", 12 / free);
+        n.put("kA", 12 / free * m.timeConstant);
+        n.put("loss", m.gearLoss);
+        n.put("delay", delay);
+        n.put("rate", PositionMotor.rateFor(delay));
+        for (String each : missing) n.remove(each);
+        return n;
+    }
+
+    /** Each loop takes a different time, as on a real hub. */
+    private void loopOnce() {
+        robot.loop();
+        hardware.advance(0.001 * (6 + uneven.nextInt(9)));
+    }
+
+    private void loops(int count) {
+        for (int i = 0; i < count; i++) loopOnce();
+    }
+
+    private double height() {
+        return lift.truePosition() / INCH;
+    }
+
+    private double angle() {
+        return arm.truePosition() / DEGREE;
+    }
+
+    /** @return the seconds it took */
+    private double finish(Command command) {
+        double began = hardware.sim.seconds();
+        robot.run(command);
+        while (robot.scheduler().isRunning(command)) {
+            loopOnce();
+            assertTrue("it never gets there", hardware.sim.seconds() - began < 5);
+        }
+        return hardware.sim.seconds() - began;
+    }
+
+    @Test
+    public void flyingPastDoesNotCountAsThere() {
+        for (double goal = 8; goal < 12; goal += 0.5) {
+            build();
+            robot.run(robot.lift.to(24));
+            while (robot.lift.position() < 8) loopOnce();
+            finish(robot.lift.to(goal));
+            for (int i = 0; i < 60; i++) {
+                assertEquals("sent back to " + goal, goal, height(), 0.55);
+                loopOnce();
+            }
+        }
+    }
+
+    /** In one program the stick always moves them, in the other only while a button is held. */
+    @Test
+    public void stayWhereTheyStopWhenTheStickIsLetGo() {
+        for (boolean button : new boolean[] {false, true}) {
+            build();
+            for (double push : new double[] {1, -0.7, 0.4}) {
+                double[] stick = {push};
+                Command lifts = robot.lift.manual(() -> stick[0]), turns = robot.arm.manual(() -> stick[0]);
+                robot.run(lifts);
+                robot.run(turns);
+                loops(35);
+                double rests = robot.lift.goal();
+                stick[0] = 0.02; // it doesn't rest exactly in the middle
+                if (button) {
+                    robot.scheduler().cancel(lifts);
+                    robot.scheduler().cancel(turns);
+                }
+                double way = Math.signum(push), highest = -99, farthest = -99;
+                for (int i = 0; i < 150; i++) {
+                    loopOnce();
+                    highest = Math.max(highest, way * height());
+                    farthest = Math.max(farthest, way * angle());
+                }
+                String when = "after " + push + (button ? " with a button" : "");
+                assertEquals("the lift springs back " + when, highest, way * height(), 0.12);
+                assertEquals("the lift showed another goal " + when, rests, height(), 0.7);
+                assertEquals("the arm springs back " + when, farthest, way * angle(), 0.8);
+            }
+        }
+    }
+
+    @Test
+    public void slowsDownBeforeItsEndsWhenDrivenByHand() {
+        double free = lift.freeSpeed / INCH;
+        for (double stick : new double[] {1, -1}) {
+            robot.run(robot.lift.manual(() -> stick));
+            double fastest = 0, last = 0, end = stick > 0 ? TOP : 0;
+            for (int i = 0; i < 200; i++) {
+                if (Math.abs(end - height()) > 0.02) last = Math.abs(lift.trueSpeed()) / INCH;
+                fastest = Math.max(fastest, last);
+                loopOnce();
+            }
+            assertEquals(end, height(), 0.3);
+            assertTrue("stick " + stick + ", it is slow: " + fastest + " of " + free, fastest > 0.6 * free);
+            assertTrue("stick " + stick + ", it hits its end with " + last, last < 0.25 * free);
+        }
+    }
+
+    /** Such as a turret that aims at a goal while the robot drives. */
+    @Test
+    public void movesAlongWithItsGoal() {
+        robot.run(robot.turret.follow(() -> 60 * Math.sin(2 * hardware.clock().seconds())));
+        loops(100);
+        double worst = 0;
+        for (int i = 0; i < 400; i++) {
+            loopOnce();
+            double goal = 60 * Math.sin(2 * hardware.sim.seconds());
+            worst = Math.max(worst, Math.abs(turret.truePosition() / DEGREE - goal));
+        }
+        assertTrue("up to " + worst + " degrees behind", worst < 1.5);
+    }
+
+    @Test
+    public void waitsForWhatBlocksItAndDoesNotJump() {
+        lift.highestTicks = 8 * INCH;
+        Command up = robot.lift.to(20);
+        robot.run(up);
+        loops(120);
+        assertEquals(8, height(), 0.1);
+        assertTrue(robot.scheduler().isRunning(up));
+        lift.highestTicks = TOP * INCH;
+        double fastest = 0, highest = 0, plan = robot.lift.topSpeed();
+        for (int i = 0; i < 150; i++) {
+            loopOnce();
+            fastest = Math.max(fastest, lift.trueSpeed() / INCH);
+            highest = Math.max(highest, height());
+        }
+        assertTrue("it jumped with " + fastest + ", planned " + plan, fastest < 1.1 * plan);
+        assertEquals(20, highest, 0.5);
+        assertEquals(20, height(), 0.2);
+        assertFalse(robot.scheduler().isRunning(up));
+    }
+
+    /** The motor's power, from -1 to 1. */
+    private static double power(PositionMotor m) {
+        View view = new View();
+        m.view(view);
+        return view.power;
+    }
+
+    /** An autonomous must not wait for it forever, and a motor that pushes with all of its power for long gets too hot. */
+    @Test
+    public void givesUpOnWhatBlocksItForLong() {
+        lift.highestTicks = 8 * INCH;
+        assertEquals("seconds", 2, finish(robot.lift.to(20)), 0.4);
+        assertTrue(robot.lift.isBlocked());
+        assertFalse(robot.lift.atGoal());
+        for (int i = 0; i < 200; i++) {
+            loopOnce();
+            assertTrue("it still pushes with " + power(robot.lift), power(robot.lift) < 0.55);
+        }
+        lift.highestTicks = TOP * INCH;
+        loops(200);
+        assertEquals("once the way is free", 20, height(), 0.2);
+        assertFalse(robot.lift.isBlocked());
+    }
+
+    @Test
+    public void triesAgainWithANewCommand() {
+        lift.highestTicks = 8 * INCH;
+        finish(robot.lift.to(20));
+        loops(200);
+        robot.run(robot.lift.to(20));
+        loops(50);
+        assertTrue("with " + power(robot.lift), power(robot.lift) > 0.9);
+        assertEquals("seconds", 1.5, finish(robot.lift.to(20)), 0.4);
+        assertEquals("seconds", 0.4, finish(robot.lift.to(3)), 0.2);
+        assertEquals(3, height(), 0.5);
+    }
+
+    /** A firm controller already gives all of its power when it is off by less than the tolerance. */
+    @Test
+    public void aFirmArmGivesUpAsWell() {
+        arm.timeConstant = 0.4;
+        arm.delay = 0.003;
+        connectTuned();
+        arm.highestTicks = 30 * DEGREE;
+        assertEquals("seconds", 2.3, finish(robot.arm.to(80)), 0.6);
+        assertTrue(robot.arm.isBlocked());
+        loops(50);
+        assertTrue("with " + power(robot.arm), power(robot.arm) < 0.6);
+    }
+
+    /** At the end of a match a robot may pull itself up with its lift. It must not fall down because it cannot get any higher. */
+    @Test
+    public void holdsUpWhatNeedsAllOfItsPower() {
+        lift.pull = 0.75;
+        lift.highestTicks = 6 * INCH;
+        finish(robot.lift.to(8));
+        double lowest = 99;
+        for (int i = 0; i < 900; i++) {
+            loopOnce();
+            lowest = Math.min(lowest, height());
+        }
+        assertTrue("it sank to " + lowest, lowest > 5.6);
+    }
+
+    /** The driver has let go, so it should no longer push. */
+    @Test
+    public void doesNotPushOnWhenTheDriverLetsGo() {
+        double[] stick = {1};
+        lift.highestTicks = 8 * INCH;
+        robot.run(robot.lift.manual(() -> stick[0]));
+        loops(100);
+        assertTrue(power(robot.lift) > 0.9);
+        stick[0] = 0;
+        loops(30);
+        assertEquals(0.12, power(robot.lift), 0.06);
+        lift.highestTicks = TOP * INCH;
+        loops(100);
+        assertEquals("nothing holds it any more", 8, height(), 0.3);
+    }
+
+    // ---- Encoders that say something else than what happens --------------------------------------------------
+
+    /** Its cable is off, or comes off on the way. It still gets there, because it knows what its motor does. */
+    @Test
+    public void goesOnWithoutAnEncoder() {
+        for (int i = 0; i < 6; i++) {
+            build();
+            robot.started(true);
+            SimMotor broken = i < 2 ? lift : i < 4 ? arm : turret;
+            PositionMotor it = i < 2 ? robot.lift : i < 4 ? robot.arm : robot.turret;
+            double unit = i < 2 ? INCH : DEGREE, goal = i < 2 ? 18 : i < 4 ? 70 : -90, close = i < 2 ? 1 : 5;
+            broken.encoderOff = i % 2 == 0;
+            Command go = it.to(goal);
+            robot.run(go);
+            loops(25);
+            broken.encoderOff = true;
+            for (int loop = 0; loop < 300; loop++) {
+                loopOnce();
+                if (loop > 100) assertEquals(it.name(), goal, broken.truePosition() / unit, close);
+            }
+            assertFalse("it still waits", robot.scheduler().isRunning(go));
+            String problem = it.problem();
+            assertTrue(problem, problem.startsWith(it.name() + "'s encoder does not count. Check its cable."));
+            assertEquals(1, robot.problems().size());
+            assertTrue(robot.problems().contains(problem));
+            finish(it.to(goal / 3));
+            loops(50);
+            assertEquals("on its way back", goal / 3, broken.truePosition() / unit, 1.5 * close);
+        }
+    }
+
+    /** With every move it knows less about where the lift is. At some point only the driver can see that, and an autonomous goes on. */
+    @Test
+    public void onlyTheStickMovesItWhenItIsLost() {
+        for (boolean tuned : new boolean[] {true, false}) {
+            build();
+            if (!tuned) {
+                hardware.saveCalibration(RobotCalibration.untuned());
+                connectUntuned();
+            }
+            lift.encoderOff = true;
+            int moves = movesUntilItIsLost();
+            assertTrue(moves + " moves", tuned ? moves > 2 && moves < 8 : moves < 2);
+            assertTrue("it no longer waits", finish(robot.lift.to(15)) < 0.02);
+            lift.moveTo(10 * INCH);
+            loops(50);
+            assertEquals("it stays there", 10, height(), 0.5);
+            double[] stick = {0.4};
+            robot.run(robot.lift.manual(() -> stick[0]));
+            loops(50);
+            assertTrue(height() > 12);
+            stick[0] = -0.4;
+            loops(100);
+            assertTrue(height() < 9);
+            stick[0] = 0;
+            loops(20);
+            double here = height();
+            loops(100);
+            assertEquals(here, height(), 0.3);
+        }
+    }
+
+    private int movesUntilItIsLost() {
+        int moves = 0;
+        while (robot.lift.problem() == null || !robot.lift.problem().contains("only the stick moves it")) {
+            assertTrue("it still believes that it knows", moves < 20);
+            finish(robot.lift.to(moves++ % 2 == 0 ? 20 : 4));
+            loops(20);
+        }
+        return moves;
+    }
+
+    /** What autonomous has lost, driver control doesn't know either. */
+    @Test
+    public void driverControlKnowsHowLostItIs() {
+        lift.encoderOff = true;
+        int all = movesUntilItIsLost();
+        build();
+        lift.encoderOff = true;
+        for (int i = 1; i < all; i++) {
+            finish(robot.lift.to(i % 2 == 1 ? 20 : 4));
+            loops(20);
+        }
+        nextProgram(1);
+        robot.resume(180);
+        int left = movesUntilItIsLost();
+        assertTrue(left + " more moves after " + all, left < 3 && all > 4);
+    }
+
+    /** It has missed some inches when it counts again. */
+    @Test
+    public void makesUpForWhatALooseCableMissed() {
+        robot.run(robot.lift.to(20));
+        while (height() < 6) loopOnce();
+        lift.encoderOff = true;
+        while (height() < 14) loopOnce();
+        lift.encoderOff = false;
+        loops(100);
+        assertEquals(20, height(), 0.8);
+        assertEquals(20, robot.lift.position(), 0.1);
+        assertEquals("lift's encoder did not count for a moment. Check its cable.", robot.lift.problem());
+        finish(robot.lift.to(5));
+        assertEquals(5, height(), 1);
+    }
+
+    /** The driver holds the stick when the cable comes off. */
+    @Test
+    public void theStickMovesItWithoutItsEncoder() {
+        double[] stick = {0.6};
+        robot.run(robot.lift.manual(() -> stick[0]));
+        while (height() < 6) loopOnce();
+        lift.encoderOff = true;
+        loops(25);
+        assertTrue(robot.lift.problem().startsWith("lift's encoder does not count."));
+        double before = height();
+        assertTrue(before > 9);
+        stick[0] = 0;
+        loops(30);
+        double here = height();
+        loops(100);
+        assertEquals("it stays there", here, height(), 0.5);
+        stick[0] = -0.5;
+        loops(40);
+        assertTrue(height() < here - 3);
+    }
+
+    /** An encoder that stands still because the mechanism does is all right. Small motors draw less, and their encoders count slower. */
+    @Test
+    public void doesNotBlameTheEncoderForAnObstacle() {
+        for (boolean small : new boolean[] {false, true}) {
+            build();
+            if (small) {
+                lift.freeSpeed = 600;
+                lift.stalledAmps = 4.4;
+                robot.close();
+                connectTuned();
+            }
+            lift.highestTicks = 10 * INCH;
+            finish(robot.lift.to(20));
+            assertTrue(robot.lift.isBlocked());
+            assertEquals(10, robot.lift.position(), 0.1);
+            finish(robot.lift.to(4));
+            robot.run(robot.lift.manual(() -> 1));
+            loops(300);
+            assertNull(robot.lift.problem());
+            assertEquals(10, robot.lift.position(), 0.1);
+        }
+    }
+
+    /** Then its encoder stands still as well, but nothing is wrong with that. */
+    @Test
+    public void saysWhenItsMotorGetsNoPower() {
+        for (boolean atInit : new boolean[] {true, false}) {
+            build();
+            lift.powerOff = arm.powerOff = turret.powerOff = atInit;
+            Command up = robot.lift.to(18);
+            robot.run(up);
+            robot.run(robot.arm.to(70));
+            robot.run(robot.turret.to(-90));
+            if (!atInit) {
+                loops(20);
+                lift.powerOff = arm.powerOff = turret.powerOff = true;
+            }
+            loops(250);
+            assertFalse("it still waits", robot.scheduler().isRunning(up));
+            for (PositionMotor each : new PositionMotor[] {robot.lift, robot.arm, robot.turret}) {
+                assertEquals(each.name() + "'s motor gets no power. Check its cable.", each.problem());
+            }
+            assertEquals(height(), robot.lift.position(), 0.1);
+            assertEquals(angle(), robot.arm.position(), 0.5);
+            assertEquals(turret.truePosition() / DEGREE, robot.turret.position(), 0.5);
+            // Somebody plugs them in again.
+            lift.powerOff = arm.powerOff = turret.powerOff = false;
+            finish(robot.lift.to(12));
+            finish(robot.arm.to(40));
+            finish(robot.turret.to(-30));
+            assertEquals(12, height(), 0.6);
+            assertEquals(40, angle(), 2.1);
+            assertEquals(-30, turret.truePosition() / DEGREE, 1.6);
+            assertNull(robot.lift.problem());
+            assertNull(robot.arm.problem());
+            assertNull(robot.turret.problem());
+        }
+    }
+
+    /** Then it would run away. So it turns the encoder around, and says what to change. */
+    @Test
+    public void turnsAnEncoderAroundThatCountsTheWrongWay() {
+        for (boolean tuned : new boolean[] {true, false}) {
+            build();
+            lift.countsBackward = true;
+            if (!tuned) {
+                hardware.saveCalibration(RobotCalibration.untuned());
+                connectUntuned();
+            }
+            finish(robot.lift.to(18));
+            loops(50);
+            assertEquals(18, height(), 0.5);
+            assertEquals(18, robot.lift.position(), 0.5);
+            String problem = robot.lift.problem();
+            assertTrue(problem, problem.contains(tuned ? "Tune Mechanisms" : "Write ticksPerUnit(-50.0) in Robot.java."));
+            finish(robot.lift.to(3));
+            loops(50);
+            assertEquals(3, height(), 0.5);
+            // The next program knows it from the start.
+            robot.close();
+            lift.moveTo(0);
+            robot = new Robot();
+            if (tuned) robot.connect(hardware);
+            else connectUntuned();
+            assertEquals(problem, robot.lift.problem());
+            robot.run(robot.lift.to(10));
+            loops(8);
+            assertTrue(robot.lift.position() + " in", robot.lift.position() >= 0);
+            loops(200);
+            assertEquals(10, height(), 0.5);
+            // And the one after that has the right number.
+            robot.close();
+            lift.moveTo(0);
+            robot = new Robot();
+            robot.lift.ticksPerUnit(-INCH).limits(0, TOP).gravity(0.14);
+            hardware.saveCalibration(RobotCalibration.untuned());
+            robot.connect(hardware);
+            assertNull(robot.lift.problem());
+            finish(robot.lift.to(10));
+            loops(50);
+            assertEquals(10, height(), 0.5);
+            assertNull(robot.lift.problem());
+        }
+    }
+
+    /** An arm falls, and a turret has nothing that pulls it to one side. */
+    @Test
+    public void turnsTheEncodersOfArmsAndTurretsAround() {
+        arm.countsBackward = turret.countsBackward = true;
+        robot.run(robot.arm.to(70));
+        robot.run(robot.turret.to(-60));
+        loops(300);
+        assertEquals(70, angle(), 2);
+        assertEquals(-60, turret.truePosition() / DEGREE, 2);
+        assertTrue(robot.arm.problem().startsWith("arm's encoder counts down when its motor pushes up"));
+        assertTrue(robot.turret.problem().startsWith("turret's encoder counts down"));
+    }
+
+    /** Nobody told it about the load. */
+    @Test
+    public void carriesALoad() {
+        double usual = finish(robot.lift.to(20));
+        finish(robot.lift.to(1));
+        lift.pull *= 2.5;
+        double loaded = finish(robot.lift.to(20));
+        assertEquals("seconds", usual, loaded, 0.15);
+        double lowest = 99;
+        for (int i = 0; i < 100; i++) {
+            loopOnce();
+            lowest = Math.min(lowest, height());
+        }
+        assertEquals("it sinks", 20, lowest, 0.55);
+        assertEquals(20, height(), 0.15);
+    }
+
+    /** Another robot leans on the arm. */
+    @Test
+    public void pushesBack() {
+        finish(robot.arm.to(60));
+        loops(50);
+        double usual = arm.pull;
+        for (double push : new double[] {0.25, -0.2}) {
+            arm.pull = usual + push;
+            double worst = 0;
+            for (int i = 0; i < 100; i++) {
+                loopOnce();
+                worst = Math.max(worst, Math.abs(angle() - 60));
+            }
+            assertTrue("pushed away by " + worst, worst < 6);
+            assertEquals(60, angle(), 1);
+            arm.pull = usual;
+            loops(100);
+            assertEquals("and let go", 60, angle(), 1);
+        }
+    }
+
+    /** No motor is that quick. The program was paused for a moment, for example, while somebody moved the lift. */
+    @Test
+    public void believesAnEncoderThatJumps() {
+        finish(robot.lift.to(4));
+        lift.moveTo(20 * INCH);
+        double lowest = 99;
+        for (int i = 0; i < 200; i++) {
+            loopOnce();
+            lowest = Math.min(lowest, height());
+        }
+        assertEquals("on its way back", 4, lowest, 0.5);
+        assertEquals(4, height(), 0.2);
+    }
+
+    /** Nobody has tuned it, but its numbers are written in Robot.java. */
+    @Test
+    public void keepsToTheSpeedThatIsWrittenInTheCode() {
+        hardware = new SimHardware(new SimConfig(), 1);
+        robot = new Robot();
+        robot.lift.ticksPerUnit(INCH).limits(0, TOP).speed(25, 200).gravity(0.12);
+        hardware.motor("lift");
+        lift = hardware.simMotor("lift");
+        lift.lowestTicks = 0;
+        lift.pull = 0.12;
+        robot.connect(hardware);
+        Command up = robot.lift.to(20);
+        double fastest = 0, began = hardware.sim.seconds();
+        robot.run(up);
+        while (robot.scheduler().isRunning(up) && hardware.sim.seconds() - began < 5) {
+            loopOnce();
+            fastest = Math.max(fastest, lift.trueSpeed() / INCH);
+        }
+        assertEquals("seconds", 20 / 25.0 + 25 / 200.0, hardware.sim.seconds() - began, 0.3);
+        assertEquals("inches per second", 25, fastest, 6);
+        assertEquals(20, height(), 0.5);
+    }
+
+    @Test
+    public void readsTuningFilesOfVersion12() {
+        build("tilt", "loss");
+        finish(robot.lift.to(15));
+        finish(robot.arm.to(70));
+        loops(60);
+        assertEquals(15, height(), 0.2);
+        assertEquals(70, angle(), 1);
+    }
+
+    /** The tuner of that version often found no delay at all, and thought that it could correct very firmly. */
+    @Test
+    public void doesNotShakeWithATuningFileOfVersion12() {
+        turret.delay = 0.03;
+        Map<String, Double> old = numbers(turret, DEGREE, "tilt", "loss");
+        old.put("delay", 0.0);
+        old.put("rate", 17.5);
+        hardware.saveCalibration(RobotCalibration.untuned().withMechanism("turret", old));
+        robot.close();
+        robot = new Robot();
+        robot.connect(hardware);
+        for (double goal : new double[] {90, -40, 20}) {
+            finish(robot.turret.to(goal));
+            for (int i = 0; i < 60; i++) {
+                loopOnce();
+                assertEquals(goal, turret.truePosition() / DEGREE, 2);
+            }
+        }
+    }
+
+    /** Then it stops at its goals, although nobody has tuned it. */
+    @Test
+    public void findsOutHowHeavyItIsWhileItMoves() {
+        for (double heavy : new double[] {0.05, 0.12, 0.3}) {
+            build();
+            lift.timeConstant = heavy;
+            hardware.saveCalibration(RobotCalibration.untuned());
+            connectUntuned();
+            String which = heavy + " s to get going";
+            for (double goal : new double[] {12, 3, 20}) finish(robot.lift.to(goal));
+            assertEquals(which, heavy, believes(), 0.3 * heavy);
+            // Somebody holds it for a moment. That doesn't make it heavier.
+            robot.run(robot.lift.to(4));
+            loops(35);
+            double low = lift.lowestTicks, high = lift.highestTicks;
+            lift.lowestTicks = lift.highestTicks = lift.truePosition();
+            loops(60);
+            lift.lowestTicks = low;
+            lift.highestTicks = high;
+            loops(200);
+            double learned = believes();
+            assertEquals(which + ", after somebody held it", heavy, learned, 0.4 * heavy);
+            finish(robot.lift.to(15));
+            for (int i = 0; i < 100; i++) {
+                assertEquals(which, 15, height(), 0.6);
+                loopOnce();
+            }
+            robot.close();
+            connectUntuned();
+            assertEquals("in the next program", learned, believes(), 0.1 * heavy);
+        }
+    }
+
+    private void connectUntuned() {
+        robot = new Robot();
+        robot.lift.ticksPerUnit(INCH).limits(0, TOP).gravity(0.14);
+        robot.connect(hardware);
+    }
+
+    /** How many seconds the lift needs to get going, as far as it knows. */
+    private double believes() {
+        return robot.lift.measured().get("kA") / robot.lift.measured().get("kV");
+    }
+
+    /** Teams try their programs in the simulator before they have a robot. */
+    @Test
+    public void theSimulatorFitsAnEncoderThatCountsDown() {
+        hardware = new SimHardware(new SimConfig(), 1);
+        robot = new Robot();
+        robot.lift.ticksPerUnit(-INCH).limits(0, TOP).gravity(0.12);
+        robot.connect(hardware);
+        hardware.matchMechanisms(robot);
+        lift = hardware.simMotor("lift");
+        finish(robot.lift.to(20));
+        loops(50);
+        assertEquals(20, height(), 0.3);
+        assertNull(robot.lift.problem());
+    }
+
+    // ---- The next program ----------------------------------------------------------------------------------
+
+    /** Ends the program that runs, and presses INIT on the next one some seconds later. */
+    private void nextProgram(double seconds) {
+        robot.close();
+        hardware.advance(seconds);
+        robot = new Robot();
+        robot.connect(hardware);
+    }
+
+    /** Between two programs the lift sinks, and somebody turns the turret. The hub counts all of that. */
+    @Test
+    public void driverControlKnowsWhereTheyAre() {
+        robot.run(robot.lift.to(18));
+        robot.run(robot.arm.to(80));
+        robot.run(robot.turret.to(-90));
+        loops(45); // autonomous is cut off on the way
+        double high = height();
+        nextProgram(4);
+        turret.moveTo(30 * DEGREE);
+        assertTrue("the lift did not sink", high - height() > 1);
+        robot.resume(180);
+        loops(3);
+        assertEquals(height(), robot.lift.position(), 0.05);
+        assertEquals(angle(), robot.arm.position(), 0.3);
+        assertEquals(30, robot.turret.position(), 0.3);
+        assertTrue(robot.problems().toString(), robot.problems().isEmpty());
+        robot.run(robot.lift.to(5));
+        robot.run(robot.turret.to(0));
+        loops(200);
+        assertEquals(5, height(), 0.1);
+        assertEquals(0, turret.truePosition() / DEGREE, 1.5);
+    }
+
+    /** People put everything where it starts, but sometimes they forget it. */
+    @Test
+    public void anAutonomousSaysWhenALiftIsStillUp() {
+        robot.run(robot.lift.to(18));
+        loops(200);
+        nextProgram(1);
+        loops(5);
+        assertEquals(0, robot.lift.position(), 0.5);
+        String problem = robot.lift.problem();
+        assertTrue(problem, problem.startsWith("lift seems to be at 1") && problem.contains("begins with it at 0.0"));
+        assertTrue(robot.problems().contains(problem));
+        lift.moveTo(0);
+        loops(5);
+        nextProgram(1);
+        assertNull(robot.lift.problem());
+        robot.run(robot.lift.to(10));
+        loops(200);
+        assertEquals(10, height(), 0.1);
+    }
+
+    /** After that nobody knows where the lift is, so it has to be where it starts. */
+    @Test
+    public void aHubThatWasWithoutPowerCountsFromZero() {
+        robot.run(robot.lift.to(18));
+        loops(200);
+        robot.close();
+        build();
+        robot.resume(180);
+        assertEquals(0, robot.lift.position(), 0.01);
+        assertNull(robot.lift.problem());
+    }
+}

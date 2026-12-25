@@ -32,22 +32,35 @@ public final class SimMotor implements MotorIO {
     /** Share of the motor's force that its gears, chains and bearings lose, whichever way it pushes. */
     public double gearLoss = 0.1;
 
+    /** Amps that it draws at 12 V when something blocks it. This is a goBILDA motor. */
+    public double stalledAmps = 9.2;
+
     /** Seconds before a new power takes effect. */
     public double delay = 0.012;
 
     /** True when the motor faces the way that makes positive power lower the ticks. */
     public boolean mountedBackward;
 
+    /** True while its encoder's cable is off. The hub then stays at the last number, and counts on from there once the cable is back. */
+    public boolean encoderOff;
+
+    /** True while its power cable is off. Then it neither pushes nor brakes. */
+    public boolean powerOff;
+
+    /** True when its encoder counts down while the motor turns up. */
+    public boolean countsBackward;
+
     private double ticksPerDegree, degreesAtZero;
     private SimMotor first = this; // on this shaft; its encoder is the one that counts
     private final List<SimMotor> helpers = new ArrayList<>(); // the other motors on this shaft
     private double asked, power, time, readAt, position, speed;
+    private double counted, countedAt; // by the hub, and where the shaft was then
     private final double[] sentPower = new double[64], sentAt = new double[64]; // on their way to the motor
     private int oldest, newest;
     private final double[] past = new double[100]; // positions over the last 50 ms
     private int pastSteps;
     private boolean reversed, brakes = true;
-    private double draws;
+    private double draws, amps;
 
     /** @param now the simulator's time */
     SimMotor(double now) {
@@ -110,7 +123,10 @@ public final class SimMotor implements MotorIO {
     @Override
     public double ticks() {
         readAt = time;
-        return Math.rint(first.position) * sign();
+        double now = Math.rint(first.position);
+        if (!encoderOff) counted += countsBackward ? countedAt - now : now - countedAt;
+        countedAt = now;
+        return counted * sign();
     }
 
     @Override
@@ -121,12 +137,19 @@ public final class SimMotor implements MotorIO {
     /** The hub counts the ticks of the last 50 ms. So its speed comes in steps of 20, and a little late. */
     @Override
     public double ticksPerSecond() {
-        return (Math.rint(first.position) - Math.rint(first.past[first.pastSteps % past.length])) * 20 * sign();
+        if (encoderOff) return 0;
+        double lately = Math.rint(first.position) - Math.rint(first.past[first.pastSteps % past.length]);
+        return lately * 20 * (countsBackward ? -sign() : sign());
     }
 
     @Override
     public double topTicksPerSecond() {
         return 0.85 * freeSpeed;
+    }
+
+    @Override
+    public double amps() {
+        return amps;
     }
 
     /** What it draws from the battery, together with the others on its shaft, as a share of what a stalled motor draws at 12 V. */
@@ -171,8 +194,9 @@ public final class SimMotor implements MotorIO {
         time += STEP;
         while (oldest < newest && time - sentAt[oldest % 64] >= delay) power = sentPower[oldest++ % 64];
         double given = power * volts / 12;
-        boolean coasts = given == 0 ? !brakes : given * back > 0 && Math.abs(given) < Math.abs(back);
+        boolean coasts = powerOff || (given == 0 ? !brakes : given * back > 0 && Math.abs(given) < Math.abs(back));
         double pushes = coasts ? 0 : given - back;
+        amps = stalledAmps * Math.abs(pushes);
         first.draws += Math.max(0, power * pushes);
         return pushes;
     }

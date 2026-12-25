@@ -8,7 +8,7 @@ final class FlywheelTuner {
     private final Flywheel m;
     private final TuningConsole c;
     private final String title;
-    private final MotorFit fit = new MotorFit(0.3);
+    private final MotorFit fit = new MotorFit(0.3, false);
 
     FlywheelTuner(Flywheel wheel, TuningConsole console) {
         m = wheel;
@@ -58,9 +58,11 @@ final class FlywheelTuner {
         String doing = "Spinning slowly";
         for (int i = 0; i < m.motorCount(); i++) {
             m.testOnly(i);
-            double before = m.turns();
-            spin(3, 1.0, false, doing);
-            double turned = m.turns() - before;
+            double before = m.turns(), turned = 0;
+            for (int volts = 3; volts <= 9 && Math.abs(turned) < 0.5; volts += 3) { // a heavy wheel needs more
+                spin(volts, 1, false, doing);
+                turned = m.turns() - before;
+            }
             if (Math.abs(turned) < 0.5) {
                 if (i > 0) continue; // it turns a wheel of its own, so the first encoder cannot see it
                 m.testVolts(0);
@@ -87,14 +89,15 @@ final class FlywheelTuner {
      */
     private void measure() {
         fit.newRun();
+        spin(0, 0.15, true, "Measuring how fast it speeds up"); // it says more when the recording begins before the push
         spin(6, 3, true, "Measuring how fast it speeds up");
         spin(12, 3, true, "Measuring its top speed");
         stop();
-        if (!fit.solve(false, 100) || fit.error > 1.5) {
+        if (!fit.solve(100, m.oneTick()) || fit.error > 0.1) {
             throw new TuningConsole.Problem("The measurements did not agree with each other. Check for a loose wheel or "
                     + "belt, charge the battery, and try again.");
         }
-        m.useModel(fit.kS, fit.kV, fit.kA, fit.delay);
+        m.useModel(fit);
     }
 
     private Map<String, Double> test() {

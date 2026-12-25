@@ -10,7 +10,7 @@ import java.util.Map;
 final class PositionMotorTuner {
     private final PositionMotor m;
     private final TuningConsole c;
-    private final MotorFit fit = new MotorFit(0.08);
+    private final MotorFit fit = new MotorFit(0.08, true);
     private final String title;
     private double low, high, range;
     private double lifted; // volts that just moved it in the last recording
@@ -44,7 +44,7 @@ final class PositionMotorTuner {
 
     private double mark(int step, int of, String instruction) {
         while (true) {
-            double now = m.rawTicks();
+            double now = m.ticks();
             TuningConsole.Keys k = c.loop(String.format(Locale.US, "%s, part 1: show it (%d of %d)", title, step, of), "",
                     instruction, "", "A: it is there now",
                     "Too stiff to move by hand? Push the left stick gently.",
@@ -52,7 +52,7 @@ final class PositionMotorTuner {
             m.testVolts(4 * k.stick);
             if (k.yes) {
                 m.testVolts(0);
-                return m.rawTicks();
+                return m.ticks();
             }
         }
     }
@@ -198,15 +198,21 @@ final class PositionMotorTuner {
         fit.newRun();
         while ((way > 0 ? fraction() < end : fraction() > end) && c.seconds() - began < 6) {
             m.testVolts(way * Math.min(11, startVolts + voltsPerSecond * (c.seconds() - began)));
-            status(doing); // this reads the encoder and then sends those volts
-            if (m.speed() > 0 ? fraction() > 0.97 : m.speed() < 0 && fraction() < 0.03) fit.newRun(); // it may hit its end
-            else m.record(fit);
+            write(doing);
             if (way * (m.position() - from) < 0) from = m.position();
             if (lifted == 0 && way * (m.position() - from) > 0.01 * range) lifted = m.testedVolts();
         }
         m.testVolts(0);
-        double until = c.seconds() + 0.25;
-        while (c.seconds() < until) status(doing);
+        double until = c.seconds() + 0.25; // how it brakes says how quickly the motor reacts
+        while (c.seconds() < until) write(doing);
+    }
+
+    /** One loop: reads the encoder, then sends the volts, and writes both down. */
+    private void write(String doing) {
+        status(doing);
+        boolean atEnd = m.speed() >= 0 && fraction() > 0.97 || m.speed() <= 0 && fraction() < 0.03;
+        if (atEnd) fit.newRun(); // that may hold it up, or stop it
+        else m.record(fit);
     }
 
     /** Brings it down from the top before anything is known about it. It is braked when it gets fast. */
@@ -232,10 +238,10 @@ final class PositionMotorTuner {
         // Let a load down slowly, starting from the volts that hold it. It would only drop with less than none.
         double held = gravity ? lifted * Math.max(-1, Math.min(1, m.gravityShape(m.position()) / Math.max(0.2, level))) : 0;
         if (first > 0 || gravity) record(-1, -held, 3, doing);
-        if (!fit.solve(gravity, 0.02 * range)) {
+        if (!fit.solve(0.02 * range, m.oneTick())) {
             throw new TuningConsole.Problem("It hardly moved. Check that it can move freely between its two ends.");
         }
-        m.useModel(fit.kS, gravity ? fit.kG : 0, fit.kV, fit.kA, fit.delay);
+        m.useModel(fit);
         for (double push : new double[] {4, 7}) {
             for (int way : new int[] {first, -first}) {
                 goGently(way > 0 ? 0.15 : 0.85);
@@ -243,11 +249,11 @@ final class PositionMotorTuner {
                 record(way, hold + push, 0, "Measuring how fast it speeds up");
             }
         }
-        if (!fit.solve(gravity, 0.03 * range) || fit.error > 2) {
+        if (!fit.solve(0.03 * range, m.oneTick()) || fit.error > 0.1) {
             throw new TuningConsole.Problem("The measurements did not agree with each other. Check for a loose belt, chain "
                     + "or set screw, charge the battery, and try again.");
         }
-        m.useModel(fit.kS, gravity ? fit.kG : 0, fit.kV, fit.kA, fit.delay);
+        m.useModel(fit);
     }
 
     /** Drives slowly to a place in its range, before the final numbers are known. */
@@ -262,22 +268,25 @@ final class PositionMotorTuner {
         }
     }
 
+    /** Nearly as quick as the motor can be. But where speeding up harder or going faster would hardly save time, it stays gentle. */
     private void chooseSpeeds() {
-        double volts = 11.5 - fit.kS - Math.abs(fit.kG);
-        double free = volts / fit.kV;
-        double move = 0.6 * range, best = Double.MAX_VALUE, speed = 0.5 * free, accel = free;
-        for (double share = 0.2; share <= 0.9; share += 0.05) {
-            double v = share * free, a = 0.85 * (volts - fit.kV * v) / fit.kA;
-            double time = v * v / a >= move ? 2 * Math.sqrt(move / a) : move / v + v / a;
-            if (time < best) {
-                best = time;
-                speed = v;
-                accel = a;
-            }
-        }
-        // Reaching top speed in under a tenth of a second only shakes the robot.
-        m.useLimits(speed, Math.min(accel, speed / 0.1));
-        m.useStiffness(Math.min(18, 0.45 / (0.02 + fit.delay)));
+        double most = m.fastest();
+        double speed = 0.95 * most, best = seconds(speed, 0.6), share = 0.1;
+        while (seconds(speed, share) > 1.04 * best) share += 0.05;
+        best = seconds(speed, share);
+        while (seconds(0.9 * speed, share) < 1.02 * best) speed *= 0.9;
+        m.useLimits(speed, acceleration(speed, share));
+        m.useStiffness(PositionMotor.rateFor(fit.delay));
+    }
+
+    /** @param share of what the motor could do from a standstill */
+    private double acceleration(double speed, double share) {
+        return Math.min(share * m.fastest() * fit.kV / fit.kA, speed / 0.1); // reaching top speed any sooner only shakes the robot
+    }
+
+    /** How long a move over most of its range takes. */
+    private double seconds(double speed, double share) {
+        return m.secondsFor(low + 0.2 * range, low + 0.8 * range, speed, acceleration(speed, share));
     }
 
     // ---- The test -------------------------------------------------------------------------------------------
@@ -292,8 +301,9 @@ final class PositionMotorTuner {
                 double goal = low + place * range, from = m.position(), way = Math.signum(goal - from);
                 m.aim(goal);
                 double began = c.seconds(), arrived = -1, lastSpeed = 0;
+                double enough = Math.max(4, 2 * m.secondsFor(from, goal, m.topSpeed(), m.acceleration()) + 1);
                 int turns = 0;
-                while (c.seconds() - began < 4) {
+                while (c.seconds() - began < enough) {
                     status("Testing");
                     overshoot = Math.max(overshoot, way * (m.position() - goal));
                     if (Math.abs(m.position() - goal) > m.closeEnough()) arrived = -1;

@@ -175,12 +175,6 @@ public final class Drive {
         return clock.seconds() - refusedAt < 0.3;
     }
 
-    /** Why a command that should drive somewhere has not done so, in a word or two for the log, or null. */
-    String failure(Command command) {
-        if (!(command instanceof DriveCommand)) return null;
-        return hasRefused() ? "refused" : follower.gaveUp() ? "gave up" : null;
-    }
-
     /** The pose filter, for telemetry. */
     public PoseEstimator localization() {
         return estimator;
@@ -345,6 +339,11 @@ public final class Drive {
         @Override
         protected void end(boolean interrupted) {
             if (interrupted) release();
+        }
+
+        @Override
+        protected String failure() {
+            return hasRefused() ? "refused" : follower.gaveUp() ? "gave up" : null;
         }
     }
 

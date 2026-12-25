@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import java.util.function.DoubleSupplier;
 import org.junit.Test;
 
@@ -20,6 +21,7 @@ public class DriveWheelOdometryTest {
         final boolean[] unplugged = new boolean[4];
         final double[] ticks = new double[4];
         final Odometry odometry;
+        final StandIn standIn; // beside an odometry that is never wrong
         double now, heading, creeps, crept;
         Pose place = Pose.ZERO;
 
@@ -34,6 +36,20 @@ public class DriveWheelOdometryTest {
             DriveWheelOdometry counted = new DriveWheelOdometry(encoders, () -> heading + crept, pods, () -> now);
             odometry = new SteadyGyro(new SafeOdometry(counted, () -> now), pods, () -> now);
             odometry.update();
+            standIn = new StandIn(new Odometry() {
+                @Override
+                public void update() {}
+
+                @Override
+                public Pose pose() {
+                    return place;
+                }
+
+                @Override
+                public Twist velocity() {
+                    return Twist.ZERO;
+                }
+            }, encoders, () -> heading, pods, 0, 0, () -> now);
         }
 
         /** Speeds in inches and degrees per second. */
@@ -47,6 +63,7 @@ public class DriveWheelOdometryTest {
                 crept += Math.toRadians(creeps) * LOOP;
                 now += LOOP;
                 odometry.update();
+                standIn.update();
             }
         }
 
@@ -102,6 +119,28 @@ public class DriveWheelOdometryTest {
             robot.drive(30, 0, 0, 3);
             robot.drive(0, 0, 0, 1);
             assertEquals(creeps + " degrees per second", 0, robot.headingOff(), 0.4);
+        }
+    }
+
+    /** While it stands, one wheel may turn by a tick and another one not at all. No cable is to blame for that. */
+    @Test
+    public void saysWhichEncoderDoesNotCount() {
+        for (int i = 0; i < 4; i++) {
+            Rolling robot = new Rolling();
+            robot.drive(20, 7, 50, 1);
+            for (int k = 0; k < 40; k++) {
+                robot.drive(0.003, 0.002 * (i - 1), 0.001 * k, 2.1);
+                assertNull(robot.standIn.encoderProblem());
+            }
+            robot.unplugged[i] = true;
+            robot.drive(20, 0, 0, 1);
+            String name = DriveWheelOdometry.NAMES[i];
+            assertEquals("The encoder of the " + name + " drive motor does not count. Check its cable.", robot.standIn.encoderProblem());
+            robot.drive(0, 0, 0, 5);
+            assertNotNull("it forgot that when it stood still", robot.standIn.encoderProblem());
+            robot.unplugged[i] = false;
+            robot.drive(20, 0, 0, 1);
+            assertNull(robot.standIn.encoderProblem());
         }
     }
 

@@ -74,6 +74,11 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 |---|---|
 | NOT SET UP | Run **Lodestar 5: Tune Mechanisms**. It will not move until then. |
 | The encoder did not count | The encoder cable must be in the port of the first motor you list. |
+| lift's encoder does not count | Check its thin cable at both ends. Until then the lift goes by what it knows about its motor. [What that means](mechanisms.md#when-a-cable-comes-off) |
+| lift's motor gets no power | Check its power cable, the thick one, at both ends. |
+| lift's encoder counts down when its motor pushes up | Lodestar has turned it around, so the lift works. Do what the message says, and the sentence is gone. |
+| lift seems to be at 17.8, but this program begins with it at 0.0 | It is still up from the last run. Put it where it starts, then press INIT again. |
+| lift moves a little and gives up | Something blocks it. When nothing does, its motor is too weak for what it carries. |
 | The measurements did not agree with each other | A loose belt, chain or set screw. |
 | A lift is off after someone moved it by hand before INIT | Start it with `lift.homeAgainstStop(-0.3, 0)`. |
 | It shakes | Run **Lodestar 5: Tune Mechanisms**. If it still shakes, lower **Stiffness** on the dashboard. |

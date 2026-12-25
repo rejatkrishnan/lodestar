@@ -554,7 +554,7 @@ public class RunCheckTest {
             void atInit() {
                 hardware.simMotor("launcher").friction = 3;
             }
-        }, "BAD 0 launcher got 100% power and hardly turned. Check both ends of its motor's cable");
+        }, "BAD 0 launcher got ...% power and hardly turned. Check both ends of its motor's cable");
         says(new Run() {
             @Override
             void atInit() {
@@ -562,16 +562,13 @@ public class RunCheckTest {
             }
         }, "LOOK 0 launcher did not get to 3000 RPM in ... s. The closest was 2... Its motor already gave all it has.");
         says(new Run() {
-            {
-                limit = 9;
-            }
-
             @Override
             void atInit() {
                 hardware.simMotor("arm").highestTicks = 30 * 5.98;
             }
         }, "BAD 4.4 arm pushed with ...% of its power and did not move, at 29.9 of 70.0 degrees. Something blocks it",
-                "NOTE 4.1 The program was stopped after 9.0 s, before it was done. This was not finished: arm to 70.0.");
+                "LOOK * \"wait until\" ended after 1.0 s only because its time was up. What it waited for did not happen in time."
+                + " arm was at 29.9 then, and its goal was 70.0 degrees.");
     }
 
     @Test
@@ -579,9 +576,26 @@ public class RunCheckTest {
         says(new Run() {
             @Override
             void atInit() {
-                robot.arm.stiffness(0.3);
+                robot.arm.stiffness(2);
             }
-        }, "BAD 4.2 arm shook for ... s: its motor went back and forth about 7 times a second. Run \"Lodestar 5: Tune");
+        }, "BAD 4.2 arm shook for ... s: its motor went back and forth about 1... times a second. Run \"Lodestar 5: Tune");
+    }
+
+    /** To slow down gently, a motor brakes in one loop and coasts in the next. The hubs cannot brake it a little. */
+    @Test
+    public void doesNotTakeGentleBrakingForShaking() {
+        for (String other : new String[] {"0", "-0.2"}) {
+            String[] lines = new Run().log(4).split("\n");
+            int power = Arrays.asList(lines[0].split(",")).indexOf("arm power"), end = lines.length - 20;
+            for (int i = end - 60; i < end; i++) {
+                String[] row = lines[i].split(",", -1);
+                row[power] = i % 3 == 0 ? other : "0.7";
+                lines[i] = String.join(",", row);
+            }
+            RunReport report = new RunReport(new RunTable(String.join("\n", lines)), GAME);
+            if (other.equals("0")) says(report);
+            else says(report, "BAD * arm shook for ... s: its motor went back and forth");
+        }
     }
 
     // ---- Logs of older versions --------------------------------------------------------------------------

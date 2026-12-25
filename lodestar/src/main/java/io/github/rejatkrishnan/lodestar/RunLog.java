@@ -173,8 +173,8 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     }
 
     @Override
-    public void ended(Command command, boolean group, Scheduler.Ending how) {
-        String lane = lane(command, group), name = command.name(), failure = drive.failure(command);
+    public void ended(Command command, boolean group, Scheduler.Ending how, String failure) {
+        String lane = lane(command, group), name = command.name();
         String verb = how == Scheduler.Ending.OUT_OF_TIME ? "time up" : how == Scheduler.Ending.STOPPED ? "stopped"
                 : failure != null ? failure : "done";
         Note begun = recent(lane, name, "begin", 0);

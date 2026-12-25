@@ -697,11 +697,12 @@ final class RunCheck {
             for (RunReport.Span s : each.getValue()) {
                 places.add(new int[] {s.from, s.to});
                 longest = Math.max(longest, time[s.to] - time[s.from]);
+                int then = Math.max(s.from, s.to - 1); // in its last row the next command may have begun
                 for (RunTable.Part p : table.parts) {
-                    if (p.ready == null || p.ready[s.to] == 1 || Float.isNaN(p.goal[s.to]) || p.goal[s.to] == 0) continue;
+                    if (p.ready == null || p.ready[then] == 1 || Float.isNaN(p.goal[then]) || p.goal[then] == 0) continue;
                     if (also.indexOf(p.name + " was") >= 0) continue;
-                    also.append(say(" %s was at %s then, and its goal was %s.", p.name, plain(p.value[s.to]),
-                            plain(p.goal[s.to]) + unit(p)));
+                    also.append(say(" %s was at %s then, and its goal was %s.", p.name, plain(p.value[then]),
+                            plain(p.goal[then]) + unit(p)));
                 }
             }
             String what = "\"" + each.getKey() + "\" ended " + (places.size() == 1 ? say("after %.1f s", longest)
@@ -753,8 +754,9 @@ final class RunCheck {
         int first = start, latest = start, count = 0, peak = start;
         boolean up = true;
         for (int i = start; i <= last; i++) {
-            if (up ? p.power[i] >= p.power[peak] : p.power[i] <= p.power[peak]) peak = i;
-            boolean turned = Math.abs(p.power[i] - p.power[peak]) > SWINGS_POWER && !Float.isNaN(p.goal[i]);
+            boolean brakes = p.power[i] == 0; // to slow down gently, a motor brakes and coasts in turns
+            if (!brakes && (up ? p.power[i] >= p.power[peak] : p.power[i] <= p.power[peak])) peak = i;
+            boolean turned = !brakes && Math.abs(p.power[i] - p.power[peak]) > SWINGS_POWER && !Float.isNaN(p.goal[i]);
             if (turned) {
                 if (count == 0) first = peak;
                 latest = peak;

@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.sim.SimMotor;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.DoubleSupplier;
@@ -31,6 +32,33 @@ import java.util.function.DoubleSupplier;
  * }</pre>
  */
 public final class Flywheel extends Mechanism {
+    /** Any power the other way brakes it as hard as the hub can. */
+    private static final double BRAKES = 0.02;
+
+    /** How quickly it makes up for small errors, which may be none at all: by e times in so many parts of a second. */
+    private static final double CALM = 14;
+
+    /** Seconds that it has to stay close to its target before it is ready. */
+    private static final double SETTLES = 0.03;
+
+    /** Seconds between two readings of the encoder, close to its target and otherwise. */
+    private static final double OFTEN = 0.01, SELDOM = 0.02;
+
+    /** Seconds without a single tick after which nobody can say that it turns. */
+    private static final double STANDS = 0.1;
+
+    /** So many ticks, and so much of a turn, are no accident any more. */
+    private static final double TICKS = 8, TURN = 0.25;
+
+    /** Amps that a motor draws at 12 V when something blocks it. All motors for launchers are close to that. */
+    private static final double STALLED = 9;
+
+    /** Volts more than a wheel makes by itself. They bring any wheel forward, or draw at least 2 amps. */
+    private static final double HARD = 3;
+
+    /** After so many seconds against something that blocks it, only this many volts lean on it. More would burn the motor. */
+    private static final double GIVES_UP = 3, LEANS = 3;
+
     private final String[] names;
     private boolean reversed;
     private boolean[] opposed;
@@ -40,23 +68,29 @@ public final class Flywheel extends Mechanism {
 
     private Devices devices;
     private MotorIO[] motors = new MotorIO[0];
-    private double target, rpm, readySince = -1;
-    private double power, battery = 12;
+    private double target, lastTarget, rpm;
+    private double power, battery = 12, steadySince;
+    private double time, loopTime = 0.01; // now, and how long a loop takes on average
+    private int loops;
 
-    // volts = kS + kV rpm + kA (rpm per second)
-    private double kS, kV, kA;
-    private double delay = 0.012; // seconds until a new power reaches the motor
     private boolean modelled;
-    private double trim, angle, lastTicks;
-    private double time, readAt; // the model has come this far, and the encoder was read then
-    private double loopTime = 0.01; // on average
-    private final double[] sentAt = new double[16], sentPower = new double[16];
-    private int sent;
-    private int oddSide; // the last reading was well above (1) or below (-1) what the model expected
-    private double usual; // the speed over the last moment
-    private double startedAt = -1, ticksThen, voltSeconds; // when it began to speed up from rest, for its weight
-    private final MotorDriver driver = new MotorDriver(true);
-    private boolean slowing;
+    private final MotorModel motor = new MotorModel(); // in RPM, so its place is counted in turns times 60
+    private final WheelObserver wheel = new WheelObserver(motor);
+    private double lastTicks, readAt;
+    private double countedTicks, countedAt; // when the encoder has counted last
+    private double restTicks; // where it stood still last
+    private boolean hasTurned; // since then
+    private double latest, earlier; // how fast it was by the last two readings that have counted
+    private double pushedSince; // in vain
+    private boolean silent, wasSilent; // the encoder does not count, although the wheel turns
+    private boolean noPower; // the motor's own cable is off
+    private double nothingAt; // when the motor drew nothing, although it was pushed
+    private double askedAt; // when it asked for the current last, to see whether the motor has power
+    private double hardSince, hasBeen; // since when it is pushed hard, and how fast it has been since then
+    private int again; // readings in a row in which it did count after that
+    private double turnedAround; // what the code or the tuning says about the ticks in a turn, if the encoder counts the other way
+    private boolean ready, slowing;
+    private double closeSince = -1; // when it came close enough to its target
     private final boolean[] powerFlipped;
 
     private boolean tuningNow;
@@ -77,7 +111,7 @@ public final class Flywheel extends Mechanism {
         return this;
     }
 
-    /** Encoder ticks in one turn of the output shaft. The default is 28, a motor with no gearbox. */
+    /** Encoder ticks in one turn of the output shaft, negative if it counts down. The default is 28, a motor with no gearbox. */
     public Flywheel ticksPerTurn(double value) {
         ticksPerTurn = value;
         return this;
@@ -116,10 +150,10 @@ public final class Flywheel extends Mechanism {
             powerFlipped[i] = flip != null && flip > 0;
         }
         maxRpm = t.get("maxRpm");
-        kS = t.get("kS");
-        kV = t.get("kV");
-        kA = t.get("kA");
-        if (t.containsKey("delay")) delay = t.get("delay"); // older files don't have it
+        motor.kS = t.get("kS");
+        motor.kV = t.get("kV");
+        motor.kA = t.get("kA");
+        motor.delay = t.containsKey("delay") ? t.get("delay") : 0.012; // older files don't have it
         modelled = true;
     }
 
@@ -138,18 +172,26 @@ public final class Flywheel extends Mechanism {
             motors[i].setBrake(false);
         }
         if (!modelled) {
-            kS = 0.3;
-            kV = 11.7 / maxRpm;
-            kA = 0.4 * kV;
+            motor.kS = 0.3;
+            motor.kV = 11.7 / maxRpm;
+            motor.kA = 0.4 * motor.kV;
+            motor.delay = 0.015;
         }
-        target = power = 0;
-        trim = rpm = 0;
-        sent = 0;
-        angle = lastTicks = motors[0].ticks();
-        time = readAt = motors[0].readAt();
-        startedAt = -1;
-        usual = oddSide = 0;
-        readySince = -1;
+        target = power = rpm = 0;
+        ready = slowing = false;
+        closeSince = -1;
+        time = from.clock().seconds();
+        startsCounting();
+    }
+
+    private void startsCounting() {
+        lastTicks = countedTicks = restTicks = motors[0].ticks();
+        readAt = pushedSince = motors[0].readAt();
+        countedAt = -1e9;
+        hasTurned = silent = noPower = false;
+        latest = earlier = 0;
+        nothingAt = -1e9;
+        wheel.begin(readAt, turns() * 60, modelled);
     }
 
     /** Sets the speed and finishes at once. The wheel keeps spinning. */
@@ -157,18 +199,43 @@ public final class Flywheel extends Mechanism {
         return command("spin", () -> target = atRpm);
     }
 
-    /** Sets the speed and finishes when the wheel has reached it. The wheel keeps spinning. */
+    /**
+     * Sets the speed and finishes when the wheel has reached it. The wheel keeps spinning.
+     *
+     * <p>If it does not get any closer for 2 seconds, because something blocks it or the battery is too weak, the command ends anyway, so
+     * that an autonomous goes on.
+     */
     public Command spinUp(double atRpm) {
         return new Command() {
+            private double closest, closerAt;
+
             @Override
             protected void start() {
                 target = atRpm;
-                readySince = -1;
+                ready = false;
+                closeSince = -1;
+                closest = Double.MAX_VALUE;
+                closerAt = time;
+            }
+
+            @Override
+            protected void run() {
+                if (noPower) return;
+                double off = Math.abs(target - rpm);
+                if (off > closest + 5 * tolerance) closest = off; // something has slowed it down, so it begins again
+                if (off > closest - tolerance) return;
+                closest = off;
+                closerAt = time;
             }
 
             @Override
             protected boolean isDone() {
-                return ready();
+                return ready() || time - closerAt > 2 || elapsed() > 10;
+            }
+
+            @Override
+            protected String failure() {
+                return ready() ? null : "gave up";
             }
         }.needs(this).named(name() + " spin up");
     }
@@ -208,7 +275,7 @@ public final class Flywheel extends Mechanism {
 
     /** True when the wheel has been at its target speed for a moment. */
     public boolean ready() {
-        return target > 0 && readySince >= 0 && time - readySince >= 0.05;
+        return ready;
     }
 
     public double rpm() {
@@ -224,152 +291,199 @@ public final class Flywheel extends Mechanism {
         if (motors.length == 0) return;
         battery = Math.max(8, devices.voltage());
         double now = devices.clock().seconds();
-        loopTime += 0.05 * (Math.min(now - time, 0.1) - loopTime);
-        measure(now);
-        if (tuningNow) {
+        loopTime = Math.max(0.002, loopTime + Math.max(0.05, 1.0 / ++loops) * (Math.min(now - time, 0.1) - loopTime));
+        time = now;
+        if (tuningNow) { // nothing is known about it yet
+            read();
+            rpm = motors[0].ticksPerSecond() / ticksPerTurn * 60;
             send(testVolts / battery);
             return;
         }
+        if (Math.abs(target - lastTarget) > tolerance) pushedSince = time; // another try
+        lastTarget = target;
+        if (noPower) {
+            waitForPower();
+            return;
+        }
+        measure();
+        watchPower();
+        judge();
         if (target <= 0) {
-            readySince = -1;
+            slowing = false;
             send(0);
             return;
         }
-        double error = target - rpm;
-        if (Math.abs(error) <= tolerance) {
-            if (readySince < 0) readySince = time;
-        } else {
-            readySince = -1;
-        }
-        // This power works for a whole loop. So push as hard as makes the error shrink by the right share until the next one.
-        double settling = kA / kV, faded = Math.exp(-loopTime / settling);
-        double firmness = kV * (faded - Math.exp(-Math.max(4 / settling, 14) * loopTime)) / (1 - faded);
-        // Learn what the model misses, such as a warm motor. While the speed still changes there is nothing to learn from.
-        usual += (rpm - usual) * (1 - Math.exp(-dt / 0.15));
-        boolean calm = Math.abs(rpm - usual) < 0.006 * target && Math.abs(error) < 0.1 * target;
-        if (calm && power < 0.98 && !coasts()) {
-            trim = Math.max(-2, Math.min(2, trim + (firmness + kV) * error * Math.min(dt, 0.05)));
-        }
-        double soon = rpmAt(time + delay);
-        double volts = Math.max(1e-3, kS + kV * target + trim + firmness * (target - soon));
-        // Brake only on the way down to a lower speed. Close to the target, friction is enough.
-        slowing = soon - target > (slowing ? tolerance / 3 : tolerance);
-        if (!modelled && power == 0 && Math.abs(rpm) < 60) {
-            startedAt = time;
-            ticksThen = lastTicks;
-            voltSeconds = 0;
-        }
-        send(slowing ? driver.power(volts, kV * soon, battery) : volts / battery);
-    }
-
-    private boolean coasts() {
-        return coasts(power);
-    }
-
-    /** With less power than the turning motor makes by itself, the hub lets it coast. */
-    private boolean coasts(double at) {
-        double given = at * battery, back = kV * rpm;
-        return given == 0 || given * back > 0 && Math.abs(given) < Math.abs(back);
-    }
-
-    /** The speed it will have at this moment. */
-    private double rpmAt(double moment) {
-        double nowTime = time, nowAngle = angle, nowRpm = rpm, nowVoltSeconds = voltSeconds;
-        follow(moment);
-        double then = rpm;
-        time = nowTime;
-        angle = nowAngle;
-        rpm = nowRpm;
-        voltSeconds = nowVoltSeconds;
-        return then;
-    }
-
-    /** Follows the model until this moment, however long that is, with the power that reaches the motor on the way. */
-    private void follow(double until) {
-        double perTurn = ticksPerTurn / 60;
-        int next = Math.max(0, sent - sentAt.length + 1);
-        while (next < sent && sentAt[next % sentAt.length] + delay <= time) next++;
-        while (time < until) {
-            double end = next < sent ? Math.min(until, sentAt[next % sentAt.length] + delay) : until, dt = end - time;
-            double given = next > 0 ? sentPower[(next - 1) % sentAt.length] : 0;
-            double against = (Math.abs(rpm) > 1 ? kS * Math.signum(rpm) : 0) + trim, average, after;
-            if (coasts(given)) { // only friction slows it down
-                after = rpm - Math.signum(rpm) * Math.min(Math.abs(rpm), Math.max(0, against * Math.signum(rpm)) / kA * dt);
-                average = (rpm + after) / 2;
-            } else {
-                double lasting = (given * battery - against) / kV, settling = kA / kV, faded = Math.exp(-dt / settling);
-                after = lasting + (rpm - lasting) * faded;
-                average = lasting + (rpm - lasting) * settling / dt * (1 - faded);
-            }
-            rpm = after;
-            angle += average * perTurn * dt;
-            voltSeconds += given * battery * dt;
-            time = end;
-            next++;
-        }
-    }
-
-    /**
-     * Works out the speed. The hub's own speed only comes in steps of about 40 RPM, so this follows the
-     * encoder's position with a motor model, which is smooth and has no delay.
-     */
-    private void measure(double now) {
-        double perTurn = ticksPerTurn / 60, dt = now - time;
-        if (dt <= 0) return;
-        if (tuningNow) { // nothing is known about it yet
-            angle += rpm * perTurn * dt;
-            time = now;
-        } else {
-            follow(now);
-        }
-        // Reading an encoder can take half of a loop, and the model is good enough for a few loops.
-        if (!tuningNow && time - readAt < (target > 0 || Math.abs(rpm) > 60 ? 0.02 : 0.1)) return;
-        double ticks = motors[0].ticks(), read = motors[0].readAt();
-        if (!motors[0].readOnTime()) return; // a millisecond is more than a tick, so rather ask again in the next loop
-        double missed = ticks - angle - rpm * perTurn * (read - time);
-        double rate = tuningNow ? 40 : 25;
-        if (!tuningNow) {
-            // One odd reading is mostly a hub that took long to answer. Two in a row are real: after a launch, follow quickly.
-            double most = 1 + 0.001 * Math.abs(rpm) * perTurn;
-            int side = missed > most ? 1 : missed < -most ? -1 : 0;
-            if (side == 0 || oddSide == 0) missed = Math.max(-most, Math.min(most, missed));
-            else if (side < 0 && oddSide < 0) rate = 80;
-            oddSide = side;
-        }
-        double since = read - readAt, k = 1 - Math.exp(-2 * rate * since);
-        angle += k * missed;
-        rpm += Math.min(rate / 2 * k, 1 / since) * missed / perTurn; // it has been wrong since the last reading at most
-        lastTicks = ticks;
-        readAt = read;
-        if (startedAt >= 0) weigh();
-    }
-
-    /**
-     * How a wheel speeds up from rest shows how heavy it is. So it works well even when nobody has tuned it. What the volts
-     * did not spend on friction and speed went into speeding it up. Added up over time, that is kA times rpm.
-     */
-    private void weigh() {
-        if (Math.abs(lastTicks - ticksThen) < 2) { // it does not turn yet, or something blocks it
-            startedAt = readAt;
-            voltSeconds = power * battery * (time - readAt);
+        double soon = wheel.speedAt(time + motor.delay), wrong = target - soon;
+        double settling = motor.kA / motor.kV, stays = Math.exp(-loopTime / settling); // the share of its speed after a loop without power
+        // Brake only on the way down to a lower speed, and not if one loop of that takes away too much. Otherwise friction is enough.
+        double bite = (soon + motor.kS / motor.kV) * (1 - stays);
+        slowing = -wrong > Math.max(slowing ? tolerance / 3 : tolerance, 0.7 * bite);
+        if (slowing) {
+            send(-BRAKES);
             return;
         }
-        double speed = motors[0].ticksPerSecond() / ticksPerTurn * 60;
-        if (speed > 800 && !coasts()) {
-            double late = time - readAt + 0.025, seconds = time - startedAt - late; // that speed is an average over 50 ms
-            double turned = (lastTicks - ticksThen) / ticksPerTurn - speed / 60 * 0.025;
-            double weight = (voltSeconds - power * battery * late - kS * seconds - kV * 60 * turned) / speed;
-            kA = Math.max(0.1 * kV, Math.min(3 * kV, weight));
+        // Volts for each RPM: so many bring it to its target within one loop, and so many without a hurry.
+        double quick = motor.kV * stays / (1 - stays), calm = motor.kV * (stays - Math.exp(-CALM * loopTime)) / (1 - stays);
+        double doubt = 2 * wheel.doubt(), sure = wrong * wrong / (wrong * wrong + doubt * doubt);
+        double volts = motor.kS + wheel.load + motor.kV * target + (calm + (quick - calm) * sure) * wrong;
+        if (isBlocked()) volts = Math.min(volts, LEANS);
+        send(Math.max(1e-3, volts / battery));
+    }
+
+    /** A wheel that gets slower and slower while its motor pushes hard? Then the motor's cable may have come off. */
+    private void watchPower() {
+        boolean counts = !silent && readAt - countedAt < STANDS;
+        if (!counts || power * battery - motor.kV * motor.speed < HARD) hardSince = time;
+        if (time - hardSince < motor.delay + 0.05 || motor.speed > hasBeen) hasBeen = motor.speed; // until that shows for sure
+        if (hasBeen - motor.speed <= 0.1 * Math.abs(hasBeen) || time - askedAt < 0.05) return;
+        askedAt = time;
+        if (motors[0].amps() < 0.2) drewNothing();
+    }
+
+    /** When it says that twice in a row, it is sure that the motor gets no power. */
+    private void drewNothing() {
+        noPower = time - nothingAt < 0.2;
+        nothingAt = time;
+    }
+
+    /** The motor does nothing. All that can be done is to look now and then whether that is still so. */
+    private void waitForPower() {
+        read();
+        rpm = motors[0].ticksPerSecond() / ticksPerTurn * 60;
+        ready = false;
+        if (power > 0.3 && time - askedAt > 0.25) {
+            askedAt = time;
+            if (motors[0].amps() > 0.2) startsCounting();
         }
-        if (speed > 0.9 * target || coasts()) startedAt = -1; // it has arrived
+        send(target <= 0 ? 0 : (motor.kS + motor.kV * target) / battery);
+    }
+
+    /** Works out whether it is ready, and sticks to that as long as nothing really changes. */
+    private void judge() {
+        rpm = silent || readAt - countedAt < STANDS ? wheel.speedAt(time) : 0;
+        double off = Math.abs(target - rpm);
+        boolean settled = time - wheel.changed > 0.05 || wheel.doubt() < tolerance / 2;
+        if (target <= 0 || !settled || off > tolerance + (ready ? 2 * wheel.doubt() : 0)) {
+            ready = false;
+            closeSince = -1;
+        } else if (!ready) {
+            if (closeSince < 0) closeSince = time;
+            ready = time - closeSince >= SETTLES;
+        }
+    }
+
+    private boolean read() {
+        double ticks = motors[0].ticks();
+        if (!motors[0].readOnTime()) return false; // a millisecond is more than a tick, so rather ask again in the next loop
+        lastTicks = ticks;
+        readAt = motors[0].readAt();
+        return true;
+    }
+
+    /** Reading an encoder can take a quarter of a loop, and the model is good enough for a few loops. */
+    private void measure() {
+        double often = target <= 0 && rpm < 60 ? STANDS : Math.abs(target - rpm) < 0.1 * target ? OFTEN : SELDOM;
+        double before = lastTicks, then = readAt;
+        if (time - readAt < often || !read()) return;
+        double from = motor.position;
+        wheel.follow(readAt);
+        // No game piece takes more than half of the speed at once. If the encoder says so, its cable came off on the way, or the wheel jams.
+        double expected = Math.abs(motor.position - from) / oneTick(), came = Math.abs(lastTicks - before);
+        boolean few = came < 0.6 * expected && expected - came > enough() && wheel.doubt() < 0.1 * motor.speed;
+        again = silent && came > 1.5 ? again + 1 : 0;
+        if (came > 1.5) {
+            earlier = latest;
+            latest = came * oneTick() / (readAt - then);
+        }
+        if (few && again < 10 || Math.abs(lastTicks - countedTicks) < 1.5) { // a loose cable can bring a single tick now and then
+            if (!silent) missesTicks(came > 1.5);
+            return;
+        }
+        double moved = (lastTicks - restTicks) * Math.signum(ticksPerTurn);
+        if (moved > enough()) hasTurned = true;
+        if (!hasTurned && moved < 0) {
+            if (moved > -enough()) return;
+            if (power <= 0) { // by hand
+                stands();
+                return;
+            }
+            // It stood still, and the motor pushes up. An encoder that counts down now does so the whole time.
+            turnedAround = turnedAround == 0 ? ticksPerTurn : 0;
+            ticksPerTurn = -ticksPerTurn;
+            silent = true; // until now
+        }
+        if (silent) wheel.isAt(readAt, turns() * 60);
+        else wheel.read(readAt, turns() * 60, oneTick());
+        silent = false;
+        countedTicks = lastTicks;
+        countedAt = pushedSince = readAt;
+    }
+
+    /** Ticks that show for sure that it turns. */
+    private double enough() {
+        return Math.max(TICKS, TURN * Math.abs(ticksPerTurn));
+    }
+
+    /**
+     * Too few ticks since the last reading, or none. Either the wheel stands still, or its encoder has come off, or its motor has no power.
+     *
+     * @param counts whether there were some
+     */
+    private void missesTicks(boolean counts) {
+        double missing = Math.abs(motor.position - turns() * 60) / oneTick();
+        double given = power * battery, back = motor.kV * motor.speed;
+        if (given < 2) { // that may be too little to turn it, but a fast wheel does not stop at once either
+            pushedSince = readAt;
+            if (readAt - countedAt > STANDS && (missing < 1.5 || missing > enough() && back < 1)) stands();
+            return;
+        }
+        if (missing < enough()) return; // too soon to tell
+        if (isBlocked()) {
+            stands();
+        } else if (back > 0.7 * given && time - steadySince > motor.delay + 0.02) {
+            // A motor that turns makes volts by itself, so it draws little. If something blocks it, it draws a lot.
+            double turns = STALLED / 12 * (given - Math.min(back, given - 0.3)), blocked = STALLED / 12 * given, amps = motors[0].amps();
+            // A wheel that turns a lot faster than anybody knows may draw nothing as well.
+            boolean slow = counts || !hasTurned || Math.max(latest, earlier) < 0.1 * maxRpm;
+            if (slow && amps < Math.min(0.3, 0.5 * turns)) {
+                drewNothing();
+                if (!noPower) return; // to be sure, it asks once more
+            }
+            if (noPower || amps > Math.sqrt(turns * blocked)) stands();
+            else silent = wasSilent = true;
+        }
+    }
+
+    private void stands() {
+        restTicks = countedTicks = lastTicks;
+        hasTurned = false;
+        wheel.standsAt(readAt, turns() * 60);
+    }
+
+    /** True when something has blocked it for 3 seconds. From then on it only leans on it, until it turns again or gets a new target. */
+    public boolean isBlocked() {
+        return !silent && readAt - pushedSince > GIVES_UP;
+    }
+
+    @Override
+    public String problem() {
+        if (noPower) return name() + "'s motor gets no power. Check its cable.";
+        if (silent) {
+            return name() + "'s encoder does not count. Check its cable. Until then Lodestar only knows its speed from the motor's power.";
+        }
+        if (turnedAround != 0) {
+            return String.format(Locale.US, "%s's encoder counts down when its motor pushes up, so Lodestar has turned it around. %s", name(),
+                    modelled ? "Its cables are not where they were. Run \"Lodestar 5: Tune Mechanisms\" again."
+                    : "Write ticksPerTurn(" + Math.round(ticksPerTurn) + ") in Robot.java.");
+        }
+        return wasSilent ? name() + "'s encoder did not count for a moment. Check its cable." : null;
     }
 
     private void send(double newPower) {
+        double before = power;
         power = Math.max(-1, Math.min(1, newPower));
-        if (sent == 0 || power != sentPower[(sent - 1) % sentAt.length]) {
-            sentAt[sent % sentAt.length] = time;
-            sentPower[sent++ % sentAt.length] = power;
-        }
+        if (Math.abs(power - before) > 0.1) steadySince = time;
+        wheel.sent(time, power * battery);
         for (int i = 0; i < motors.length; i++) {
             boolean on = !tuningNow || testMotor < 0 || testMotor == i;
             motors[i].setPower(!on ? 0 : powerFlipped[i] ? -power : power);
@@ -389,6 +503,7 @@ public final class Flywheel extends Mechanism {
         tuningNow = false;
         testMotor = -1;
         target = 0;
+        startsCounting();
         brakes(false);
         send(0);
     }
@@ -418,8 +533,13 @@ public final class Flywheel extends Mechanism {
     void flipEverything() {
         reversed = !reversed;
         for (int i = 0; i < motors.length; i++) motors[i].setReversed(reversed != opposed[i]);
-        angle = lastTicks = motors[0].ticks();
         rpm = 0;
+        startsCounting();
+    }
+
+    /** One tick of the encoder, in the unit that {@link #record} uses. */
+    double oneTick() {
+        return 60 / Math.abs(ticksPerTurn);
     }
 
     /** Turns of the wheel's shaft so far. */
@@ -429,18 +549,17 @@ public final class Flywheel extends Mechanism {
 
     /** Writes down what the last loop read and then sent, so that speeds come out in RPM. */
     void record(MotorFit fit) {
-        if (motors[0].readOnTime()) fit.read(readAt, turns() * 60, 0);
+        if (motors[0].readOnTime()) fit.read(readAt, turns() * 60, 0, 0);
         fit.sent(time, testedVolts());
     }
 
-    void useModel(double newS, double newV, double newA, double newDelay) {
-        kS = newS;
-        kV = newV;
-        kA = newA;
-        delay = newDelay;
-        maxRpm = (12 - kS) / kV;
+    void useModel(MotorFit fit) {
+        motor.kS = fit.kS;
+        motor.kV = fit.kV;
+        motor.kA = fit.kA;
+        motor.delay = fit.delay;
+        maxRpm = (12 - motor.kS) / motor.kV;
         modelled = true;
-        trim = 0;
     }
 
     double tolerance() {
@@ -460,10 +579,10 @@ public final class Flywheel extends Mechanism {
         t.put("reversed", reversed ? 1.0 : 0.0);
         for (int i = 0; i < names.length; i++) t.put("flip" + i, powerFlipped[i] != opposed[i] ? 1.0 : 0.0);
         t.put("maxRpm", maxRpm);
-        t.put("kS", kS);
-        t.put("kV", kV);
-        t.put("kA", kA);
-        t.put("delay", delay);
+        t.put("kS", motor.kS);
+        t.put("kV", motor.kV);
+        t.put("kA", motor.kA);
+        t.put("delay", motor.delay);
         return t;
     }
 
@@ -478,8 +597,9 @@ public final class Flywheel extends Mechanism {
     public void match(SimMotor[] sim) {
         SimMotor first = sim[0];
         first.mountedBackward = reversed;
+        first.countsBackward = ticksPerTurn < 0;
         for (int i = 1; i < sim.length; i++) sim[i].joinShaft(first, reversed != (opposed[i] != powerFlipped[i]));
-        first.freeSpeed = maxRpm * ticksPerTurn / 60;
+        first.freeSpeed = maxRpm * Math.abs(ticksPerTurn) / 60;
         first.timeConstant = 0.45;
         first.friction = 0.03;
     }
@@ -514,7 +634,7 @@ public final class Flywheel extends Mechanism {
 
     @Override
     public double load() {
-        return motors.length * Math.max(0, power * MotorDriver.push(power, battery, kV * rpm));
+        return motors.length * Math.max(0, power * MotorDriver.push(power, battery, motor.kV * rpm));
     }
 
     @Override

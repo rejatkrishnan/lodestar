@@ -60,6 +60,12 @@ public abstract class Mechanism {
     protected void stop() {}
 
     /**
+     * Driver control calls this right after {@link #connect}. The robot may still stand there as the last program has left it, so whatever
+     * is known from then can be used again, unless it is older than this.
+     */
+    protected void resume(double seconds) {}
+
+    /**
      * Guides a person through tuning this mechanism, and returns the numbers to save. "Lodestar 5: Tune
      * Mechanisms" calls it. By default there is nothing to tune, which is what null means.
      */
@@ -72,6 +78,11 @@ public abstract class Mechanism {
 
     /** One line for telemetry, or null for nothing. */
     public String status() {
+        return null;
+    }
+
+    /** What is wrong with it, in words for the drivers, or null when all is well. */
+    public String problem() {
         return null;
     }
 
@@ -124,6 +135,11 @@ public abstract class Mechanism {
         this.devices = devices;
         if (tuned != null && !tuned.isEmpty()) useTuning(tuned);
         connect(devices);
+    }
+
+    /** For internal use. */
+    public final void doResume(double seconds) {
+        resume(seconds);
     }
 
     /** For internal use. */

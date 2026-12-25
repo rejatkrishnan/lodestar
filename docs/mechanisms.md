@@ -27,8 +27,12 @@ robot.launcher.ready()             // is it at speed?
 robot.launcher.off()
 ```
 
-It notices a launch about a twentieth of a second after the ball has left. So when you launch one ball at a time, wait 0.15
+It notices a launch within a tenth of a second after the ball has left. So when you launch one ball at a time, wait 0.1
 seconds after each before you ask `ready()` again.
+
+What if something jams the wheel, or the battery is too weak for that speed? `spinUp` ends when the wheel has not come closer to
+its speed for 2 seconds, so that your autonomous goes on. A jammed wheel gets all of the power for 3 seconds. After that
+`robot.launcher.isBlocked()` is true, and the motor only pushes gently, so that it does not burn out.
 
 **PositionMotor**: a lift, arm or turret. It moves smoothly, stops exactly and holds.
 
@@ -39,11 +43,35 @@ robot.lift.manual(() -> -gamepad2.left_stick_y)      // by hand, as fast as you 
 robot.lift.homeAgainstStop(-0.3, 0)                  // go down gently to the stop and call that 0
 ```
 
+What if something is in its way? `to()` ends when it could not move on for 1.5 seconds, so that your autonomous goes on. Then
+`robot.lift.isBlocked()` is true, and the motor only leans gently on what blocks it. When the way is free, it moves on by itself. The
+next `to()` tries again with all of its power.
+
 **Positions**: a servo with named places. Several servos can move together.
 
 ```java
 robot.claw.to("closed")
 ```
+
+## From autonomous to driver control
+
+Driver control knows where autonomous has left the lift, the arm and the turret, even if they sank in between or somebody moved them. It
+only has to start within 3 minutes.
+
+An autonomous always begins with them where the tuning or `startsAt(...)` says. If one of them is still up from the last run, the Driver
+Station says so at INIT.
+
+## When a cable comes off
+
+Lodestar compares what each encoder says with what the motor does, and with the current that the motor draws. So it notices a loose
+cable, mostly within a second. The Driver Station and the [page of the run](runs.md) name it, and the robot goes on as well as it can:
+
+| What is wrong | What happens |
+|---|---|
+| The encoder of a flywheel does not count | The wheel goes on at about the right speed. In our simulations it was 6% off on average, so shots go a little too short or too far. |
+| The encoder of a lift, an arm or a turret does not count | It goes on by what it knows about its motor. If it has been tuned, it still stops close to its goals, usually within half an inch or 3 degrees. That gets worse with every move. When it could be a tenth of its range off, only the stick moves it from then on, and your autonomous goes on without it. |
+| An encoder counts the wrong way | Lodestar turns it around, and everything works as usual. The Driver Station says what to change in `Robot.java`. |
+| The motor itself gets no power | It cannot move, but the commands end after about 2 seconds, and your autonomous goes on. |
 
 ## Commands
 
@@ -135,7 +163,9 @@ public class Hopper extends Mechanism {
 ```
 
 Then `public final Hopper hopper = add(new Hopper());`. Override `update(dt)` for work on every loop, `panel(...)` for
-buttons and sliders on the dashboard, and `status()` for a line on the Driver Station.
+buttons and sliders on the dashboard, and `status()` for a line on the Driver Station. When something is wrong with your mechanism, let
+`problem()` return a sentence that says what to check, and `null` otherwise. `resume(seconds)` is called when driver control starts, so
+that it can go on from where autonomous has left it.
 
 You can also skip all of this and use the normal FTC classes in your OpMode. Lodestar does not mind.
 

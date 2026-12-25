@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import java.util.function.IntSupplier;
+import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 
 /** A motor on a REV hub. Writing to one takes over a millisecond, so changes too small to matter wait. */
 final class FtcMotor implements MotorIO {
@@ -26,7 +27,7 @@ final class FtcMotor implements MotorIO {
 
     @Override
     public void setPower(double power) {
-        double p = Math.max(-1, Math.min(1, power));
+        double p = Double.isNaN(power) ? 0 : Math.max(-1, Math.min(1, power));
         boolean stops = p == 0 && sent != 0;
         boolean full = Math.abs(p) == 1 && p != sent;
         if (!stops && !full && Math.abs(p - sent) < SMALLEST_CHANGE) return;
@@ -70,6 +71,11 @@ final class FtcMotor implements MotorIO {
     @Override
     public double ticksPerSecond() {
         return motor.getVelocity();
+    }
+
+    @Override
+    public double amps() {
+        return motor.getCurrent(CurrentUnit.AMPS);
     }
 
     /** The robot's configuration says what kind of motor it is. */

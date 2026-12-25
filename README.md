@@ -27,7 +27,7 @@ drives the paths you write.
   The Driver Station or the page of the run says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.12.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
+> **Status: 0.13.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
 > autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
@@ -121,7 +121,7 @@ it opens there by itself and says [what went wrong](docs/runs.md).
 ## How well does it follow?
 
 The benchmark drives Lodestar and the real Pedro Pathing 3.0.2 code in the same simulated robot, each tuned by
-its own tuner. Lodestar stays 3 to 4 times closer to the path. It arrives 3% sooner on a normal day and 15% sooner on a rough
+its own tuner. Lodestar stays 3 to 4 times closer to the path. It arrives 3% sooner on a normal day and 13% sooner on a rough
 one. This is simulation, not a real field. [Method, all results and limits](docs/comparison.md). You can
 [check it on your own robot](docs/race.md).
 

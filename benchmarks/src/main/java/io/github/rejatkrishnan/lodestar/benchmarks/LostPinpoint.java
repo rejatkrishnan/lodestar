@@ -21,7 +21,7 @@ public final class LostPinpoint {
         Locale.setDefault(Locale.US);
         LodestarDriver lodestar = new LodestarDriver(World.workshop(false));
         PedroDriver pedro = new PedroDriver(World.workshop(false), lodestar.calibration);
-        pedro.settings.maxBrakingPower = 0.45; // the best that Benchmark has found
+        pedro.settings.maxBrakingPower = pedro.settings.brakeAggression = 0.7; // the best that Benchmark has found
         System.out.printf("%nInches from the end of the path where the robot ends up. Its Pinpoint died half way.%n");
         System.out.printf("%-52s %8s %8s %8s %8s%n", "", "drives", "average", "worst", "degrees");
         look("Lodestar", lodestar::drive);

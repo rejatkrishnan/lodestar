@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.dashboard.LastRun;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarAuto;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarOpMode;
+import io.github.rejatkrishnan.lodestar.ftc.LodestarTeleOp;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
@@ -333,6 +334,7 @@ public final class Simulator implements Dashboard.Runner {
                 if (m instanceof PositionMotor) ((PositionMotor) m).guessNumbers();
             }
             hardware.matchMechanisms(robot);
+            if (opMode instanceof LodestarTeleOp) hardware.leaveMechanismsWhereTheyWere(robot);
             redTipped = false;
             if (hardware.field != null && robot.game() instanceof Biobuzz) Biobuzz.lean(hardware.field, false, false);
             opMode.prepare();

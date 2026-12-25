@@ -370,6 +370,15 @@ public abstract class LodestarRobot {
         return calibration.turningAround(forward, left);
     }
 
+    /**
+     * Goes on from where the last program ended, if it ended no longer ago than this. The robot then knows where it stands, and its lifts,
+     * arms and turrets know where they are. {@code LodestarTeleOp} calls this.
+     */
+    public final void resume(double seconds) {
+        drive.resume(seconds);
+        for (Mechanism m : mechanisms) m.doResume(seconds);
+    }
+
     /** Reads the sensors, runs the commands and moves the robot. Called over and over. */
     public final void loop() {
         if (log != null) log.loopBegins(clock.seconds());
@@ -420,6 +429,10 @@ public abstract class LodestarRobot {
             problem = "Lodestar no longer knows which way the robot faces. \"Forward\" on the stick is now the robot's own front.";
             sayOnce(problem, problem);
         }
+        for (int i = 0; started && i < mechanisms.size(); i++) {
+            problem = mechanisms.get(i).problem();
+            if (problem != null) sayOnce(problem, problem);
+        }
     }
 
     private void sayOnce(String problem, String message) {
@@ -455,6 +468,7 @@ public abstract class LodestarRobot {
         if (notReady != null) all.add(notReady);
         String camera = cameraProblem();
         if (camera != null) all.add(camera);
+        for (Mechanism m : mechanisms) if (m.problem() != null && !all.contains(m.problem())) all.add(m.problem());
         return all;
     }
 
@@ -506,7 +520,9 @@ public abstract class LodestarRobot {
     public final void started(boolean exact) {
         started = true;
         waiting = beingPlaced = false;
-        if (log != null) log.note("START", "");
+        if (log != null) {
+            log.note("START", "");
+        }
         readyCheck.started(exact);
     }
 

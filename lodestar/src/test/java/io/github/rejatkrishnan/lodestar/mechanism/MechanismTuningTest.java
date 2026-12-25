@@ -155,6 +155,27 @@ public class MechanismTuningTest {
         assertEquals(2.4, t.get("kG"), 0.3);
     }
 
+    /** They decide how quickly it may correct a mistake, and how hard it pushes to speed up and to brake. */
+    @Test
+    public void measuresReactionTimeAndGearsAndWhereTheWeightSits() {
+        for (double delay : new double[] {0.006, 0.02, 0.035}) {
+            build();
+            SimMotor arm = hardware.simMotor("arm");
+            arm.delay = delay;
+            arm.gearLoss = 0.04 + 6 * delay;
+            arm.turnsLikeAnArm(-6, 15); // its heavy end is 15 degrees higher than the line that the team calls level
+            Map<String, Double> t = robot.arm.doTune(new Person(arm, 0, -540, 120, -600, 120));
+            String when = "with a delay of " + delay;
+            assertEquals(when, delay, t.get("delay"), 0.004);
+            assertEquals(when, arm.gearLoss, t.get("loss"), 0.05);
+            assertEquals(when, 15, t.get("tilt"), 3);
+            assertEquals(when, 2.4, t.get("kG"), 0.15);
+            double kV = 12 * 6 / arm.freeSpeed;
+            assertEquals(when, 1, t.get("kV") / kV, 0.05);
+            assertEquals(when, 1, t.get("kA") / (kV * arm.timeConstant), 0.08);
+        }
+    }
+
     /** A heavy load sinks while the tuner looks for the directions of the motors, and it could drop after that. */
     @Test
     public void tunesALiftThatStartsAtTheTop() {
@@ -231,7 +252,7 @@ public class MechanismTuningTest {
             assertEquals(goal, arm.truePosition() / -6, 1);
             highest = Math.max(highest, past);
         }
-        assertTrue("it went past by " + highest, highest < 3);
+        assertTrue("it went past by " + highest, highest < 5); // in a pause of 50 ms it can move by 15 degrees
     }
 
     @Test
@@ -344,7 +365,9 @@ public class MechanismTuningTest {
             motor.pull = 0.3;
             motor.friction = 0.04;
             hardware.simMotor("lift2").joinShaft(motor, true);
+            pauses = true;
             if (tuned) lift.doTune(new Person(motor, 0, 2640, 0));
+            pauses = false; // while the program stands still, the lift does fall
             motor.moveTo(2600);
             robot.run(lift.manual(() -> -0.3));
             double fastest = 0;

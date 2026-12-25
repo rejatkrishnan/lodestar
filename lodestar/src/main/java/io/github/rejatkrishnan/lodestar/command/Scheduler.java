@@ -21,7 +21,8 @@ public final class Scheduler {
         /** @param group true if it runs other commands, which begin by themselves, and has got a name of its own */
         void began(Command command, boolean group);
 
-        void ended(Command command, boolean group, Ending how);
+        /** @param failure why a command that is done has not done what it is for, in a word or two, or null */
+        void ended(Command command, boolean group, Ending how, String failure);
     }
 
     private final Clock clock;
@@ -50,7 +51,7 @@ public final class Scheduler {
     }
 
     void tellEnded(Command command, boolean group, Ending how) {
-        if (watcher != null) watcher.ended(command, group, how);
+        if (watcher != null) watcher.ended(command, group, how, how == Ending.DONE ? command.failure() : null);
     }
 
     /** The time at the start of this loop, in seconds. */

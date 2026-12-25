@@ -11,7 +11,7 @@ package io.github.rejatkrishnan.lodestar.control;
  * <p>It begins with a brake. Coasting for the first few loops would be just as right on average, but by then a robot that
  * wants to stop has gone too far.
  *
- * <p>Make one of these for each motor.
+ * <p>Make one of these for each motor. The motor has to be set to brake when it gets no power.
  */
 public final class MotorDriver {
     /** Enough for the hub to count as power, and not nearly enough to turn anything. */
@@ -20,18 +20,7 @@ public final class MotorDriver {
     /** As long as the motor pushes, so much of a brake counts as owed already. It gets so much closer to that in each loop. */
     private static final double READY = 0.4, SOON = 0.4;
 
-    private final boolean floats;
     private double owed; // braking still to be done, in loops
-
-    /** For a motor that is set to brake when it gets no power. */
-    public MotorDriver() {
-        this(false);
-    }
-
-    /** @param floats true for a motor that is set to coast when it gets no power. A touch of power the other way brakes it. */
-    public MotorDriver(boolean floats) {
-        this.floats = floats;
-    }
 
     /**
      * @param wanted the volts the controller wants
@@ -47,7 +36,7 @@ public final class MotorDriver {
         owed += 1 - wanted / back;
         if (owed >= 0.5) {
             owed -= 1;
-            return floats ? -Math.signum(back) * COAST : 0;
+            return 0;
         }
         return Math.abs(power) > COAST ? power : Math.signum(back) * COAST;
     }

@@ -258,6 +258,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
         for (Mechanism m : r.mechanisms()) {
             String status = m.status();
             if (status != null) telemetry.addData(m.name(), status);
+            if (m.problem() != null) telemetry.addLine(m.problem());
         }
     }
 }

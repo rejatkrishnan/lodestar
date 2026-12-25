@@ -130,6 +130,21 @@ public class CommandTest {
         return Commands.waitUntil(() -> false).named(name);
     }
 
+    /** Ends by itself after some seconds, but perhaps without having done what it is for. */
+    private static Command gives(String failure, double seconds) {
+        return new Command() {
+            @Override
+            protected boolean isDone() {
+                return elapsed() >= seconds;
+            }
+
+            @Override
+            protected String failure() {
+                return failure;
+            }
+        }.named("lift");
+    }
+
     private void isTold(Command command, String... how) {
         log.clear();
         scheduler.start(command);
@@ -145,8 +160,8 @@ public class CommandTest {
             public void began(Command command, boolean group) {}
 
             @Override
-            public void ended(Command command, boolean group, Scheduler.Ending how) {
-                log.add(command.name() + (group ? "* " : " ") + how);
+            public void ended(Command command, boolean group, Scheduler.Ending how, String failure) {
+                log.add(command.name() + (group ? "* " : " ") + how + (failure == null ? "" : ", " + failure));
             }
         });
         isTold(Commands.waitSeconds(0.05).named("short"), "short DONE");
@@ -154,6 +169,11 @@ public class CommandTest {
         isTold(never("ball").timeout(0.05), "ball OUT_OF_TIME");
         isTold(never("ball").until(() -> true), "ball STOPPED");
         isTold(Commands.waitSeconds(0.05).named("short").timeout(9), "short DONE");
+
+        isTold(gives("up", 0.05), "lift DONE, up");
+        isTold(gives(null, 0.05), "lift DONE");
+        isTold(gives("up", 0.05).timeout(0.02), "lift OUT_OF_TIME");
+        isTold(gives("up", 9), "lift STOPPED");
 
         // What would go on forever is meant to end after its time.
         isTold(endless("intake").timeout(0.05), "intake DONE");

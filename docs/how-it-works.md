@@ -267,31 +267,47 @@ less by what it measures, until the sticks only say how many volts the motors ge
 
 ## Mechanisms
 
-Lifts, arms and turrets use the same idea: a measured model with gravity, a smooth plan that respects top speed and
-acceleration, feedforward from the model, and a spring and damper whose stiffness follows from the measured delay. Like the drive, they
-correct more gently when the loops of a program are slow. An arm's
-gravity term changes with the cosine of its angle. A flywheel uses a speed observer, because the hub reports motor speed in
-coarse steps.
+**One model for all of them.** A motor that turns makes volts by itself, against the ones that it gets. What is left pushes. The gears
+lose a part of that, gravity and friction take theirs, and the rest makes the mechanism faster. Lodestar measures these numbers for
+every lift, arm, turret and flywheel, and also how late each motor reacts. For that the tuner records some moves, cuts them into short
+pieces and lets the model repeat each of them. It changes the numbers until the model is where the encoder was, at every reading. For an
+arm it also finds out where the weight sits, because gravity pulls hardest when the weight is level.
 
-Their motors coast at low power too. So a heavy lift on its way down, and a turret that slows down, also take turns between
-coasting and braking. Otherwise the lift would drop, and the turret would swing past its goal. The tuner leaves out every
-moment in which a motor coasted, because the volts say nothing about the mechanism then. Close to its speed, a flywheel may
-coast. When it needs a much lower speed, it brakes.
+**A plan that begins now.** On every loop, a plan says where a lift, an arm or a turret should be at the moment in which this loop's power
+reaches the motor. It speeds up as hard as the motor can at that speed, with the battery and the gravity of that moment, or as hard as
+your limits allow. And it slows down in time. It always goes on from what the mechanism does right now. So it doesn't matter if the goal
+changes on the way, or if a driver lets go of the stick. A turret that follows something moves along with it instead of running after it.
+
+**What the plan does not know,** a spring and a damper correct. How firm they are follows from the weight and the delay: as firm as
+possible without shaking. Like the drive, they correct more gently when the loops of a program are slow.
+
+**Motors coast.** A hub lets go of a motor that turns faster than its power would make it. So a heavy lift on its way down, and a turret
+that slows down, take turns between coasting and braking. Otherwise the lift would drop, and the turret would swing past its goal. Close
+to its speed, a flywheel may coast. When it needs a much lower speed, it brakes.
+
+**A load, a push or an obstacle.** When a lift moves slower than its volts should make it, something holds it back. Within a tenth of a
+second Lodestar knows how many volts that takes, and adds them. So a lift with game pieces in it moves like an empty one. But when it
+does not move at all, although it gets all that the battery can give, something is in its way. Then the plan waits there, and goes on
+gently from that place when the way is free.
 
 **When was that?** A hub needs 2 or 3 milliseconds to answer, and now and then 10 more. In a single millisecond, a launcher
 at 3000 RPM turns more than one tick of its encoder. So a reading counts for the moment in which the hub looked, and volts count
 from the moment they were sent. A flywheel, lift, arm or turret leaves out a reading that took much longer than usual, because
 nobody knows when in that time the hub looked. The model fills in for it.
 
-**Launches.** One slow reading can be an accident, but two in a row mean that a ball took speed from the flywheel. Then it
-follows the encoder three times as quickly, and pushes until the speed is back.
-
-**Weight.** What the volts did not spend on friction and speed went into speeding the wheel up. A flywheel that nobody has tuned
-adds that up while it starts, and so it knows how heavy it is before it gets to its speed.
+**How fast is a flywheel?** One reading of its encoder says little, because it can be a tick too early or too late. So a Kalman filter
+follows the model of the motor. It knows how far off the model can be by now, and believes each reading as much as it deserves. That
+way it finds the speed of the wheel, how heavy it is, and how many volts a warm motor costs. When a ball goes through the wheel, the
+readings no longer fit the model. From then on it only believes the newest ones, until it knows the speed again.
 
 **Not tuned yet.** Somebody has written down how many ticks make a degree, and nothing else. Then the kind of motor in the robot
-configuration tells how fast the arm can go, and the arm finds out its own weight where it stops: as long as it hangs too low, it
-pushes a little harder. Tuning makes it quicker and more exact.
+configuration tells how fast the arm can go. How heavy it is, the arm finds out while it moves, by comparing how hard it was pushed with
+how much faster that made it. Tuning makes it quicker and more exact.
+
+**A cable that comes off.** The encoder stands still, although the motor pushes. Has something blocked the lift, or has its encoder come
+off? The current of the motor tells. A blocked motor draws a lot, one that turns draws little, and one without power draws nothing.
+To ask for it takes as long as a third of a loop, so Lodestar only asks when ticks are missing. A mechanism without its encoder goes on by
+the model alone, and Lodestar keeps track of how far off that can be by now.
 
 ## How does it know what went wrong?
 
@@ -337,8 +353,12 @@ a point replaces those few characters and nothing else. The times come from the 
 | `tuning/AutoTuner.java` | The tuning procedure |
 | `tuning/Recording.java`, `EncoderFit.java` | How its test runs become numbers, and how the encoders of the drive motors count |
 | `ftc/HubLevel.java` | How far the robot leans |
-| `mechanism/PositionMotorTuner.java`, `MotorFit.java` | Mechanism tuning |
-| `mechanism/Flywheel.java`, `MotorObserver.java` | How fast a mechanism moves right now |
+| `mechanism/PositionMotorTuner.java`, `FlywheelTuner.java`, `MotorFit.java` | Mechanism tuning |
+| `mechanism/MotorModel.java` | How a motor moves a mechanism |
+| `mechanism/PositionMotor.java`, `MotionPlan.java` | Lifts, arms and turrets, and the plan they follow |
+| `mechanism/MotorObserver.java`, `WheelObserver.java` | How fast a mechanism moves right now, and what else pushes it |
+| `mechanism/WeightFinder.java` | How heavy a mechanism is that nobody has tuned |
+| `mechanism/EncoderWatch.java` | Encoders and motors whose cables have come off |
 | `ftc/HubRead.java` | When the encoders were read |
 | `sim/MecanumSim.java` | The simulated robot |
 | `dashboard/PathCode.java`, `PathMaker.java` | How the path maker reads your code, and its times and warnings |

@@ -1,12 +1,14 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.MotorDriver;
 import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.sim.SimMotor;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -29,7 +31,23 @@ import java.util.function.DoubleSupplier;
  * and {@link #gravity}. Moves speed up and slow down smoothly instead of slamming.
  */
 public final class PositionMotor extends Mechanism {
-    private static final double PLAN_STEP = 0.002; // seconds
+    /** A stick that rests in the middle often says a little more than 0. */
+    private static final double STICK_RESTS = 0.05;
+
+    /** Volts that a load, or somebody who pushes it, may need more than the tuner measured, besides once more its own weight. */
+    private static final double LOADS = 2;
+
+    /** Seconds. When it hits something, the last moments say more about that than about its load. */
+    private static final double FORGETS = 0.3;
+
+    /** Seconds after which it no longer counts on getting past what blocks it. */
+    private static final double GIVES_UP = 1.5;
+
+    /** Volts that it goes on pushing with after that, besides what holds its load. All of its power would soon make the motor too hot. */
+    private static final double GOES_ON = 3;
+
+    /** Seconds until new power reaches the motor, as long as nobody has measured that well. */
+    private static final double LATE = 0.025;
 
     private final String[] names;
     private final boolean[] opposed;
@@ -42,24 +60,53 @@ public final class PositionMotor extends Mechanism {
     private boolean gravityTurns;
     private String shape;
     private double tolerance = 0.5;
-    private double kP = -1;
+    private double stiffness = -1;
 
-    // Measured by the tuner: volts = kS + kG (or kG cos) + kV speed + kA acceleration.
-    private boolean modelled;
-    private double kS, kG, kV, kA, delay, rate;
+    // How the motor moves it, the volts that hold it against gravity, and how firmly it may be corrected. The tuner measures all of that,
+    // and before that it is guessed.
+    private boolean tuned;
+    private final MotorModel motor = new MotorModel();
+    private double kG, tilt, rate;
     private final boolean[] powerFlipped;
     private double power, battery = 12; // sent last, and the voltage then
 
     private Devices devices;
     private MotorIO[] motors = new MotorIO[0];
     private double zeroTicks, position, speed, time, loopTime = 0.015;
-    private final MotorObserver motion = new MotorObserver();
+    private final MotorObserver motion = new MotorObserver(motor);
     private final MotorDriver driver = new MotorDriver();
-    private double goal, planned, plannedSpeed, speedAhead;
+    private final MotionPlan plan = new MotionPlan(), ahead = new MotionPlan();
+    private double goal, speedAhead;
     private double manual;
-    private boolean holding, byHand;
+    private boolean holding, begins, byHand;
     private boolean homing; // looking for the end, so nobody knows yet where the limits are
+    private boolean held; // something keeps it from following its plan
+    private boolean slips; // while it is held, it needs all of its power, or it is pushed back
+    private double heldAt, heldSince, heldLast; // where it stands, since when, and when it was still exactly there
+    private double triesSince, triedLast; // to get away from there
+    private double usualLoad; // what motion.unknown has been on its way, without the last moments
     private double extra; // volts learned at rest, for friction or weight that the measurements missed
+
+    /** Where a mechanism was when it was seen last. After that the hub goes on counting, also between two programs. */
+    private static final class Seen {
+        double position, ticks, at;
+        double heavy; // seconds that it takes to get going, see MotorModel
+        double doubt;
+        double turned; // the ticksPerUnit that turned out to have the wrong sign, or 0
+    }
+
+    private static final Map<String, Seen> LAST = new HashMap<>();
+    private Seen before, seen; // by the last program, and by this one once it has moved the mechanism
+    private String misplaced; // what to say when it was not where this program begins with it
+
+    private EncoderWatch encoder;
+    private boolean silent; // its encoder does not count, so nobody knows where it is
+    private boolean blind, wasBlind; // its encoder has stopped counting on the way, so it goes by the model alone
+    private double blindTicks; // where the encoder stopped
+    private double doubt; // how far off its place may be since then
+    private double turned; // what ticksPerUnit was before it got the other sign, or 0
+    private boolean turnedNow; // this program has seen for itself that it has to be turned around
+    private double stoodAt; // the last place that did not come from counting
 
     private boolean tuningNow;
     private double testVolts = Double.NaN;
@@ -93,7 +140,7 @@ public final class PositionMotor extends Mechanism {
     /** Encoder ticks for one inch or one degree of movement. The tuner measures this for you. */
     public PositionMotor ticksPerUnit(double value) {
         ticksPerUnit = value;
-        return this;
+        return changed();
     }
 
     public PositionMotor reversed() {
@@ -126,21 +173,21 @@ public final class PositionMotor extends Mechanism {
         topSpeed = fastest;
         accel = acceleration;
         speedWritten = true;
-        return this;
+        return changed();
     }
 
     /** Power that just holds the mechanism still against gravity. For a lift. */
     public PositionMotor gravity(double power) {
         gravity = power;
         gravityTurns = false;
-        return this;
+        return changed();
     }
 
     /** Power that just holds an arm level. The unit must be degrees, with 0 meaning horizontal. */
     public PositionMotor armGravity(double powerWhenLevel) {
         gravity = powerWhenLevel;
         gravityTurns = true;
-        return this;
+        return changed();
     }
 
     /** Draws it on the dashboard as a "lift", an "arm" or a "turret". */
@@ -155,9 +202,15 @@ public final class PositionMotor extends Mechanism {
         return this;
     }
 
-    /** Power per unit of error. Leave it out to get a sensible value from {@link #speed}. */
+    /** Power per unit of error, as long as nobody has tuned it. Leave it out, unless it shakes or gives way too easily. */
     public PositionMotor stiffness(double powerPerUnit) {
-        kP = powerPerUnit;
+        stiffness = powerPerUnit;
+        return changed();
+    }
+
+    /** A number in the code has been set, perhaps even while the robot runs. */
+    private PositionMotor changed() {
+        if (motors.length > 0 && isSetUp() && !tuned) guess();
         return this;
     }
 
@@ -180,8 +233,20 @@ public final class PositionMotor extends Mechanism {
         }
         topSpeed = speedWritten ? Math.min(topSpeed, t.get("topSpeed")) : t.get("topSpeed");
         accel = speedWritten ? Math.min(accel, t.get("acceleration")) : t.get("acceleration");
-        useModel(t.get("kS"), t.get("kG"), t.get("kV"), t.get("kA"), t.get("delay"));
+        kG = t.get("kG");
+        motor.kS = t.get("kS");
+        motor.kV = t.get("kV");
+        motor.kA = t.get("kA");
+        motor.delay = t.get("delay");
         rate = t.get("rate");
+        tilt = t.containsKey("tilt") ? t.get("tilt") : 0; // new in version 0.13, and so is the loss
+        motor.loss = t.containsKey("loss") ? t.get("loss") : 0;
+        if (!t.containsKey("loss")) { // older tuners often found a delay that was much too short, and with that it would shake
+            motor.delay = Math.max(LATE, motor.delay);
+            rate = Math.min(rate, rateFor(motor.delay));
+        }
+        tuned = true;
+        motion.knowsWeight();
     }
 
     @Override
@@ -198,18 +263,218 @@ public final class PositionMotor extends Mechanism {
             motors[i].setReversed(reversed != opposed[i]);
             motors[i].setBrake(true);
         }
-        zeroTicks = motors[0].ticks() - start * unit();
         time = from.clock().seconds();
-        position = goal = planned = start;
-        plannedSpeed = speedAhead = extra = 0;
-        motion.reset(time, position);
+        before = LAST.get(name());
+        seen = null;
+        encoder = new EncoderWatch(motors[0]);
+        silent = turnedNow = blind = wasBlind = false;
+        turned = 0;
+        if (before != null && before.turned != 0 && before.turned == ticksPerUnit) turnAround();
+        standsAt(start);
         holding = byHand = false;
-        if (isSetUp() && !modelled && !speedWritten) {
-            // Its numbers were written by hand, but not how fast it may go. That depends on the motor.
-            topSpeed = 0.7 * motors[0].topTicksPerSecond() / Math.abs(ticksPerUnit);
-            accel = 4 * topSpeed;
+        changed();
+        double place = countedOn(1800), range = max - min;
+        if (Math.abs(place - start) > Math.max(3 * tolerance, range < 1e6 ? 0.05 * range : 0)) {
+            misplaced = String.format(Locale.US, "%s seems to be at %.1f, but this program begins with it at %.1f. Put it there, and press"
+                    + " INIT again.", name(), place, start);
         }
-        if (kP < 0 && isSetUp()) kP = 6 / topSpeed;
+    }
+
+    /** From now on it knows that it is here. */
+    private void standsAt(double place) {
+        misplaced = null;
+        doubt = 0;
+        zeroTicks = motors[0].ticks() - place * unit();
+        position = goal = stoodAt = place;
+        speedAhead = extra = usualLoad = 0;
+        plan.begin(place, 0);
+        motion.reset(time, place);
+        triesAgain();
+    }
+
+    /** What blocked its last way may be no problem for the next one. */
+    private void triesAgain() {
+        if (held) motion.unknown = usualLoad;
+        held = slips = false;
+        heldAt = position;
+        heldSince = heldLast = triesSince = time;
+        triedLast = -1e9;
+    }
+
+    @Override
+    protected void resume(double seconds) {
+        double place = countedOn(seconds);
+        if (Double.isNaN(place)) return;
+        standsAt(place);
+        doubt = before.doubt;
+    }
+
+    /** Where the last program would say that it is now, or NaN if that is older than this or cannot be true. */
+    private double countedOn(double seconds) {
+        if (before == null || !isSetUp() || Clock.SYSTEM.seconds() - before.at > seconds) return Double.NaN;
+        double ticks = rawTicks();
+        if (ticks == 0 && Math.abs(before.ticks) > 20) return Double.NaN; // the hub was without power and has begun from zero
+        double place = before.position + (ticks - before.ticks) * direction() / unit(), room = 0.1 * (max - min);
+        return place < min - room || place > max + room ? Double.NaN : place;
+    }
+
+    /** For tests: after a restart of the app nobody knows anything. */
+    static void forgetAll() {
+        LAST.clear();
+    }
+
+    /** For the next program. Before this one has moved it, the last one still knows better where it is. */
+    private void remember() {
+        if (seen == null) {
+            if (!holding) return;
+            LAST.put(name(), seen = new Seen());
+        }
+        seen.position = position;
+        seen.ticks = rawTicks();
+        seen.at = Clock.SYSTEM.seconds();
+        seen.heavy = motor.kA / motor.kV;
+        seen.doubt = doubt;
+        seen.turned = turned;
+    }
+
+    /** What the hub has counted, no matter which way the mechanism calls up. */
+    private double rawTicks() {
+        return direction() * motors[0].ticks();
+    }
+
+    private int direction() {
+        return reversed != opposed[0] ? -1 : 1;
+    }
+
+    @Override
+    public String problem() {
+        if (encoder != null && encoder.hasNoPower()) return name() + "'s motor gets no power. Check its cable.";
+        if (silent) return name() + "'s encoder does not count. Check its cable. Until the next INIT only the stick moves it.";
+        if (blind) return name() + "'s encoder does not count. Check its cable. Until then Lodestar only knows where it is from the motor's power.";
+        if (wasBlind) return name() + "'s encoder did not count for a moment. Check its cable.";
+        if (turned != 0) {
+            return String.format(Locale.US, "%s's encoder counts down when its motor pushes up, so Lodestar has turned it around. %s", name(),
+                    tuned ? "Its cables are not where they were. Run \"Lodestar 5: Tune Mechanisms\" again."
+                    : "Write ticksPerUnit(" + -turned + ") in Robot.java.");
+        }
+        return misplaced;
+    }
+
+    /** The encoder counts the other way than everyone thought. */
+    private void turnAround() {
+        turned = turned == 0 ? ticksPerUnit : 0;
+        zeroTicks += 2 * stoodAt * unit();
+        ticksPerUnit = -ticksPerUnit;
+    }
+
+    /** Whether it can move that way, as far as anybody knows. Without limits, a lift or an arm mostly begins at its lowest place. */
+    private boolean hasRoom(double way) {
+        if (max - min > 1e6) return way > 0 || "turret".equals(shape());
+        return way > 0 ? max - position > 0.1 * (max - min) : position - min > 0.1 * (max - min);
+    }
+
+    /** Looks whether the encoder says what the motor does. */
+    private void watchEncoder(double seconds) {
+        encoder.see(motor.kV * speed, power * battery, kG * gravityShape(), hasRoom(power), seconds);
+        if (encoder.isBackward() && !turnedNow) {
+            turnedNow = true;
+            turnAround();
+            encoder = new EncoderWatch(motors[0]);
+            position = (motors[0].ticks() - zeroTicks) / unit();
+            speed = -speed;
+            motion.reset(time, position);
+            plan.beginAgain(position, 0);
+            speedAhead = extra = usualLoad = 0;
+            triesAgain();
+        } else if (encoder.isSilent() && tuned) {
+            goBlind();
+        } else if (encoder.isSilent() || encoder.isBackward()) {
+            silent = true;
+            LAST.remove(name());
+        }
+    }
+
+    /** Asks for the current of the motor if the encoder does not count as it should, see {@link EncoderWatch}. */
+    private boolean movesUnseen() {
+        double since = time - motor.delay, own = motor.kV * (blind ? speed : motion.unseenSpeed);
+        double missing = blind ? Double.NaN : motion.missing() / oneTick();
+        double fastest = Math.min(motors[0].topTicksPerSecond(), 12 / motor.kV / oneTick());
+        return encoder.movesUnseen(motion.leastBetween(since - 0.012, since + 0.012), battery, own, missing, fastest, time);
+    }
+
+    private void goBlind() {
+        blind = wasBlind = true;
+        blindTicks = motors[0].ticks();
+        motion.believeUnseen();
+        beginsAgain();
+    }
+
+    /** What it believed until now was wrong. */
+    private void beginsAgain() {
+        position = motion.position();
+        speed = motion.speed();
+        begins = true;
+        extra = 0;
+        triesAgain();
+    }
+
+    /** Its encoder does not count, so it goes by the model alone. That gets less exact with every inch, and faster so for a heavy arm. */
+    private void goOnBlind() {
+        double before = position;
+        motion.follow(motors[0].readAt());
+        position = motion.position();
+        speed = motion.speed();
+        double moved = Math.abs(position - before), steep = Math.abs(kG * (gravityShape(position + 1) - gravityShape(position)));
+        doubt += moved * ((tuned ? 0.03 : 0.2) + (speed == 0 ? 0 : steep / motor.kV * doubt / Math.abs(speed)));
+        if (Math.abs(motors[0].ticks() - blindTicks) > 1.5) { // it counts again
+            zeroTicks = motors[0].ticks() - position * unit();
+            blind = false;
+        } else if (!movesUnseen()) { // it is the motor that does nothing, and the encoder was right
+            motion.reset(motors[0].readAt(), (blindTicks - zeroTicks) / unit());
+            beginsAgain();
+            blind = wasBlind = false;
+        } else if (doubt > Math.min(0.1 * (max - min), 20 * tolerance) && plan.isAtRest()) {
+            silent = true;
+        }
+    }
+
+    /**
+     * Nobody has tuned it, so all it knows is written in the code. The rest is guessed from the type of its motor. How heavy it is, it finds
+     * out while it moves.
+     */
+    private void guess() {
+        double free = 1.15 * motors[0].topTicksPerSecond() / Math.abs(ticksPerUnit);
+        if (speedWritten) {
+            free = Math.max(free, 1.3 * topSpeed); // it counts with another encoder than the motor's own
+        } else {
+            topSpeed = 0.6 * free;
+            accel = 3 * topSpeed;
+        }
+        motor.kV = 12 / free;
+        Seen last = seen != null ? seen : before;
+        motor.kA = (last == null ? 0.15 : Math.max(0.05, Math.min(0.45, last.heavy))) * motor.kV;
+        motor.kS = 0.5;
+        motor.loss = 0.1;
+        motor.delay = LATE;
+        motion.findWeight();
+        kG = 12 * gravity;
+        rate = 8;
+    }
+
+    /** How firmly it can correct without shaking when its motor reacts this late. */
+    static double rateFor(double delay) {
+        return Math.min(18, 0.45 / (0.02 + delay));
+    }
+
+    /** For a stiffness that is written in power per unit. That has to stay the same, whatever turns out about the weight. */
+    private double rateOf(double powerPerUnit) {
+        double half = 0.3 * motor.kV / motor.kA;
+        return Math.sqrt(half * half + 12 * powerPerUnit / motor.kA) - half;
+    }
+
+    /** Volts for each unit that it is away from its plan. */
+    private double spring() {
+        return motor.kA * rate * rate + 0.6 * motor.kV * rate;
     }
 
     /** False until it has been tuned or given {@link #ticksPerUnit}. Until then it will not move. */
@@ -233,19 +498,32 @@ public final class PositionMotor extends Mechanism {
 
     private Command to(DoubleSupplier value, boolean forever) {
         return new Command() {
+            private final MotionFit moving = new MotionFit(0.05);
+
             @Override
             protected void start() {
-                aim(value.getAsDouble());
+                double now = value.getAsDouble();
+                moving.begin(now, devices.clock().seconds());
+                aim(now);
+                triesAgain();
             }
 
             @Override
             protected void run() {
-                if (forever) aim(value.getAsDouble());
+                if (!forever) return;
+                double now = value.getAsDouble();
+                moving.isAt(now, devices.clock().seconds(), 3 * tolerance);
+                aim(now, moving.speed);
             }
 
             @Override
             protected boolean isDone() {
-                return !forever && atGoal();
+                return !forever && (atGoal() || isBlocked());
+            }
+
+            @Override
+            protected String failure() {
+                return isBlocked() || silent ? "gave up" : null;
             }
         }.needs(this);
     }
@@ -261,7 +539,7 @@ public final class PositionMotor extends Mechanism {
 
             @Override
             protected void end(boolean interrupted) {
-                aim(position);
+                aim(isSetUp() ? plan.restingPlace() : position);
             }
         }.needs(this).named(name() + " manual");
     }
@@ -295,11 +573,7 @@ public final class PositionMotor extends Mechanism {
             @Override
             protected void end(boolean interrupted) {
                 homing = false;
-                if (!interrupted) {
-                    zeroTicks += (position - value) * unit();
-                    position = value;
-                    motion.reset(time, position);
-                }
+                if (!interrupted && !silent) standsAt(value);
                 aim(position);
             }
         }.needs(this).named(name() + " home");
@@ -307,19 +581,33 @@ public final class PositionMotor extends Mechanism {
 
     /** Sets where to go, without a command. */
     public void aim(double value) {
-        if (!holding || byHand) {
-            planned = position;
-            plannedSpeed = speedAhead = 0;
-        }
+        aim(value, 0);
+    }
+
+    private void aim(double value, double itsSpeed) {
+        takeOver();
+        double last = goal;
         goal = Math.max(min, Math.min(max, value));
-        holding = true;
+        if (Math.abs(goal - last) > tolerance) triesAgain();
+        double moves = goal == value ? Math.max(-topSpeed, Math.min(topSpeed, itsSpeed)) : 0;
+        // The plan is for the moment when this loop's power reaches the motor. Until then it still goes on from the last loop.
+        double early = moves == 0 ? 0 : devices.clock().seconds() - time - motor.delay;
+        plan.goTo(goal - moves * early, moves);
         byHand = false;
+    }
+
+    /** From now on it follows the plan. That begins with what the mechanism does at the moment. */
+    private void takeOver() {
+        if (holding) return;
+        plan.begin(motion.soon, motion.soonSpeed);
+        holding = begins = true;
     }
 
     public double position() {
         return position;
     }
 
+    /** Where it is going, or where it would come to rest if the driver let go of the stick now. */
     public double goal() {
         return goal;
     }
@@ -337,8 +625,26 @@ public final class PositionMotor extends Mechanism {
         return speed;
     }
 
+    /**
+     * True when it is there. While it only flies past on its way to somewhere else, it is not. When it cannot know where it is, this is true
+     * as well, so that an autonomous goes on without it.
+     */
     public boolean atGoal() {
-        return !isSetUp() || holding && Math.abs(goal - position) <= tolerance;
+        return !isSetUp() || silent || holding && Math.abs(goal - position) <= tolerance && plan.arrives() && stays();
+    }
+
+    /**
+     * True when something has kept it from moving on for so long that a {@link #to} no longer waits for it. It goes on pushing, though not
+     * with all of its power, and moves on once the way is free.
+     */
+    public boolean isBlocked() {
+        return held && time - triesSince > GIVES_UP;
+    }
+
+    /** Whether it follows its plan so well that it won't leave its goal again. */
+    private boolean stays() {
+        double off = plan.position - motion.soon, faster = plan.speed - motion.soonSpeed;
+        return Math.abs(off) + 0.4 * Math.abs(faster) / rate <= tolerance;
     }
 
     private double gravityShape() {
@@ -348,102 +654,188 @@ public final class PositionMotor extends Mechanism {
     @Override
     protected void update(double dt) {
         if (motors.length == 0) return;
-        position = (motors[0].ticks() - zeroTicks) / unit();
-        speed = motors[0].ticksPerSecond() / unit();
+        if (blind) {
+            goOnBlind();
+        } else {
+            position = (motors[0].ticks() - zeroTicks) / unit();
+            speed = motors[0].ticksPerSecond() / unit();
+        }
         double now = devices.clock().seconds();
         dt = now - time;
         time = now;
         loopTime += 0.05 * (Math.min(dt, 0.1) - loopTime);
-        if (modelled) {
-            if (motors[0].readOnTime()) motion.read(motors[0].readAt(), position);
-            motion.lookAhead(time + delay); // to the moment when this loop's power reaches the motor
+        if (isSetUp() && !tuningNow && !silent && !homing && !blind) watchEncoder(dt);
+        if (!silent) remember();
+        boolean rests = !byHand && isBlocked() && !slips; // it no longer pushes with all of its power
+        if (isSetUp()) {
+            // Close to its goal friction can hold it. That is learned more carefully, see learnExtra.
+            motion.most = LOADS + Math.abs(kG);
+            boolean learns = holding && !(plan.isAtRest() && Math.abs(plan.position - position) < tolerance);
+            motion.usual = usualLoad;
+            motion.lowest = min;
+            motion.highest = max;
+            if (!blind && motors[0].readOnTime()) {
+                motion.read(motors[0].readAt(), position, oneTick(), learns);
+                if (!silent && !homing && !tuningNow && movesUnseen()) goBlind();
+            }
+            motion.lookAhead(time + motor.delay); // to the moment when this loop's power reaches the motor
         }
         double battery = Math.max(8, devices.voltage());
         if (tuningNow && !Double.isNaN(testVolts)) {
             send(testVolts, battery);
             return;
         }
-        double hold = modelled ? kG * gravityShape() : 12 * gravity * gravityShape();
-        if (byHand) {
-            boolean blocked = !homing && (manual > 0 && position >= max || manual < 0 && position <= min);
-            drive((blocked ? 0 : manual * battery) + hold, hold, battery, motion.soonSpeed);
+        if (!isSetUp() || silent) { // it doesn't know where it is, so it only does what the stick says
+            holding = false;
+            double holds = gravityTurns ? 0 : silent ? kG : byHand ? 12 * gravity : 0;
+            send(holds + (byHand ? manual * battery : 0), battery);
             return;
         }
-        if (!holding || !isSetUp()) {
+        if (byHand && blind) { // where its ends are is no longer certain enough to stop there
+            plan.begin(motion.soon, motion.soonSpeed);
+            goal = position;
+            holding = true;
+            begins = false;
+            speedAhead = extra = 0;
+            send(Math.abs(manual) < STICK_RESTS ? kG * gravityShape() - usualLoad : manual * battery + kG * gravityShape() - usualLoad, battery);
+            return;
+        }
+        if (byHand && homing) {
+            holding = false;
+            motion.unknown = 0;
+        }
+        double load = rests ? usualLoad : motion.unknown, hold = kG * gravityShape() - load;
+        if (byHand && homing) {
+            drive(manual * battery + hold, battery, motion.soonSpeed);
+            return;
+        }
+        if (byHand) takeOver();
+        if (!holding) {
             send(0, battery);
             return;
         }
-        dt = Math.min(dt, 0.1);
-        advancePlan(dt);
-        double pushing = plannedPush(dt);
-        double volts, willMove = speed;
-        if (modelled) {
-            // Correct like a spring and damper that fit the model. This power works for a whole loop, and all the time it changes what
-            // is wrong. So it is the one that corrects like that on average, and not one that only fits its first moment.
-            double spring = kA * rate * rate + 0.6 * kV * rate, damper = Math.max(2 * rate * kA, kV), half = loopTime / 2;
-            double slower = plannedSpeed - pushing * half - motion.soonSpeed; // than planned, when the power begins to work
-            double behind = planned - (plannedSpeed - pushing * half / 2) * half - motion.soon + slower * half; // in the middle
-            double faster = (spring * behind + damper * slower) / (kA + damper * half + spring * half * half / 2);
-            willMove = plannedSpeed - slower + faster * half;
-            double friction = plannedSpeed != 0 ? Math.signum(plannedSpeed)
-                    : Math.max(-1, Math.min(1, behind / (0.2 * tolerance)));
-            learnExtra(spring, dt);
-            volts = kA * (pushing + faster) + kV * willMove + 0.9 * kS * friction + hold + extra;
-        } else {
-            learnExtra(12 * kP, dt);
-            volts = 12 * (kP * (planned - position) + 0.12 * kP * (plannedSpeed - speed)
-                    + 0.5 * plannedSpeed / topSpeed) + hold + extra;
+        if (begins) { // now that its encoder has been read
+            plan.beginAgain(motion.soon, motion.soonSpeed);
+            speedAhead = plan.speed;
+            begins = false;
         }
-        drive(volts, hold, battery, willMove);
+        if (byHand) {
+            boolean letGo = Math.abs(manual) < STICK_RESTS;
+            if (letGo && held && !plan.isStopping()) { // so it doesn't push against that any longer
+                plan.begin(position, 0);
+                motion.reset(time, position);
+                motion.unknown = usualLoad;
+                hold = kG * gravityShape() - usualLoad;
+                speedAhead = extra = 0;
+            }
+            plan.go(letGo ? 0 : manual * fullSpeed(Math.signum(manual), hold, battery));
+            goal = plan.restingPlace();
+        }
+        dt = Math.min(dt, 0.1);
+        if (!tuned && stiffness >= 0) rate = rateOf(stiffness);
+        double spring = spring(), spare = spare(battery);
+        plan.limits(min, max, byHand && !speedWritten ? Double.MAX_VALUE : topSpeed, accel);
+        plan.motor(spare - hold, spare + hold, motor.kV, motor.kA);
+        double planned = plan.speed;
+        boolean waits = plan.waitFor(motion.soon, motion.soonSpeed, Math.max(3, spare - Math.abs(hold)) / spring);
+        speedAhead += plan.speed - planned; // it is no push when the plan has to begin at another speed
+        if (letsGo(waits, GOES_ON / spring)) {
+            plan.beginAgain(motion.soon, motion.soonSpeed);
+            speedAhead = plan.speed;
+            hold += load - usualLoad;
+            motion.unknown = usualLoad; // what it pushed against was not its load
+            extra = 0;
+            rests = false;
+        }
+        if (rests) { // it only leans on what blocks it
+            double left = goal - position;
+            plan.beginAgain(position + Math.signum(left) * Math.min(Math.abs(left), GOES_ON / spring), 0);
+            speedAhead = extra = 0;
+        } else {
+            plan.advance(dt);
+        }
+        double pushing = rests ? 0 : plannedPush(dt);
+        if (blind && plan.isAtRest() && motion.soonSpeed == 0 && Math.abs(plan.position - motion.soon) < tolerance) {
+            extra = 0;
+            send(hold, battery); // in the middle of what its friction can hold, because nobody would see it creep away
+            return;
+        }
+        // Correct like a spring and damper that fit the model. This power works for a whole loop, and all the time it changes what is
+        // wrong. So it is the one that corrects like that on average, and not one that only fits its first moment.
+        double damper = Math.max(2 * rate * motor.kA, motor.kV), half = loopTime / 2;
+        double slower = plan.speed - pushing * half - motion.soonSpeed; // than planned, when the power begins to work
+        double behind = plan.position - (plan.speed - pushing * half / 2) * half - motion.soon + slower * half; // in the middle
+        double faster = (spring * behind + damper * slower) / (motor.kA + damper * half + spring * half * half / 2);
+        double willMove = plan.speed - slower + faster * half;
+        double friction = plan.speed != 0 ? Math.signum(plan.speed) : Math.max(-1, Math.min(1, behind / (0.2 * tolerance)));
+        if (!rests) learnExtra(spring, dt);
+        drive(motor.voltsFor(motor.kA * (pushing + faster) + 0.9 * motor.kS * friction + hold + extra, willMove), battery, willMove);
+    }
+
+    /**
+     * Something may hold it, although it is pushed harder and harder. In the moment that lets go, this returns true. Then the way to the goal
+     * has to begin anew, or it would jump there.
+     *
+     * @param waits whether all of its power does not bring it to where the plan is
+     * @param leans how far off it is when it only leans on what blocks it
+     */
+    private boolean letsGo(boolean waits, double leans) {
+        double moved = Math.abs(position - heldAt), tick = oneTick();
+        boolean free = false;
+        if (moved < 1.5 * tick) {
+            heldLast = time;
+        } else if (moved > 2.5 * tick || time - heldLast > 0.1) {
+            free = held && moved > 0.05 * topSpeed * (time - heldLast); // when it only creeps on, it still has to push as hard as before
+            if (isBlocked() && (position - heldAt) * (plan.position - position) < 0) slips = true;
+            heldAt = position;
+            heldLast = time;
+            if (moved > 2.5 * tick) {
+                if (!free) usualLoad += (1 - Math.exp((heldSince - time) / FORGETS)) * (motion.unknown - usualLoad);
+                heldSince = triesSince = time;
+            }
+        }
+        boolean blocked = isBlocked();
+        double off = Math.abs((blocked ? goal : plan.position) - position);
+        held = time - heldSince > 0.1 && (waits || off > (blocked ? Math.min(tolerance, leans) : tolerance));
+        if (held) triedLast = time;
+        else if (time - triedLast > 0.15) triesSince = time;
+        if (held || free) motion.isHeld();
+        return free;
+    }
+
+    /** Volts for moving, after friction had its share and with a little left to correct mistakes. */
+    private double spare(double battery) {
+        return 0.95 * battery - motor.kS - 0.5;
+    }
+
+    /** How fast full power moves it this way, in units per second. A load that helps on the way down doesn't make it faster. */
+    private double fullSpeed(double way, double hold, double battery) {
+        return Math.max(0.1 * battery, 0.92 * battery - Math.max(0, motor.kS + way * hold)) / motor.kV;
     }
 
     /** Sends power that pushes it like these volts would, also when that means to brake gently. */
-    private void drive(double volts, double hold, double battery, double willMove) {
-        // Numbers written by hand say little about the motor, so then this only keeps a load from dropping.
-        double back = modelled ? kV * willMove : hold * speed < 0 ? 6 * speed / topSpeed : 0;
-        send(driver.power(volts, back, battery) * battery, battery);
+    private void drive(double volts, double battery, double willMove) {
+        send(driver.power(volts, motor.kV * willMove, battery) * battery, battery);
     }
 
     /** Stuck just short of the goal? Then push a little harder, bit by bit, until it gets there. */
     private void learnExtra(double spring, double dt) {
-        double missing = goal - position;
-        // As long as nobody has tuned it, this also has to find out how heavy it is.
-        double slowly = modelled ? tolerance : 5 * tolerance, most = modelled ? 2 : 4;
-        if (planned != goal) {
+        double missing = plan.position - position;
+        if (!plan.isAtRest()) {
             extra *= Math.exp(-5 * dt);
-        } else if (modelled && missing * extra < 0) {
+        } else if (missing * extra < 0) {
             extra = 0; // it went past, so that was too much
-        } else if (Math.abs(missing) > 0.5 * tolerance && Math.abs(speed) < slowly) {
-            extra = Math.max(-most, Math.min(most, extra + 3 * spring * missing * dt));
-        }
-    }
-
-    /** Moves the planned position toward the goal at a speed it can follow and stop from. */
-    private void advancePlan(double dt) {
-        for (double t = dt; t > 1e-9; t -= PLAN_STEP) stepPlan(Math.min(t, PLAN_STEP));
-    }
-
-    private void stepPlan(double dt) {
-        double left = goal - planned;
-        double fastest = Math.min(topSpeed, Math.sqrt(2 * accel * Math.abs(left)));
-        double want = Math.signum(left) * fastest;
-        double change = accel * dt;
-        plannedSpeed += Math.max(-change, Math.min(change, want - plannedSpeed));
-        if (Math.abs(left) <= Math.abs(plannedSpeed) * dt || Math.abs(left) < 1e-6) {
-            planned = goal;
-            plannedSpeed = 0;
-        } else {
-            planned += plannedSpeed * dt;
+        } else if (Math.abs(missing) > 0.5 * tolerance && Math.abs(speed) < tolerance) {
+            extra = Math.max(-2, Math.min(2, extra + 3 * spring * missing * dt));
         }
     }
 
     /** The acceleration the plan asks for, averaged over the time this power will be in charge. */
     private double plannedPush(double dt) {
-        double nowPlanned = planned, nowSpeed = plannedSpeed, last = speedAhead;
-        advancePlan(loopTime / 2);
-        speedAhead = plannedSpeed;
-        planned = nowPlanned;
-        plannedSpeed = nowSpeed;
+        double last = speedAhead;
+        ahead.copy(plan);
+        ahead.advance(loopTime / 2);
+        speedAhead = ahead.speed;
         return dt > 0 ? (speedAhead - last) / dt : 0;
     }
 
@@ -451,7 +843,7 @@ public final class PositionMotor extends Mechanism {
         battery = batteryNow;
         double p = Math.max(-1, Math.min(1, volts / battery));
         power = p;
-        if (modelled) motion.sent(time, p * battery, kG * gravityShape() + extra);
+        if (isSetUp()) motion.sent(time, p * battery, kG * gravityShape() + extra);
         for (int i = 0; i < motors.length; i++) {
             boolean on = !tuningNow || testMotor < 0 || testMotor == i;
             motors[i].setPower(!on ? 0 : powerFlipped[i] ? -p : p);
@@ -481,13 +873,17 @@ public final class PositionMotor extends Mechanism {
         send(0, 12);
     }
 
-    double rawTicks() {
+    double ticks() {
         return motors[0].ticks();
     }
 
     /** Writes down what the last loop read and then sent. */
     void record(MotorFit fit) {
-        if (motors[0].readOnTime()) fit.read(motors[0].readAt(), position, gravityShape());
+        boolean arm = gravityTurns && !"turret".equals(shape);
+        double angle = Math.toRadians(position);
+        if (motors[0].readOnTime()) {
+            fit.read(motors[0].readAt(), position, arm ? Math.cos(angle) : gravityShape(), arm ? Math.sin(angle) : 0);
+        }
         fit.sent(time, testedVolts());
     }
 
@@ -502,10 +898,12 @@ public final class PositionMotor extends Mechanism {
         for (MotorIO each : motors) each.setBrake(true);
         ticksPerUnit = newUnit;
         zeroTicks = newZero;
+        stoodAt = 0;
         min = low;
         max = high;
         start = newStart + 0.0; // so that -0.0 becomes 0.0
         position = (motors[0].ticks() - zeroTicks) / unit();
+        changed();
     }
 
     void flipPower(int motor) {
@@ -527,21 +925,23 @@ public final class PositionMotor extends Mechanism {
     }
 
     double gravityShape(double at) {
-        return "turret".equals(shape) ? 0 : gravityTurns ? Math.cos(Math.toRadians(at)) : 1;
+        return "turret".equals(shape) ? 0 : gravityTurns ? Math.cos(Math.toRadians(at + tilt)) : 1;
     }
 
     double gravityVolts() {
         return kG * gravityShape();
     }
 
-    void useModel(double newS, double newG, double newV, double newA, double newDelay) {
-        kS = newS;
-        kG = newG;
-        kV = newV;
-        kA = newA;
-        delay = newDelay;
-        modelled = true;
-        motion.useModel(kS, kV, kA, delay);
+    void useModel(MotorFit fit) {
+        kG = fit.kG;
+        tilt = fit.tilt;
+        motor.kS = fit.kS;
+        motor.kV = fit.kV;
+        motor.kA = fit.kA;
+        motor.loss = fit.loss;
+        motor.delay = fit.delay;
+        tuned = true;
+        motion.knowsWeight();
         motion.reset(time, position);
         if (rate <= 0) rate = 6;
     }
@@ -570,8 +970,27 @@ public final class PositionMotor extends Mechanism {
         return topSpeed;
     }
 
+    double acceleration() {
+        return accel;
+    }
+
+    /** The speed that the motor just reaches with a good battery, where gravity pulls hardest against it. */
+    double fastest() {
+        return (spare(12) - Math.abs(kG)) / motor.kV;
+    }
+
+    /** How long a move takes with these limits. */
+    double secondsFor(double from, double to, double fastest, double acceleration) {
+        ahead.limits(Math.min(from, to), Math.max(from, to), fastest, acceleration);
+        double volts = spare(12), seconds = 0;
+        ahead.motor(volts - Math.abs(kG), volts - Math.abs(kG), motor.kV, motor.kA);
+        ahead.begin(from, 0);
+        for (ahead.goTo(to, 0); !ahead.isAtRest() && seconds < 60; seconds += 0.01) ahead.advance(0.01);
+        return seconds;
+    }
+
     double oneTick() {
-        return 1 / unit();
+        return Math.abs(1 / unit());
     }
 
     double closeEnough() {
@@ -600,11 +1019,13 @@ public final class PositionMotor extends Mechanism {
         t.put("high", max);
         t.put("topSpeed", topSpeed);
         t.put("acceleration", accel);
-        t.put("kS", kS);
+        t.put("kS", motor.kS);
         t.put("kG", kG);
-        t.put("kV", kV);
-        t.put("kA", kA);
-        t.put("delay", delay);
+        t.put("tilt", tilt);
+        t.put("kV", motor.kV);
+        t.put("kA", motor.kA);
+        t.put("loss", motor.loss);
+        t.put("delay", motor.delay);
         t.put("rate", rate);
         return t;
     }
@@ -625,25 +1046,33 @@ public final class PositionMotor extends Mechanism {
             min = lift ? 0 : arm ? -30 : -150;
             max = lift ? 26 : arm ? 120 : 150;
         }
-        if (!speedWritten) {
-            topSpeed = lift ? 40 : 240;
-            accel = lift ? 200 : 900;
-        }
         if (gravity == 0 && !shape().equals("turret")) gravity = 0.1;
-        if (kP < 0) kP = 6 / topSpeed;
+        guess();
+        if (!speedWritten) { // about as fast as after the tuner
+            topSpeed = lift ? 22 : 240;
+            accel = lift ? 130 : 900;
+        }
     }
 
     /** Sets up simulated motors that match the numbers written in the code. */
     public void match(SimMotor[] sim) {
         SimMotor first = sim[0];
         first.mountedBackward = reversed;
+        first.countsBackward = ticksPerUnit < 0;
         for (int i = 1; i < sim.length; i++) sim[i].joinShaft(first, reversed != (opposed[i] != powerFlipped[i]));
-        double size = isSetUp() ? unit() : first.freeSpeed / ("lift".equals(shape()) ? 45 : 400);
+        double size = isSetUp() ? Math.abs(unit()) : first.freeSpeed / ("lift".equals(shape()) ? 45 : 400);
         first.lowestTicks = (Math.max(min, "lift".equals(shape()) ? 0 : -200) - start) * size;
         first.highestTicks = (Math.min(max, "lift".equals(shape()) ? 30 : 200) - start) * size;
-        first.pull = modelled ? kG / 12 : gravity != 0 ? gravity : "turret".equals(shape()) ? 0 : 0.08;
+        first.pull = tuned ? kG / 12 : gravity != 0 ? gravity : "turret".equals(shape()) ? 0 : 0.08;
         first.friction = 0.03;
         if (gravityTurns) first.turnsLikeAnArm(size, start);
+    }
+
+    /** Moves the first of these motors to where the last program has left the mechanism. */
+    public void leaveWhereItWas(SimMotor sim) {
+        if (before == null || !isSetUp()) return;
+        sim.moveTo((before.position - start) * Math.abs(unit()));
+        before.ticks = rawTicks();
     }
 
     @Override
@@ -661,12 +1090,12 @@ public final class PositionMotor extends Mechanism {
                 .number("Acceleration", "Units per second squared", accel * 0.05, accel * 4, () -> accel, v -> accel = v)
                 .number("Arrived within", "How close counts as there", tolerance * 0.1, tolerance * 5,
                         () -> tolerance, v -> tolerance = v);
-        if (modelled) {
+        if (tuned) {
             panel.number("Gravity volts", "Volts that just hold it up", kG - 2, kG + 2, () -> kG, v -> kG = v)
                     .number("Stiffness", "Higher corrects harder. Lower it if it shakes", 1, 40, () -> rate, v -> rate = v);
-        } else {
-            panel.number("Gravity power", "Power that just holds it up", 0, 0.6, () -> gravity, v -> gravity = v)
-                    .number("Stiffness", "Power per unit of error", 0, Math.max(0.01, kP * 5), () -> kP, v -> kP = v);
+        } else { // the same numbers as in the code
+            panel.number("Gravity power", "Power that just holds it up", 0, 0.6, () -> kG / 12, v -> kG = 12 * v)
+                    .number("Stiffness", "Power per unit of error", 0, spring() / 12 * 5, () -> spring() / 12, v -> stiffness = v);
         }
     }
 
@@ -683,13 +1112,14 @@ public final class PositionMotor extends Mechanism {
 
     @Override
     public double load() {
-        double back = modelled ? kV * speed : 8 * speed / topSpeed;
+        double back = isSetUp() ? motor.kV * speed : 0;
         return motors.length * Math.max(0, power * MotorDriver.push(power, battery, back));
     }
 
     @Override
     public String status() {
         if (!isSetUp()) return "NOT SET UP. Run Lodestar 5: Tune Mechanisms";
+        if (silent) return "its encoder does not count";
         return String.format(Locale.US, "%.1f, goal %.1f", position, goal);
     }
 }

@@ -71,6 +71,14 @@ public abstract class Command {
      */
     protected void end(boolean interrupted) {}
 
+    /**
+     * For a command that has finished by itself: why it did not do what it is for, in a word or two for the log, such as "gave up". Null if
+     * it did.
+     */
+    protected String failure() {
+        return null;
+    }
+
     // ---- Settings ------------------------------------------------------------------------------
 
     /**

@@ -3,6 +3,42 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.13.0, December 24, 2026
+
+This version is about lifts, arms, turrets and launchers. We built 240 different simulated robots with one of each, tuned them the way a
+person would, and sent them around with random programs. These change their minds on the way, block the mechanisms, push them, give them
+something to carry, and pull out their cables. Whatever went wrong is fixed.
+
+- **Run "Lodestar 5: Tune Mechanisms" once more** for each lift, arm, turret and launcher. The new tuner measures how strong a motor is and
+  how late it reacts much more exactly, and where the weight of an arm sits. After that, moves take 25% less time. Your old tuning still
+  works, with the same speeds as before.
+- **It stops where it should.** `to(18)` no longer counts as done when the lift only flies past 18 inches. When the driver lets go of the
+  stick, a lift stops smoothly and stays there. Before, it sprang back. By hand, it also slows down before its ends.
+- **A turret that follows a moving goal** moves along with it instead of running after it. It is 6 times less behind.
+- **Loads and pushes.** When a lift carries something, or another robot leans on an arm, it notices that within a tenth of a second and
+  makes up for it.
+- **Something in the way** no longer keeps an autonomous waiting forever. `to()` ends when the mechanism could not move on for 1.5 seconds,
+  and `spinUp()` when the wheel has not come closer to its speed for 2 seconds. Then the motor only pushes gently, so that it does not burn
+  out. `isBlocked()` tells you about it. [More](docs/mechanisms.md#what-each-one-can-do)
+- **Launchers are ready for the next ball after a third less waiting,** and `ready()` no longer flickers while the wheel holds its speed. A
+  warm motor or a tired battery changes the speed by 7 RPM instead of 13.
+- **A cable comes off, and the robot goes on.** Before, a launcher without its encoder ran away at full power, and most lifts ran into
+  their end. Now Lodestar notices it, mostly within a second, says which cable to check, and goes on by what it knows about the motor.
+  It also says when it is the motor that gets no power. [What happens then](docs/mechanisms.md#when-a-cable-comes-off)
+- **An encoder that counts the wrong way** no longer makes a mechanism run away. Lodestar turns it around and says what to change. For one
+  that you have not tuned, you can write the ticks with a minus: `ticksPerUnit(-50)` or `ticksPerTurn(-28)`.
+- **Not tuned yet?** Lifts, arms and turrets for which only a few numbers are written in the code now move nearly as exactly as tuned ones.
+  They find out how heavy they are while they move.
+- **Driver control knows where autonomous has left the lift,** the arm and the turret, even if they sank in between or somebody moved them.
+  And an autonomous says at INIT when one of them is still up from the last run.
+- **Two false alarms are gone.** A robot that stood still for two seconds sometimes said that the encoder of a drive motor does not count.
+  And the page of the run took gentle braking of an arm for shaking.
+- **The comparison with Pedro Pathing is fairer to Pedro now.** Its best settings are chosen on the very days of the race. That makes
+  Pedro a little quicker: on a rough day Lodestar arrives 13% sooner instead of 15%, and after a shove both are about equal. Lodestar
+  still stays 3 to 4 times closer to the path. [All numbers](docs/comparison.md)
+- **For your own mechanisms and commands:** let `problem()` in a `Mechanism` say what is wrong with it. `resume(seconds)` is called when
+  driver control starts. And `failure()` in a `Command` tells the page of the run why it did not do its job.
+
 ## 0.12.0, December 24, 2026
 
 - **When the Pinpoint fails in a match, the drive wheels stand in for it.** Its plug can come off in a crash, and static electricity can
