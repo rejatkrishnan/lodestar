@@ -569,6 +569,7 @@ public class FollowingTest {
         SimConfig c = new SimConfig();
         begin(c, Pose.of(0, 0, 0), false);
         c.mass = 5000; // like pushing a wall
+        c.inertia = 200;
         follow(Path.from(0, 0, 0).lineTo(40, 0).build());
         assertTrue(robot.drive.follower().gaveUp());
     }

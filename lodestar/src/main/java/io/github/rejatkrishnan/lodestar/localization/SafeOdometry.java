@@ -112,6 +112,11 @@ public final class SafeOdometry implements Odometry {
     }
 
     @Override
+    public Twist unchecked() {
+        return sensor.unchecked();
+    }
+
+    @Override
     public RawPods raw() {
         return sensor.raw();
     }

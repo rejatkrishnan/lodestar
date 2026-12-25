@@ -103,7 +103,8 @@ public class WallTest {
             Pose p = hardware.truePose();
             assertFalse(what + ": gave up", robot.drive.follower().gaveUp());
             assertEquals(what, 0, p.headingErrorDegrees(Pose.of(0, 0, to)), 1.5);
-            assertTrue(what + ": took " + took + " s", took < 1.8);
+            // Right after INIT, it may take the walls for wrong cables, and stops for a moment to try its wheels.
+            assertTrue(what + ": took " + took + " s", took < (robot.drive.cables.tests() == 0 ? 1.8 : 3.5));
             double most = 3.7 * (from == atTheWall ? 1 : Math.sqrt(2)) + 1.5;
             assertTrue(what + ": went to " + p, p.distanceTo(from) > corner - LONG / 2 && p.distanceTo(from) < most + 1);
         }

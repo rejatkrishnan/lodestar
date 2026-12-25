@@ -73,7 +73,15 @@ public final class HeadingCorrection implements Odometry {
 
     @Override
     public Twist velocity() {
-        Twist v = sensor.velocity();
+        return scaled(sensor.velocity());
+    }
+
+    @Override
+    public Twist unchecked() {
+        return scaled(sensor.unchecked());
+    }
+
+    private Twist scaled(Twist v) {
         return scale == 1 ? v : new Twist(v.vx, v.vy, v.omega * scale);
     }
 

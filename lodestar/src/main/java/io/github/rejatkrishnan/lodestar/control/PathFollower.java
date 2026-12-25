@@ -40,6 +40,7 @@ public final class PathFollower {
     private final double[] out = new double[4];
     private final MotorDriver[] drivers = {new MotorDriver(), new MotorDriver(), new MotorDriver(), new MotorDriver()};
     private final BatteryModel battery;
+    private final Memory untouched = new Memory();
 
     private Mode mode = Mode.IDLE;
     private Path path;
@@ -111,6 +112,9 @@ public final class PathFollower {
      */
     private static final double NEAR = 1, NEARLY_TURNED = 0.07, MOMENT = 0.25, STARTS = 0.4;
 
+    /** So many inches from its place, a robot that doesn't get any closer isn't stuck. */
+    private static final double NOWHERE = 1;
+
     /** The robot is only there if it still is when its next command works: at most so many times as far off as it may be at the end. */
     private static final double AND_THEN = 1.5;
 
@@ -124,7 +128,7 @@ public final class PathFollower {
     private boolean begins; // true until the first loop of a path
     private double settledBy; // the end of its time to get exact at the end of a path, NaN before it is there
     private boolean finished = true;
-    private boolean timedOut;
+    private boolean timedOut, nowhere;
     private boolean resting;
     private final Progress closer = new Progress(), further = new Progress(); // to its place, and along the path however far beside it
     private double workingSince, restingSince, closeAt; // while holding: on the last inch, with the motors off, and close enough
@@ -148,6 +152,7 @@ public final class PathFollower {
         this.observer = new MotionObserver(model);
         this.solver = new WheelSolver(model, observer.loads);
         this.wall = new WallFinder(model, observer);
+        observer.remember(untouched);
         this.battery = new BatteryModel(model.batterySag);
     }
 
@@ -378,12 +383,40 @@ public final class PathFollower {
      * Says which powers were sent to the wheels, whoever made them. Without that, nobody knows what the robot is about to do.
      *
      * @param when the wheels were told
+     * @param volts the battery as long as the motors do nothing
+     * @return the battery now that they pull at it
      */
-    public void sent(double when, double[] powers, double volts) {
+    public double sent(double when, double[] powers, double volts) {
         if (when >= lastTime && when - lastTime < 0.05) takes += 0.1 * (when - lastTime - takes);
         double under = battery.under(observer.load(powers, volts));
         observer.sent(when, powers, under);
         if (free != null) free.sent(when, powers, under);
+        return under;
+    }
+
+    /** True if the robot doesn't get any closer to where it should go, and will soon give up. */
+    public boolean getsNowhere() {
+        return nowhere && !finished;
+    }
+
+    /** Something else has moved the wheels for so many seconds. A robot that got nowhere in that time isn't stuck. */
+    public void waited(double seconds) {
+        startedAt += seconds;
+        workingSince += seconds;
+        restingSince += seconds;
+        settledBy += seconds;
+        cornerSince += seconds;
+        closer.at += seconds;
+        further.at += seconds;
+    }
+
+    /** Whatever the robot has learned about itself in this program was wrong. It begins again from where it is. */
+    public void forget() {
+        observer.goBackTo(untouched);
+        observer.reset();
+        wall.reset();
+        closer.reset();
+        further.reset();
     }
 
     /** A robot that gets the same commands as this one from now on, and that nothing can hold. */
@@ -975,6 +1008,7 @@ public final class PathFollower {
 
     /** Ends a path or a turn that is blocked or takes far too long, so an autonomous never freezes. */
     private void watch(double now) {
+        nowhere = false;
         if (finished) return;
         // A robot with a dead motor drifts while it turns. That is no reason to give up, so then the turn counts for more.
         boolean three = observer.loads.dead >= 0;
@@ -986,11 +1020,15 @@ public final class PathFollower {
                 settledBy = now + tuning.settleTimeout + 1.5 * turns;
             }
             double patience = now > settledBy ? Math.min(MOMENT, tuning.settleTimeout) : Math.max(STARTS, tuning.settleTimeout);
-            if (closer.missingFor(now, -crossTrack - turn) > wait * patience) finished = timedOut = true;
+            double missing = closer.missingFor(now, -crossTrack - turn);
+            nowhere = missing > wait * patience / 2 && crossTrack + turn > NOWHERE;
+            if (missing > wait * patience) finished = timedOut = true;
             return;
         }
         double away = Math.hypot(at.x - observer.px, at.y - observer.py);
-        boolean stuck = closer.missingFor(now, s - away - turn) > wait, stands = further.missingFor(now, s - turn) > wait;
+        double missing = closer.missingFor(now, s - away - turn);
+        boolean stuck = missing > wait, stands = further.missingFor(now, s - turn) > wait;
+        nowhere = missing > wait / 2;
         // A robot that slides along a wall gets on, even where the path leads further into the wall. If it ends there, that is no use.
         boolean slides = wall.leans() && !stands && legs.get(leg).length() - s > BLOCKED_NEAR;
         if (stuck && !slides || now - startedAt > expected * 2 + 2.5) {

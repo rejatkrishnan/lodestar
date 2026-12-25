@@ -335,6 +335,40 @@ of ten within 1.1 seconds. All of them together gave up 31 steps of their progra
 which simulated drivers rammed walls, slipped and got shoved, it took three good motors for dead: two for a moment, and one as long as
 the robot leaned on a wall. It needs no other cables than the ones that are there anyway, and works with every kind of odometry.
 
+**Mixed-up motor cables.** Somebody repairs the robot, and afterwards two of its drive motors have each other's cables. Such a robot still
+turns as it should, because all four motors usually spin the same way for that. But when it should drive ahead, it slides to one side, goes
+back, or stands still while its wheels push against each other. To the robot that looks as if something had pushed it off its path. It
+corrects that, the correction goes the wrong way, too, and so it runs away.
+
+There are 24 ways to plug in four motors. So Lodestar lets 24 more robots drive along that only exist in numbers, one for each of them. All
+get the same commands as the real robot. Those that soon move in another way than the real one are out, and once only the one with the right
+cables is left, the check is over. That takes about two seconds of driving.
+
+If the real robot moves like one of the others instead, it stops and tries its wheels. The front wheels push ahead and the back wheels push
+back, for an eighth of a second, and then the other way round. With the right cables, a robot does not move from that. With others it
+moves a little, and which way it goes tells how they are plugged in. If that is not clear yet, a few other pushes follow: ahead, to the
+left, or around. After about a second the robot knows which motor turns which wheel, goes by that, and drives on. The Driver Station names
+the motors. The next program knows it from the start, and notices when somebody has put the cables back.
+
+**Or is it the odometry?** If the two odometry wheels have each other's cables, or one of them counts backward since a repair, the robot also
+sees itself go somewhere else than it should. Then it must not believe in other motor cables, or it would drive a perfect mirror image of its
+path. The first push tells the two apart, because a robot with the right motor cables does not move from that, whatever its odometry wheels
+count. So more robots drive along that have a wrong odometry, one for each mistake that is easy to make. If one of these is right, the real
+robot can't see where it goes. It stops, says which odometry wheel to look at, and from then on only follows the sticks. An odometry wheel
+that does not roll at all from the start is found in the same way, even without the encoder cables of the drive motors.
+
+In simulation, 2,300 robots drove the loop of Test Path with mixed-up cables, 100 for each of the 23 ways to mix them up. 2,259 found out how
+they were plugged in, half of them within 1.2 seconds and nine of ten within 1.8. Half of these strayed less than 1.9 inches from their path
+meanwhile, the worst one 10.2, and all of them ended within 0.4 inches of the right place. The other 41 could not find out what was wrong,
+so they stopped and said that.
+
+With the right cables, no robot ever believed in other ones, in 8,400 random programs and drives. Many of those had walls, shoves, slippery
+floors, dead motors or jammed wheels. But a robot that something holds may stop once and try its wheels, for example on a stand. In 24
+recordings of a real robot, the check never suspected anything, and it was over after 13 to 15 inches.
+
+All this only happens after START, so nothing moves before that. A robot that is not tuned, that goes by `driveEncoders()`, or that has
+`noCableCheck()` in its `Robot.java` never does it.
+
 ## Mechanisms
 
 **One model for all of them.** A motor that turns makes volts by itself, against the ones that it gets. What is left pushes. The gears

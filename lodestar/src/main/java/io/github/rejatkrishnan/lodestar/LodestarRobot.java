@@ -26,11 +26,13 @@ import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Describes one robot. Make a class called {@code Robot} that extends this one, and say what the robot
@@ -76,6 +78,8 @@ public abstract class LodestarRobot {
     private String[] motorNames;
     private OdometryMaker odometryMaker;
     private String odometryKind = "none";
+    private int odometryWheels = -1; // how many, or 0 for a sensor that looks at the floor, or -1 if only the team knows how it works
+    private boolean checksCables = true;
     private final List<CameraMaker> cameraMakers = new ArrayList<>();
     private final Map<String, CameraMount> camerasInCode = new HashMap<>();
     private final List<Mechanism> mechanisms = new ArrayList<>();
@@ -98,6 +102,7 @@ public abstract class LodestarRobot {
     private final List<Object> liveOwners = new ArrayList<>();
     private final List<String> warnings = new ArrayList<>();
     private final Map<String, String> said = new HashMap<>(); // each problem, and how the drivers were told
+    private String saidOfCables; // the last thing that they heard about cables that are mixed up
     private boolean started, waiting, ready, beingPlaced;
 
     private RobotHardware hardware;
@@ -117,6 +122,7 @@ public abstract class LodestarRobot {
     /** Odometry from a goBILDA Pinpoint with two odometry wheels plugged into it. */
     protected final void pinpoint(String name, OdometryPod pod) {
         odometry("Pinpoint", (h, c) -> h.pinpoint(name, pod, c));
+        odometryWheels = 2;
     }
 
     /**
@@ -125,6 +131,7 @@ public abstract class LodestarRobot {
      */
     protected final void otos(String name) {
         odometry("OTOS", (h, c) -> h.otos(name, c));
+        odometryWheels = 0;
     }
 
     /**
@@ -135,6 +142,7 @@ public abstract class LodestarRobot {
      */
     protected final void twoWheels(String forward, String strafe, OdometryPod pod) {
         odometry("two wheels", (h, c) -> h.twoWheels(forward, strafe, pod, c));
+        odometryWheels = 2;
     }
 
     /**
@@ -143,6 +151,7 @@ public abstract class LodestarRobot {
      */
     protected final void threeWheels(String left, String right, String strafe, OdometryPod pod) {
         odometry("three wheels", (h, c) -> h.threeWheels(left, right, strafe, pod, c));
+        odometryWheels = 3;
     }
 
     /**
@@ -195,6 +204,7 @@ public abstract class LodestarRobot {
     protected final void odometry(String description, OdometryMaker maker) {
         odometryKind = description;
         odometryMaker = maker;
+        odometryWheels = -1;
     }
 
     /** A USB webcam that looks for AprilTags. Call it again for a second camera. */
@@ -275,6 +285,14 @@ public abstract class LodestarRobot {
         dashboardOn = false;
     }
 
+    /**
+     * Never stops the robot to find out whether its cables are mixed up. This is only for a robot that does that again and again although
+     * they are not.
+     */
+    protected final void noCableCheck() {
+        checksCables = false;
+    }
+
     /** Runs without the dashboard, whatever the robot's own class says. For tests and the simulator. */
     public final void hideDashboard() {
         dashboardOn = false;
@@ -310,7 +328,7 @@ public abstract class LodestarRobot {
         DriveModel model = placed.model;
         standIn = new StandIn(heading, from.driveTicks(motorNames), from.gyro(), placed.pods, model.pivotForward, model.pivotLeft, clock);
         drive = new Drive(from.drivetrain(motorNames, placed.motorReversed),
-                standIn, from.gyro(), cameras, map, placed, tuning, clock);
+                standIn, checksCables ? odometryWheels : -1, from.gyro(), cameras, map, placed, tuning, clock);
         standIn.compareWith(drive.follower().freeRobot());
         if (measured) {
             drive.length = length;
@@ -327,6 +345,7 @@ public abstract class LodestarRobot {
         slowest = 0;
         started = waiting = ready = beingPlaced = false;
         said.clear();
+        saidOfCables = null;
         log = from.logs() == null ? null : new RunLog(Dashboard.opMode(), this);
         scheduler.watch(log);
         for (String problem : problems()) if (log != null) log.note("warning", problem);
@@ -458,15 +477,20 @@ public abstract class LodestarRobot {
             sayOnce(problem, now == null ? problem : now);
         } else if (waiting && !said.isEmpty()) {
             // Somebody has plugged it in before the match, so nothing is wrong any more.
-            warnings.removeAll(said.values());
+            takeBack(said.values());
             said.clear();
-            hardware.clearWarnings();
-            for (int i = 0; i < warnings.size(); i++) hardware.warn(warnings.get(i));
+        }
+        problem = drive.cables.problem(motorNames);
+        if (!Objects.equals(problem, saidOfCables)) {
+            if (saidOfCables != null) takeBack(Collections.singletonList(saidOfCables));
+            if (problem != null) warn(problem);
+            saidOfCables = problem;
         }
         int dead = drive.follower().deadMotor();
         if (dead < 0) allWorkedAt = clock.seconds();
         if (clock.seconds() - allWorkedAt > DEAD_FOR) {
-            problem = "The " + DriveWheelOdometry.NAMES[dead] + " drive motor (\"" + motorNames[dead] + "\") does nothing. Check its cable,"
+            String name = motorNames[drive.cables.port(dead)];
+            problem = "The " + DriveWheelOdometry.NAMES[dead] + " drive motor (\"" + name + "\") does nothing. Check its cable,"
                     + " and that its wheel sits tight. Until it works again, the robot drives with the other three.";
             sayOnce(problem, problem);
         }
@@ -484,6 +508,13 @@ public abstract class LodestarRobot {
         if (said.containsKey(problem)) return;
         said.put(problem, message);
         warn(message);
+    }
+
+    /** These are no longer true, so nobody has to see them any more. */
+    private void takeBack(Collection<String> messages) {
+        warnings.removeAll(messages);
+        hardware.clearWarnings();
+        for (int i = 0; i < warnings.size(); i++) hardware.warn(warnings.get(i));
     }
 
     private void warn(String message) {
@@ -549,7 +580,9 @@ public abstract class LodestarRobot {
         for (Mechanism m : mechanisms) m.doStop();
         if (drive != null) drive.close();
         if (log != null && log.rows() > 100) {
-            if (started && standIn.encoderProblem() != null) log.note("warning", standIn.encoderProblem());
+            // The encoders may well have the motors' other cables, too. That has been said.
+            boolean silent = !started || drive.cables.hasOtherCables() || standIn.encoderProblem() == null;
+            if (!silent) log.note("warning", standIn.encoderProblem());
             hardware.logs().save("run", log.opMode(), log);
         }
         log = null;

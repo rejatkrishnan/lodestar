@@ -17,6 +17,7 @@ import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
@@ -40,16 +41,21 @@ public class RunCheckTest {
     private static final Pose START = Pose.of(48, -48, 90);
     private static final Biobuzz GAME = new Biobuzz();
 
+    /** It says this when something other than its cables kept the robot from going where its motors pushed it. */
+    private static final String TRIED = "NOTE * The robot stopped for ... s to find out whether its cables are mixed up. They are not. It"
+            + " does that when it goes somewhere else than its motors push it. Something may have held it, or its wheels slipped.";
+
     private static final class Robot extends LodestarRobot {
         final Flywheel launcher = add(new Flywheel("launcher"));
         final PositionMotor arm = add(PositionMotor.arm("arm").ticksPerUnit(5.98).limits(0, 120));
         final Roller intake = add(new Roller("intake"));
         final Positions gate = add(new Positions("gate").at("down", 0.6).at("up", 0.9));
 
-        Robot(boolean measured) {
+        Robot(boolean measured, boolean checksCables) {
             motors("fl", "fr", "bl", "br");
             pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
             if (measured) size(16, 15);
+            if (!checksCables) noCableCheck();
             game(GAME);
             hideDashboard();
         }
@@ -66,7 +72,7 @@ public class RunCheckTest {
         Random random;
 
         /** True if Robot.java says how large the robot is. */
-        boolean measured = true;
+        boolean measured = true, checksCables = true;
 
         /** Since START, and when it stops the program. */
         double seconds, limit = 30;
@@ -115,6 +121,7 @@ public class RunCheckTest {
 
         /** Runs the program and returns its log. */
         String log(int day) {
+            TestRobot.restartApp();
             random = new Random(day * 7919L);
             hardware = new SimHardware(config, day);
             hardware.logs = new MemoryLogs(1);
@@ -122,7 +129,7 @@ public class RunCheckTest {
             hardware.sim.walls(70.5, 16, 15);
             hardware.saveCalibration(tuned);
             Dashboard.showOpMode("RED");
-            robot = new Robot(measured);
+            robot = new Robot(measured, checksCables);
             robot.connect(hardware);
             hardware.matchMechanisms(robot);
             robot.arm.guessNumbers();
@@ -281,7 +288,7 @@ public class RunCheckTest {
         assertEquals("RED", LastRun.opMode());
 
         // A program that is not started does not change that.
-        LodestarRobot waits = new Robot(true);
+        LodestarRobot waits = new Robot(true, true);
         SimHardware hardware = new SimHardware(new SimConfig(), 1);
         hardware.logs = new MemoryLogs(1);
         hardware.saveCalibration(TestRobot.tunedOnce());
@@ -396,6 +403,56 @@ public class RunCheckTest {
         }, "NOTE * The gyro counted 0.5...degrees a second too much.");
     }
 
+    /** The robot tells which one it is, and nothing else may be to blame. */
+    @Test
+    public void namesAnOdometryWheelThatJams() {
+        for (boolean forward : new boolean[] {true, false}) {
+            says(new Run() {
+                @Override
+                void inEachLoop() {
+                    if (!isTime(1)) return;
+                    if (forward) hardware.pods.forwardRolls = 0;
+                    else hardware.pods.strafeRolls = 0;
+                }
+            }, "BAD 1.1 The " + (forward ? "forward" : "strafe") + " odometry wheel has stopped rolling along with the robot. The robot"
+                    + " went by its drive wheels instead. Check that nothing blocks it, that it touches the floor, and its cable. Drive"
+                    + " wheels slip, so");
+        }
+    }
+
+    /** The robot stops to try its wheels, and drives on. That it was slower, and off its path before that, has no other reason. */
+    @Test
+    public void namesMixedUpCables() {
+        for (int other = 1; other < 4; other++) {
+            int[] turns = {0, 1, 2, 3};
+            turns[0] = other;
+            turns[other] = 0;
+            says(new Run() {
+                @Override
+                void atInit() {
+                    hardware.motorNames = turns;
+                }
+            }, "LOOK * The cables of the drive motors are mixed up: 'fl' turns the " + DriveWheelOdometry.NAMES[other] + " wheel and '"
+                    + new String[] {"fl", "fr", "bl", "br"}[other] + "' the front left one. The robot makes up for that until");
+        }
+        RobotCalibration tuned = TestRobot.tunedOnce();
+        for (boolean encoders : new boolean[] {true, false}) {
+            says(new Run() {
+                @Override
+                void atInit() {
+                    hardware.pods.forwardReversed ^= true;
+                }
+
+                @Override
+                String log(int day) {
+                    if (!encoders) this.tuned = tuned.withDrive(tuned.motorReversed, tuned.pods.with(null), tuned.model);
+                    return super.log(day);
+                }
+            }, "BAD * The forward odometry wheel counts backward. Turn it around, or run 'Lodestar 1: Auto Tune' again. Until that is"
+                    + " right, the robot only follows the sticks.");
+        }
+    }
+
     /** It needs them when the odometry fails, so somebody should know before that. */
     @Test
     public void namesEncodersThatDoNotCount() {
@@ -502,6 +559,10 @@ public class RunCheckTest {
     @Test
     public void namesShaking() {
         says(new Run() {
+            {
+                checksCables = false; // it would try its wheels, because something from outside moves it
+            }
+
             @Override
             void atInit() {
                 config.pushX = 0;
@@ -606,7 +667,7 @@ public class RunCheckTest {
         says(new Turns(true));
         says(new Turns(false), "LOOK * The robot gave up ... in before it was there: turn to 45.0. It had not got any closer for a second,"
                 + " so the program went on with its next step. It stood at the wall, where its corners have no room. If"
-                + " `size(length, width)` in Robot.java is right, it moves away from the wall as far as they need.");
+                + " `size(length, width)` in Robot.java is right, it moves away from the wall as far as they need.", TRIED);
     }
 
     @Test

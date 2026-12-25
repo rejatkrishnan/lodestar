@@ -29,8 +29,13 @@ final class World {
         FORWARD_WHEEL_JAMS,
         STRAFE_WHEEL_JAMS,
         /** The power cable of a drive motor comes off, each day that of another one. */
-        MOTOR_DIES
+        MOTOR_DIES,
+        /** Two drive motors have each other's cables, each day another two. That is so from the start. */
+        CABLES_EXCHANGED
     }
+
+    /** The six pairs that four drive motors make. */
+    private static final int[][] PAIRS = {{0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3}, {2, 3}};
 
     final SimConfig config = new SimConfig();
     final SimHardware hardware;
@@ -106,6 +111,11 @@ final class World {
         if (trouble == Trouble.FORWARD_WHEEL_JAMS) hardware.pods.forwardRolls = 0;
         if (trouble == Trouble.STRAFE_WHEEL_JAMS) hardware.pods.strafeRolls = 0;
         if (trouble == Trouble.MOTOR_DIES) hardware.motorCables[(int) (day % 4)] = false;
+        if (trouble == Trouble.CABLES_EXCHANGED) {
+            int[] pair = PAIRS[(int) (day % 6)];
+            hardware.motorNames[pair[0]] = pair[1];
+            hardware.motorNames[pair[1]] = pair[0];
+        }
     }
 
     double seconds() {

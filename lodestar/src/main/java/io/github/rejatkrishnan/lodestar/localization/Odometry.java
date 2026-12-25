@@ -52,6 +52,35 @@ public interface Odometry {
     /** Velocity in the robot frame: forward, left, counter-clockwise. */
     Twist velocity();
 
+    /**
+     * The velocity if every odometry wheel rolls along with the robot, whether that seems to be so or not. Null while the odometry does not
+     * answer.
+     */
+    default Twist unchecked() {
+        return velocity();
+    }
+
+    /** Says that every odometry wheel has rolled along with the robot all the time, although one of them seemed to have stopped. */
+    default void rollsAfterAll() {}
+
+    /** True if it notices by itself when an odometry wheel no longer rolls along with the robot. */
+    default boolean noticesStuckWheels() {
+        return false;
+    }
+
+    /** True while it looks as if one of its wheels no longer rolled along with the robot, but not for sure yet. */
+    default boolean seemsStuck() {
+        return false;
+    }
+
+    /**
+     * Says that these odometry wheels do not roll along with the robot, and how far it has moved ahead and to the left without them, as it
+     * faces now. False if there is nothing that could count in their place.
+     */
+    default boolean goesWithout(boolean forward, boolean sideways, double missedAhead, double missedLeft) {
+        return false;
+    }
+
     /** The raw wheel readings the auto-tuner needs, or null if this sensor has none. */
     default RawPods raw() {
         return null;

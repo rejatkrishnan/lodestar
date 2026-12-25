@@ -137,11 +137,14 @@ This number is the robot's own opinion, so the tape matters most. Write both dow
 
 ## 10. Let something break, if you like
 
-The robot should finish a match even if a drive motor or its odometry fails. So far, only simulated robots have done that. This shows
-whether yours does, too, and takes five minutes. Switch the robot off before you touch it.
+The robot should finish a match even if a drive motor or its odometry fails, or if somebody has mixed up its cables. So far, only simulated
+robots have done that. This shows whether yours does, too, and takes ten minutes. Switch the robot off before you touch it.
 
 - [ ] Pull the power cable of one drive motor out of the hub, the thick one, and run **Test Path**. The robot drives a little more slowly,
       and after about 2 seconds the Driver Station names that motor. Put the cable back in.
+- [ ] Exchange the thick cables of the two front motors at the hub. Leave a foot more room on all sides than usual, and run **Test Path**.
+      After a few inches the robot stops, pushes back and forth for about a second, and drives on. The Driver Station says which motor
+      turns which wheel. Press STOP and run it again: now the robot knows that from the start. Then switch it off and put the cables back.
 
 The other two need the encoder cables of all four drive motors.
 

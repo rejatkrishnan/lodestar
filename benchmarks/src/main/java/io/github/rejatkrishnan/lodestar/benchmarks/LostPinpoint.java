@@ -9,12 +9,16 @@ import org.firstinspires.ftc.teamcode.race.Route;
 
 /**
  * The Pinpoint stops answering half way along each route and does not come back, as when its plug comes off. Or one of its two odometry
- * wheels jams there, or the cable of a drive motor comes off. Where does the robot end up, and when?
+ * wheels jams there, or the cable of a drive motor comes off. Or somebody has mixed up the cables of two drive motors before. Where does
+ * the robot end up, and when?
  *
  * <p>Run it with {@code ./gradlew -p benchmarks lostPinpoint}.
  */
 public final class LostPinpoint {
     private static final int DAYS = 40;
+
+    /** Seven for each pair of drive motors. */
+    private static final int DAYS_WITH_OTHER_CABLES = 42;
 
     /** Inches from the middle of the field to its walls, and the size of the largest robot that may play. */
     private static final double WALLS = 70.67, ROBOT = 18;
@@ -41,21 +45,31 @@ public final class LostPinpoint {
         look("Pedro Pathing, best settings", World.Trouble.MOTOR_DIES, pedro::drive);
         pedro.settings = new PedroDriver.Settings();
         look("Pedro Pathing, as its tuner leaves it", World.Trouble.MOTOR_DIES, pedro::drive);
+        title("Two drive motors had each other's cables from the start.");
+        look("Lodestar", World.Trouble.CABLES_EXCHANGED, lodestar::drive);
+        look("Pedro Pathing, as its tuner leaves it", World.Trouble.CABLES_EXCHANGED, pedro::drive);
+        pedro.settings.maxBrakingPower = pedro.settings.brakeAggression = 0.7;
+        look("Pedro Pathing, best settings", World.Trouble.CABLES_EXCHANGED, pedro::drive);
     }
 
     private static void title(String what) {
         System.out.printf("%nInches from the end of the path where the robot ends up. %s%n", what);
-        System.out.printf("%-52s %8s %8s %8s %8s %8s %8s%n", "", "drives", "average", "worst", "degrees", "off path", "seconds");
+        System.out.printf("%-52s %8s %8s %8s %8s %8s %8s %8s%n", "", "drives", "arrived", "average", "worst", "degrees", "off path",
+                "seconds");
     }
 
     private static void look(String name, World.Trouble trouble, BiFunction<Route, World, Run> driver) {
-        Run[] runs = Routes.all().stream().flatMap(route -> IntStream.range(0, DAYS).mapToObj(day -> {
+        boolean fromTheStart = trouble == World.Trouble.CABLES_EXCHANGED;
+        int days = fromTheStart ? DAYS_WITH_OTHER_CABLES : DAYS;
+        Run[] runs = Routes.all().stream().flatMap(route -> IntStream.range(0, days).mapToObj(day -> {
             World world = new World(World.Kind.MATCH_DAY, 100 + day);
             world.hardware.sim.walls(WALLS, ROBOT, ROBOT);
             world.trouble = trouble;
+            if (fromTheStart) world.startTrouble();
             return driver.apply(route, world);
         })).toArray(Run[]::new);
-        System.out.printf("%-52s %8d %8.1f %8.1f %8.1f %8.1f %8.1f%n", name, runs.length, average(runs, r -> r.endInches),
+        System.out.printf("%-52s %8d %8d %8.1f %8.1f %8.1f %8.1f %8.1f%n", name, runs.length,
+                Arrays.stream(runs).filter(r -> r.arrived).count(), average(runs, r -> r.endInches),
                 Arrays.stream(runs).mapToDouble(r -> r.endInches).max().getAsDouble(), average(runs, r -> r.endDegrees),
                 average(runs, r -> r.furthest), average(runs, r -> r.time));
     }

@@ -34,7 +34,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.17.0'                              // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.18.0'                              // and this
    }
    ```
 
@@ -86,6 +86,7 @@ public class Robot extends LodestarRobot {
 | `size(length, width)` | Inches, measured to the outside. The dashboard draws it, and the robot goes by it [at walls](paths.md#take-the-exact-place-from-a-wall). |
 | `add(...)` | A mechanism. See [Mechanisms](mechanisms.md). |
 | `noDashboard()` | Turns the dashboard off, for example at a competition. |
+| `noCableCheck()` | Never stops the robot to find out whether its cables are mixed up. Only if it does that [without a reason](troubleshooting.md#it-drives-but-not-well). |
 | `tuning().grip = 0.5` | One of the few numbers you may want to set yourself. See [Tuning](tuning.md#if-you-want-to-change-how-it-drives). |
 | `tuning().maxAcceleration = 160` | Only for a tall robot that still lifts its wheels after Auto Tune. In inches per second squared. |
 

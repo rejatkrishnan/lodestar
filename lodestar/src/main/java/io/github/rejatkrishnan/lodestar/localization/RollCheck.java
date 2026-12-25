@@ -78,16 +78,24 @@ final class RollCheck {
         double speed; // how fast it rolls, on average
         final Range range = new Range();
         double missedX, missedY; // how far the robot has moved since it may have stopped
+        double unseenX, unseenY; // how far it has moved without this wheel since somebody looks at the drive wheels
         double rolled, should; // on this part of the way
         int right, needed = PARTS;
 
         void misses(double way, double x, double y) {
             missedX += way * x;
             missedY += way * y;
+            unseenX += way * x;
+            unseenY += way * y;
         }
 
-        void forget() {
+        /** If it has stopped, then only now. */
+        void hasRolled() {
             missedX = missedY = 0;
+        }
+
+        void placed() {
+            missedX = missedY = unseenX = unseenY = 0;
         }
 
         /** Whether it rolls too little if the robot is so much faster than the odometry says, in the direction in which it counts. */
@@ -191,8 +199,13 @@ final class RollCheck {
 
     /** Somebody has said where the robot is. So nothing is missing any more. */
     void placed() {
-        forward.forget();
-        sideways.forget();
+        forward.placed();
+        sideways.placed();
+    }
+
+    private void haveRolled() {
+        forward.hasRolled();
+        sideways.hasRolled();
     }
 
     /** True while the drive wheels take the place of an odometry wheel. */
@@ -203,6 +216,11 @@ final class RollCheck {
     /** True while the encoders of the drive motors are read in every loop, because the odometry could be wrong. */
     boolean isLooking() {
         return wheels != null;
+    }
+
+    /** True while more speaks for a wheel that has stopped than against it. */
+    boolean suspects() {
+        return wheels != null && points > 0;
     }
 
     /** True if the robot is somewhere else than the odometry says. {@link #pose} and {@link #velocity} are then right. */
@@ -223,8 +241,9 @@ final class RollCheck {
      *
      * @param before where the robot was at the last one, at the time {@code from}
      * @param now where it is if the odometry is right, and {@code speed} how fast
+     * @param judges false while somebody else finds out what is wrong. Until then, this only goes on counting how far the robot moves
      */
-    void listen(Pose before, Pose now, Twist speed, double from, double time) {
+    void listen(Pose before, Pose now, Twist speed, double from, double time, boolean judges) {
         corrects = false;
         double dt = time - from;
         double speedAhead = speed.vx - drive.forwardLeft * speed.omega, speedLeft = speed.vy + drive.strafeForward * speed.omega;
@@ -268,13 +287,16 @@ final class RollCheck {
         boolean strange = isStrange(free.ahead(), ahead / dt) || isStrange(free.left(), left / dt);
         if (strange) strangeAt = time;
         if (looked) {
-            compare(from, time, ahead, left, turn, strange);
+            if (judges) compare(from, time, ahead, left, turn, strange);
             forward.misses(wheelsAhead - ahead, c, s);
             sideways.misses(wheelsLeft - left, -s, c);
+        }
+        if (!judges) return;
+        if (looked) {
             if (agree()) {
                 // Nothing is wrong with the odometry then, whatever the motors should have done.
                 free.goesOn(speedAhead, speedLeft);
-                placed();
+                haveRolled();
             } else if (points > ENOUGH) {
                 blame(now, speed);
             }
@@ -366,7 +388,7 @@ final class RollCheck {
         if (points <= fewest) {
             // If an odometry wheel has stopped, then only now.
             fewest = points;
-            placed();
+            haveRolled();
             free.doubt();
         }
         if (looks > 1) listenToPush(from, time, turn / dt);
@@ -449,6 +471,23 @@ final class RollCheck {
         return now < -2 * TOO_HARD || now > TOO_HARD || lately > Math.min(TOO_HARD, LIKE_SPINNING * spun);
     }
 
+    /** Where the robot is if these odometry wheels have not rolled for as long as somebody has looked at the drive wheels. */
+    Pose without(boolean one, boolean other, Pose now) {
+        double x = (one ? forward.unseenX : 0) + (other ? sideways.unseenX : 0);
+        double y = (one ? forward.unseenY : 0) + (other ? sideways.unseenY : 0);
+        return new Pose(now.x + x, now.y + y, now.heading);
+    }
+
+    /** Somebody else has found out that these odometry wheels have stopped, and has made up for what they missed. */
+    void stopped(boolean one, boolean other, double time) {
+        placed();
+        strangeAt = time;
+        pose = Pose.ZERO; // it only counts from the next reading on
+        if (one) stop(forward);
+        if (other) stop(sideways);
+        pause();
+    }
+
     /** Something is wrong with an odometry wheel, unless the drive wheels only spin. */
     private void blame(Pose now, Twist speed) {
         double x = offAhead(), y = offLeft();
@@ -472,18 +511,24 @@ final class RollCheck {
         pod.right = 0;
         pod.rolled = pod.should = 0;
         pose = new Pose(pose.x + pod.missedX, pose.y + pod.missedY, pose.heading);
-        pod.forget();
+        pod.placed();
     }
 
-    /** What the drivers should look at, or null as long as all odometry wheels roll. */
-    String problem(boolean optical) {
-        boolean one = isWorthSaying(forward), other = isWorthSaying(sideways);
+    /**
+     * What the drivers should look at, or null as long as all odometry wheels roll.
+     *
+     * @param raw tells what kind of odometry this is, or null if nobody knows
+     */
+    String problem(Odometry.RawPods raw) {
+        boolean one = isWorthSaying(forward), other = isWorthSaying(sideways), three = raw != null && !Double.isNaN(raw.forwardRight);
         if (!one && !other) return null;
-        if (optical) {
+        if (raw != null && raw.optical) {
             return "The odometry sensor counts much less than the robot drives. Check that it can see the floor, from the right height.";
         }
-        String which = one && other ? "Both odometry wheels have" : "The " + (one ? "forward" : "strafe") + " odometry wheel has";
-        String it = one && other ? "them, that they touch" : "it, that it touches", its = one && other ? "their cables" : "its cable";
+        boolean more = one && (other || three);
+        String which = !more ? "The " + (one ? "forward" : "strafe") + " odometry wheel has"
+                : other ? "All odometry wheels have" : "The left and the right odometry wheel have";
+        String it = more ? "them, that they touch" : "it, that it touches", its = more ? "their cables" : "its cable";
         return which + " stopped rolling along with the robot. Check that nothing blocks " + it + " the floor, and " + its + ".";
     }
 

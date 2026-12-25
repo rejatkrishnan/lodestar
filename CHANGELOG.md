@@ -3,6 +3,29 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.18.0, December 25, 2026
+
+- **Mixed-up motor cables no longer send the robot away.** Somebody changes a drive motor between two matches, and afterwards two of them
+  have each other's cables. Such a robot slid away from its path, corrected that in the wrong direction, and ran into a wall. Now it
+  notices within a few inches that it goes somewhere else than its motors push it. It stops, tries its wheels for about a second, finds out
+  which motor turns which wheel, and drives on. The Driver Station says which cables to put back.
+  [How it finds out](docs/how-it-works.md#what-must-each-wheel-do)
+- **The same for a motor that turns the other way round** than in Auto Tune, because the two wires of its cable have changed places.
+- **Odometry wheels, too.** If two of them have each other's cables, or one counts backward since a repair, the robot can't see where it goes.
+  Now it stops, says which wheel it is, and only follows the sticks until that is right. It also notices an odometry wheel that does not
+  roll from the start, even without the encoder cables of the drive motors.
+- **You don't have to do anything for this,** and you don't have to tune again. It works with a Pinpoint, an OTOS, and two or three odometry
+  wheels. It does nothing before START.
+- **You may see it once although your cables are right,** when something holds the robot, for example on a stand. The
+  [page after a run](docs/runs.md) says so. If your robot does it without a reason, write `noCableCheck();` into `Robot.java`, and please
+  [send us the run](https://github.com/rejatkrishnan/lodestar/issues).
+- **Tested in simulation:** 2,300 robots with mixed-up cables drove the loop of Test Path. 2,259 of them found out how their motors were
+  plugged in, mostly within two seconds, and ended in the right place. The others could not tell, so they stopped and said that. With the
+  right cables, no robot in 8,400 random programs and drives ever believed in other ones. If you want to see it on your robot, exchange two
+  cables: [how](docs/first-test.md#10-let-something-break-if-you-like).
+- **The [comparison with Pedro Pathing](docs/comparison.md#when-two-motor-cables-are-mixed-up)** has drives with mixed-up cables, too.
+- Everything else drives as before.
+
 ## 0.17.0, December 25, 2026
 
 - **The robot takes its exact place from a wall.** After a hard hit or a few minutes of driving, every robot is a little off. Put

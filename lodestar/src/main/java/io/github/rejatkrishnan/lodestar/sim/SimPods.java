@@ -26,6 +26,9 @@ public final class SimPods {
     /** How much of its way a wheel really rolls: all of it if this is 1, and nothing if it is stuck. */
     public double forwardRolls = 1, strafeRolls = 1;
 
+    /** Which wheel each port counts: the forward one (0), the right one of two forward ones (1), or the one that rolls sideways (2). */
+    public final int[] cables = {0, 1, 2};
+
     /** Gyro drift in radians per second, and scale error. */
     public double gyroDrift = 0.00006, gyroScale = 0.0008;
 
@@ -123,11 +126,11 @@ public final class SimPods {
     }
 
     double exactForward() {
-        return ticks(forward, forwardReversed);
+        return counts(0, 0);
     }
 
     double exactStrafe() {
-        return ticks(strafe, strafeReversed);
+        return counts(2, 0);
     }
 
     double exactGyro() {
@@ -135,15 +138,23 @@ public final class SimPods {
     }
 
     public double forward() {
-        return ticks(forward + forwardRate * early(), forwardReversed);
+        return counts(0, early());
     }
 
     public double forwardRight() {
-        return ticks(forwardRight + forwardRightRate * early(), forwardRightReversed);
+        return counts(1, early());
     }
 
     public double strafe() {
-        return ticks(strafe + strafeRate * early(), strafeReversed);
+        return counts(2, early());
+    }
+
+    /** What a port has counted, so many seconds later than at this moment. */
+    private double counts(int port, double later) {
+        int wheel = cables[port];
+        if (wheel == 0) return ticks(forward + forwardRate * later, forwardReversed);
+        if (wheel == 1) return ticks(forwardRight + forwardRightRate * later, forwardRightReversed);
+        return ticks(strafe + strafeRate * later, strafeReversed);
     }
 
     public double gyro() {

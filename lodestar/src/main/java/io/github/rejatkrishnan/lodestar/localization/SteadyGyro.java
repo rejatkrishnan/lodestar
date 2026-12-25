@@ -391,7 +391,15 @@ public final class SteadyGyro implements Odometry {
 
     @Override
     public Twist velocity() {
-        Twist v = sensor.velocity();
+        return withoutCreep(sensor.velocity());
+    }
+
+    @Override
+    public Twist unchecked() {
+        return withoutCreep(sensor.unchecked());
+    }
+
+    private Twist withoutCreep(Twist v) {
         if (error == 0 || !creeps()) return v;
         return new Twist(v.vx - forwardLeft * error, v.vy + strafeForward * error, v.omega - error);
     }

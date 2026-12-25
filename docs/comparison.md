@@ -93,9 +93,28 @@ because the odometry shows them how far they are off. With all their motors, Lod
 Lodestar finds out [which motor is dead](how-it-works.md#what-must-each-wheel-do), lets the other three do its work, and names the motor on
 the Driver Station. Pedro drives as if all four worked, and corrects what comes of it.
 
+## When two motor cables are mixed up
+
+Somebody repairs the robot between two matches, and afterwards two of its drive motors have each other's cables. Here that was so from the
+start, in 378 drives on normal match days, seven for each two of the four motors on each of the nine routes.
+
+| | Lodestar | Pedro, best settings | Pedro, as its tuner leaves it |
+|---|---|---|---|
+| Arrived | 378 of 378 | 60 of 378 | 61 of 378 |
+| Ended this far from the end of the path, in | 0.1, at most 0.5 | 58, at most 137 | 57, at most 146 |
+| Furthest from the path, in | 1.6 | 14.2 | 18.5 |
+
+Lodestar notices within a few inches that it goes somewhere else than its motors push it. It stops, tries its wheels for about a second,
+[finds out which cables are mixed up](how-it-works.md#what-must-each-wheel-do), and drives on. So it took 3.1 seconds instead of 1.8. In
+ten times as many drives, 13 robots could not find out what was wrong. They stopped and said so.
+
+Pedro's path follower does not look for this, so in five of six drives the robot ran away. But its tuner does look: it spins each motor once
+and asks you whether that was the right one. So go through that part of it again after each repair. Lodestar's Auto Tune also stops when two
+motors have each other's names.
+
 ## Why Lodestar follows more closely
 
-| | Lodestar 0.17.0 | Pedro Pathing 3.0.2 |
+| | Lodestar 0.18.0 | Pedro Pathing 3.0.2 |
 |---|---|---|
 | In a bend | Calculates the sideways push the bend needs and gives it to the wheels first | Corrects once the robot is already off the line |
 | Speed in a bend | Slows down exactly as much as the tires need | Full power, unless you set a limit |
@@ -106,6 +125,7 @@ the Driver Station. Pedro drives as if all four worked, and corrects what comes 
 | A Pinpoint or an OTOS that fails | The encoders of the drive motors stand in for it | Its classes for these two do not look at their status |
 | An odometry wheel that jams | Compares the odometry with the drive wheels and what their motors do, and goes on without that wheel | Believes the odometry |
 | A drive motor that does nothing | Finds out which one it is, and drives with the other three | Drives as if all four worked, and corrects the error |
+| Drive motors with each other's cables | Finds out which motor turns which wheel, and goes by that | Its tuner asks you about each motor. After that, it drives as if nothing had changed |
 | Camera | Webcam and Limelight built in. It learns how the camera really sits, how late its pictures are and where each tag really hangs, and throws out bad sightings. | A filter that blends in positions you supply. Reading the camera and sorting out bad sightings is up to you. |
 | No odometry wheels | Counts how far the drive motors turn, which is [less exact](setup.md#no-odometry-wheels) | Version 3.0.2 has nothing for that |
 | Tuning | One program, 54 seconds of driving | One guided tuner, 91 seconds of driving in the same simulator |
@@ -214,10 +234,10 @@ cd lodestar
 
 On Windows, write `.\gradlew` instead. It takes about a minute and needs Java 17 or newer. It writes the charts and tables on this page to `benchmarks/results`.
 
-`./gradlew -p benchmarks lostPinpoint` repeats the drives in which the Pinpoint, one of its wheels or a drive motor fails, in about 40
-seconds.
+`./gradlew -p benchmarks lostPinpoint` repeats the drives in which the Pinpoint, one of its wheels or a drive motor fails, or two motors
+have each other's cables. That takes about a minute, too.
 
-The numbers here were measured with version 0.13.0, and 0.17.0 gives the same ones to within a hundredth. Version 0.9.0 strays a little
+The numbers here were measured with version 0.13.0, and 0.18.0 gives the same ones to within a hundredth. Version 0.9.0 strays a little
 further in the same simulator: 0.13 inches on a match day instead of 0.12, 0.18 on a rough day instead of 0.14, and 0.15 with the tall robot
 instead of 0.13.
 

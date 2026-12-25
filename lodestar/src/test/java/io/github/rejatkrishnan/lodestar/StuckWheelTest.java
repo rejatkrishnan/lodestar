@@ -67,6 +67,10 @@ public class StuckWheelTest {
 
     private void run(String what, Command command) {
         robot.run(command);
+        finish(what, command);
+    }
+
+    private void finish(String what, Command command) {
         double limit = hardware.sim.seconds() + 6;
         while (robot.scheduler().isRunning(command)) {
             step();
@@ -107,11 +111,13 @@ public class StuckWheelTest {
                 for (int day = 1; day <= 6; day++) {
                     String what = odometry + ", " + (forward == 1 ? "forward" : "strafe") + " wheel, day " + day;
                     begin(new SimConfig(), new Bot(odometry), tuned, day);
-                    robot.run(robot.drive.follow(OUT));
+                    Command follow = robot.drive.follow(OUT);
+                    robot.run(follow);
                     drive(0.1 + 0.2 * day);
                     jam(forward == 1, forward == 0);
-                    drive(3);
-                    assertFalse(what, robot.drive.isBlind() || robot.drive.follower().gaveUp());
+                    // If it has not driven to the side before, it may also doubt its motors' cables, and stop to try them.
+                    finish(what, follow);
+                    assertFalse(what, robot.drive.isBlind());
                     out += off(OUT.end()) / 6;
                     run(what, robot.drive.follow(BACK));
                     back += off(START) / 6;

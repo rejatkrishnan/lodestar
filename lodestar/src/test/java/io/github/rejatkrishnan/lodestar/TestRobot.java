@@ -44,12 +44,14 @@ public class TestRobot extends LodestarRobot {
                 (proxy, method, args) -> method.getName().equals("isSimulated") ? false : method.invoke(hardware, args));
     }
 
-    /** Afterwards nobody remembers where the robot was, as if the Control Hub had been switched off and on. */
-    static void restartApp() {
+    /** Afterwards nobody remembers where the robot was, nor its cables, as if the Control Hub had been switched off and on. */
+    public static void restartApp() {
         try {
-            Field remembered = Drive.class.getDeclaredField("remembered");
-            remembered.setAccessible(true);
-            remembered.set(null, null);
+            for (String name : new String[] {"remembered", "rememberedTuning"}) {
+                Field remembered = Drive.class.getDeclaredField(name);
+                remembered.setAccessible(true);
+                remembered.set(null, null);
+            }
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }

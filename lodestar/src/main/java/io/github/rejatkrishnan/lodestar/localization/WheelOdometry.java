@@ -43,6 +43,8 @@ public final class WheelOdometry implements Odometry {
     private double lastTime = Double.NaN;
     private final Speedometer speedometer = new Speedometer();
     private Twist velocity = Twist.ZERO;
+    private final Speedometer wheels; // how fast three wheels say it is, without the gyro
+    private Twist unchecked = Twist.ZERO;
     private final JumpCheck check = new JumpCheck();
     private boolean failed;
     private double silentSince = Double.NaN; // since when the gyro of two wheels has not answered
@@ -57,6 +59,7 @@ public final class WheelOdometry implements Odometry {
         this.calibration = calibration;
         this.clock = clock;
         filter = forwardRight == null || gyro == null ? null : new HeadingFilter();
+        wheels = filter == null ? null : new Speedometer();
     }
 
     /**
@@ -103,7 +106,7 @@ public final class WheelOdometry implements Odometry {
             failed = Double.isNaN(f + r + s + h);
             if (failed) return;
             remember(f, r, s, h, now);
-            speedometer.start(now);
+            startAt(now);
             setRaw(rolledForward, rolledLeft, h);
             return;
         }
@@ -125,7 +128,7 @@ public final class WheelOdometry implements Odometry {
         if (step == JumpCheck.Step.RESTARTED) {
             if (filter != null) filter.wheelsMissed();
             remember(f, r, s, h, now);
-            speedometer.start(now);
+            startAt(now);
             return;
         }
 
@@ -136,6 +139,7 @@ public final class WheelOdometry implements Odometry {
         y += ahead * sin + left * cos;
         heading += turn;
         remember(f, r, s, h, now);
+        if (wheels != null) unchecked = wheels.moved(now, dx, dy, turn);
         if (filter != null && Math.abs(c.forwardLeft - c.forwardRightLeft) >= 0.5) correct(now, dt, df, dr);
         velocity = speedometer.moved(now, dx, dy, turn);
         if (filter == null) {
@@ -262,6 +266,11 @@ public final class WheelOdometry implements Odometry {
                 : (calibration.forwardLeft + calibration.forwardRightLeft) / 2;
     }
 
+    private void startAt(double now) {
+        speedometer.start(now);
+        if (wheels != null) wheels.start(now);
+    }
+
     private void remember(double f, double r, double s, double h, double now) {
         lastForward = f;
         lastRight = r;
@@ -294,6 +303,11 @@ public final class WheelOdometry implements Odometry {
     @Override
     public Twist velocity() {
         return velocity;
+    }
+
+    @Override
+    public Twist unchecked() {
+        return wheels == null ? velocity : unchecked;
     }
 
     @Override

@@ -1,11 +1,13 @@
 package io.github.rejatkrishnan.lodestar.benchmarks;
 
+import io.github.rejatkrishnan.lodestar.Drive;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
+import java.lang.reflect.Field;
 import org.firstinspires.ftc.teamcode.race.Route;
 
 /** Lodestar, tuned by its own auto-tuner. */
@@ -35,7 +37,19 @@ final class LodestarDriver {
         tuningSeconds = workshop.seconds();
     }
 
+    /** Nobody has switched this robot on before. Otherwise it would know from its last drive which motors have other cables. */
+    private static void switchOn() {
+        try {
+            Field memory = Drive.class.getDeclaredField("rememberedTuning");
+            memory.setAccessible(true);
+            memory.set(null, null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     Run drive(Route route, World world) {
+        switchOn();
         world.hardware.saveCalibration(calibration);
         world.hardware.place(route.lodestar.start());
         Robot robot = new Robot();

@@ -63,6 +63,7 @@ public final class StandIn implements Odometry {
     private double silentSince, sparesUntil = Double.NEGATIVE_INFINITY;
     private boolean placed; // somebody has said where the robot is in the meantime
     private boolean mixedUp; // the cables of the encoders
+    private boolean doubted; // the odometry wheels, by somebody else than the RollCheck
 
     // How the robot has moved since the last look at the encoders, as the robot sees it
     private final double[] counted = new double[4], step = new double[4];
@@ -93,6 +94,27 @@ public final class StandIn implements Odometry {
     /** Also notices from now on when an odometry wheel no longer rolls along with the robot. */
     public void compareWith(FreeRobot free) {
         rolls = wheels == null ? null : new RollCheck(free, encoders, wheels, pods, clock);
+    }
+
+    /** True if it notices when an odometry wheel no longer rolls along with the robot. */
+    @Override
+    public boolean noticesStuckWheels() {
+        return rolls != null && fit() && !mixedUp;
+    }
+
+    @Override
+    public boolean seemsStuck() {
+        return rolls != null && rolls.suspects();
+    }
+
+    @Override
+    public boolean goesWithout(boolean forward, boolean sideways, double missedAhead, double missedLeft) {
+        if (!noticesStuckWheels()) return false;
+        // If somebody has looked at the drive wheels all the time, they know better how far the robot has come.
+        place = pose = rolls.isLooking() ? rolls.without(forward, sideways, pose) : pose.plusLocal(new Pose(missedAhead, missedLeft, 0));
+        itsPlace = odometry.pose();
+        rolls.stopped(forward, sideways, readAt);
+        return true;
     }
 
     private void use(PodCalibration calibration) {
@@ -134,8 +156,8 @@ public final class StandIn implements Odometry {
     private void listen(Pose before, double time) {
         if (!fit()) rolls.reset();
         else if (restarted || atWall && !rolls.isNeeded()) rolls.pause();
-        else rolls.listen(before, pose, velocity, readAt, time);
-        odometry.doubtWheels(rolls.isLooking());
+        else rolls.listen(before, pose, velocity, readAt, time, !doubted);
+        doubtWheels(doubted);
         if (rolls.corrects()) {
             place = pose = rolls.pose();
             itsPlace = odometry.pose();
@@ -294,6 +316,27 @@ public final class StandIn implements Odometry {
     }
 
     @Override
+    public Twist unchecked() {
+        return failed || drives != null ? null : odometry.unchecked();
+    }
+
+    @Override
+    public void doubtWheels(boolean doubtful) {
+        if (doubted && !doubtful && rolls != null && !rolls.isNeeded()) rolls.pause(); // it begins anew after that
+        doubted = doubtful;
+        odometry.doubtWheels(doubtful || rolls != null && rolls.isLooking());
+    }
+
+    @Override
+    public void rollsAfterAll() {
+        if (rolls == null || !rolls.isNeeded()) return;
+        rolls.reset();
+        place = itsPlace = null;
+        pose = odometry.pose();
+        velocity = odometry.velocity();
+    }
+
+    @Override
     public boolean readFailed() {
         return failed;
     }
@@ -338,7 +381,7 @@ public final class StandIn implements Odometry {
     public String problem() {
         String its = odometry.problem();
         if (drives == null && !(mixedUp && failed)) {
-            String stuck = oneIsStuck() ? rolls.problem(raw() != null && raw().optical) : null;
+            String stuck = oneIsStuck() ? rolls.problem(raw()) : null;
             return its == null ? stuck : stuck == null ? its : its + " " + stuck;
         }
         if (drives != null && (failed || clock.seconds() - silentSince < WORTH_SAYING)) return null;

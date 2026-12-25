@@ -48,6 +48,12 @@ final class RunCheck {
     /** The odometry may miss a reading now and then, but not for this many seconds. */
     private static final double SILENT = 0.1;
 
+    /** An odometry wheel has been stuck for no longer than this when the robot notices it, in seconds. */
+    private static final double NOTICED_AFTER = 0.5;
+
+    /** After the robot has tried its wheels, it says what is wrong within so many seconds. */
+    private static final double SAID_AFTER = 0.5;
+
     /** What counts as shaking: how fast it goes back and forth in in/s, with how much power, and for how many seconds. */
     private static final double SHAKES = 2.5, SHAKES_POWER = 0.2, SHAKES_FOR = 0.7;
 
@@ -103,6 +109,12 @@ final class RunCheck {
     /** Where something that the robot touched held it off its path. */
     private final List<int[]> touches = new ArrayList<>();
 
+    /** Where the robot tried out what its cables do, because it did not drive the way it should. */
+    private final List<int[]> tests = new ArrayList<>();
+
+    /** The row from which on it did not follow programs any more, because of its cables or its odometry. */
+    private int onlySticks = Integer.MAX_VALUE;
+
     RunCheck(RunReport run) {
         this.run = run;
         table = run.table;
@@ -129,6 +141,7 @@ final class RunCheck {
 
     /** Everything worth telling, the most serious first. */
     List<Finding> findings() {
+        cables();
         odometry();
         gyro();
         hits();
@@ -146,6 +159,7 @@ final class RunCheck {
         mechanisms();
         unfinished();
         warnings();
+        tries();
         loops();
         battery();
         Collections.sort(all, (a, b) -> a.kind != b.kind ? a.kind.compareTo(b.kind) : Integer.compare(a.from(), b.from()));
@@ -177,6 +191,21 @@ final class RunCheck {
 
     // ---- Knowing where it is -----------------------------------------------------------------------------
 
+    private static final String ONLY_STICKS = "the robot only follows the sticks";
+
+    /** What the robot found out about its cables is among the {@link #warnings()}. It also explains other things that are in the log. */
+    private void cables() {
+        for (RunReport.Span s : run.spans) if (s.lane.equals("cables")) tests.add(new int[] {s.from, s.to});
+        for (RunTable.Event e : table.events) {
+            if (e.verb.equals("warning") && e.what.contains(ONLY_STICKS)) onlySticks = Math.min(onlySticks, e.row);
+        }
+    }
+
+    /** True if the robot did not do this because of its cables or its odometry. That is told already. */
+    private boolean onlyFollowedSticks(RunReport.Span command) {
+        return command.to >= onlySticks - 3; // the command may end a moment before the robot says why
+    }
+
     /** What the robot itself has said about its odometry when that did not work. */
     private final List<RunTable.Event> aboutOdometry = new ArrayList<>();
 
@@ -207,19 +236,28 @@ final class RunCheck {
         String cables = "A loose plug is the usual reason. Push in the plugs of the odometry, and secure them with a zip tie or"
                 + " tape.";
         int n = missing.size();
+        String stuck = null;
         for (RunTable.Event e : table.events) {
-            if (!e.verb.equals("warning") || !e.what.startsWith("The Pinpoint") && !e.what.startsWith("The odometry")) continue;
+            boolean wheel = e.what.contains("stopped rolling");
+            if (!e.verb.equals("warning") || !wheel && !e.what.startsWith("The Pinpoint") && !e.what.startsWith("The odometry")) continue;
             boolean then = false;
             for (int[] m : missing) then |= e.row <= m[1] && (e.row >= m[0] || m[0] <= start + 1);
             if (then || e.row < start) aboutOdometry.add(e); // if it was all right again before START, there is nothing to tell
             String[] said = e.what.split("(?<=\\.) ");
             if (!then || said[0].contains("not answer") || said[0].contains("stopped sending")) continue;
-            cables = said[0] + " " + (e.what.contains("cable") ? cables : said[1]);
+            if (wheel) {
+                stuck = said[0].substring(0, said[0].length() - 1);
+                cables = said[1];
+            } else {
+                cables = said[0] + " " + (e.what.contains("cable") ? cables : said[1]);
+            }
         }
+        // Until the robot notices a wheel that is stuck, it seems to brake at once. Then its drive wheels also tell where it is by now.
+        if (stuck != null) for (int[] m : missing) silences.add(new int[] {rowAt(time[m[0]] - NOTICED_AFTER), m[0]});
         if (n > 0) {
             boolean never = missing.get(0)[0] <= start + 1 && missing.get(0)[1] == last;
-            String what = never ? "The odometry did not answer in this run" : say("The odometry did not answer for %.1f s", longest)
-                    + (n == 1 ? "" : say(", and %d times in all", n));
+            String what = stuck != null ? stuck : never ? "The odometry did not answer in this run"
+                    : say("The odometry did not answer for %.1f s", longest) + (n == 1 ? "" : say(", and %d times in all", n));
             boolean helped = blind <= SILENT;
             add(Kind.BAD, missing, what + (helped ? ". The robot went by its drive wheels instead" : ""), cables + (helped
                     ? " Drive wheels slip, so it may have been a few inches off its path."
@@ -394,7 +432,7 @@ final class RunCheck {
 
     /** True if it is clear why the robot was off its path from one row to another, and that is told. */
     private boolean isExplained(int from, int to) {
-        if (isNear(silences, from, to, 2) || isNear(hits, from, to, 1)) return true;
+        if (isNear(silences, from, to, 2) || isNear(hits, from, to, 1) || isNear(tests, from, to, 2)) return true;
         for (int i = Math.max(start + 1, rowAt(time[from] - 0.7)); i <= from; i++) {
             if (time[i] - time[i - 1] > VERY_SLOW) return true;
         }
@@ -417,8 +455,9 @@ final class RunCheck {
             double took = d.seconds(time);
             String at = neighbor(c.to);
             boolean silent = isNear(silences, c.from, c.to, 0), shook = isNear(shakes, c.from, c.to, 0);
-            boolean touched = isNear(touches, c.from, c.to, 0); // that also made it slow
+            boolean touched = isNear(touches, c.from, c.to, 0) || isNear(tests, c.from, c.to, 0); // that also made it slow
             if (c.how.equals("refused")) {
+                if (onlyFollowedSticks(c)) continue;
                 tell(Kind.BAD, c.from, c.to, "The robot did not drive, because it did not know where it is", c.what,
                         "Say where it starts with `startPose()`, or let its camera see an AprilTag first.");
             } else if (c.how.equals("time up")) {
@@ -481,6 +520,7 @@ final class RunCheck {
             if (!s.lane.equals("drive")) continue;
             String trouble, advice;
             if (s.how.equals("refused") && RunReport.squaresUp(s)) {
+                if (onlyFollowedSticks(s)) continue;
                 trouble = "The robot did not look for a wall, because it did not know where it is";
                 advice = "Say where it starts with `startPose()`, or let its camera see an AprilTag first.";
             } else if (s.how.equals("too far away")) {
@@ -976,8 +1016,26 @@ final class RunCheck {
             int row = Math.min(e.row, last), point = e.what.indexOf(". ");
             String first = point < 0 ? e.what : e.what.substring(0, point);
             if (first.endsWith(".")) first = first.substring(0, first.length() - 1);
-            add(Kind.LOOK, row, row, first, point < 0 ? "" : e.what.substring(point + 2));
+            add(e.what.contains(ONLY_STICKS) ? Kind.BAD : Kind.LOOK, row, row, first, point < 0 ? "" : e.what.substring(point + 2));
         }
+    }
+
+    /** Why the robot stopped for a moment, if it tried its wheels and found nothing. */
+    private void tries() {
+        List<int[]> places = new ArrayList<>();
+        double took = 0;
+        for (int[] t : tests) {
+            boolean found = false;
+            for (RunTable.Event e : table.events) {
+                found |= e.verb.equals("warning") && e.row >= t[0] && time[Math.min(e.row, last)] < time[t[1]] + SAID_AFTER;
+            }
+            if (found) continue;
+            places.add(t);
+            took += time[t[1]] - time[t[0]];
+        }
+        if (places.isEmpty()) return;
+        add(Kind.NOTE, places, say("The robot stopped for %.1f s to find out whether its cables are mixed up. They are not", took),
+                "It does that when it goes somewhere else than its motors push it. Something may have held it, or its wheels slipped.");
     }
 
     // ---- The hub and the battery ---------------------------------------------------------------------------
