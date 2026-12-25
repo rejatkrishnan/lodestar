@@ -23,6 +23,8 @@ public class HubTest {
     private boolean connected = true, answers = true, arrives = true, hasEncoders = true;
     private double[] counts = new double[4], speeds = new double[4];
     private int reads;
+    private boolean keepsMarks, isMarked;
+    private int marks; // how often somebody has left one or asked for it
 
     private Hub hub;
     private Thing motor, servo;
@@ -84,6 +86,18 @@ public class HubTest {
 
         @Override
         public void forget() {}
+
+        @Override
+        public void mark(int port) {
+            marks++;
+            if (send()) isMarked = keepsMarks;
+        }
+
+        @Override
+        public boolean isMarked(int port) {
+            marks++;
+            return send() && isMarked;
+        }
     }
 
     /** A motor or a servo that is plugged into it. */
@@ -131,6 +145,8 @@ public class HubTest {
     @Before
     public void build() {
         connected = answers = hasEncoders = true;
+        isMarked = false;
+        marks = 0;
         backAt = answersAt = Double.MAX_VALUE;
         pause = 0.005;
         counts = new double[4];
@@ -167,6 +183,7 @@ public class HubTest {
         connected = false;
         motor.does = servo.does = Double.NaN;
         motor.brakes = false;
+        isMarked = false;
         counts = new double[4];
         speeds = new double[4];
     }
@@ -336,6 +353,113 @@ public class HubTest {
                 assertEquals(about, power, motor.does, 0);
                 assertEquals(about, 25, lift.ticks(), 0);
             }
+        }
+    }
+
+    /** Whatever its encoders say, the mark is still there or it is not. */
+    @Test
+    public void knowsByItsMarkWhetherItHadPower() {
+        keepsMarks = true;
+        for (boolean hadPower : new boolean[] {true, false}) {
+            for (double after : hadPower ? new double[] {0, 15, 1900, 2400} : new double[] {0, 15, 400}) {
+                build();
+                hub = new Hub(new Link(), true, () -> now);
+                HubEncoder wheel = new HubEncoder(hub, 2, 505);
+                for (int i = 0; i < 1000; i++) turns(wheel);
+                assertEquals("it is left there once, and once it is looked for", 2, marks);
+                for (int i = 1; i <= 2; i++) {
+                    for (int k = 0; k < 190; k++) {
+                        counts[2] += 10;
+                        turns(wheel);
+                    }
+                    connected = false;
+                    if (!hadPower) losesPower();
+                    for (int k = 0; k < 70; k++) turns(wheel);
+                    connected = true;
+                    counts[2] = after;
+                    for (int k = 0; k < 70; k++) turns(wheel);
+                    String about = (hadPower ? "cable, now " : "power, now ") + after;
+                    assertEquals(about, hadPower ? 0 : i, hub.restarts());
+                    assertTrue(about, hub.problem().contains(hadPower ? "cable between it" : "had no power"));
+                }
+            }
+        }
+    }
+
+    /** Somebody else's code has told the motor at that port where to go to. The encoder stands far from zero, as before. */
+    @Test
+    public void doesNotTrustAMissingMarkAlone() {
+        keepsMarks = true;
+        HubEncoder wheel = new HubEncoder(hub, 2, 505);
+        counts[2] = 1900;
+        for (int i = 0; i < 100; i++) turns(wheel);
+        isMarked = false;
+        connected = false;
+        for (int i = 0; i < 70; i++) turns(wheel);
+        connected = true;
+        for (int i = 0; i < 70; i++) turns(wheel);
+        assertEquals(0, hub.restarts());
+        assertTrue(hub.problem(), hub.problem().contains("did not answer for"));
+    }
+
+    private void turns(HubEncoder wheel) {
+        hub.beginLoop();
+        wheel.getAsDouble();
+        now += pause;
+    }
+
+    /** Then its encoders have to tell. Nobody tries it again in every loop, because each command takes time. */
+    @Test
+    public void doesWithoutAMark() {
+        loops(1, 0.5, 0.2);
+        assertEquals(2, marks);
+        Arrays.fill(counts, 1500);
+        loops(1, 0.5, 0.2);
+        losesPower();
+        loops(0.5, 0.5, 0.2);
+        connected = true;
+        loops(1, 0.5, 0.2);
+        assertEquals(1, hub.restarts());
+        assertEquals(2, marks);
+    }
+
+    /** On a straight path, one of two odometry wheels hardly rolls. Its few ticks look the same after a power cut, so the other one decides. */
+    @Test
+    public void goesByTheWheelThatRolls() {
+        double[][] rolls = {{21.77, 57.2, 4.29, 59.4, 0.121}, {3.41, 31.3, 2.88, 42.7, 0.116}, {12.73, 50.8, 1.38, 49.9, 0.338},
+                {6.77, 39.9, 1.43, 40.7, 0.658}, {4.04, 34.6, 3.90, 53.1, 0.212}, {0, 0, 0.24, 5.9, 2.9}}; // inches, and inches per second
+        double[][] hardlyRolls = {{-0.004, 0.12, 0.036, 0.58}, {0.002, -0.62, 0.006, 0.09}, {0.014, -0.04, 0.010, 0.02}, {0.03, -0.1, 0.01, 0.2}};
+        for (double[] w : rolls) {
+            for (double[] x : hardlyRolls) {
+                double t = w[4], slow = Hub.hasRolledAnew(x[0], x[1], x[2], x[3], t);
+                String about = Arrays.toString(w) + " and " + Arrays.toString(x);
+                assertTrue(about, Hub.hasRolledAnew(w[0], w[1], w[2], w[3], t) + slow > 1);
+                double on = w[0] + t * (w[1] + w[3]) / 2; // if it has counted on all the time
+                if (w[0] > 0) assertTrue(about, Hub.hasRolledAnew(w[0], w[1], on, w[3], t) + slow < -1);
+            }
+        }
+        assertTrue("it stands still", Hub.hasRolledAnew(10, 0, 10, 0, 2) < -5);
+        assertTrue("it stands still, but begins anew", Hub.hasRolledAnew(10, 0, 0, 0, 2) > 5);
+        assertEquals("nothing is plugged in", 0, Hub.hasRolledAnew(0, 0, 0, 0, 2), 0);
+    }
+
+    /** It sends the last 16 bits of a speed. A REV Through Bore Encoder on a small wheel needs more, and one at a launcher many more. */
+    @Test
+    public void knowsSpeedsThatAreTooHighForIt() {
+        for (int speed = -160_000; speed <= 160_000; speed += 20) assertEquals(speed, Hub.whole((short) speed, Double.NaN), 0);
+        for (int speed = -900_000; speed <= 900_000; speed += 20) assertEquals(speed, Hub.whole((short) speed, 0.85 * speed), 0);
+        for (double other : new double[] {0, 1234.5, -17, 333}) assertEquals("no hub sends that", other, Hub.whole(other, 0), 0);
+
+        buildOnlyALift();
+        double speed = 0, before = now;
+        for (int i = 0; i < 400; i++) {
+            speed = Math.min(430_080, speed + 4_000);
+            counts[0] += (now - before) * speed;
+            before = now;
+            speeds[0] = (short) (20 * Math.round(speed / 20));
+            if (i == 300) counts[0] = 0; // the team's own code does that
+            loop(0.5, 0.2);
+            assertEquals(speed, lift.ticksPerSecond(), 20);
         }
     }
 

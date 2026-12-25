@@ -49,6 +49,7 @@ public class HubOutageTest {
 
     private SimHardware hardware;
     private Bot robot;
+    private boolean keepsMarks = true;
 
     private void begin(Odometry kind, int day, String... pluggedIn) {
         int k = kind.ordinal();
@@ -57,6 +58,7 @@ public class HubOutageTest {
         hardware = new SimHardware(new SimConfig(), day);
         hardware.logs = new MemoryLogs(2);
         hardware.expansionHub.plugIn(pluggedIn);
+        hardware.expansionHub.keepsMarks = keepsMarks;
         hardware.saveCalibration(TUNED[k]);
         hardware.place(START);
         robot = new Bot(kind);
@@ -126,6 +128,29 @@ public class HubOutageTest {
         drives(Odometry.TWO_WHEELS, false, 1.5, 4, "ahead", "strafe");
         drives(Odometry.THREE_WHEELS, true, 1.5, 4, "left", "right", "strafe");
         drives(Odometry.THREE_WHEELS, false, 1.5, 4, "left", "right", "strafe");
+    }
+
+    /** One of the two wheels hardly rolls then, so nothing about it changes when it counts from zero again. */
+    @Test
+    public void noticesAPowerCutOnAStraightPath() {
+        Path ahead = Path.from(START).lineTo(30, -20).build(), sideways = Path.from(START).lineTo(-40, 40).build();
+        Random random = new Random(3);
+        double most = 0;
+        for (int day = 0; day < 40; day++) {
+            keepsMarks = day % 4 < 2; // without one, only the wheels can tell
+            begin(Odometry.TWO_WHEELS, 60 + day, "ahead", "strafe");
+            Command drive = robot.drive.follow(day % 2 == 0 ? ahead : sideways);
+            robot.run(drive);
+            loops(0.3 + 0.7 * random.nextDouble());
+            hardware.expansionHub.losePower(random.nextBoolean() ? 0.02 + 0.03 * random.nextDouble() : 0.05 + 0.9 * random.nextDouble());
+            loops(4);
+            assertFalse(robot.scheduler().isRunning(drive));
+            Pose end = (day % 2 == 0 ? ahead : sideways).end();
+            assertTrue(day + ": " + hardware.truePose(), hardware.truePose().distanceTo(end) < 3);
+            assertTrue(robot.problems().toString(), robot.problems().get(0).startsWith(NO_POWER));
+            most = Math.max(most, hardware.truePose().distanceTo(end));
+        }
+        System.out.printf(Locale.US, "The power fails on a straight path: the robot ends %.1f in off at most%n", most);
     }
 
     @Test

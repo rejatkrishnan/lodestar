@@ -33,6 +33,14 @@ public final class Hub {
 
         /** Whatever comes next has to be sent, even if the hub has been told or asked the same a moment ago. */
         void forget();
+
+        /** Leaves a mark at the hub, which it forgets when it has no power. The port is one that Lodestar uses. */
+        default void mark(int port) {}
+
+        /** Whether that mark is still there. */
+        default boolean isMarked(int port) {
+            return false;
+        }
     }
 
     /** Something on the hub that does as it is told: a motor or a servo. */
@@ -85,6 +93,12 @@ public final class Hub {
     /** The same for one that has answered everything in time. And in less than so many seconds, no hub starts again. */
     private static final double ALL_WAS_WELL = -8, STARTS = 0.02;
 
+    /** The same for one whose mark is gone. Nobody knows whether a hub that has switched everything off still has it. */
+    private static final double NO_MARK = 6, NO_MARK_AFTER_LONG = 2;
+
+    /** The encoder of a drive motor counts about so many ticks for each inch. */
+    private static final double DRIVE_TICKS = 40;
+
     /** The encoder of a motor counts so many ticks in a second at most. Others count more, and that shows in their speed. */
     private static final double FASTEST = 3500;
 
@@ -115,7 +129,12 @@ public final class Hub {
     private boolean old = true, onTime = true;
     private double readAt, usual = Double.NaN; // when that was, and how long it mostly takes
     private final double[] counts = new double[PORTS], speeds = new double[PORTS];
-    private final boolean[] areWheels = new boolean[PORTS];
+    private final double[] rates = new double[PORTS]; // about the same speeds, by what each encoder has counted between two readings
+    private boolean goesOn; // there is a reading, and the encoders have not begun anew since then
+    private final double[] ticksPerInch = new double[PORTS]; // of the wheels on the floor, and 0 for anything else
+
+    private int port = -1; // for the mark, or -1 if there is none that Lodestar uses, or the hub does not keep a mark
+    private boolean isMarked;
 
     /** @param canLoseCable false for the hub that runs the program. If that one has no power, there is no program either */
     public Hub(Link link, boolean canLoseCable, Clock clock) {
@@ -131,9 +150,19 @@ public final class Hub {
         hasOdometry = true;
     }
 
-    /** The encoder at this port belongs to a wheel on the floor, so there is no end where it stops. */
-    void hasWheel(int port) {
-        areWheels[port] = true;
+    /**
+     * The encoder at this port belongs to a wheel on the floor.
+     *
+     * @param ticks for each inch that it rolls, or 1 for a drive motor
+     */
+    void hasWheel(int port, double ticks) {
+        ticksPerInch[port] = ticks > 1 ? ticks : DRIVE_TICKS;
+        uses(port);
+    }
+
+    /** Lodestar uses the motor or the encoder at this port. */
+    void uses(int port) {
+        if (this.port < 0) this.port = port;
     }
 
     void add(Told output) {
@@ -154,9 +183,20 @@ public final class Hub {
             look();
         } else if (next < outputs.size()) {
             outputs.get(next++).tellAgain(); // one in each loop, because that takes several milliseconds
+        } else if (canLoseCable && port >= 0 && !isMarked) {
+            mark(now);
         } else if (canLoseCable && now > asksAt) {
             ask(now);
         }
+    }
+
+    /** Leaves a mark, and looks whether it is there. */
+    private void mark(double now) {
+        link.mark(port);
+        isMarked = link.isMarked(port);
+        boolean certain = heard(now) && Double.isNaN(troubleSince);
+        if (!certain) isMarked = false; // then again later
+        else if (!isMarked) port = -1; // this hub does not keep it
     }
 
     /** Has the hub read all of its encoders, unless that has been done in this loop. False if it does not answer. */
@@ -180,13 +220,18 @@ public final class Hub {
         if (silent || off || !Double.isNaN(troubleSince) || quiet > STARTS && seemsNew(now)) comesBack(now);
         if (silent || !good) return;
         quiet = 0;
-        for (int i = 0; i < PORTS; i++) {
-            counts[i] = link.count(i);
-            speeds[i] = link.speed(i);
-        }
         if (Double.isNaN(usual)) usual = Math.min(took, SLOW);
         // The hub looks at them somewhere in the middle, or in the middle of the last try, when it did not hear the ones before.
-        readAt = took > SLOW ? now - usual / 2 : before + took / 2;
+        double at = took > SLOW ? now - usual / 2 : before + took / 2, seconds = at - readAt;
+        readAt = at;
+        for (int i = 0; i < PORTS; i++) {
+            double count = link.count(i), rate = goesOn && seconds > 0 && seconds < SLOW ? (count - counts[i]) / seconds : rates[i];
+            counts[i] = count;
+            // Somebody may set an encoder to zero. That looks very fast for one loop.
+            speeds[i] = whole(link.speed(i), Math.abs(rate) < Math.abs(rates[i]) ? rate : rates[i]);
+            rates[i] = rate;
+        }
+        goesOn = true;
         onTime = took <= 1.5 * usual;
         usual += 0.05 * (Math.min(took, 3 * usual) - usual);
     }
@@ -197,12 +242,15 @@ public final class Hub {
         double told = Double.isNaN(troubleSince) ? readAt : troubleSince;
         // How many times more likely it is that it was, than that it was not. As a logarithm.
         double odds = off ? WAS_OFF : silent || !Double.isNaN(troubleSince) ? 0 : ALL_WAS_WELL;
+        boolean hasMark = isMarked && link.isMarked(port);
+        if (hasMark) odds = -Double.MAX_VALUE;
+        else if (isMarked) odds += now - heardAt < FAILS_SAFE ? NO_MARK : NO_MARK_AFTER_LONG;
         // Whatever was on before the trouble began is still on, unless the hub was without power. That says nothing about something that was
         // told once more meanwhile, because it may have got there after the hub had its power again. But then the hub has answered soon.
-        for (int i = 0; i < outputs.size() && !off && now - heardAt < FAILS_SAFE; i++) {
+        for (int i = 0; i < outputs.size() && !hasMark && !off && now - heardAt < FAILS_SAFE; i++) {
             Told each = outputs.get(i);
             if (!each.isOn || !(each.at < Math.max(told, silentAt - ANSWERS))) continue;
-            odds = each.output.isOn() ? -Double.MAX_VALUE : WAS_OFF;
+            odds = each.output.isOn() ? -Double.MAX_VALUE : Math.max(odds, WAS_OFF);
             break;
         }
         if (!link.answers()) {
@@ -210,10 +258,13 @@ public final class Hub {
             return;
         }
         for (int i = 0; i < PORTS; i++) {
-            odds += hasBegunAnew(counts[i], speeds[i], link.count(i), link.speed(i), now - readAt, !areWheels[i]);
+            double count = link.count(i), speed = speedNow(i), ticks = ticksPerInch[i], seconds = now - readAt;
+            odds += ticks > 0 ? hasRolledAnew(counts[i] / ticks, speeds[i] / ticks, count / ticks, speed / ticks, seconds)
+                    : hasBegunAnew(counts[i], speeds[i], count, speed, seconds);
         }
         boolean started = odds > 0;
         if (started) {
+            isMarked = goesOn = false;
             restarts++;
             lostAt = (heardAt + Math.max(heardAt, told)) / 2; // somewhere between its last answer and the first one that did not come
             for (int i = 0; i < outputs.size(); i++) outputs.get(i).isOn = false;
@@ -243,7 +294,7 @@ public final class Hub {
         double before = 0, after = 0;
         boolean jumped = false;
         for (int i = 0; i < PORTS; i++) {
-            double fastest = FASTEST + 2 * (Math.abs(speeds[i]) + Math.abs(link.speed(i)));
+            double fastest = FASTEST + 2 * (Math.abs(speeds[i]) + Math.abs(speedNow(i)));
             jumped |= Math.abs(link.count(i) - counts[i]) > 50 + fastest * (now - readAt);
             before += Math.abs(counts[i]);
             after += Math.abs(link.count(i));
@@ -252,27 +303,70 @@ public final class Hub {
     }
 
     /**
-     * There are two ways to explain what an encoder says now. Either its hub was without power, and has counted from zero for a moment. Or it
-     * has counted on all the time. This compares how likely the two would bring about these numbers.
+     * There are two ways to explain what the encoder of a mechanism says now. Either its hub was without power, and has counted from zero for
+     * a moment. Or it has counted on all the time. This compares how likely the two would bring about these numbers.
      *
      * @param speedBefore of the encoder then, in ticks per second
      * @param speed of the encoder now
      * @param seconds since it said {@code before}
-     * @param hasEnds whether something such as a lift may have fallen back to one of its ends
      * @return the logarithm of how many times more likely the first one is
      */
-    static double hasBegunAnew(double before, double speedBefore, double now, double speed, double seconds, boolean hasEnds) {
+    static double hasBegunAnew(double before, double speedBefore, double now, double speed, double seconds) {
         double moved = Math.abs(now - before), counted = Math.abs(now), fast = Math.abs(speedBefore) + Math.abs(speed);
         if (counted < 3 && Math.abs(before) < 3) return 0; // nothing has moved there, or nothing is plugged in
         double little = 100 + 0.1 * Math.abs(speed), much = 3000 + seconds * Math.abs(speed);
         // Whatever moves mostly goes on about as fast as it does before and after that.
         double off = Math.abs(now - before - seconds * (speedBefore + speed) / 2), usual = 20 + 0.15 * seconds * fast;
         // Most mechanisms stand still, also without power. Some fall back to where they were at INIT, which is where the hub began to count.
-        boolean rests = Math.abs(speed) < 50, back = hasEnds && rests && counted < 10;
+        boolean rests = Math.abs(speed) < 50, back = rests && counted < 10;
         double anew = (rests && counted < 3 ? 0.1 : 0) + 0.15 / little * Math.exp(-counted / little);
         double on = (rests && moved < 3 ? 0.07 : 0) + (back ? 0.01 : 0) + 0.15 / much * Math.exp(-moved / much)
                 + 0.15 / usual * Math.exp(-off / usual);
         return Math.log(Math.max(anew, 1e-30) / Math.max(on, 1e-30));
+    }
+
+    /**
+     * The same for a wheel on the floor, in inches. A robot can't turn around in no time, so this says more.
+     *
+     * @param before what the wheel had rolled at the last reading, and {@code speedBefore} how fast it was
+     * @param now what it has rolled by this reading, and {@code speed} how fast it is
+     */
+    static double hasRolledAnew(double before, double speedBefore, double now, double speed, double seconds) {
+        if (Math.abs(before) < 0.03 && Math.abs(now) < 0.03) return 0; // it has not moved, or nothing is plugged in
+        double then = Math.abs(speedBefore), fast = Math.abs(speed);
+        // It has mostly gone on about as fast as it was before and is now. The longer that takes, the less anybody knows.
+        double off = now - before - seconds * (speedBefore + speed) / 2;
+        double usual = 0.1 + 0.01 * Math.max(then, fast) + 0.25 * seconds * Math.abs(speed - speedBefore)
+                + Math.min(60, 12 * seconds * seconds);
+        double on = 0.9 * likely(off, usual) + 0.1 * likely(off, 4 * usual) + 0.2 * Math.exp(-then - fast) * likely(now - before, 0.03);
+        // When a hub has begun anew, it takes less than 0.1 seconds until it is asked for the first time. It may not know the speed by then.
+        double little = 0.1 + 0.08 * Math.max(fast, then * Math.exp(-3 * seconds));
+        double anew = 0.9 * likely(now, little) + 0.1 * likely(now, 2 * little) + 0.2 * Math.exp(-fast) * likely(now, 0.03);
+        return Math.log(Math.max(anew, 1e-9) / Math.max(on, 1e-9));
+    }
+
+    /** How likely something is about so far off, if it is off by {@code usual} in the middle. */
+    private static double likely(double off, double usual) {
+        return Math.exp(-Math.abs(off) / usual) / (2 * usual);
+    }
+
+    /** How fast the encoder at this port counts, after nobody has asked for that for a while. */
+    private double speedNow(int port) {
+        return whole(link.speed(port), ticksPerInch[port] > 0 ? Double.NaN : rates[port]);
+    }
+
+    /**
+     * A hub counts the ticks of 0.05 seconds, and sends 20 times that, but only its last 16 bits. An odometry wheel often counts more, and so
+     * does a REV Through Bore Encoder at a launcher. Because only every 20th number is possible, what is left over when the number is divided
+     * by 20 says most of what is missing.
+     *
+     * @param sent what the hub says, in ticks per second
+     * @param about the speed by what the encoder has counted lately, or NaN if nobody knows
+     */
+    static double whole(double sent, double about) {
+        int bits = (int) sent & 0xFFFF, more = 5 * 0x10000, all = bits + bits % 20 / 4 * 0x10000;
+        if (bits % 4 != 0 || Math.abs(sent - about) < 20_000) return sent;
+        return all + more * Math.rint(((Double.isNaN(about) ? 0 : about) - all) / more);
     }
 
     /**

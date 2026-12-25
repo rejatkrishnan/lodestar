@@ -10,7 +10,7 @@ public final class HubEncoder implements Encoder {
         this.hub = hub;
         this.port = port;
         this.ticks = ticks;
-        hub.hasWheel(port);
+        hub.hasWheel(port, ticks);
     }
 
     @Override

@@ -115,6 +115,10 @@ public final class SimHub implements Hub.Link {
     private final List<String> ports = new ArrayList<>(); // whose encoder is at each of them
     private final DoubleSupplier[] encoders = new DoubleSupplier[4], rates = new DoubleSupplier[4];
     private final double[] zero = new double[4], counts = new double[4], speeds = new double[4];
+    private final boolean[] marks = new boolean[4];
+
+    /** False for a hub that does not keep the mark by which Lodestar later sees for certain whether the hub was without power. */
+    public boolean keepsMarks = true;
 
     private Hub hub; // as this program knows it
     private boolean inUse;
@@ -252,7 +256,7 @@ public final class SimHub implements Hub.Link {
         return send(() -> {
             for (int i = 0; i < ports.size(); i++) {
                 counts[i] = encoders[i].getAsDouble() - zero[i];
-                speeds[i] = rates[i].getAsDouble();
+                speeds[i] = (short) (20 * Math.round(rates[i].getAsDouble() / 20)); // a real one sends no more than 16 bits, either
             }
         });
     }
@@ -275,6 +279,16 @@ public final class SimHub implements Hub.Link {
     @Override
     public void forget() {}
 
+    @Override
+    public void mark(int port) {
+        send(() -> marks[port] = keepsMarks);
+    }
+
+    @Override
+    public boolean isMarked(int port) {
+        return send(() -> {}) && marks[port];
+    }
+
     // ---- What really happens ------------------------------------------------------------------------------
 
     /** The world has moved on a little. */
@@ -285,6 +299,7 @@ public final class SimHub implements Hub.Link {
         if (!powered && hasPower) {
             for (int i = 0; i < ports.size(); i++) zero[i] = encoders[i].getAsDouble();
             for (Plug each : plugs.values()) each.device.setBrake(false); // it no longer knows about that
+            Arrays.fill(marks, false);
             world.sensorsStartAgain(names);
         }
         powered = hasPower;

@@ -11,6 +11,12 @@ import java.util.Set;
 
 /** A REV hub: the Control Hub, an Expansion Hub or a Servo Hub. */
 final class FtcHub implements Hub.Link {
+    /**
+     * The mark is where a motor should go to in RUN_TO_POSITION. A hub keeps that until it has no power, and Lodestar never uses it. Nobody
+     * else will choose this number.
+     */
+    private static final int MARK = 1_620_317_954;
+
     /** What Lodestar knows about it. */
     final Hub hub;
 
@@ -74,6 +80,16 @@ final class FtcHub implements Hub.Link {
     @Override
     public boolean answers() {
         return module == null || !module.isNotResponding();
+    }
+
+    @Override
+    public void mark(int port) {
+        if (motors != null) motors.setMotorTargetPosition(port, MARK);
+    }
+
+    @Override
+    public boolean isMarked(int port) {
+        return motors != null && motors.getMotorTargetPosition(port) == MARK;
     }
 
     @Override

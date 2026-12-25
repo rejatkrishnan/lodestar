@@ -3,6 +3,20 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.19.1, December 25, 2026
+
+- **Please use this version instead of 0.19.0.** With two or three odometry wheels at a hub that lost its power for a moment, 0.19.0 did not
+  always notice that. On a straight path, one of the wheels hardly rolls, so its count looks the same before and after. The robot then
+  believed that it was back where it began, and drove up to 3 feet too far. That happened in 52 of 1,440 simulated drives, and now it
+  happens in none of them. Lodestar leaves a number at the hub, and a hub that had no power has forgotten it.
+  [How it works](docs/how-it-works.md#where-am-i)
+- **Fine encoders.** A hub can only say speeds of up to 32,767 ticks per second. If an encoder is faster, it sends a wrong number. A launcher
+  with a REV Through Bore Encoder gets there at 240 RPM, and an odometry wheel with one at 17 inches per second. Lodestar now finds out the
+  right speed. Until now, such a launcher ran up to 230 RPM too fast for a moment after its hub had failed, and Tune Mechanisms did not
+  wait until it had come to a stop.
+- **The guide says [how to use another encoder](docs/mechanisms.md#what-each-one-can-do)** than the motor's own for a launcher, and what to
+  write if there is a gearbox or a belt.
+
 ## 0.19.0, December 25, 2026
 
 - **A hub that loses its power or its cable for a moment no longer ruins your match.** A hit loosens one of the two cables of an Expansion

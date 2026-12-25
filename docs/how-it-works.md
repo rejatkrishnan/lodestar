@@ -56,7 +56,9 @@ the odometry, the robot stops after a quarter of a second without a reading, and
 
 **A hub that fails** takes everything with it that is plugged into it. An Expansion Hub hangs on two cables: the thick one brings its
 power, and the thin one its orders from the Control Hub. Lodestar can tell which of them was loose. A hub that only lost the thin one has
-counted all the time, so its encoders go on where they really are. One that lost its power starts again, and counts from zero.
+counted all the time, so its encoders go on where they really are. One that lost its power starts again, and counts from zero. It has also
+forgotten a number that Lodestar leaves there at the start: a target for one of its motors, which nobody uses. Should a hub not keep that
+number, Lodestar compares what its encoders say with how fast they turned before, and whether its motors and servos are still on.
 
 While the hub is silent, Lodestar goes by the last orders that its motors got. It knows what those make this robot do, so it works out how
 the robot rolls on and comes to a stop. If some of the drive motors don't listen, the others brake. Once the hub is back, its odometry

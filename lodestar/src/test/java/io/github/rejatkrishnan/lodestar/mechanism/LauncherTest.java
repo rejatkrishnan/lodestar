@@ -355,4 +355,33 @@ public class LauncherTest {
         assertTrue("as fast as it can be", rpm() > 6300);
         assertFalse(robot.launcher.ready());
     }
+
+    /**
+     * Its encoder makes 8192 ticks in a turn, and the hub can only send speeds of up to 32767 ticks per second, which are 240 RPM. After its
+     * hub has failed, the launcher goes by that speed for a moment.
+     */
+    @Test
+    public void runsWithAThroughBoreEncoder() {
+        onExpansionHub = true;
+        ticksPerTurn = 8192;
+        build(0.6);
+        motor.freeSpeed = 6000 * 8192 / 60.0;
+        robot.launcher.set(1000);
+        double began = world.sim.seconds();
+        while (motor.trueSpeed() / 8192 * 60 < 980) {
+            loopOnce();
+            assertTrue("it takes too long", world.sim.seconds() - began < 0.5);
+        }
+        for (int i = 0; i < 4; i++) {
+            while (world.sim.seconds() < began + 2) loopOnce();
+            if (i % 2 == 0) world.expansionHub.loseCable(0.6);
+            else world.expansionHub.losePower(0.1);
+            while (world.sim.seconds() < began + 4) {
+                loopOnce();
+                assertEquals(1000, motor.trueSpeed() / 8192 * 60, 40);
+            }
+            assertTrue(robot.launcher.ready());
+            began += 2;
+        }
+    }
 }

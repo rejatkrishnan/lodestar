@@ -27,6 +27,17 @@ robot.launcher.ready()             // is it at speed?
 robot.launcher.off()
 ```
 
+The speed is that of the motor. If a gearbox or a belt turns the wheel faster or slower, or if an encoder sits on the wheel's own axle,
+say how many ticks that encoder makes while the wheel turns once:
+
+```java
+new Flywheel("launcher").ticksPerTurn(8192)       // a REV Through Bore Encoder on the wheel's axle. Plug it into port 0 or 3
+new Flywheel("launcher").ticksPerTurn(28 * 1.5)   // the motor's own encoder, and the motor turns 1.5 times while the wheel turns once
+```
+
+With a gearbox or a belt, [tune it](tuning.md#flywheel) before you use it, because Lodestar can't know its top speed. Or write that down,
+too: `.maxRpm(4000)`.
+
 It notices a launch within a tenth of a second after the ball has left. So when you launch one ball at a time, wait 0.1
 seconds after each before you ask `ready()` again.
 

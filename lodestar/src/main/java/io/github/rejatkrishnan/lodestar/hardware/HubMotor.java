@@ -15,6 +15,7 @@ public final class HubMotor implements MotorIO {
         this.hub = hub;
         this.port = port;
         this.motor = motor;
+        hub.uses(port);
         restarts = hub.restarts();
         readAt = hub.readAt();
         told = new Told(hub, motor, 0.005) {
