@@ -6,6 +6,7 @@ import com.pedropathing.localization.MotionState;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import org.firstinspires.ftc.teamcode.race.PedroPosition;
 import org.firstinspires.ftc.teamcode.race.PedroTuning;
@@ -36,6 +37,9 @@ final class PedroDriver {
      */
     boolean zerosWhenLost;
 
+    /** True for two odometry wheels in the encoder ports of a hub, in place of a Pinpoint. */
+    boolean twoWheels;
+
     /** @param calibration where the odometry wheels are and which motors are backward, which both share */
     PedroDriver(World workshop, RobotCalibration calibration) {
         this.calibration = calibration;
@@ -61,19 +65,34 @@ final class PedroDriver {
         });
     }
 
-    /** Pedro Pathing's class for the Pinpoint takes every value as it comes, and these are zeros. */
-    private static final class Zeros implements Localizer {
+    /**
+     * Pedro Pathing's class for the Pinpoint takes every value as it comes. While the Pinpoint does not answer, these are zeros, or the last
+     * values. If it was without power, it then begins to count from zero. A real one has also forgotten where its wheels sit and how they
+     * count. This one has not.
+     */
+    private static final class AsItComes implements Localizer {
         private final PedroPosition position;
         private final World world;
+        private final boolean zeros;
+        private Pose zero; // where it began to count again
 
-        Zeros(PedroPosition position, World world) {
+        AsItComes(PedroPosition position, World world, boolean zeros) {
             this.position = position;
             this.world = world;
+            this.zeros = zeros;
         }
 
         @Override
         public MotionState state() {
-            return world.inTrouble ? MotionState.zero() : position.state();
+            if (!world.inTrouble) return position.state();
+            if (world.trouble != World.Trouble.HUB_WITHOUT_POWER || !world.hubIsBack()) {
+                return zeros ? MotionState.zero() : position.state();
+            }
+            if (zero == null) zero = world.truePose();
+            Pose now = world.truePose().relativeTo(zero);
+            Twist v = world.hardware.sim.trueVelocity();
+            return MotionState.ofTwist(new com.pedropathing.math.Pose(now.x, now.y, now.heading),
+                    new com.pedropathing.math.Twist(v.vx, v.vy, v.omega));
         }
 
         @Override
@@ -105,10 +124,11 @@ final class PedroDriver {
         Pose from = route.lodestar.start();
         world.hardware.place(from);
         boolean[] ready = {false};
-        PedroPosition position = position(world, () -> {
+        Runnable beforeReading = () -> {
             if (!ready[0]) world.advance();
-        });
-        Localizer seen = zerosWhenLost ? new Zeros(position, world) : position;
+        };
+        Localizer seen = twoWheels ? new PedroTwoWheels(world, calibration, beforeReading)
+                : new AsItComes(position(world, beforeReading), world, zerosWhenLost);
         Follower follower = new Follower(seen, wheels(world), tuned.algorithm(settings.maxBrakingPower, settings.brakeAggression));
         follower.setPose(new com.pedropathing.math.Pose(from.x, from.y, from.heading));
         for (int i = 0; i < 10; i++) follower.update(0.01);

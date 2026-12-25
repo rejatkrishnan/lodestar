@@ -112,6 +112,25 @@ Pedro's path follower does not look for this, so in five of six drives the robot
 and asks you whether that was the right one. So go through that part of it again after each repair. Lodestar's Auto Tune also stops when two
 motors have each other's names.
 
+## When a hub has no power for a moment
+
+Many robots have an Expansion Hub, too. If a hit loosens its power cable for a moment, it starts again and counts from zero. Here that
+happened half way along the path, for 0.3 seconds, and the odometry was plugged into that hub. The drive motors were not. 360 drives each on
+normal match days. This is how many inches from the end of its path the robot ended up, on average and at most:
+
+| Plugged into the Expansion Hub | Lodestar | Pedro Pathing |
+|---|---|---|
+| A Pinpoint | 0.7, at most 2.5 | 41, at most 75 |
+| Two odometry wheels | 0.5, at most 1.7 | 25, at most 39 |
+
+Lodestar notices that the hub [has started again](how-it-works.md#where-am-i), works out how far the robot has rolled in the meantime, and
+drives on. With the Pinpoint, 105 of the 360 robots didn't get within an inch, because its gyro has to calibrate again.
+
+Pedro's classes for these wheels take the count as it comes. So the robot thinks that it is back where it began, or at (0, 0), and drives on
+from there. We were kind to it here: a real Pinpoint without power also forgets where its wheels sit.
+
+You can rule this out with both libraries: **plug your odometry into the Control Hub.**
+
 ## Why Lodestar follows more closely
 
 | | Lodestar 0.19.1 | Pedro Pathing 3.0.2 |
@@ -126,6 +145,7 @@ motors have each other's names.
 | An odometry wheel that jams | Compares the odometry with the drive wheels and what their motors do, and goes on without that wheel | Believes the odometry |
 | A drive motor that does nothing | Finds out which one it is, and drives with the other three | Drives as if all four worked, and corrects the error |
 | Drive motors with each other's cables | Finds out which motor turns which wheel, and goes by that | Its tuner asks you about each motor. After that, it drives as if nothing had changed |
+| An Expansion Hub that loses its power for a moment | Works out where the robot is by then, and tells its motors everything again | Goes on from what the hub counts, which begins at zero |
 | Camera | Webcam and Limelight built in. It learns how the camera really sits, how late its pictures are and where each tag really hangs, and throws out bad sightings. | A filter that blends in positions you supply. Reading the camera and sorting out bad sightings is up to you. |
 | No odometry wheels | Counts how far the drive motors turn, which is [less exact](setup.md#no-odometry-wheels) | Version 3.0.2 has nothing for that |
 | Tuning | One program, 54 seconds of driving | One guided tuner, 91 seconds of driving in the same simulator |
@@ -234,8 +254,8 @@ cd lodestar
 
 On Windows, write `.\gradlew` instead. It takes about a minute and needs Java 17 or newer. It writes the charts and tables on this page to `benchmarks/results`.
 
-`./gradlew -p benchmarks lostPinpoint` repeats the drives in which the Pinpoint, one of its wheels or a drive motor fails, or two motors
-have each other's cables. That takes about a minute, too.
+`./gradlew -p benchmarks lostPinpoint` repeats the drives in which the Pinpoint, one of its wheels or a drive motor fails, two motors have
+each other's cables, or a hub has no power for a moment. That takes about a minute, too.
 
 The numbers here were measured with version 0.13.0, and 0.19.1 gives the same ones to within a hundredth. Version 0.9.0 strays a little
 further in the same simulator: 0.13 inches on a match day instead of 0.12, 0.18 on a rough day instead of 0.14, and 0.15 with the tall robot

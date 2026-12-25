@@ -31,8 +31,13 @@ final class World {
         /** The power cable of a drive motor comes off, each day that of another one. */
         MOTOR_DIES,
         /** Two drive motors have each other's cables, each day another two. That is so from the start. */
-        CABLES_EXCHANGED
+        CABLES_EXCHANGED,
+        /** The Expansion Hub has no power for a moment, and the odometry is plugged into it. The drive motors are not. */
+        HUB_WITHOUT_POWER
     }
+
+    /** So many seconds pass until the hub works again. */
+    static final double MOMENT = 0.3;
 
     /** The six pairs that four drive motors make. */
     private static final int[][] PAIRS = {{0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3}, {2, 3}};
@@ -45,6 +50,7 @@ final class World {
     /** What happens half way along each path, and whether it has happened yet. */
     Trouble trouble = Trouble.NONE;
     boolean inTrouble;
+    private double troubleSince;
 
     private final long day;
     private final Random random;
@@ -107,6 +113,7 @@ final class World {
 
     void startTrouble() {
         inTrouble = true;
+        troubleSince = seconds();
         if (trouble == Trouble.PINPOINT_DIES) hardware.loseOdometry(1000);
         if (trouble == Trouble.FORWARD_WHEEL_JAMS) hardware.pods.forwardRolls = 0;
         if (trouble == Trouble.STRAFE_WHEEL_JAMS) hardware.pods.strafeRolls = 0;
@@ -116,6 +123,12 @@ final class World {
             hardware.motorNames[pair[0]] = pair[1];
             hardware.motorNames[pair[1]] = pair[0];
         }
+        if (trouble == Trouble.HUB_WITHOUT_POWER) hardware.expansionHub.losePower(MOMENT);
+    }
+
+    /** True once the hub has its power again. */
+    boolean hubIsBack() {
+        return inTrouble && seconds() >= troubleSince + MOMENT;
     }
 
     double seconds() {

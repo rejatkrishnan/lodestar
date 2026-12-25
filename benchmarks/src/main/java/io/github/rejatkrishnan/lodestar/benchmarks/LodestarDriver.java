@@ -13,9 +13,10 @@ import org.firstinspires.ftc.teamcode.race.Route;
 /** Lodestar, tuned by its own auto-tuner. */
 final class LodestarDriver {
     private static final class Robot extends LodestarRobot {
-        Robot() {
+        Robot(boolean twoWheels) {
             motors("fl", "fr", "bl", "br");
-            pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+            if (twoWheels) twoWheels(PedroTwoWheels.AHEAD, PedroTwoWheels.ASIDE, OdometryPod.GOBILDA_4_BAR);
+            else pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
             noDashboard();
         }
     }
@@ -26,8 +27,16 @@ final class LodestarDriver {
     /** The setting for how hard to brake. The default is what teams get when they change nothing. */
     double grip = new Tuning().grip;
 
+    private final boolean twoWheels;
+
     LodestarDriver(World workshop) {
-        Robot robot = new Robot();
+        this(workshop, false);
+    }
+
+    /** @param twoWheels true for two odometry wheels in the encoder ports of a hub, in place of a Pinpoint */
+    LodestarDriver(World workshop, boolean twoWheels) {
+        this.twoWheels = twoWheels;
+        Robot robot = new Robot(twoWheels);
         robot.connect(workshop.hardware);
         AutoTuner tuner = new AutoTuner(robot);
         while (!tuner.step()) workshop.advance();
@@ -52,7 +61,7 @@ final class LodestarDriver {
         switchOn();
         world.hardware.saveCalibration(calibration);
         world.hardware.place(route.lodestar.start());
-        Robot robot = new Robot();
+        Robot robot = new Robot(twoWheels);
         robot.connect(world.hardware);
         robot.tuning().grip = grip;
         robot.drive.setPose(route.lodestar.start());

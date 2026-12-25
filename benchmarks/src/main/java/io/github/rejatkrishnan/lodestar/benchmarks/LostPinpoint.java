@@ -9,8 +9,8 @@ import org.firstinspires.ftc.teamcode.race.Route;
 
 /**
  * The Pinpoint stops answering half way along each route and does not come back, as when its plug comes off. Or one of its two odometry
- * wheels jams there, or the cable of a drive motor comes off. Or somebody has mixed up the cables of two drive motors before. Where does
- * the robot end up, and when?
+ * wheels jams there, or the cable of a drive motor comes off, or the hub that the odometry is plugged into has no power for a moment. Or
+ * somebody has mixed up the cables of two drive motors before. Where does the robot end up, and when?
  *
  * <p>Run it with {@code ./gradlew -p benchmarks lostPinpoint}.
  */
@@ -50,6 +50,14 @@ public final class LostPinpoint {
         look("Pedro Pathing, as its tuner leaves it", World.Trouble.CABLES_EXCHANGED, pedro::drive);
         pedro.settings.maxBrakingPower = pedro.settings.brakeAggression = 0.7;
         look("Pedro Pathing, best settings", World.Trouble.CABLES_EXCHANGED, pedro::drive);
+        title("The hub of its Pinpoint had no power for 0.3 seconds, half way.");
+        look("Lodestar", World.Trouble.HUB_WITHOUT_POWER, lodestar::drive);
+        look("Pedro Pathing", World.Trouble.HUB_WITHOUT_POWER, pedro::drive);
+        title("The hub of its two odometry wheels had no power for 0.3 seconds, half way.");
+        LodestarDriver two = new LodestarDriver(World.workshop(false), true);
+        pedro.twoWheels = true;
+        look("Lodestar", World.Trouble.HUB_WITHOUT_POWER, two::drive);
+        look("Pedro Pathing", World.Trouble.HUB_WITHOUT_POWER, pedro::drive);
     }
 
     private static void title(String what) {
@@ -65,6 +73,9 @@ public final class LostPinpoint {
             World world = new World(World.Kind.MATCH_DAY, 100 + day);
             world.hardware.sim.walls(WALLS, ROBOT, ROBOT);
             world.trouble = trouble;
+            if (trouble == World.Trouble.HUB_WITHOUT_POWER) {
+                world.hardware.expansionHub.plugIn("pinpoint", PedroTwoWheels.AHEAD, PedroTwoWheels.ASIDE);
+            }
             if (fromTheStart) world.startTrouble();
             return driver.apply(route, world);
         })).toArray(Run[]::new);
