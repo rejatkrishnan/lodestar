@@ -150,7 +150,7 @@ are. Headings change from radians to degrees.
 | Road Runner 1.0 | Lodestar |
 |---|---|
 | `PARAMS` in `MecanumDrive.java` | The names in `Robot.java`. The rest is measured. |
-| `DriveLocalizer`, `TwoDeadWheelLocalizer`, `ThreeDeadWheelLocalizer`, `PinpointLocalizer` | `driveEncoders()`, `twoWheels(...)`, `threeWheels(...)`, `pinpoint(...)` in [`Robot.java`](setup.md#describe-your-robot) |
+| `DriveLocalizer`, `TwoDeadWheelLocalizer`, `ThreeDeadWheelLocalizer`, `PinpointLocalizer`, `OTOSLocalizer` | `driveEncoders()`, `twoWheels(...)`, `threeWheels(...)`, `pinpoint(...)`, `otos(...)` in [`Robot.java`](setup.md#describe-your-robot) |
 | `new Pose2d(x, y, Math.toRadians(90))` | `Pose.of(x, y, 90)` |
 | `drive.actionBuilder(start)` | `Path.from(start)` |
 | `.strafeTo(new Vector2d(x, y))`, `.lineToX(x)`, `.lineToY(y)` | `.lineTo(x, y)` |

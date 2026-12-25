@@ -12,7 +12,7 @@ import java.lang.reflect.Proxy;
 
 /** A plain robot for the tests, and a few helpers. */
 public class TestRobot extends LodestarRobot {
-    private static RobotCalibration tuned;
+    private static RobotCalibration tuned, tunedWithOtos;
 
     public TestRobot(boolean threeWheels, boolean camera) {
         this(threeWheels, camera ? CameraMount.at(7, 0, 9).pitchUp(35) : null);
@@ -25,6 +25,16 @@ public class TestRobot extends LodestarRobot {
         if (camera != null) webcam("camera", camera);
         game(new Biobuzz());
         hideDashboard();
+    }
+
+    /** A robot with a SparkFun OTOS. */
+    public static final class WithOtos extends LodestarRobot {
+        public WithOtos() {
+            motors("fl", "fr", "bl", "br");
+            otos("sensor_otos");
+            game(new Biobuzz());
+            hideDashboard();
+        }
     }
 
     /** The simulated robot, posing as a real one. What Robot.java says about the real robot's shape then counts. */
@@ -57,5 +67,11 @@ public class TestRobot extends LodestarRobot {
     public static synchronized RobotCalibration tunedOnce() {
         if (tuned == null) tuned = tune(new TestRobot(false, false), new SimHardware(new SimConfig(), 1)).result();
         return tuned;
+    }
+
+    /** The same for one with an OTOS. */
+    public static synchronized RobotCalibration tunedWithOtos() {
+        if (tunedWithOtos == null) tunedWithOtos = tune(new WithOtos(), new SimHardware(new SimConfig(), 1)).result();
+        return tunedWithOtos;
     }
 }

@@ -16,6 +16,7 @@ import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
+import io.github.rejatkrishnan.lodestar.localization.OtosOdometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
@@ -36,6 +37,7 @@ import java.util.function.Supplier;
 public final class SimHardware implements RobotHardware {
     public final MecanumSim sim;
     public final SimPods pods;
+    public final SimOtos otos;
     public SimField field;
 
     /** Which drive motors are wired backward. The code has to find this out. */
@@ -63,6 +65,7 @@ public final class SimHardware implements RobotHardware {
     private final Map<String, SimMotor> motors = new HashMap<>();
     private final List<SimCamera> cameras = new ArrayList<>();
     private SimPinpoint pinpoint; // of the latest OpMode
+    private OtosOdometry optical; // what has read the OTOS last
     private Supplier<Pose> wheels; // how far they have rolled since the last OpMode
     private double battery = Double.NaN, batteryReadAt, batteryInterval = BatteryModel.EVERY;
     private double lostUntil = -1;
@@ -75,6 +78,7 @@ public final class SimHardware implements RobotHardware {
     public SimHardware(SimConfig config, long seed) {
         this.sim = new MecanumSim(config);
         this.pods = new SimPods(sim, seed);
+        this.otos = new SimOtos(sim, pods, seed + 9, this::lost);
         this.random = new Random(seed + 77);
         this.seed = seed;
     }
@@ -83,6 +87,7 @@ public final class SimHardware implements RobotHardware {
     public void place(Pose pose) {
         sim.place(pose);
         pods.replaced();
+        otos.replaced();
     }
 
     /** Moves the world forward. Call this once per loop with how long the loop took. */
@@ -94,6 +99,7 @@ public final class SimHardware implements RobotHardware {
             double dt = sim.seconds() - from; // the world moves in whole steps
             pods.roll(dt);
             if (pinpoint != null) pinpoint.step(dt);
+            if (optical != null) otos.step(dt);
             double draws = 0;
             for (SimMotor m : motors.values()) {
                 m.advance(dt, sim.voltage());
@@ -114,8 +120,14 @@ public final class SimHardware implements RobotHardware {
     /** Makes the odometry count from zero again, as after losing power for a moment. */
     public void restartOdometry() {
         pods.restart();
-        Arrays.fill(counted, 0);
+        otos.restart();
         if (pinpoint != null) pinpoint.restart();
+        else if (optical == null) Arrays.fill(counted, 0); // then it was the hub
+    }
+
+    /** Lets the OTOS see nothing for a while, for example because the robot drives over something. */
+    public void hideFloor(double seconds) {
+        otos.hideFloor(seconds);
     }
 
     /** Makes the robot tremble for a while without going anywhere, as hands on it do. */
@@ -128,9 +140,10 @@ public final class SimHardware implements RobotHardware {
         pods.hum(seconds);
     }
 
-    /** Makes the Pinpoint's gyro count too much, as when somebody touched the robot while it calibrated. */
+    /** Makes the gyro of the Pinpoint or the OTOS count too much, as when somebody touched the robot while it calibrated. */
     public void spoilGyro(double degreesPerSecond) {
-        pinpoint.error = Math.toRadians(degreesPerSecond);
+        otos.spoilGyro(Math.toRadians(degreesPerSecond));
+        if (pinpoint != null) pinpoint.error = Math.toRadians(degreesPerSecond);
     }
 
     private boolean lost() {
@@ -207,6 +220,12 @@ public final class SimHardware implements RobotHardware {
     }
 
     @Override
+    public Odometry otos(String name, RobotCalibration c) {
+        optical = new OtosOdometry(otos, optical, c.pods, sim);
+        return optical;
+    }
+
+    @Override
     public Odometry twoWheels(String forward, String strafe, OdometryPod pod, RobotCalibration c) {
         return goOn(WheelOdometry.twoWheels(encoder(pods::forward), encoder(pods::strafe), pods::gyro, c.pods, sim));
     }
@@ -218,13 +237,13 @@ public final class SimHardware implements RobotHardware {
         return next;
     }
 
-    /** They go on when the cable of a Pinpoint is loose. */
+    /** They go on when the cable of a Pinpoint or an OTOS is loose. */
     @Override
     public DoubleSupplier[] driveTicks(String[] names) {
         DoubleSupplier[] encoders = new DoubleSupplier[4];
         for (int i = 0; i < 4; i++) {
             int motor = i;
-            encoders[i] = () -> lost() && pinpoint == null ? 0 : count(motor);
+            encoders[i] = () -> lost() && pinpoint == null && optical == null ? 0 : count(motor);
         }
         return encoders;
     }

@@ -20,12 +20,16 @@ public class NextOpModeTest {
     private SimHardware hardware;
     private Pose cutOff; // where the robot really was when its autonomous ended
 
-    /** A robot with a Pinpoint, or with this many odometry wheels on a hub. */
+    /** Instead of a number of wheels. */
+    private static final int PINPOINT = 0, OTOS = 1;
+
+    /** A robot with a Pinpoint, with an OTOS, or with this many odometry wheels on a hub. */
     private static LodestarRobot robot(int wheels) {
         return new LodestarRobot() {
             {
                 motors("fl", "fr", "bl", "br");
-                if (wheels == 0) pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+                if (wheels == PINPOINT) pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+                else if (wheels == OTOS) otos("sensor_otos");
                 else if (wheels == 2) twoWheels("forward", "strafe", OdometryPod.GOBILDA_4_BAR);
                 else threeWheels("left", "right", "strafe", OdometryPod.GOBILDA_4_BAR);
                 hideDashboard();
@@ -44,7 +48,7 @@ public class NextOpModeTest {
     /** Drives, is cut off after a while and rolls out. */
     private void autonomous(int wheels, double seconds) {
         hardware = new SimHardware(new SimConfig(), 40 + wheels);
-        RobotCalibration tuned = TestRobot.tunedOnce();
+        RobotCalibration tuned = wheels == OTOS ? TestRobot.tunedWithOtos() : TestRobot.tunedOnce();
         hardware.saveCalibration(wheels == 3 ? tuned.withDrive(tuned.motorReversed, THREE, tuned.model) : tuned);
         LodestarRobot robot = robot(wheels);
         robot.connect(hardware);
@@ -70,7 +74,7 @@ public class NextOpModeTest {
 
     @Test
     public void driverControlStartsWhereTheRobotReallyIs() {
-        for (int wheels : new int[] {0, 2, 3}) {
+        for (int wheels : new int[] {PINPOINT, OTOS, 2, 3}) {
             double farthest = 0;
             for (double seconds = 0.3; seconds < 2; seconds += 0.2) {
                 autonomous(wheels, seconds);
@@ -87,7 +91,7 @@ public class NextOpModeTest {
     /** Its odometry was without power in between and counts from zero. Then the last position is the best there is. */
     @Test
     public void startsWhereItWasLastSeenIfNothingCounted() {
-        for (int wheels : new int[] {0, 2, 3}) {
+        for (int wheels : new int[] {PINPOINT, OTOS, 2, 3}) {
             autonomous(wheels, 1);
             hardware.restartOdometry();
             assertEquals(wheels + " wheels", 0, driverControl(wheels).distanceTo(cutOff), 1);

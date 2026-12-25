@@ -15,6 +15,8 @@ Follow this at the robot. It takes about 30 minutes, and you need a charged batt
       robot [drives on with them](setup.md#odometry-wheels).
 - [ ] **No Pinpoint:** the odometry wheels are plugged into encoder ports 0 or 3 if you can. Those two ports
       count fast wheels without missing any.
+- [ ] **SparkFun OTOS:** it sits flat, 10 mm above the tiles, and the yellow tape on its lens is gone. Plug in the encoder cables of the
+      four drive motors, too. [Why](setup.md#sparkfun-otos)
 - [ ] **No odometry wheels:** the encoder cables of all four drive motors are plugged in, each in the port with the same number
       as its motor.
 
@@ -23,7 +25,7 @@ Follow this at the robot. It takes about 30 minutes, and you need a charged batt
 Open `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Robot.java`.
 
 - [ ] The four motor names match the robot configuration on the Driver Station.
-- [ ] Only one of `pinpoint`, `twoWheels`, `threeWheels` and `driveEncoders` is left, with your names.
+- [ ] Only one of `pinpoint`, `otos`, `twoWheels`, `threeWheels` and `driveEncoders` is left, with your names.
 - [ ] The odometry wheel type is right: `GOBILDA_4_BAR`, `GOBILDA_SWINGARM`, or `REV_35_MM`.
       [Another wheel?](setup.md#odometry-wheels)
 
@@ -57,15 +59,16 @@ so build the project once before you switch.
 
 - [ ] Put the robot in the middle of the strip, so that its front looks along it. It drives up to 2 feet both ways, and nothing may be
       in its way there.
-- [ ] Run **Lodestar 1: Auto Tune**. Without odometry wheels, have a tape measure ready. It
-      [stops twice and asks](tuning.md#without-odometry-wheels) how far it has driven.
+- [ ] Run **Lodestar 1: Auto Tune**. With an OTOS or without odometry wheels, have some tape and a tape measure ready, because it stops
+      twice and asks you something: [with an OTOS](tuning.md#with-a-sparkfun-otos),
+      [without odometry wheels](tuning.md#without-odometry-wheels).
 - [ ] It turns each wheel, drives a little, spins, and then drives back and forth, faster and faster. Then it turns to the side and
       slides back and forth.
 - [ ] It ends with **DONE** and a list. Good numbers look like this:
 
 | Line | What to expect |
 |---|---|
-| Odometry wheel positions | Within half an inch of a ruler, measured from halfway between the front and back drive wheels. [Not the middle of your frame?](setup.md#if-the-drive-wheels-are-not-centered-in-the-frame) |
+| Position of the odometry wheels, or of the OTOS | Within half an inch of a ruler, measured from halfway between the front and back drive wheels. [Not the middle of your frame?](setup.md#if-the-drive-wheels-are-not-centered-in-the-frame) |
 | Top speed | 50 to 80 in/s for most drivetrains |
 | Test path: strayed | Under 1 in |
 | Test path: stopped | Under half an inch from the end |

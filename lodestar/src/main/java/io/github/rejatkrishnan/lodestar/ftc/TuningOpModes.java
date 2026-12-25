@@ -109,6 +109,11 @@ public final class TuningOpModes {
                 telemetry.addLine("Put the robot in the middle, so that its front looks along the strip.");
                 telemetry.addLine("It will drive by itself for about a minute. Press STOP to end it at any time.");
                 Odometry.RawPods wheels = robot.drive.odometry().raw();
+                if (wheels != null && wheels.optical) {
+                    telemetry.addLine("Have some tape and a tape measure ready. The robot stops twice. Once you measure how far it has driven,"
+                            + " and once you line it up with the tape.");
+                    telemetry.addLine("The OTOS has to sit 10 mm above the tiles, and the yellow tape on its lens has to be gone.");
+                }
                 if (wheels != null && wheels.ticks != null) {
                     telemetry.addLine("Have some tape and a tape measure ready. The robot stops twice and asks how far it has driven.");
                     telemetry.addLine("Without odometry wheels it knows less well where it is. Leave more room at the sides if you can.");

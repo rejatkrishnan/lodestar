@@ -172,6 +172,10 @@ public final class RobotCalibration {
         p.setProperty("pod.forward.reversed", Boolean.toString(pods.forwardReversed));
         p.setProperty("pod.forwardRight.reversed", Boolean.toString(pods.forwardRightReversed));
         p.setProperty("pod.strafe.reversed", Boolean.toString(pods.strafeReversed));
+        if (pods.angle != 0 || pods.scale != 1) {
+            put(p, "sensor.angle", Math.toDegrees(pods.angle));
+            put(p, "sensor.scale", pods.scale);
+        }
         if (pods.driveWheels != null) {
             for (int i = 0; i < 4; i++) {
                 p.setProperty("encoder." + WHEELS[i] + ".reversed", Boolean.toString(pods.driveWheels.reversed[i]));
@@ -224,6 +228,10 @@ public final class RobotCalibration {
                 number(p, "pod.forward.left"), number(p, "pod.forwardRight.left"), number(p, "pod.strafe.forward"),
                 flag(p, "pod.forward.reversed"), flag(p, "pod.forwardRight.reversed"),
                 flag(p, "pod.strafe.reversed"));
+        if (p.getProperty("sensor.angle") != null) {
+            pods = pods.pointing(Math.toRadians(number(p, "sensor.angle")), number(p, "sensor.scale"));
+            if (!(pods.scale > 0)) throw new IllegalArgumentException("the scale of the sensor makes no sense");
+        }
         if (p.getProperty("encoder.inches.forward") != null) {
             boolean[] backward = new boolean[4];
             for (int i = 0; i < 4; i++) backward[i] = flag(p, "encoder." + WHEELS[i] + ".reversed");

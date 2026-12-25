@@ -10,17 +10,14 @@ import static org.junit.Assert.assertTrue;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
-import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheels;
-import io.github.rejatkrishnan.lodestar.mechanism.TuningConsole;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
 import io.github.rejatkrishnan.lodestar.tuning.TapeQuestion;
-import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Random;
@@ -159,71 +156,10 @@ public class DriveEncoderTest {
         for (double end = h.sim.seconds() + seconds; h.sim.seconds() < end; h.advance(0.010)) robot.loop();
     }
 
-    /** The same robot, but nothing knows where it is. Somebody has to measure that. */
-    private static RobotHardware real(SimHardware h) {
-        return (RobotHardware) Proxy.newProxyInstance(DriveEncoderTest.class.getClassLoader(), new Class<?>[] {RobotHardware.class},
-                (proxy, method, args) -> method.getName().equals("isSimulated") ? (Object) false
-                        : method.getName().equals("truePose") ? null : method.invoke(h, args));
-    }
-
-    /** Somebody with a tape measure and a gamepad. */
-    private static final class Person {
-        final SimHardware h;
-        final AutoTuner tuner;
-        int asked;
-
-        Person(SimHardware h) {
-            this.h = h;
-            LodestarRobot robot = new Rookie(false);
-            robot.connect(real(h));
-            tuner = new AutoTuner(robot);
-        }
-
-        /** Goes on until the next question. */
-        TapeQuestion next() {
-            while (tuner.question() == null && !tuner.step()) h.advance(0.010);
-            if (tuner.question() != null) asked++;
-            return tuner.question();
-        }
-
-        void press(TapeQuestion question, String button) {
-            TuningConsole.Keys keys = new TuningConsole.Keys();
-            keys.yes = button.equals("A");
-            keys.no = button.equals("B");
-            keys.up = button.equals("up");
-            keys.down = button.equals("down");
-            keys.left = button.equals("left");
-            keys.right = button.equals("right");
-            question.press(keys);
-            tuner.step();
-            h.advance(0.010);
-        }
-
-        /** The number on the Driver Station. */
-        double shown(TapeQuestion question) {
-            for (String line : question.lines()) if (line.contains(" cm)")) return Double.parseDouble(line.trim().split(" ")[0]);
-            throw new AssertionError("no number in " + question.lines());
-        }
-
-        void enter(TapeQuestion question, double inches) {
-            while (shown(question) < inches - 0.5) press(question, "right");
-            while (shown(question) > inches + 0.5) press(question, "left");
-            while (shown(question) < inches - 0.051) press(question, "up");
-            while (shown(question) > inches + 0.051) press(question, "down");
-        }
-
-        /** Nobody touches a button for a while, and the robot has to stand still. */
-        void takesTime(double seconds) {
-            Pose stood = h.truePose();
-            for (double end = h.sim.seconds() + seconds; h.sim.seconds() < end; h.advance(0.010)) tuner.step();
-            assertEquals("it moved while somebody was at it", 0, h.truePose().distanceTo(stood), 0.2);
-        }
-    }
-
     @Test
     public void asksHowFarItHasDriven() {
         SimHardware h = anyRobot(4);
-        Person person = new Person(h);
+        Person person = new Person(h, new Rookie(false));
         for (int way = 0; way < 2; way++) {
             TapeQuestion tape = person.next();
             assertTrue(tape.lines().toString(), tape.lines().toString().contains(way == 0 ? "BACK edge" : "RIGHT side"));
@@ -248,7 +184,7 @@ public class DriveEncoderTest {
         // The next time, all of that is known.
         h.place(Pose.ZERO);
         h.saveCalibration(person.tuner.result());
-        person = new Person(h);
+        person = new Person(h, new Rookie(false));
         TapeQuestion again = person.next();
         assertTrue(again.lines().toString(), again.lines().toString().contains("B: keep"));
         person.press(again, "B");
@@ -260,7 +196,7 @@ public class DriveEncoderTest {
 
     @Test
     public void believesThePersonThatItWentSomewhereElse() {
-        Person person = new Person(new SimHardware(new SimConfig(), 1));
+        Person person = new Person(new SimHardware(new SimConfig(), 1), new Rookie(false));
         person.press(person.next(), "A");
         person.press(person.next(), "B");
         assertNull(person.next());
@@ -274,7 +210,7 @@ public class DriveEncoderTest {
         for (int[] names : new int[][] {{1, 0, 3, 2}, {2, 3, 0, 1}}) {
             SimHardware h = new SimHardware(new SimConfig(), 1);
             h.motorNames = names;
-            Person person = new Person(h);
+            Person person = new Person(h, new Rookie(false));
             for (int way = 0; way < 2; way++) {
                 TapeQuestion tape = person.next();
                 Pose from = h.truePose();

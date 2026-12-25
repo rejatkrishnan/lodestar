@@ -8,13 +8,21 @@ import java.util.Locale;
 
 /**
  * Something that only a person with a tape measure can say. {@link AutoTuner} asks this on a robot without odometry wheels, and the
- * robot stands still until there is an answer.
+ * robot goes on once there is an answer.
  */
 public final class TapeQuestion {
+    /** The first press turns the robot so many degrees. Each time it has to turn the other way, it turns half as far, but no less than that. */
+    private static final double TURNS = 4, LEAST = 0.25;
+
     private final String[] text;
     private final String no; // what B means, or null
     private double inches; // the number as it is now, or NaN if there is nothing to measure
     private boolean yes, refused;
+
+    // Only if the robot has to be lined up with the tape
+    private boolean linesUp;
+    private double degrees, step = TURNS, lastTurn;
+    private String wrong; // what was wrong with the last answer, or null
 
     private TapeQuestion(double inches, String no, String... text) {
         this.inches = inches;
@@ -38,6 +46,32 @@ public final class TapeQuestion {
                 "How far is it now from the tape to the " + edge(ahead) + " of the robot?");
     }
 
+    /** The same for an OTOS, which only has to know how far it went ahead. */
+    static TapeQuestion putTapeForOtos(boolean known) {
+        return new TapeQuestion(Double.NaN, known ? "keep what was measured last time" : null,
+                "MEASURE 1 OF 2", "",
+                "Put a strip of tape on the floor, exactly along the BACK edge of the robot. Leave it there until the end.",
+                "Then step back and press A. The robot drives 3 feet ahead, slowly.");
+    }
+
+    /** After that it comes back to the tape and turns around a few times. */
+    static TapeQuestion howFarForOtos(double inches) {
+        return new TapeQuestion(Math.rint(10 * inches) / 10, "it did not drive ahead",
+                "MEASURE 1 OF 2", "",
+                "How far is it now from the tape to the BACK edge of the robot?",
+                "Then step back. After A it drives back and turns around " + AutoTuner.TURNS + " times next to the tape.");
+    }
+
+    /** Its gyro has counted these turns, but it may count a little too much or too little. */
+    static TapeQuestion lineUp() {
+        TapeQuestion question = new TapeQuestion(Double.NaN, null,
+                "MEASURE 2 OF 2", "",
+                "Turn the robot with the D-pad until its BACK edge is exactly in line with the tape again.",
+                "It does not matter if there is a gap between them.");
+        question.linesUp = true;
+        return question;
+    }
+
     private static String edge(boolean ahead) {
         return ahead ? "BACK edge" : "RIGHT side";
     }
@@ -52,6 +86,11 @@ public final class TapeQuestion {
             all.add("D-pad up and down: 0.1 in    right and left: 1 in");
             all.add("A: that is right");
         }
+        if (linesUp) {
+            all.add("D-pad left and right: turn it. Each change of direction makes the steps smaller.");
+            all.add("A: it is exactly in line. Step back first, because it goes on by itself then.");
+            if (wrong != null) all.add(wrong);
+        }
         if (no != null) all.add("B: " + no);
         return all;
     }
@@ -60,9 +99,31 @@ public final class TapeQuestion {
     public void press(TuningConsole.Keys keys) {
         if (keys.yes) yes = true;
         else if (keys.no && no != null) refused = true;
+        if (linesUp && keys.left != keys.right) {
+            double turn = keys.left ? 1 : -1;
+            if (turn * lastTurn < 0) step = Math.max(LEAST, step / 2);
+            lastTurn = turn;
+            degrees += turn * step;
+        }
         if (Double.isNaN(inches)) return;
         inches += (keys.up ? 0.1 : 0) - (keys.down ? 0.1 : 0) + (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
         inches = Math.max(0, inches);
+    }
+
+    /** True while the robot has to go where the buttons send it. */
+    boolean linesUp() {
+        return linesUp;
+    }
+
+    /** How far the buttons have turned the robot to the left by now, in degrees. */
+    double degrees() {
+        return degrees;
+    }
+
+    /** That answer cannot be right, so it asks again. */
+    void askAgain(String why) {
+        wrong = why;
+        yes = false;
     }
 
     /** The simulator knows how far it was. */

@@ -20,7 +20,8 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | There is no motor called "..." | The name in `Robot.java` is not in the robot configuration. The message lists the names that are. |
 | This robot has not been tuned, or was tuned with other odometry | Run **Lodestar 1: Auto Tune**. Until then only the sticks move the robot. |
 | The Pinpoint cannot see the odometry wheel on its X (or Y) port | Check that cable. |
-| The Pinpoint does not answer | Check its cable, and that it is on the right I2C port in the robot configuration. It may be plugged in now: a moment later, the message is gone. If you have to play without it, press START anyway. The robot goes by its [drive wheels](setup.md#odometry-wheels). |
+| The Pinpoint, or the OTOS, does not answer | Check its cable, and that it is on the right I2C port in the robot configuration. It may be plugged in now: a moment later, the message is gone. If you have to play without it, press START anyway. The robot goes by its [drive wheels](setup.md#odometry-wheels). |
+| The OTOS cannot see the floor | Put the robot down on the tiles. If it stands there already, the [OTOS](setup.md#sparkfun-otos) is not 10 mm above them, its lens is dirty, or the yellow tape is still on it. |
 | The robot configuration has no IMU | Add the Control Hub's IMU on I2C bus 0. |
 
 ## Auto Tune stops
@@ -34,6 +35,7 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | The names in motors(...) are in the wrong order | All four motors have another one's name, left and right or front and back. The robot then drives like its own mirror image. The message says how to find out which of the two it is. |
 | The forward odometry wheel did not turn | It is off the floor, unplugged, or swapped with the strafe wheel. |
 | The odometry wheels seem to be ... inches from the center, which is too far | The wrong wheel type in `Robot.java`. |
+| The OTOS did not see the robot move, or seems to be ... inches from the center | If the robot moved, the [OTOS](setup.md#sparkfun-otos) is not 10 mm above the tiles, its lens is dirty, or the yellow tape is still on it. If the robot did not move, two motors have each other's names. |
 | The encoder of the ... motor does not count | Without odometry wheels, all four drive motors need their thin encoder cable, in the port with the same number as the motor. |
 | When the ... wheel turned, the encoder of the ... motor counted | Swap the encoder cables of those two motors. |
 | The robot did not drive ahead, or did not slide to its left | Two motors have each other's names, or two mecanum wheels are swapped. Seen from above, the rollers have to form an X. |
@@ -47,9 +49,10 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 |---|---|
 | shakes or buzzes on the path or at the end | Check for a loose odometry wheel and run Auto Tune again. Lodestar notices most shaking and corrects more gently after a moment. The [page of that run](runs.md) then says which `tuning().responsiveness` to write in `Robot.java`. |
 | turns a little to the same side whenever it starts hard | Two of its wheels carry less weight. [What to do](tuning.md#if-it-says-that-two-wheels-carry-less-weight). |
-| stops in the middle of a path, and the Driver Station says that the odometry stopped sending readings, or that the Pinpoint does not answer | A cable came loose. Push in the plugs of the Pinpoint, or of the odometry wheels, and secure them with tape or a zip tie. With a Pinpoint, also [plug in the encoder cables of the drive motors](setup.md#odometry-wheels) and run Auto Tune. Next time, the robot then drives on. |
-| drives on, but the Driver Station says that it goes by its drive wheels | The Pinpoint has failed, and the sentence before that says why. The drive wheels stand in for it, but they are less exact. Check the Pinpoint's cables before the next match. |
-| drives on, and the Driver Station says that the Pinpoint lost its power | Its plug is loose. Lodestar has set the Pinpoint up again, but the robot may be a few inches off. Push the plug in, and secure it with tape or a zip tie. |
+| stops in the middle of a path, and the Driver Station says that the odometry stopped sending readings, or that the Pinpoint or the OTOS does not answer | A cable came loose. Push in the plugs of the Pinpoint, the OTOS or the odometry wheels, and secure them with tape or a zip tie. With a Pinpoint or an OTOS, also [plug in the encoder cables of the drive motors](setup.md#odometry-wheels) and run Auto Tune. Next time, the robot then drives on. |
+| drives on, but the Driver Station says that it goes by its drive wheels | The Pinpoint or the OTOS has failed, and the sentence before that says why. The drive wheels stand in for it, but they are less exact. Check its cables before the next match. |
+| drives on, but the Driver Station says that the OTOS cannot see the floor | It is not 10 mm above the tiles, or its lens is dirty. It also happens for a moment when the robot tips or drives over something. |
+| drives on, and the Driver Station says that the Pinpoint or the OTOS lost its power | Its plug is loose. Lodestar has set it up again, but the robot may be a few inches off. Push the plug in, and secure it with tape or a zip tie. |
 | makes the gamepad buzz three times while you drive | The odometry has failed. The sticks still work, so finish the match. Then do what the Driver Station says. |
 | stops, and the Driver Station says that the encoders of the drive motors do not count the way their motors push | Their encoder cables are mixed up. Each belongs in the encoder port with the same number as its motor. Then run Auto Tune. |
 | drives toward its own front when you push the stick forward, and the Driver Station says that Lodestar no longer knows which way it faces | The odometry and the Control Hub's gyro have both failed. Check the cables, and restart the robot. |
@@ -59,7 +62,7 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | slides past the end | Run Auto Tune again, then `tuning().grip = 0.5`. Clean the mecanum rollers. |
 | lifts its front or back wheels | Run Auto Tune again. It notices that, and keeps the push low enough from then on. If they still lift, add `tuning().maxAcceleration = 160;` to `Robot.java`, and lower the number until all wheels stay down. Moving heavy parts lower helps even more. |
 | does not move in an autonomous or in Test Path | Read the first line on the Driver Station. The robot has not been tuned, or its odometry has changed since. |
-| stops in the right place on the dashboard but the wrong place on the floor | [Correct the distance](tuning.md#correct-the-distance). Check that the odometry wheels keep touching the floor. [Without odometry wheels](setup.md#no-odometry-wheels) this is normal for an inch or so. |
+| stops in the right place on the dashboard but the wrong place on the floor | [Correct the distance](tuning.md#correct-the-distance). Check that the odometry wheels keep touching the floor. With an OTOS, wipe its lens and run Auto Tune again. [Without odometry wheels](setup.md#no-odometry-wheels) this is normal for an inch or so. |
 | ends every path turned a little | An odometry wheel is loose. |
 | misses every place to the same side, further each time | Nobody may touch the robot after READY. [The page of that run](runs.md) says so if the gyro had calibrated wrongly. Lodestar corrects that from the first stop on. |
 | is turned more and more the longer it drives | [Make the heading exact](tuning.md#make-the-heading-exact). |

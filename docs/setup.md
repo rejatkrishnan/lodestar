@@ -34,7 +34,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.13.0'                              // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.14.0'                              // and this
    }
    ```
 
@@ -76,10 +76,11 @@ public class Robot extends LodestarRobot {
 |---|---|
 | `motors(fl, fr, bl, br)` | The four drive motors. Their directions are found by Auto Tune. |
 | `pinpoint(name, wheel)` | A goBILDA Pinpoint with two odometry wheels. |
+| `otos(name)` | A SparkFun OTOS. It looks at the floor and needs no wheels. See [below](#sparkfun-otos). |
 | `twoWheels(forward, strafe, wheel)` | Two odometry wheels in motor encoder ports. The Control Hub's gyro gives the heading, and Lodestar takes out how much it creeps. |
 | `threeWheels(left, right, strafe, wheel)` | Three odometry wheels in motor encoder ports. The Control Hub's gyro keeps the heading right, and helps out if the left or the right wheel fails. |
 | `driveEncoders()` | No odometry wheels. The robot counts how far its drive motors turn. See [below](#no-odometry-wheels). |
-| `odometryWheelsAt(left, inFront)` | Only if the drive wheels are not centered in the frame. See [below](#if-the-drive-wheels-are-not-centered-in-the-frame). |
+| `odometryWheelsAt(left, inFront)`, or `otosAt(inFront, left)` | Only if the drive wheels are not centered in the frame. See [below](#if-the-drive-wheels-are-not-centered-in-the-frame). |
 | `webcam(name, mount)`, `limelight(name, mount)` | A camera. You can have several. See [Cameras](cameras.md). |
 | `game(new Biobuzz())` | This season's AprilTags and field picture. |
 | `size(length, width)` | Inches, for the dashboard and the simulator. |
@@ -110,6 +111,25 @@ nothing. [What that is worth](comparison.md#when-the-pinpoint-fails)
 
 The Control Hub may be mounted any way you like. There is nothing to tell Lodestar about it. Just leave its gyro alone: your
 own code should not call `resetYaw()`.
+
+### SparkFun OTOS
+
+This sensor looks at the floor like a computer mouse, so it needs no odometry wheels. Write `otos("sensor_otos");` instead of
+`pinpoint(...)`, with the name from your robot configuration.
+
+1. Peel the yellow tape off its lens, and screw it on flat. Its lens has to be **10 mm above the tiles**, and 1 mm more or less is fine.
+   [SparkFun says](https://docs.sparkfun.com/SparkFun_Optical_Tracking_Odometry_Sensor/hardware_assembly_FTC/) that it cannot see foam
+   tiles at all if it is off by more than 3 mm. It does not matter where on the robot it sits or which way it points. Auto Tune finds
+   that out.
+2. Connect it to an I2C port, and choose "SparkFun OTOS" in the configuration.
+3. Plug in the encoder cables of all four drive motors, too, each in the encoder port with the same number as its motor. If the OTOS
+   fails in a match, the drive wheels then stand in for it, just as for a Pinpoint.
+4. Get a tape measure and some tape for Auto Tune. It [stops twice and asks you](tuning.md#with-a-sparkfun-otos).
+
+**What to expect.** Nobody has tried this with a real OTOS yet, only with a simulated one that makes the mistakes teams report. There, 100
+different robots drove 300 paths as quickly as with a Pinpoint. They ended 0.3 inches from the right place on average, and the worst one
+1.2. With a Pinpoint it was 0.2 and 0.8. Dark or dirty tiles can make it worse, so wipe its lens before a match. A [camera](cameras.md)
+helps this robot, too.
 
 ### No odometry wheels
 
@@ -147,8 +167,10 @@ odometryWheelsAt(3.0, -6.5);   // the forward wheel is 3 inches left of the midd
 ```
 
 Right and behind are minus. With three wheels, write the left one, the right one, then the strafe wheel. Without odometry wheels,
-write where the middle of the four drive wheels is: `odometryWheelsAt(0, -1.5)` if they sit 1.5 inches too far back. From then on the
-middle of the frame is the robot's position, for starting places, paths and cameras. You do not have to tune again.
+write where the middle of the four drive wheels is: `odometryWheelsAt(0, -1.5)` if they sit 1.5 inches too far back. With an OTOS,
+measure to its lens and write `otosAt(-3.0, 1.5)` if that is 3 inches behind the middle and 1.5 inches left of it.
+
+From then on the middle of the frame is the robot's position, for starting places, paths and cameras. You do not have to tune again.
 **Lodestar 2: Test Drive** says where the robot turns around, so you can check it.
 
 It also helps a robot whose drive wheels are centered, if one end is heavy. In the simulator, 120 robots ended 0.3 inches off after

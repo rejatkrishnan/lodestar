@@ -15,7 +15,7 @@ public class Robot extends LodestarRobot {
 
     public Robot() {
         motors("frontLeft", "frontRight", "backLeft", "backRight");
-        pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);             // or twoWheels(...), threeWheels(...), driveEncoders()
+        pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);             // or otos, twoWheels, threeWheels, driveEncoders
         webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));     // in front of the middle, left of it, above the floor
         game(new Biobuzz());
         size(17, 17);                                                // length and width in inches

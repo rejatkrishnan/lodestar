@@ -4,6 +4,7 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
+import com.qualcomm.hardware.sparkfun.SparkFunOTOS;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorController;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
@@ -23,11 +24,13 @@ import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.hardware.OtosIO;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
+import io.github.rejatkrishnan.lodestar.localization.OtosOdometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
@@ -66,6 +69,9 @@ public final class FtcHardware implements RobotHardware {
 
     /** How far the wheels of the last OpMode's odometry have rolled since then. Their hub counts on while no OpMode runs. */
     private static Supplier<Pose> lastWheels;
+
+    /** What read the OTOS in the last OpMode, or null. The sensor counts on, too. */
+    private static OtosOdometry lastOtos;
 
     private final HardwareMap map;
     private final List<LynxModule> hubs;
@@ -193,6 +199,13 @@ public final class FtcHardware implements RobotHardware {
     public Odometry pinpoint(String name, OdometryPod pod, RobotCalibration calibration) {
         return new PinpointOdometry(find(GoBildaPinpointDriver.class, "goBILDA Pinpoint", name), pod,
                 calibration.pods, Clock.SYSTEM);
+    }
+
+    @Override
+    public Odometry otos(String name, RobotCalibration calibration) {
+        OtosIO sensor = new FtcOtos(find(SparkFunOTOS.class, "SparkFun OTOS", name), Clock.SYSTEM);
+        lastOtos = new OtosOdometry(sensor, lastOtos, calibration.pods, Clock.SYSTEM);
+        return lastOtos;
     }
 
     @Override

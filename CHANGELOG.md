@@ -3,6 +3,22 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.14.0, December 24, 2026
+
+- **It reads a SparkFun OTOS.** This sensor looks at the floor like a computer mouse, so a robot with one needs no odometry wheels. Write
+  `otos("sensor_otos");` in `Robot.java`, and run Auto Tune. The sensor may sit anywhere under the robot and point any way, because Auto
+  Tune finds that out. It only needs you to measure one distance and to line the robot up with a strip of tape once.
+  [Setup](docs/setup.md#sparkfun-otos)
+- **An OTOS that fails in a match** does not end your autonomous. When its cable comes off, when it loses its power for a moment, or when it
+  cannot see the floor, the drive wheels stand in for it, just as for a Pinpoint. We let it fail on the way in 2,880 random programs, and
+  every robot finished its program.
+- **Has it calibrated wrong,** because somebody touched the robot, then the robot notices that before START, and takes it out.
+- **We have only simulated this.** If you have an OTOS on a robot, please
+  [tell us](https://github.com/rejatkrishnan/lodestar/issues) how it goes.
+- Robots with other odometry drive as before, and you do not have to tune them again.
+- **The [race on a real robot](docs/race.md)** now lets Pedro Pathing brake the way that was best for it in the newest comparison. If you
+  have copied the race into your project, copy it again.
+
 ## 0.13.0, December 24, 2026
 
 This version is about lifts, arms, turrets and launchers. We built 240 different simulated robots with one of each, tuned them the way a

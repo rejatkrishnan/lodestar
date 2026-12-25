@@ -72,7 +72,7 @@ public abstract class Race extends LodestarAuto {
             PedroTuning tuning = simulated ? tuneInTheSimulator() : PedroTuning.load(TunePedro.file());
             drivers.add(new Driver("Pedro Pathing", pedro.follow(route.pedro, tuning.algorithm(0.2, 1))));
             // How hard to brake is the one thing that its tuner leaves to the team. These two numbers were the best in simulations.
-            drivers.add(new Driver("Pedro Pathing, braking harder", pedro.follow(route.pedro, tuning.algorithm(0.45, 1))));
+            drivers.add(new Driver("Pedro Pathing, braking harder", pedro.follow(route.pedro, tuning.algorithm(0.7, 0.7))));
         } catch (IOException e) {
             if (yours == null) {
                 now = "Run \"Race 1: Tune Pedro Pathing\" first.";

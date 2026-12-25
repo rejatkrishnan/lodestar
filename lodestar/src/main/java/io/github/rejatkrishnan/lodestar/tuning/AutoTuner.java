@@ -48,7 +48,9 @@ import java.util.function.DoubleSupplier;
  * repeats the run more gently until all the wheels stay down. The limit found that way is part of the result.
  *
  * <p>Without odometry wheels, the encoders of the drive motors take their place. Nothing on the robot can tell how far it goes while
- * they count, so then it drives 3 feet ahead and 3 feet to the left, and somebody has to measure that, see {@link #question}.
+ * they count, so then it drives 3 feet ahead and 3 feet to the left, and somebody has to measure that, see {@link #question}. For a
+ * robot with an OTOS, 3 feet ahead are enough. But then it also turns around a few times, and somebody has to line it up with the tape
+ * again, because the gyro of an OTOS counts up to a few percent too much or too little.
  *
  * <p>A strip 3 tiles long and 2 tiles wide is enough, if the robot starts in the middle of it and looks along it. To measure how it
  * slides to the side, the robot turns first, so that it slides along the strip, too. The "Lodestar 1: Auto Tune" OpMode runs this on
@@ -63,6 +65,11 @@ public final class AutoTuner {
     private static final double MOST_SLANT = Math.toRadians(10); // a test run goes this far off the strip's direction
     private static final double TEST_FROM_X = -18, TEST_FROM_Y = -8; // where the test path begins
     private static final double TAPE = 16; // inches in front of the start, and behind it, where a distance to measure begins and ends
+    private static final double LOOK = 9; // inches ahead, or to the left. After that an OTOS knows which way that is
+    static final int TURNS = 5; // after so many turns the gyro of an OTOS is off by enough to see it
+    private static final double SUSPICIOUS = 0.06; // by so much more or less than an inch no inch of an OTOS should be
+    private static final double MOST_OFF = 0.08; // by this share of them at most, which are 144 degrees
+    private static final double BESIDE_TAPE = 5; // inches in front of the tape where the robot turns, so that its wheels do not touch it
     private static final double WORST_FIT = 2.5; // volts
     private static final double NONSENSE = -0.5; // volts of friction. A little less than 0 only means that it was not measured exactly
     private static final double MIRRORED = 0.3; // see Recording. At most 0.24 with the right motor names, and at least 0.36 with others
@@ -115,6 +122,9 @@ public final class AutoTuner {
     private final boolean[] motorReversed = new boolean[4];
     private boolean forwardReversed, rightReversed, strafeReversed;
     private double forwardLeft, rightLeft, strafeForward;
+    private final OtosFit otos; // what is known by now about an OTOS, or null if there is none
+    private double turnScale = 1; // how far the robot really turns for each degree that the gyro of an OTOS counts
+    private boolean keepsScales; // somebody has said that these numbers from the last time are still right
     private DriveWheels driveWheels; // what is known by now about how they count, or null if there are odometry wheels
     private final double[][] counted = new double[4][]; // by all four encoders, while each wheel turned alone
     private final DoubleSupplier[] encoders; // of the drive motors, for the day when the odometry wheels fail, or null
@@ -146,7 +156,12 @@ public final class AutoTuner {
     private WheelOdometry tracker;
     private double trackTime;
     private List<Reading> history = new ArrayList<>();
+    private Reading latest;
+    private double crept; // how far the gyro of an OTOS has turned while the robot stood still and waited for an answer
     private TapeQuestion question;
+    private Reading askedAt;
+    private Pose trulyAtTape; // in the simulator
+    private Reading atTape;
 
     private final Recording[] logs = {new Recording(), new Recording(), new Recording()}; // forward, left, turn
 
@@ -155,11 +170,11 @@ public final class AutoTuner {
         final double time, forward, strafe, heading;
         final double[] ticks;
 
-        Reading(double time, Odometry.RawPods raw) {
+        Reading(double time, Odometry.RawPods raw, double crept) {
             this.time = time;
             forward = raw.forward;
             strafe = raw.strafe;
-            heading = raw.heading;
+            heading = raw.heading - crept;
             ticks = raw.ticks == null ? null : raw.ticks.clone();
         }
     }
@@ -176,6 +191,7 @@ public final class AutoTuner {
         odometry.calibrate(PodCalibration.none());
         twoForward = !Double.isNaN(odometry.raw().forwardRight);
         if (odometry.raw().ticks != null) driveWheels = DriveWheels.untuned();
+        otos = odometry.raw().optical ? new OtosFit() : null;
         encoders = driveWheels == null ? robot.hardware().driveTicks(robot.motorNames()) : null;
         clock = hardware.clock();
         wheels = hardware.drivetrain(robot.motorNames(), new boolean[4]);
@@ -194,9 +210,18 @@ public final class AutoTuner {
             steps.add(new Rest("Checking the encoders", 0, this::checkEncoders));
             steps.add(new Spin());
             steps.add(new GoTo(-TAPE, 0, 0));
-            steps.add(new Measure(true));
+            steps.add(new MeasureWheels(true));
             steps.add(new GoTo(TAPE, 0, Math.PI / 2));
-            steps.add(new Measure(false));
+            steps.add(new MeasureWheels(false));
+        } else if (otos != null) {
+            steps.add(new Look(true));
+            steps.add(new Look(false));
+            steps.add(new GoTo(-TAPE, 0, 0));
+            steps.add(new MeasureOtos());
+            steps.add(new GoTo(BESIDE_TAPE - TAPE, 0, 0));
+            steps.add(new Spin());
+            steps.add(new GoTo(-TAPE, 0, 0));
+            steps.add(new LineUp());
         } else {
             steps.add(new Direction(true));
             steps.add(new Direction(false));
@@ -303,8 +328,8 @@ public final class AutoTuner {
     private void understandEncoders() {
         EncoderFit fit = new EncoderFit();
         for (double[] drive : steadyDrives) {
-            double ahead = drive[0] * (forwardReversed ? -1 : 1) + forwardLeft * drive[2];
-            double left = drive[1] * (strafeReversed ? -1 : 1) - strafeForward * drive[2];
+            double ahead = ahead(drive[0], drive[1]) + forwardLeft * drive[2];
+            double left = left(drive[0], drive[1]) - strafeForward * drive[2];
             fit.add(ahead, left, drive[2], Arrays.copyOfRange(drive, 3, 7));
         }
         standIn = fit.result();
@@ -322,7 +347,7 @@ public final class AutoTuner {
         now = t;
         volts = wheels.voltage();
         Odometry.RawPods raw = odometry.raw();
-        Reading reading = new Reading(now, raw);
+        Reading reading = new Reading(now, raw, crept);
         understand(reading);
         r = twoForward ? raw.forwardRight * (rightReversed ? -1 : 1) : 0;
         if (watching) lean = level.lean();
@@ -331,16 +356,52 @@ public final class AutoTuner {
                     + " and tune again.");
         }
         if (tracker != null) tracker.update();
-        if (history != null && question == null) history.add(reading);
+        if (history != null && (question == null || question.linesUp())) history.add(reading);
     }
 
     /** Takes in a reading, going by what is known by now about how the wheels count. */
     private void understand(Reading reading) {
+        latest = reading;
         trackTime = reading.time;
-        h = reading.heading;
+        h = turnScale * reading.heading;
         ticks = reading.ticks;
-        f = driveWheels != null ? driveWheels.ahead(ticks) : reading.forward * (forwardReversed ? -1 : 1);
-        l = driveWheels != null ? driveWheels.left(ticks) : reading.strafe * (strafeReversed ? -1 : 1);
+        f = driveWheels != null ? driveWheels.ahead(ticks) : ahead(reading.forward, reading.strafe);
+        l = driveWheels != null ? driveWheels.left(ticks) : left(reading.forward, reading.strafe);
+    }
+
+    /** How far the odometry has moved ahead when it says this. */
+    private double ahead(double forward, double strafe) {
+        return otos != null ? otos.ahead(forward, strafe) : forward * (forwardReversed ? -1 : 1);
+    }
+
+    /** How far it has moved to the left then. */
+    private double left(double forward, double strafe) {
+        return otos != null ? otos.left(forward, strafe) : strafe * (strafeReversed ? -1 : 1);
+    }
+
+    /** More is known now about the OTOS. */
+    private void understandOtos() {
+        otos.solve();
+        // It has compared how the sensor moves with how the gyro turns. The robot itself turns a little more than that, or less.
+        forwardLeft = otos.placeLeft() / turnScale;
+        strafeForward = otos.placeForward() / turnScale;
+        startTracking();
+    }
+
+    /** What the robot needs to know before it can go on. It stands still until somebody has answered. */
+    private void ask(TapeQuestion next) {
+        wheels.setPowers(0, 0, 0, 0);
+        question = next;
+        askedAt = latest;
+    }
+
+    private void answered() {
+        question = null;
+        if (otos == null) return;
+        // It has not turned in the meantime, whatever its gyro says, unless somebody has bumped into it.
+        if (Math.hypot(latest.forward - askedAt.forward, latest.strafe - askedAt.strafe) < 0.1) crept += latest.heading - askedAt.heading;
+        else history.add(latest);
+        startTracking();
     }
 
     /** Works out where the robot is now, from all the readings since tuning began. */
@@ -540,6 +601,16 @@ public final class AutoTuner {
         driveWheels = new DriveWheels(reversed, driveWheels.ahead, driveWheels.sideways, driveWheels.turning);
     }
 
+    /** The power of a robot that took off so many seconds ago, so that it does not jerk. */
+    private static double gently(double since) {
+        return Math.min(0.5, 0.25 + 0.3 * since);
+    }
+
+    private void failBecauseItSpun(boolean ahead) {
+        fail("The robot spun instead of driving " + (ahead ? "forward" : "left")
+                + ". Two drive motors have each other's names. Check the four motor names in Robot.java.");
+    }
+
     private double quietAt = Double.NaN;
 
     private void stillSince(double seconds) {
@@ -593,8 +664,7 @@ public final class AutoTuner {
             }
             wheels.setPowers(0, 0, 0, 0);
             if (Math.abs(h - headingGoal) > Math.toRadians(22)) {
-                fail("The robot spun instead of driving " + (forward ? "forward" : "left")
-                        + ". Two drive motors have each other's names. Check the four motor names in Robot.java.");
+                failBecauseItSpun(forward);
                 return true;
             }
             if (moved < 1.5) {
@@ -628,12 +698,85 @@ public final class AutoTuner {
             return false;
         }
 
-        private double gently(double since) {
-            return Math.min(0.5, 0.25 + 0.3 * since);
+        private void push(double power) {
+            drive(forward ? power : 0, forward ? 0 : power, within(0.25, 1.2 * (headingGoal - h)));
+        }
+    }
+
+    /**
+     * Drives a little way ahead or slides to the left, and back. An OTOS says how far it has moved along its own two axes, so that shows
+     * which way it looks.
+     */
+    private final class Look extends Step {
+        final boolean ahead;
+        Reading from, far, rests;
+        double backSince = Double.NaN;
+        boolean stopped, isBack;
+
+        Look(boolean ahead) {
+            super(ahead ? "Driving FORWARD a little" : "Sliding LEFT a little");
+            this.ahead = ahead;
+        }
+
+        @Override
+        void begin() {
+            from = latest;
+            headingGoal = h;
+        }
+
+        @Override
+        boolean run() {
+            double moved = Math.hypot(latest.forward - from.forward, latest.strafe - from.strafe);
+            if (far == null) {
+                if (!stopped && elapsed() < 2 && moved < LOOK) {
+                    push(gently(elapsed()));
+                    return false;
+                }
+                stopped = true;
+                wheels.setPowers(0, 0, 0, 0);
+                if (!rests()) return false; // the wheels of a tall robot could lift otherwise
+                if (Math.abs(h - headingGoal) > Math.toRadians(22)) {
+                    failBecauseItSpun(ahead);
+                    return true;
+                }
+                if (moved < 0.5 * LOOK) {
+                    fail("The OTOS did not see the robot " + (ahead ? "drive forward" : "slide to the left") + ". If the robot moved, check"
+                            + " that the OTOS sits 10 mm above the tiles and that its lens is clean. If it did not move, two drive motors"
+                            + " have each other's names.");
+                    return true;
+                }
+                far = latest;
+                backSince = now;
+                return false;
+            }
+            if (!isBack && moved > 2 && now - backSince < 2) {
+                push(-gently(now - backSince));
+                return false;
+            }
+            isBack = true;
+            wheels.setPowers(0, 0, 0, 0);
+            if (!rests()) return false;
+            // Both ways count.
+            double a = 2 * far.forward - from.forward - latest.forward, b = 2 * far.strafe - from.strafe - latest.strafe;
+            otos.moved(ahead, a, b, 2 * far.heading - from.heading - latest.heading);
+            if (ahead) return true;
+            understandOtos();
+            if (!otos.leftIsLeft()) failBecauseOfWheels("The robot did not slide to its left.");
+            return true;
         }
 
         private void push(double power) {
-            drive(forward ? power : 0, forward ? 0 : power, within(0.25, 1.2 * (headingGoal - h)));
+            drive(ahead ? power : 0, ahead ? 0 : power, within(0.25, 1.2 * (headingGoal - h)));
+            rests = null;
+        }
+
+        /** True once the robot really stands still. Some roll on for a while. */
+        private boolean rests() {
+            if (rests == null || Math.hypot(latest.forward - rests.forward, latest.strafe - rests.strafe) > 0.03
+                    || Math.abs(latest.heading - rests.heading) > 0.003) {
+                rests = latest;
+            }
+            return now - rests.time > 0.15;
         }
     }
 
@@ -644,16 +787,23 @@ public final class AutoTuner {
         // Sums for fitting inches rolled against radians turned, and for the drive wheels what they counted.
         double lastF, lastR, lastL, lastH, lastT;
         double hh, hf, hr, hl, ht;
+        Reading marked;
 
         Spin() {
-            super(driveWheels == null ? "Spinning to find the odometry wheels" : "Spinning to see how its wheels count");
+            super(driveWheels != null ? "Spinning to see how its wheels count"
+                    : otos != null ? "Spinning to find the OTOS" : "Spinning to find the odometry wheels");
+        }
+
+        /** To see how much the gyro of an OTOS counts too much, it has to turn far, and not back again. */
+        private boolean goesOn() {
+            return otos != null && !keepsScales;
         }
 
         @Override
         void begin() {
             h0 = h;
             stage = 0;
-            turnTo = h0 + 2 * 2 * Math.PI;
+            turnTo = h0 + (goesOn() ? TURNS : 2) * 2 * Math.PI;
             before = h;
             rate = 0;
             push = 0.2;
@@ -666,6 +816,7 @@ public final class AutoTuner {
             lastL = l;
             lastH = h;
             lastT = turned();
+            marked = latest;
         }
 
         private double turned() {
@@ -674,7 +825,7 @@ public final class AutoTuner {
 
         @Override
         boolean run() {
-            if (elapsed() > 25) {
+            if (elapsed() > (goesOn() ? 40 : 25)) {
                 fail("The robot could not spin around. Give it more room and use a charged battery.");
                 return true;
             }
@@ -696,8 +847,11 @@ public final class AutoTuner {
                     hr += dh * (r - lastR);
                     hl += dh * (l - lastL);
                     ht += dh * (turned() - lastT);
+                    if (otos != null) {
+                        otos.spun(latest.forward - marked.forward, latest.strafe - marked.strafe, latest.heading - marked.heading);
+                    }
                     mark();
-                    stage++;
+                    stage = goesOn() ? 2 : stage + 1;
                     push = 0.2;
                     turnTo = h0;
                 }
@@ -710,6 +864,17 @@ public final class AutoTuner {
                 if (tracker == null) use(new DriveWheels(driveWheels.reversed, ahead, SLIDES * ahead, turning));
                 stillSince(0.35);
                 return quiet();
+            }
+            if (otos != null) {
+                stillSince(0.35);
+                if (!quiet()) return false;
+                understandOtos();
+                if (keepsScales) history = null;
+                if (Math.hypot(forwardLeft, strafeForward) > 14) {
+                    fail(String.format(Locale.US, "The OTOS seems to be %.0f inches from the center, which is too far. Check that it sits"
+                            + " 10 mm above the tiles and that its lens is clean.", Math.hypot(forwardLeft, strafeForward)));
+                }
+                return true;
             }
             forwardLeft = -hf / hh;
             rightLeft = -hr / hh;
@@ -740,72 +905,120 @@ public final class AutoTuner {
         startTracking();
     }
 
-    /**
-     * Drives 3 feet ahead or to the left, for somebody with a tape measure. That says how far the robot goes while its drive wheels
-     * count. It depends on their size and on their motors, and to the side also on how much the rollers give way.
-     */
-    private final class Measure extends Step {
+    /** Puts down a strip of tape, drives 3 feet away from it, and asks somebody with a tape measure how far that really was. */
+    private abstract class Measure extends Step {
         final boolean ahead;
         GoTo drive;
         TapeQuestion asked;
-        double from;
-        Pose truly; // in the simulator
+        Reading from;
 
         Measure(boolean ahead) {
             super(ahead ? "Driving 3 feet AHEAD" : "Sliding 3 feet to the LEFT");
             this.ahead = ahead;
         }
 
+        abstract TapeQuestion putTape();
+
+        abstract TapeQuestion howFar(double inches);
+
+        /** Nobody has to measure anything, because that has been done before and can still be right. */
+        abstract void keep();
+
+        /** How far it has come from there, as far as it knows. */
+        abstract double rolled(Reading from);
+
+        /** Learns from what somebody has measured. */
+        abstract void learn(Reading from, double inches);
+
+        /** The least and the most inches for each one that it thought it had moved. Anything else can't be. */
+        abstract double[] possible();
+
         @Override
         void begin() {
-            ask(TapeQuestion.putTape(ahead, ahead && before() != null));
-        }
-
-        private void ask(TapeQuestion next) {
-            wheels.setPowers(0, 0, 0, 0);
-            asked = question = next;
+            ask(asked = putTape());
         }
 
         @Override
         boolean run() {
             if (drive != null && question == null) {
                 if (!drive.run()) return false;
-                ask(TapeQuestion.howFar(ahead, (ahead ? f : l) - from));
+                ask(asked = howFar(rolled(from)));
             }
             if (!asked.isAnswered() && hardware.truePose() != null) answer(hardware.truePose());
             if (!asked.isAnswered()) return false;
-            question = null;
+            answered();
             if (drive == null) {
                 if (asked.isRefused()) {
-                    use(before());
-                    steps.subList(index + 1, index + 3).clear(); // the other one is known, too
-                    history = null;
+                    keep();
                     return true;
                 }
-                from = ahead ? f : l;
+                from = latest;
                 drive = ahead ? new GoTo(TAPE, 0, 0) : new GoTo(-TAPE, 0, Math.PI / 2);
                 restartClock();
                 drive.begin();
                 return false;
             }
-            double rolled = (ahead ? f : l) - from, share = asked.inches() / rolled;
-            // Nobody has told it the size of the wheels. Once it has driven ahead it knows that, so sliding can't differ as much. And
-            // wheels that push against each other may not even turn.
-            if (asked.isRefused() || rolled < 0.7 * TAPE || !(share > (ahead ? 0.4 : 0.55) && share < (ahead ? 2.5 : 1.6))) {
+            double rolled = rolled(from), share = asked.inches() / rolled;
+            if (asked.isRefused() || rolled < 0.7 * TAPE || !(share > possible()[0] && share < possible()[1])) {
                 failBecauseOfWheels("The robot did not " + (ahead ? "drive ahead." : "slide to its left."));
-                return true;
+            } else {
+                learn(from, asked.inches());
             }
-            double way = driveWheels.ahead * (ahead ? share : 1), side = ahead ? SLIDES * way : driveWheels.sideways * share;
-            use(new DriveWheels(driveWheels.reversed, way, side, driveWheels.turning));
-            if (!ahead) history = null;
             return true;
         }
 
         /** Nobody has to measure anything in the simulator. This is as exact as a tape. */
         private void answer(Pose now) {
-            Pose moved = truly == null ? null : now.relativeTo(truly);
-            truly = now;
+            Pose moved = drive == null ? null : now.relativeTo(trulyAtTape);
+            if (drive == null) trulyAtTape = now;
             asked.answer(moved == null ? Double.NaN : Math.rint(10 * (ahead ? moved.x : moved.y)) / 10);
+        }
+    }
+
+    /**
+     * Says how far the robot goes while its drive wheels count. It depends on their size and on their motors, and to the side also on how
+     * much the rollers give way.
+     */
+    private final class MeasureWheels extends Measure {
+        MeasureWheels(boolean ahead) {
+            super(ahead);
+        }
+
+        @Override
+        TapeQuestion putTape() {
+            return TapeQuestion.putTape(ahead, ahead && before() != null);
+        }
+
+        @Override
+        TapeQuestion howFar(double inches) {
+            return TapeQuestion.howFar(ahead, inches);
+        }
+
+        @Override
+        void keep() {
+            use(before());
+            steps.subList(index + 1, index + 3).clear(); // the other one is known, too
+            history = null;
+        }
+
+        @Override
+        double rolled(Reading from) {
+            return ahead ? f - driveWheels.ahead(from.ticks) : l - driveWheels.left(from.ticks);
+        }
+
+        @Override
+        double[] possible() {
+            // Nobody has told it the size of the wheels. Once it has driven ahead it knows that, so sliding can't differ as much. And
+            // wheels that push against each other may not even turn.
+            return ahead ? new double[] {0.4, 2.5} : new double[] {0.55, 1.6};
+        }
+
+        @Override
+        void learn(Reading from, double inches) {
+            double share = inches / rolled(from);
+            double way = driveWheels.ahead * (ahead ? share : 1), side = ahead ? SLIDES * way : driveWheels.sideways * share;
+            use(new DriveWheels(driveWheels.reversed, way, side, driveWheels.turning));
+            if (!ahead) history = null;
         }
 
         /** What was measured when the robot was tuned the last time, unless its motors or wheels have changed since then. */
@@ -813,6 +1026,101 @@ public final class AutoTuner {
             DriveWheels last = robot.calibration().pods.driveWheels;
             if (!robot.calibration().tuned || last == null || Math.abs(last.turning / driveWheels.turning - 1) > 0.05) return null;
             return new DriveWheels(driveWheels.reversed, last.ahead, last.sideways, driveWheels.turning);
+        }
+    }
+
+    /** Says how long the inches of an OTOS really are. That depends on the tiles, and on how high above them it sits. */
+    private final class MeasureOtos extends Measure {
+        MeasureOtos() {
+            super(true);
+        }
+
+        @Override
+        TapeQuestion putTape() {
+            RobotCalibration last = robot.calibration();
+            return TapeQuestion.putTapeForOtos(last.tuned && robot.odometryKind().equals(last.odometry));
+        }
+
+        @Override
+        TapeQuestion howFar(double inches) {
+            return TapeQuestion.howFarForOtos(inches);
+        }
+
+        @Override
+        void keep() {
+            otos.trust(robot.calibration().pods.scale);
+            turnScale = robot.calibration().headingScale;
+            keepsScales = true;
+            understandOtos();
+            steps.subList(index + 3, index + 5).clear(); // nobody has to line it up either
+        }
+
+        @Override
+        double rolled(Reading from) {
+            return Math.hypot(latest.forward - from.forward, latest.strafe - from.strafe);
+        }
+
+        @Override
+        double[] possible() {
+            return new double[] {0.75, 1.33};
+        }
+
+        @Override
+        void learn(Reading from, double inches) {
+            atTape = from;
+            otos.measured(latest.forward - from.forward, latest.strafe - from.strafe, latest.heading - from.heading, inches);
+            understandOtos();
+        }
+    }
+
+    /**
+     * Lets somebody turn the robot until it is in line with the tape again. It has then really turned a whole number of times since it was
+     * in line with it before, and that shows how much the gyro counts too much.
+     */
+    private final class LineUp extends Step {
+        GoTo turn;
+        double turned;
+
+        LineUp() {
+            super("Lining up with the tape");
+        }
+
+        @Override
+        void begin() {
+            ask(TapeQuestion.lineUp());
+        }
+
+        @Override
+        boolean run() {
+            if (turn != null && turn.run()) turn = null;
+            if (question.degrees() != turned) {
+                turned = question.degrees();
+                turn = new GoTo(-TAPE, 0, Math.toRadians(turned));
+                quietAt = Double.NaN;
+                restartClock();
+                turn.begin();
+                return false;
+            }
+            double still = 0;
+            if (hardware.truePose() != null) {
+                // Nobody has to press the buttons in the simulator. This is as exact as a good pair of eyes.
+                still = Math.toRadians(Math.rint(4 * Math.toDegrees(Angles.wrap(trulyAtTape.heading - hardware.truePose().heading))) / 4);
+                question.answer(Double.NaN);
+            }
+            if (!question.isAnswered() || turn != null) return false;
+            double counted = latest.heading - atTape.heading + still, real = 2 * Math.PI * TURNS;
+            if (Math.abs(counted / real - 1) > MOST_OFF) {
+                String why = String.format(Locale.US, "That can't be right, because the gyro would be %.0f degrees off then. The BACK edge"
+                        + " has to be next to the tape.", Math.toDegrees(Math.abs(counted - real)));
+                if (hardware.truePose() != null) fail(why);
+                question.askAgain(why);
+                return problem != null;
+            }
+            question = null;
+            turnScale = real / counted;
+            understandOtos();
+            history = null;
+            return true;
         }
     }
 
@@ -1073,6 +1381,7 @@ public final class AutoTuner {
         @Override
         void begin() {
             odometry.calibrate(pods());
+            if (otos != null) robot.tryHeadingScale(turnScale);
             odometry.update();
             restartClock();
             origin = odometry.pose();
@@ -1112,7 +1421,7 @@ public final class AutoTuner {
                 steps.add(new TestPath());
             } else if (log.mirrored(model) > MIRRORED) {
                 fail("The names in motors(...) in Robot.java are in the wrong order. Think back to when the robot "
-                        + (driveWheels == null ? "first drove a little" : "drove 3 feet for your tape measure") + ". If it went"
+                        + (driveWheels == null && otos == null ? "first drove a little" : "drove 3 feet for your tape measure") + ". If it went"
                         + " BACKWARD, swap the left names with the right ones. If it went ahead, swap the front names with the back"
                         + " ones. Then tune again.");
                 return true;
@@ -1133,6 +1442,9 @@ public final class AutoTuner {
     private PodCalibration pods() {
         PodCalibration pods =
                 new PodCalibration(forwardLeft, rightLeft, strafeForward, forwardReversed, rightReversed, strafeReversed);
+        if (otos != null) {
+            pods = new PodCalibration(otos.placeLeft(), 0, otos.placeForward(), false, false, false).pointing(otos.angle(), otos.scale());
+        }
         return pods.with(driveWheels == null ? standIn : driveWheels);
     }
 
@@ -1142,7 +1454,7 @@ public final class AutoTuner {
     }
 
     private String allWheels() {
-        return driveWheels == null ? "the wheels and the odometry wheels" : "the wheels";
+        return driveWheels != null ? "the wheels" : otos != null ? "the wheels and the OTOS" : "the wheels and the odometry wheels";
     }
 
     private void solve() {
@@ -1215,6 +1527,7 @@ public final class AutoTuner {
         if (encoders != null) understandEncoders();
         result = robot.calibration().withDrive(motorReversed, pods(), model).withOdometry(robot.odometryKind())
                 .withHardestPush(staysDownUpTo());
+        if (otos != null) result = result.withHeadingScale(turnScale);
         robot.tuning().staysDownUpTo(staysDownUpTo());
     }
 
@@ -1321,20 +1634,35 @@ public final class AutoTuner {
             out.add(String.format(Locale.US, "Drive encoders: %.1f ticks for an inch ahead, %.1f for an inch to the side",
                     1 / driveWheels.ahead, 1 / driveWheels.sideways));
         } else {
-            if (twoForward) {
+            if (otos != null) {
+                out.add(String.format(Locale.US, "OTOS: %.2f in %s and %.2f in %s its turning point, turned %.1f degrees to the %s",
+                        Math.abs(strafeForward), strafeForward >= 0 ? "in front of" : "behind",
+                        Math.abs(forwardLeft), forwardLeft >= 0 ? "left of" : "right of",
+                        Math.abs(Math.toDegrees(otos.angle())), otos.angle() >= 0 ? "left" : "right"));
+                out.add(String.format(Locale.US, "It counts %.1f%% too %s inches and %.1f%% too %s degrees. Lodestar corrects that.",
+                        Math.abs(100 / otos.scale() - 100), otos.scale() <= 1 ? "many" : "few",
+                        Math.abs(100 / turnScale - 100), turnScale <= 1 ? "many" : "few"));
+                if (Math.abs(otos.scale() - 1) > SUSPICIOUS) {
+                    out.add("Usually an OTOS is off by less than 5% of the inches. Check that it sits 10 mm above the tiles, that its lens is"
+                            + " clean, and that the yellow tape is off. Then tune again.");
+                }
+            } else if (twoForward) {
                 out.add(String.format(Locale.US, "Forward wheels: %.2f in left and %.2f in right of its turning point",
                         forwardLeft, -rightLeft));
             } else {
                 out.add(String.format(Locale.US, "Forward wheel: %.2f in %s of its turning point",
                         Math.abs(forwardLeft), forwardLeft >= 0 ? "left" : "right"));
             }
-            out.add(String.format(Locale.US, "Strafe wheel: %.2f in %s its turning point",
-                    Math.abs(strafeForward), strafeForward >= 0 ? "in front of" : "behind"));
+            if (otos == null) {
+                out.add(String.format(Locale.US, "Strafe wheel: %.2f in %s its turning point",
+                        Math.abs(strafeForward), strafeForward >= 0 ? "in front of" : "behind"));
+            }
             // Odometry wheels that are plugged into a hub only fail together with it, and then nothing can stand in for them.
-            if (robot.odometryKind().equals("Pinpoint")) {
-                out.add(standIn != null ? "If the Pinpoint fails in a match, the drive wheels stand in for it."
-                        : "If the Pinpoint fails in a match, the robot stops. For the drive wheels to stand in for it, plug in the encoder"
-                        + " cables of all four drive motors, and run Auto Tune again.");
+            if (otos != null || robot.odometryKind().equals("Pinpoint")) {
+                String its = "If the " + robot.odometryKind() + " fails in a match, ";
+                out.add(its + (standIn != null ? "the drive wheels stand in for it."
+                        : "the robot stops. For the drive wheels to stand in for it, plug in the encoder cables of all four drive motors, and"
+                        + " run Auto Tune again."));
             }
         }
         out.add(String.format(Locale.US, "Top speed at 12 V: %.0f in/s forward, %.0f in/s sideways, %.0f deg/s turning",
@@ -1359,7 +1687,7 @@ public final class AutoTuner {
         out.add(String.format(Locale.US, "Test path%s: strayed %.2f in at most, stopped %.2f in from the end",
                 driveWheels == null ? "" : ", as its own wheels see it", testError, testEnd));
         out.addAll(notes);
-        if (driveWheels == null) {
+        if (driveWheels == null && otos == null) {
             out.add("When it first drove a little, its front went ahead. If you saw its BACK go first, swap two pairs of names in"
                     + " motors(...) in Robot.java: front left with back right, and front right with back left.");
         }

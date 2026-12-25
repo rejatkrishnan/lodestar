@@ -84,6 +84,16 @@ public final class HeadingCorrection implements Odometry {
     }
 
     @Override
+    public boolean hidesGyroErrors() {
+        return sensor.hidesGyroErrors();
+    }
+
+    @Override
+    public double flickers() {
+        return sensor.flickers();
+    }
+
+    @Override
     public double driftPerInch() {
         return sensor.driftPerInch();
     }

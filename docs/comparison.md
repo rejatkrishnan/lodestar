@@ -78,7 +78,7 @@ drives only a wall stopped it. A team can prevent that: look at the status of th
 
 ## Why Lodestar follows more closely
 
-| | Lodestar 0.13.0 | Pedro Pathing 3.0.2 |
+| | Lodestar 0.14.0 | Pedro Pathing 3.0.2 |
 |---|---|---|
 | In a bend | Calculates the sideways push the bend needs and gives it to the wheels first | Corrects once the robot is already off the line |
 | Speed in a bend | Slows down exactly as much as the tires need | Full power, unless you set a limit |
@@ -86,7 +86,7 @@ drives only a wall stopped it. A team can prevent that: look at the status of th
 | Weight on the wheels | Knows how the robot leans when it speeds up or brakes, and which wheels stand on the floor more lightly, as in a twisted frame. Each wheel pushes as hard as it can hold. | All four wheels push by the same rule |
 | Battery | Every command is corrected for the battery voltage | Its mecanum drive sends the same power whatever the battery |
 | A robot that rocks | Finds out how quickly it rocks, and leaves that out of the measured speed | Its follower uses the speed from the odometry as it comes |
-| A Pinpoint that fails | The encoders of the drive motors stand in for it | Its class for the Pinpoint does not look at the Pinpoint's status |
+| A Pinpoint or an OTOS that fails | The encoders of the drive motors stand in for it | Its classes for these two do not look at their status |
 | Camera | Webcam and Limelight built in. It learns how the camera really sits, how late its pictures are and where each tag really hangs, and throws out bad sightings. | A filter that blends in positions you supply. Reading the camera and sorting out bad sightings is up to you. |
 | No odometry wheels | Counts how far the drive motors turn, which is [less exact](setup.md#no-odometry-wheels) | Version 3.0.2 has nothing for that |
 | Tuning | One program, 54 seconds of driving | One guided tuner, 91 seconds of driving in the same simulator |
@@ -101,8 +101,8 @@ The Pedro column describes the source code of version 3.0.2 and its Quickstart, 
 - **After a shove** it is as good: its best settings stray 1.9 inches and Lodestar 1.8, and it arrives 1% later. The worst single drive
   was 3.2 inches, and 3.6 for Lodestar.
 - **Heading at the end** is as exact on a rough day, 0.07 degrees for both.
-- **More hardware.** It also drives swerve, and reads SparkFun OTOS and OctoQuad sensors. Lodestar only drives mecanum, with
-  the odometry wheels listed in [Setup](setup.md#odometry-wheels).
+- **More hardware.** It also drives swerve, and reads an OctoQuad. Lodestar only drives mecanum, with the odometry listed in
+  [Setup](setup.md#describe-your-robot).
 - **More help.** It has a large community and years of examples. There is a website for drawing its paths, and other teams have
   built apps with more extras than [Lodestar's path maker](paths.md#draw-it-in-your-browser), such as obstacles you draw yourself.
   What Lodestar's does differently: it works on your own Java file, instead of exporting new code.
@@ -197,7 +197,7 @@ On Windows, write `.\gradlew` instead. It takes about a minute and needs Java 17
 
 `./gradlew -p benchmarks lostPinpoint` repeats the drives in which the Pinpoint fails, in about 15 seconds.
 
-The numbers here were measured with version 0.13.0. Version 0.9.0 strays a little further in the same simulator: 0.13 inches on a match
+The numbers here were measured with version 0.13.0, and 0.14.0 gives the same ones. Version 0.9.0 strays a little further in the same simulator: 0.13 inches on a match
 day instead of 0.12, 0.18 on a rough day instead of 0.14, and 0.15 with the tall robot instead of 0.13.
 
 The code is in [`benchmarks/`](../benchmarks). If you know a fairer way to set up Pedro, please

@@ -23,6 +23,10 @@ public interface RobotHardware extends Devices {
 
     Odometry threeWheels(String left, String right, String strafe, OdometryPod pod, RobotCalibration calibration);
 
+    default Odometry otos(String name, RobotCalibration calibration) {
+        throw new UnsupportedOperationException("This hardware has no SparkFun OTOS.");
+    }
+
     /** @param motors the drive motors: front left, front right, back left, back right */
     default Odometry driveEncoders(String[] motors, RobotCalibration calibration) {
         throw new UnsupportedOperationException("This hardware cannot count how far the drive wheels turn.");

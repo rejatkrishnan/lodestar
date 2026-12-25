@@ -13,8 +13,8 @@ public final class ReadyCheck {
      */
     private static final double QUIET = 0.6, WATCHED = 1, QUIET_AGAIN = 0.4;
 
-    /** Seconds from the start of a calibration until it is certain that nobody disturbed it. */
-    private static final double CHECKED = 0.8;
+    /** Seconds from the end of a calibration until it is certain that nobody disturbed it. */
+    private static final double CHECKED = 0.55;
 
     private static final double DEGREE = SteadyGyro.DEGREE;
 
@@ -26,7 +26,7 @@ public final class ReadyCheck {
     private final boolean calibrates;
     private final double quietAtFirst;
     private Stage stage = Stage.WAITING;
-    private double calibratedAt, quietSince;
+    private double calibratedAt, doneAt, quietSince;
     private boolean spoiled; // somebody touched the robot while its gyro calibrated
 
     // The robot as it stands while nobody touches it. It follows slowly, because gyros and tires creep a little.
@@ -57,7 +57,8 @@ public final class ReadyCheck {
      */
     public boolean update(double now, boolean mayMove) {
         if (stage == Stage.CALIBRATING && !odometry.isCalibrating()) {
-            turnSpeed = odometry.velocity().omega; // it no longer creeps the way it did
+            turnSpeed = odometry.sensedTurning(); // it no longer creeps the way it did
+            doneAt = now;
             stage = Stage.CHECKING;
         }
         boolean untouched = isQuiet(now);
@@ -76,7 +77,7 @@ public final class ReadyCheck {
             if (isSpoiled()) {
                 spoiled = true;
                 stage = Stage.WAITING;
-            } else if (now - calibratedAt > CHECKED) {
+            } else if (now - doneAt > CHECKED) {
                 odometry.trustCalibration();
                 stage = Stage.DONE;
             }
@@ -85,12 +86,13 @@ public final class ReadyCheck {
     }
 
     private boolean isSpoiled() {
-        return quietSince > calibratedAt || Math.abs(turnSpeed) > 0.1 * DEGREE;
+        // If the gyro does not hide how it creeps, SteadyGyro sees that by itself while the robot stands there.
+        return quietSince > calibratedAt || odometry.hidesGyroErrors() && Math.abs(turnSpeed) > 0.1 * DEGREE;
     }
 
     /** True if nobody has touched the robot since the last loop. */
     private boolean isQuiet(double now) {
-        double f, l, h, w = calibrates ? odometry.velocity().omega : 0;
+        double f, l, h, w = calibrates ? odometry.sensedTurning() : 0;
         if (odometry.watchesGyro()) {
             // A gyro that creeps also moves the position, so the wheels themselves have to say if they roll.
             Odometry.RawPods raw = odometry.raw();
@@ -105,7 +107,8 @@ public final class ReadyCheck {
         }
         // Once the gyro has calibrated, somebody who only walks past does not count.
         boolean first = Double.isNaN(lookedAt);
-        double roll = stage == Stage.DONE ? 0.01 : 0.004, shake = (stage == Stage.DONE ? 0.6 : 0.35) * DEGREE;
+        double roll = (stage == Stage.DONE ? 0.01 : 0.004) + odometry.flickers();
+        double shake = (stage == Stage.DONE ? 0.6 : 0.35) * DEGREE;
         boolean quiet = !first && Math.abs(f - forward) < roll && Math.abs(l - left) < roll
                 && Math.abs(h - heading) < 0.3 * DEGREE && Math.abs(w - turnSpeed) < shake;
         double follow = quiet ? Math.min(1, 2 * (now - lookedAt)) : 1;
@@ -123,7 +126,7 @@ public final class ReadyCheck {
 
     /**
      * START has been pressed, so nobody touches the robot any more. If it was not ready, its gyro calibrates now. The robot
-     * then has to stand still until {@link SteadyGyro#isCalibrating} is false again, which takes a third of a second.
+     * then has to stand still until {@link SteadyGyro#isCalibrating} is false again, which takes 0.3 seconds, and 0.6 with an OTOS.
      *
      * @param exact false if the robot should rather start at once, and learn what its gyro gets wrong while it drives
      */

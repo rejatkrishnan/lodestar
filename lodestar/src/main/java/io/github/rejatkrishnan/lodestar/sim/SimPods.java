@@ -38,7 +38,7 @@ public final class SimPods {
     private double forward, forwardRight, strafe, gyro;
     private double forwardRate, forwardRightRate, strafeRate, gyroRate;
     private double readAt = Double.NaN, early;
-    private double shaking, humming, tremble; // seconds left, and how far that has turned the robot
+    private double shaking, humming, tremble, trembled; // seconds left, how far that has turned the robot, and all of it so far
     private Pose last;
 
     public SimPods(MecanumSim sim, long seed) {
@@ -84,6 +84,7 @@ public final class SimPods {
             shaking -= dt;
             humming -= dt;
             tremble += more;
+            trembled += more;
             g += more;
         }
         forward += f;
@@ -114,6 +115,11 @@ public final class SimPods {
 
     private double ticks(double inches, boolean reversed) {
         return Math.rint(inches * ticksPerInch) / ticksPerInch * (reversed ? -1 : 1);
+    }
+
+    /** How far hands, or a flywheel, have turned the robot so far. The world does not know that. */
+    double trembled() {
+        return trembled;
     }
 
     double exactForward() {

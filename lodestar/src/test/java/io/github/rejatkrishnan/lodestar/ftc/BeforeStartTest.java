@@ -27,10 +27,15 @@ public class BeforeStartTest {
     private SimHardware hardware;
     private long day = 3; // every one brings other chances
 
+    /** Instead of a number of wheels. Both have a gyro of their own that can calibrate again. */
+    private static final int PINPOINT = 0, OTOS = 1;
+    private static final int[] BOTH = {PINPOINT, OTOS};
+
     private static final class Kind extends LodestarRobot {
         Kind(int wheels) {
             motors("fl", "fr", "bl", "br");
-            if (wheels == 2) twoWheels("forward", "strafe", OdometryPod.GOBILDA_4_BAR);
+            if (wheels == OTOS) otos("sensor_otos");
+            else if (wheels == 2) twoWheels("forward", "strafe", OdometryPod.GOBILDA_4_BAR);
             else if (wheels == 3) threeWheels("left", "right", "strafe", OdometryPod.GOBILDA_4_BAR);
             else pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
             hideDashboard();
@@ -73,7 +78,11 @@ public class BeforeStartTest {
     }
 
     private static final class Driving extends LodestarTeleOp {
-        final LodestarRobot robot = use(new Kind(0));
+        final LodestarRobot robot;
+
+        Driving(int wheels) {
+            robot = use(new Kind(wheels));
+        }
 
         @Override
         protected void bindings() {}
@@ -108,15 +117,15 @@ public class BeforeStartTest {
         }
     }
 
-    /** Presses INIT. With a Pinpoint, somebody touches the robot in that moment. */
+    /** Presses INIT. With a Pinpoint or an OTOS, somebody touches the robot in that moment. */
     private <O extends LodestarOpMode> O init(O opMode, int wheels) {
         hardware = new SimHardware(new SimConfig(), day);
-        RobotCalibration tuned = TestRobot.tunedOnce();
+        RobotCalibration tuned = wheels == OTOS ? TestRobot.tunedWithOtos() : TestRobot.tunedOnce();
         PodCalibration pods = wheels == 3 ? new PodCalibration(3.2, -5.6, -4.1, false, false, false) : tuned.pods;
         hardware.saveCalibration(tuned.withDrive(tuned.motorReversed, pods, tuned.model));
         hardware.place(START);
         opMode.robot().connect(hardware);
-        if (wheels == 0) hardware.spoilGyro(0.4);
+        if (wheels == PINPOINT || wheels == OTOS) hardware.spoilGyro(0.4);
         opMode.prepare();
         return opMode;
     }
@@ -153,14 +162,16 @@ public class BeforeStartTest {
 
     @Test
     public void waitsUntilNobodyTouchesTheRobot() {
-        Auto auto = init(new Auto(0), 0);
-        hardware.shake(3);
-        assertEquals("ready with hands on it", 0, ready(auto, 3.7), 0);
-        hardware.shake(1); // again, just when the gyro calibrates
-        assertEquals("ready with hands on it", 0, ready(auto, 1.7), 0);
-        assertTrue("never ready", ready(auto, 1.3) > 0.4);
-        assertTrue("it waited for nothing", drive(auto) < 0.15);
-        endsWhereItShould(0.8, 0.6);
+        for (int wheels : BOTH) {
+            Auto auto = init(new Auto(wheels), wheels);
+            hardware.shake(3);
+            assertEquals("ready with hands on it", 0, ready(auto, 3.7), 0);
+            hardware.shake(1); // again, just when the gyro calibrates
+            assertEquals("ready with hands on it", 0, ready(auto, 1.7), 0);
+            assertTrue("never ready", ready(auto, 1.6) > 0.4);
+            assertTrue("it waited for nothing", drive(auto) < 0.15);
+            endsWhereItShould(0.8, 0.6);
+        }
     }
 
     @Test
@@ -194,44 +205,48 @@ public class BeforeStartTest {
 
     @Test
     public void calibratesAtStartIfItCouldNotBefore() {
-        Auto auto = init(new Auto(0), 0);
-        hardware.shake(5);
-        assertEquals(0, ready(auto, 5), 0);
-        hardware.shake(0);
-        double left = drive(auto);
-        assertTrue("set off after " + left + " s", left > 0.25 && left < 0.45);
-        assertFalse(auto.ownCodeTooEarly);
-        endsWhereItShould(0.8, 0.6);
+        for (int wheels : BOTH) {
+            Auto auto = init(new Auto(wheels), wheels);
+            hardware.shake(5);
+            assertEquals(0, ready(auto, 5), 0);
+            hardware.shake(0);
+            double left = drive(auto), takes = wheels == OTOS ? 0.6 : 0.25;
+            assertTrue("set off after " + left + " s", left > takes && left < takes + 0.2);
+            assertFalse(auto.ownCodeTooEarly);
+            endsWhereItShould(0.8, 0.6);
+        }
     }
 
     /** Whatever happened before, the match starts where the program says. */
     @Test
     public void standsWhereItWasPut() {
-        for (int wheels : new int[] {0, 2, 3}) {
+        for (int wheels : new int[] {PINPOINT, OTOS, 2, 3}) {
             Auto auto = init(new Auto(wheels), wheels);
-            assertTrue("never ready", ready(auto, 2) > 0.4);
+            assertTrue("never ready", ready(auto, 2.3) > 0.4);
             hardware.sim.bump(15, 10, 1);
             assertTrue("a push went unnoticed", ready(auto, 0.6) < 0.2);
             assertTrue(auto.robot.pose().distanceTo(START) > 0.3);
             hardware.place(START); // carried back through the air
             hardware.shake(0.2);
-            assertTrue("never ready again", ready(auto, 2) > 0.4);
+            assertTrue("never ready again", ready(auto, 2.3) > 0.4);
             assertEquals(0, auto.robot.pose().distanceTo(START), 0.1);
             assertEquals(0, auto.robot.pose().headingErrorDegrees(START), 0.1);
         }
     }
 
     /**
-     * Nobody noticed that the calibration went wrong. The odometry wheels do, at the first stop, and by then the heading
-     * is a degree off.
+     * Nobody noticed that the calibration went wrong. The odometry does, at the first stop, and by then the heading is a
+     * degree off.
      */
     @Test
     public void noticesAWrongGyroWhileItDrives() {
-        Auto auto = init(new Auto(0), 0);
-        assertTrue(ready(auto, 2) > 0.4);
-        hardware.spoilGyro(0.3); // 5 degrees by the end
-        drive(auto);
-        endsWhereItShould(0.8, 0.6);
+        for (int wheels : BOTH) {
+            Auto auto = init(new Auto(wheels), wheels);
+            assertTrue(ready(auto, 2.3) > 0.4);
+            hardware.spoilGyro(0.3); // 5 degrees by the end
+            drive(auto);
+            endsWhereItShould(0.8, 0.6);
+        }
     }
 
     /** Most programs only stop for a moment. If one stop is too short to be sure, several of them have to do. */
@@ -239,9 +254,9 @@ public class BeforeStartTest {
     public void noticesAWrongGyroAtShortStops() {
         for (double wrong : new double[] {0.8, -0.8, 0.5, -0.5, 0.25, -0.25}) {
             for (day = 1; day <= 3; day++) {
-                Auto auto = new Auto(0);
+                Auto auto = new Auto(PINPOINT);
                 auto.stops = 0.6;
-                init(auto, 0);
+                init(auto, PINPOINT);
                 assertTrue(ready(auto, 2) > 0.4);
                 hardware.spoilGyro(wrong); // 3 to 10 degrees by the end
                 drive(auto);
@@ -250,40 +265,63 @@ public class BeforeStartTest {
         }
     }
 
+    /** An OTOS does not hide that its gyro creeps, so the robot already knows it when START comes. */
+    @Test
+    public void seesAWrongGyroBeforeStart() {
+        for (double wrong : new double[] {0.8, -0.8, 0.25, -0.25}) {
+            for (day = 1; day <= 3; day++) {
+                Auto auto = new Auto(OTOS);
+                auto.stops = 0.6;
+                init(auto, OTOS);
+                for (int i = 0; !auto.tickBeforeStart(); i++) {
+                    assertTrue("never ready", i < 400);
+                    if (auto.robot.isCalibrating()) hardware.spoilGyro(wrong); // this calibration goes wrong
+                    hardware.advance(LOOP);
+                }
+                drive(auto);
+                endsWhereItShould(0.8, 0.6);
+            }
+        }
+    }
+
     /** A heading that only creeps is no reason to turn the robot. It would never stand still. */
     @Test
     public void staysPutWhenOnlyItsGyroCreeps() {
-        Auto auto = init(new Auto(0), 0);
-        assertTrue(ready(auto, 2) > 0.4);
-        hardware.spoilGyro(0.8); // 2 degrees at every stop
-        double[] stop = {0, 0, 0}; // how long it lasts so far, how the robot stood after a while, and how far it turned since
-        auto.ownCode = () -> {
-            boolean stands = auto.robot.drive.follower().mode() == PathFollower.Mode.HOLD;
-            stop[0] = stands ? stop[0] + LOOP : 0;
-            double heading = hardware.sim.truePose().heading;
-            if (stop[0] < 0.4) stop[1] = heading;
-            else stop[2] = Math.max(stop[2], Math.abs(heading - stop[1]));
-        };
-        drive(auto);
-        assertEquals("degrees", 0, Math.toDegrees(stop[2]), 0.05);
+        for (int wheels : BOTH) {
+            Auto auto = init(new Auto(wheels), wheels);
+            assertTrue(ready(auto, 2.3) > 0.4);
+            hardware.spoilGyro(0.8); // 2 degrees at every stop
+            double[] stop = {0, 0, 0}; // how long it lasts so far, how the robot stood after a while, and how far it turned since
+            auto.ownCode = () -> {
+                boolean stands = auto.robot.drive.follower().mode() == PathFollower.Mode.HOLD;
+                stop[0] = stands ? stop[0] + LOOP : 0;
+                double heading = hardware.sim.truePose().heading;
+                if (stop[0] < 0.4) stop[1] = heading;
+                else stop[2] = Math.max(stop[2], Math.abs(heading - stop[1]));
+            };
+            drive(auto);
+            assertEquals("degrees", 0, Math.toDegrees(stop[2]), 0.05);
+        }
     }
 
     /** What a camera or the program has put right must not be put right a second time. */
     @Test
     public void correctsAWrongGyroOnlyOnce() {
-        Auto auto = init(new Auto(0), 0);
-        assertTrue(ready(auto, 2) > 0.4);
-        hardware.spoilGyro(0.3);
-        boolean[] done = {false};
-        auto.ownCode = () -> {
-            Pose real = hardware.sim.truePose();
-            if (done[0] || real.distanceTo(START) < 99.5) return; // at the first stop, before the gyro has been looked at
-            done[0] = true;
-            auto.robot.drive.setPose(real);
-        };
-        drive(auto);
-        assertTrue(done[0]);
-        endsWhereItShould(0.8, 0.6);
+        for (int wheels : BOTH) {
+            Auto auto = init(new Auto(wheels), wheels);
+            assertTrue(ready(auto, 2.3) > 0.4);
+            hardware.spoilGyro(0.3);
+            boolean[] done = {false};
+            auto.ownCode = () -> {
+                Pose real = hardware.sim.truePose();
+                if (done[0] || real.distanceTo(START) < 99.5) return; // at the first stop, before the gyro has been looked at
+                done[0] = true;
+                auto.robot.drive.setPose(real);
+            };
+            drive(auto);
+            assertTrue(done[0]);
+            endsWhereItShould(0.8, 0.6);
+        }
     }
 
     /** Two wheels use the hub's gyro. It cannot be told to calibrate again, but it can be watched. */
@@ -310,29 +348,33 @@ public class BeforeStartTest {
 
     @Test
     public void driverControlKeepsItsPosition() {
-        Driving driving = init(new Driving(), 0);
-        driving.robot.drive.setPose(START);
-        assertTrue("never ready", ready(driving, 2) > 0.4);
-        hardware.sim.bump(15, 10, 1);
-        ready(driving, 2);
-        Pose real = hardware.sim.truePose();
-        assertTrue(real.distanceTo(START) > 0.5);
-        assertEquals("it forgot the push", 0, driving.robot.pose().distanceTo(real), 0.2);
-        driving.startPressed();
-        driving.tick();
-        assertFalse(driving.robot.isCalibrating());
-        assertEquals(0, driving.robot.pose().distanceTo(real), 0.2);
+        for (int wheels : BOTH) {
+            Driving driving = init(new Driving(wheels), wheels);
+            driving.robot.drive.setPose(START);
+            assertTrue("never ready", ready(driving, 2.3) > 0.4);
+            hardware.sim.bump(15, 10, 1);
+            ready(driving, 2.3);
+            Pose real = hardware.sim.truePose();
+            assertTrue(real.distanceTo(START) > 0.5);
+            assertEquals("it forgot the push", 0, driving.robot.pose().distanceTo(real), 0.2);
+            driving.startPressed();
+            driving.tick();
+            assertFalse(driving.robot.isCalibrating());
+            assertEquals(0, driving.robot.pose().distanceTo(real), 0.2);
+        }
     }
 
     /** Test Drive has people push the robot around before START, to check its position. */
     @Test
     public void doesNotCalibrateBetweenTwoPushes() {
-        Driving driving = init(new Driving(), 0);
-        ready(driving, 0.3);
-        hardware.sim.bump(25, 10, 1);
-        for (double t = 0; t < 3; t += LOOP) {
-            ready(driving, LOOP);
-            assertFalse("it would miss a part of the next push", driving.robot.isCalibrating());
+        for (int wheels : BOTH) {
+            Driving driving = init(new Driving(wheels), wheels);
+            ready(driving, 0.3);
+            hardware.sim.bump(25, 10, 1);
+            for (double t = 0; t < 3; t += LOOP) {
+                ready(driving, LOOP);
+                assertFalse("it would miss a part of the next push", driving.robot.isCalibrating());
+            }
         }
     }
 }

@@ -268,6 +268,16 @@ public final class StandIn implements Odometry {
     }
 
     @Override
+    public boolean hidesGyroErrors() {
+        return odometry.hidesGyroErrors();
+    }
+
+    @Override
+    public double flickers() {
+        return odometry.flickers();
+    }
+
+    @Override
     public double driftPerInch() {
         return drives == null ? odometry.driftPerInch() : drives.driftPerInch();
     }

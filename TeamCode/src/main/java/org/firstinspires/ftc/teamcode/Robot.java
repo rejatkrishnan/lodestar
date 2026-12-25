@@ -32,8 +32,9 @@ public class Robot extends LodestarRobot {
         // STEP 1: the four drive motors. Their directions do not matter. Auto Tune finds them.
         motors("frontLeft", "frontRight", "backLeft", "backRight");
 
-        // STEP 2: odometry wheels. Keep ONE of these four lines. The last one is for robots without any.
+        // STEP 2: odometry. Keep ONE of these five lines. The last one is for robots without any odometry wheels.
         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+        // otos("sensor_otos");  // a SparkFun OTOS, 10 mm above the tiles
         // twoWheels("forward", "strafe", OdometryPod.GOBILDA_4_BAR);
         // threeWheels("left", "right", "strafe", OdometryPod.GOBILDA_4_BAR);
         // driveEncoders();

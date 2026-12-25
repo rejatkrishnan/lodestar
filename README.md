@@ -9,8 +9,8 @@ drives the paths you write.
 
 ![The Lodestar dashboard: field with the planned and driven paths, subsystems moving, and numbers you can change](docs/images/dashboard.png)
 
-- **Mecanum drive with 2 or 3 odometry wheels**, with or without a goBILDA Pinpoint. It drives
-  [without odometry wheels](docs/setup.md#no-odometry-wheels), too, only less exactly
+- **Mecanum drive with 2 or 3 odometry wheels**, with or without a goBILDA Pinpoint, or with a
+  [SparkFun OTOS](docs/setup.md#sparkfun-otos). It drives [without any of them](docs/setup.md#no-odometry-wheels), too, only less exactly
 - **Webcams or a Limelight** put the robot right again after a hit, even with BIOBUZZ's moving AprilTags. Measure where the
   camera sits with a ruler, and the robot learns the rest
 - **Driver control as exact as a path**: the robot goes where the stick points, keeps its heading, and aims at a point while it drives
@@ -23,18 +23,19 @@ drives the paths you write.
 - **A simulator**: run your real autonomous on your laptop, with no robot. Change your code, press Init, and it drives the new one
 - **A check before every match**: the screen says READY only once the gyro has calibrated with nobody touching the robot
 - **It copes with trouble**: a slippery floor, a wall that is closer than you thought, a twisted frame, an odometry wheel that jams, a
-  gyro that creeps. If the Pinpoint dies in the middle of a match, the robot finishes its autonomous by the encoders of its drive motors.
+  gyro that creeps. If the Pinpoint or the OTOS dies in the middle of a match, the robot finishes its autonomous by the encoders of its
+  drive motors.
   The Driver Station or the page of the run says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.13.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
+> **Status: 0.14.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
 > autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
 ## Start here
 
-You need Android Studio and an FTC robot with SDK 12 and mecanum wheels. Odometry wheels make it exact, but you can start
-[without them](docs/setup.md#no-odometry-wheels).
+You need Android Studio and an FTC robot with SDK 12 and mecanum wheels. Odometry wheels or a SparkFun OTOS make it exact, but you can
+start [without them](docs/setup.md#no-odometry-wheels).
 
 **1. Get it.** Clone this repository and open the folder in Android Studio. It is the normal FTC robot
 project with Lodestar already in it. Do you have a project already? [Add Lodestar to it](docs/setup.md#add-lodestar-to-a-project-you-already-have) with two lines.
@@ -106,7 +107,7 @@ it opens there by itself and says [what went wrong](docs/runs.md).
 | [Cheat sheet](docs/cheat-sheet.md) | Everything a team writes, on one page |
 | [Setup](docs/setup.md) | New or existing project, wiring, every line of `Robot.java` |
 | [Switching from Pedro Pathing or Road Runner](docs/switching.md) | The same autonomous in both, coordinates, and what becomes what |
-| [Tuning](docs/tuning.md) | Drivetrain, odometry wheels, flywheel, lift, arm, turret, claw, intake and camera, step by step |
+| [Tuning](docs/tuning.md) | Drivetrain, odometry, flywheel, lift, arm, turret, claw, intake and camera, step by step |
 | [Paths and driving](docs/paths.md) | Field coordinates, writing or drawing paths, doing things on the way |
 | [Mechanisms and commands](docs/mechanisms.md) | Intake, launcher, lift, claw, your own mechanisms, buttons |
 | [Cameras](docs/cameras.md) | Mounting and setting up a webcam or Limelight, and what its messages mean |

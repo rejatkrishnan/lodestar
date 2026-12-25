@@ -52,7 +52,7 @@ import java.util.Map;
  * <p>Names in quotes are the ones in the robot configuration on the Driver Station. Motor directions,
  * odometry wheel positions and motor constants are not here because Auto Tune measures them.
  *
- * <p>A robot without a Pinpoint says {@link #twoWheels}, {@link #threeWheels} or {@link #driveEncoders} instead.
+ * <p>A robot without a Pinpoint says {@link #otos}, {@link #twoWheels}, {@link #threeWheels} or {@link #driveEncoders} instead.
  */
 public abstract class LodestarRobot {
     /** Drives the robot. It is ready once INIT has been pressed. */
@@ -82,6 +82,7 @@ public abstract class LodestarRobot {
     private boolean dashboardOn = true;
     private RobotCalibration written;
     private double[] wheelsAt; // forward wheel left, strafe wheel in front, right-hand forward wheel left
+    private String wheelsLine; // the line in Robot.java that says so
     private RobotCalibration placed; // the calibration as seen from the robot's position
     private SteadyGyro gyro;
     private ReadyCheck readyCheck;
@@ -111,6 +112,14 @@ public abstract class LodestarRobot {
     /** Odometry from a goBILDA Pinpoint with two odometry wheels plugged into it. */
     protected final void pinpoint(String name, OdometryPod pod) {
         odometry("Pinpoint", (h, c) -> h.pinpoint(name, pod, c));
+    }
+
+    /**
+     * Odometry from a SparkFun OTOS, which looks at the floor and needs no wheels. It may sit anywhere on the robot and point any way,
+     * because Auto Tune finds that out. But it has to sit flat, 10 mm above the tiles.
+     */
+    protected final void otos(String name) {
+        odometry("OTOS", (h, c) -> h.otos(name, c));
     }
 
     /**
@@ -156,11 +165,25 @@ public abstract class LodestarRobot {
      */
     protected final void odometryWheelsAt(double forwardWheelLeft, double strafeWheelInFront) {
         wheelsAt = new double[] {forwardWheelLeft, strafeWheelInFront};
+        wheelsLine = "odometryWheelsAt(...)";
     }
 
     /** The same with three wheels. The right one is right of the middle, so its number is usually negative. */
     protected final void odometryWheelsAt(double leftWheelLeft, double rightWheelLeft, double strafeWheelInFront) {
         wheelsAt = new double[] {leftWheelLeft, strafeWheelInFront, rightWheelLeft};
+        wheelsLine = "odometryWheelsAt(...)";
+    }
+
+    /**
+     * Where the OTOS is, measured from the middle of the robot. You can leave this out, too. It is for the same robots as
+     * {@link #odometryWheelsAt}.
+     *
+     * @param forward inches the OTOS is IN FRONT of the middle; negative if it is behind
+     * @param left inches it is LEFT of the middle; negative if it is right of it
+     */
+    protected final void otosAt(double forward, double left) {
+        wheelsAt = new double[] {left, forward};
+        wheelsLine = "otosAt(...)";
     }
 
     /** Any other position sensor. */
@@ -257,8 +280,8 @@ public abstract class LodestarRobot {
         }
         if (odometryMaker == null) {
             throw new IllegalStateException(
-                    "Call pinpoint(...), twoWheels(...), threeWheels(...) or driveEncoders() in the constructor of your Robot"
-                            + " class.");
+                    "Call pinpoint(...), otos(...), twoWheels(...), threeWheels(...) or driveEncoders() in the constructor of your"
+                            + " Robot class.");
         }
         hardware = from;
         warnings.clear();
@@ -362,9 +385,9 @@ public abstract class LodestarRobot {
         double left = wheelsAt[0] - calibration.pods.forwardLeft;
         if (wheelsAt.length > 2) left = (left + wheelsAt[2] - calibration.pods.forwardRightLeft) / 2;
         if (Math.abs(forward) > 4 || Math.abs(left) > 2.5) {
-            warn(String.format(Locale.US, "odometryWheelsAt(...) in Robot.java is not used, because Auto Tune"
-                    + " found the wheels %.1f and %.1f inches away from there. Right of and behind the middle are"
-                    + " negative numbers.", Math.abs(left), Math.abs(forward)));
+            warn(String.format(Locale.US, "%s in Robot.java is not used, because Auto Tune found %s %.1f inches to the side and %.1f"
+                    + " inches to the front or back of there. Right of and behind the middle are negative numbers.", wheelsLine,
+                    odometryKind.equals("OTOS") ? "it" : "the wheels", Math.abs(left), Math.abs(forward)));
             return calibration;
         }
         return calibration.turningAround(forward, left);
@@ -597,6 +620,11 @@ public abstract class LodestarRobot {
     public final void correctHeading(double factor) {
         saveCalibration(calibration.withHeadingScale(calibration.headingScale * factor));
         heading.setScale(calibration.headingScale);
+    }
+
+    /** Goes by this heading from now on without saving it. Auto Tune tries out that way what it has found. */
+    public final void tryHeadingScale(double scale) {
+        heading.setScale(scale);
     }
 
     /** Saves where a camera was found to be, seen from the robot's position. */

@@ -5,7 +5,7 @@ robot measures the rest and saves it.
 
 | Part | Program | Time | You do |
 |---|---|---|---|
-| Drivetrain and odometry wheels | **Lodestar 1: Auto Tune** | 1 minute | Clear 3 by 2 tiles and press START. Without odometry wheels, also [measure two distances](#without-odometry-wheels) |
+| Drivetrain and odometry | **Lodestar 1: Auto Tune** | 1 minute | Clear 3 by 2 tiles and press START. With [an OTOS](#with-a-sparkfun-otos), or [without odometry wheels](#without-odometry-wheels), also measure something |
 | Flywheel | **Lodestar 5: Tune Mechanisms** | 20 seconds | Say if it spins the right way |
 | Lift, arm or turret | **Lodestar 5: Tune Mechanisms** | 1 minute | Move it to its ends by hand |
 | Claw or other servo | **Lodestar 5: Tune Mechanisms** | 1 minute | Nudge it with the D-pad |
@@ -26,16 +26,16 @@ motors, odometry wheels or the weight by more than about 5 pounds, and after you
 It finds, in this order:
 
 1. which way each drive motor turns
-2. which way each odometry wheel counts
-3. where the odometry wheels are, by spinning on the spot
+2. which way each odometry wheel counts, or which way an OTOS points
+3. where they are, by spinning on the spot
 4. how the robot answers to power in all three directions: friction, speed, weight, reaction time, and how far the battery drops
 5. how hard the tires can push and brake before they slip, or before a tall robot lifts its wheels
 6. how much of the robot's weight each wheel carries, so that it can steer against the turn that comes with every hard start
 7. how the encoders of the drive motors count, if they are plugged in
 8. how well it all works, by driving a short path
 
-**It is good when** the line about the test path says that it strayed less than 1 inch. With a Pinpoint, the last lines also say what the
-robot does if the Pinpoint fails in a match: the drive wheels stand in for it, or it stops.
+**It is good when** the line about the test path says that it strayed less than 1 inch. With a Pinpoint or an OTOS, the last lines also
+say what the robot does if that fails in a match: the drive wheels stand in for it, or it stops.
 [Which cables that takes](setup.md#odometry-wheels)
 
 The robot goes on learning while it drives: how much grip this floor has, how its weight stands on the wheels, how late its
@@ -59,6 +59,22 @@ If the robot goes anywhere else, press **B**. Then two motors have each other's 
 The next time, it offers to keep both numbers. Press **B** for that. Measure again after you change the wheels or the motors, or if the
 robot always stops too early or too late.
 
+### With a SparkFun OTOS
+
+An OTOS counts its inches and its degrees up to a few percent wrong, and each one differently. Only a person can see by how much. So Auto
+Tune stops twice and asks you, and waits as long as you need.
+
+1. **MEASURE 1 OF 2:** put a strip of tape on the floor, exactly along the back edge of the robot. It has to stay there until the end.
+   Step back and press **A** on the gamepad. The robot drives about 3 feet ahead.
+2. Measure from the tape to the back edge of the robot. The Driver Station already shows about the right number. Change it with the
+   D-pad, up and down by a tenth of an inch, right and left by an inch. Then step back and press **A**. The robot drives back and turns
+   around 5 times next to the tape.
+3. **MEASURE 2 OF 2:** turn the robot with the D-pad until its back edge is exactly in line with the tape again. Whenever you change the
+   direction, the steps get smaller. A gap between the robot and the tape does not matter. Then step back and press **A**.
+
+The next time, it offers to keep both numbers. Press **B** for that. Measure again after you have changed how high the sensor sits, or
+when the robot always stops too early or too late.
+
 ### If it says that two wheels carry less weight
 
 Four wheels only share the weight evenly while the frame is flat. If it is twisted by the thickness of a coin, the robot stands
@@ -72,10 +88,10 @@ each time it speeds up. Lodestar measures that and steers against it, but a flat
 
 ### Correct the distance
 
-Odometry wheels are made very precisely, so most teams can skip this. (Without odometry wheels you have already measured it in Auto
-Tune.) Open **Lodestar 2: Test Drive**, press **INIT but
-not START** so that the motors stay off, and wait for **READY**. Then push the robot exactly 48 inches forward along a
-tape measure. If **y** went up by 47.4 instead of 48, write that in `Robot.java`:
+Odometry wheels are made very precisely, so most teams can skip this. (With an OTOS, or without odometry wheels, you have already
+measured it in Auto Tune.) Open **Lodestar 2: Test Drive**, press **INIT but not START** so that the motors stay off, and wait for
+**READY**. Then push the robot exactly 48 inches forward along a tape measure. If **y** went up by 47.4 instead of 48, write that in
+`Robot.java`:
 
 ```java
 pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR.corrected(48, 47.4));   // real inches, then what the robot said
@@ -93,7 +109,7 @@ Every gyro counts a little too much or too little. An error of 0.2% is 7 degrees
 3. Line it up with the seam again, as exactly as you can, and press **Y**.
 
 The correction is saved on the robot and works right away. Auto Tune keeps it. Do it again only after you replace the
-Pinpoint or the Control Hub.
+Pinpoint, the OTOS or the Control Hub.
 
 ### If you want to change how it drives
 

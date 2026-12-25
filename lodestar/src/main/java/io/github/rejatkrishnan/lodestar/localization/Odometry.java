@@ -7,7 +7,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Twist;
  * Tracks motion from odometry wheels. The pose it reports starts wherever it likes and never jumps;
  * {@link PoseEstimator} turns it into a field position.
  *
- * <p>Ready-made versions exist for a goBILDA Pinpoint, for two wheels plus the hub's gyro and for three
+ * <p>Ready-made versions exist for a goBILDA Pinpoint, for a SparkFun OTOS, for two wheels plus the hub's gyro and for three
  * wheels. Implement this interface to use a different sensor.
  */
 public interface Odometry {
@@ -104,6 +104,19 @@ public interface Odometry {
     }
 
     /**
+     * True if the heading stands perfectly still while the robot does, even if the gyro is a little wrong, as on a Pinpoint. That only
+     * shows once the robot moves or trembles. Other headings creep all the time then.
+     */
+    default boolean hidesGyroErrors() {
+        return canCalibrateGyro();
+    }
+
+    /** How far the wheels in {@link #raw} may seem to roll back and forth while the robot stands still, in inches. */
+    default double flickers() {
+        return 0;
+    }
+
+    /**
      * Says that somebody has just set or corrected the robot's position, such as a camera. If the sensor finds out later
      * that it was wrong before this moment, it must not make up for that a second time.
      */
@@ -128,5 +141,11 @@ public interface Odometry {
          * right motor count, in ticks. Otherwise null.
          */
         public double[] ticks;
+
+        /**
+         * True if there are no wheels, but one sensor that looks at the floor. {@link #forward} and {@link #strafe} are then how far it has
+         * moved along its own two axes, the second one to the left of the first. Nobody has to know which way they point.
+         */
+        public boolean optical;
     }
 }

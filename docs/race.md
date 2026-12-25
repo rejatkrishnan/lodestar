@@ -57,9 +57,9 @@ The Driver Station shows something like this. These numbers are from the simulat
 
 ```
 DONE. This is the average of each one's 5 drives:
-Lodestar: 0.06 in off the path, 0.07 in past the end, stops 0.08 in from it, 2.93 s
-Pedro Pathing: 0.70 in off the path, 0.40 in past the end, stops 0.25 in from it, 3.01 s
-Pedro Pathing, braking harder: 0.69 in off the path, 0.57 in past the end, stops 0.25 in from it, 3.03 s
+Lodestar: 0.06 in off the path, 0.09 in past the end, stops 0.09 in from it, 2.95 s
+Pedro Pathing: 0.70 in off the path, 0.56 in past the end, stops 0.25 in from it, 3.05 s
+Pedro Pathing, braking harder: 0.70 in off the path, 0.32 in past the end, stops 0.24 in from it, 2.99 s
 ```
 
 **Off the path** is the furthest that the robot strayed from the line in each drive. **Past the end** is how far it slid beyond the
@@ -76,14 +76,14 @@ was better. The first real numbers matter more than all of our simulations.
 - **Both run their own code**, on the same robot, with the same wheels, motors, odometry and battery. Lodestar only passes on the
   numbers that Pedro Pathing wants to give the motors.
 - **Pedro Pathing is tuned by its own tuner**, a copy from its Quickstart. It races twice: once as the tuner leaves it, and once with
-  the braking that was best for it in our simulations (`maxBrakingPower` 0.45 and `brakeAggression` 1).
+  the braking that was best for it in our simulations (`maxBrakingPower` 0.7 and `brakeAggression` 0.7).
 - **They take turns.** Every other round goes in the opposite order, so a battery that gets weaker is the same for everybody.
 - **Both are measured in the same way.** A robot has arrived when it is within 1 inch and 2 degrees of the end and slower than
   2 inches per second, and stays so for a quarter of a second. A drive that takes more than 8 seconds or strays more than 18 inches
   has failed.
-- **Cameras are off.** Both go by the odometry wheels alone.
+- **Cameras are off.** Both go by the odometry alone.
 
-One thing it cannot see: everything is measured with the robot's own odometry wheels. Where they are wrong, they are wrong for both.
+One thing it cannot see: everything is measured with the robot's own odometry. Where that is wrong, it is wrong for both.
 That is what the tape is for.
 
 ## With your own path and your own tuning
