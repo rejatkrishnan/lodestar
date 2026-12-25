@@ -28,8 +28,10 @@ import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
 import org.junit.Test;
 
@@ -354,6 +356,33 @@ public class RunCheckTest {
         }
     }
 
+    /** The robot has noticed it, and drove on with the other three. That explains whatever else looks odd. */
+    @Test
+    public void namesADriveMotorWithoutPower() {
+        String[] names = {"front left", "front right", "back left", "back right"}, called = {"fl", "fr", "bl", "br"};
+        for (int k = 0; k < 4; k++) {
+            int dead = k;
+            for (double until : new double[] {99, 2.5}) {
+                for (int day : new int[] {3, 8}) {
+                    List<String> said = findings(new RunReport(new RunTable(new Run() {
+                        @Override
+                        void inEachLoop() {
+                            hardware.motorCables[dead] = seconds < 0.7 || seconds > until;
+                        }
+                    }.log(day)), GAME));
+                    String all = String.join("\n", said), first = said.get(0);
+                    double at = Double.parseDouble(first.split(" ")[1]);
+                    // The robot itself says its name, but only once it was dead for 2 seconds.
+                    String motor = " The " + names[k] + " drive motor " + (until < 99 ? "" : "('" + called[k] + "') ");
+                    assertTrue(all, first.contains(motor + "did nothing for "));
+                    assertTrue(all, first.startsWith("BAD ") && at > 0.7 && at < 1.6);
+                    assertEquals(all, until < 99, first.contains(" It worked again after that, so a plug is loose."));
+                    for (String other : said.subList(1, said.size())) assertTrue(all, other.contains(" It had only three motors then"));
+                }
+            }
+        }
+    }
+
     /** One short drive shows little of each wheel, and a robot that rocks shows even less. That must not look like a weak wheel. */
     @Test
     public void blamesNoHealthyWheelAfterAShortDrive() {
@@ -571,14 +600,24 @@ public class RunCheckTest {
                 + " arm was at 29.9 then, and its goal was 70.0 degrees.");
     }
 
+    /** When somebody tuned it, it was much heavier. */
     @Test
     public void namesAnArmThatShakes() {
         says(new Run() {
+            {
+                Map<String, Double> heavy = new HashMap<>();
+                String[] names =
+                        "reversed flip0 ticksPerUnit start low high topSpeed acceleration kS kG tilt kV kA loss delay rate".split(" ");
+                double[] numbers = {0, 0, 5.98, 0, 0, 120, 240, 900, 0.5, 1, 0, 0.026, 0.026 * 0.48, 0.1, 0.02, 11};
+                for (int i = 0; i < names.length; i++) heavy.put(names[i], numbers[i]);
+                tuned = tuned.withMechanism("arm", heavy);
+            }
+
             @Override
             void atInit() {
-                robot.arm.stiffness(2);
+                hardware.simMotor("arm").timeConstant = 0.06;
             }
-        }, "BAD 4.2 arm shook for ... s: its motor went back and forth about 1... times a second. Run \"Lodestar 5: Tune");
+        }, "BAD 4.2 arm shook for ... s: its motor went back and forth about ... times a second. Run \"Lodestar 5: Tune");
     }
 
     /** To slow down gently, a motor brakes in one loop and coasts in the next. The hubs cannot brake it a little. */

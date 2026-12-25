@@ -155,6 +155,7 @@ public final class PathFollower {
     private static final class Plans {
         SpeedPlan[] usual, slippery; // for each leg
         double volts, grip, stopping, most;
+        int dead;
     }
 
     private final Map<Path, Plans> prepared = new IdentityHashMap<>();
@@ -164,19 +165,20 @@ public final class PathFollower {
         double plan = planningVolts(volts);
         // A small change in battery voltage changes the plan very little.
         if (p != null && Math.abs(p.volts - plan) < 0.8 && p.grip == tuning.grip && p.stopping == tuning.stoppingGain()
-                && p.most == tuning.hardestPush()) return p;
+                && p.most == tuning.hardestPush() && p.dead == observer.loads.dead) return p;
         if (prepared.size() > 100) prepared.clear();
         p = new Plans();
         p.volts = plan;
         p.grip = tuning.grip;
         p.stopping = tuning.stoppingGain();
         p.most = tuning.hardestPush();
+        p.dead = observer.loads.dead;
         List<Path> parts = newPath.legs();
         p.usual = new SpeedPlan[parts.size()];
         p.slippery = new SpeedPlan[parts.size()];
         for (int i = 0; i < parts.size(); i++) {
-            p.usual[i] = SpeedPlan.compute(parts.get(i), model, plan, p.grip, p.most, p.stopping);
-            p.slippery[i] = SpeedPlan.compute(parts.get(i), model, plan, SLIPPERY * p.grip, p.most, p.stopping);
+            p.usual[i] = SpeedPlan.compute(parts.get(i), model, plan, p.grip, p.most, p.stopping, p.dead);
+            p.slippery[i] = SpeedPlan.compute(parts.get(i), model, plan, SLIPPERY * p.grip, p.most, p.stopping, p.dead);
         }
         prepared.put(newPath, p);
         return p;
@@ -190,15 +192,7 @@ public final class PathFollower {
         leg = 0;
         before = 0;
         cornerSince = Double.NaN;
-        double share = (Math.max(SLIPPERY, Math.min(1, observer.floor())) - SLIPPERY) / (1 - SLIPPERY);
-        double plan = planningVolts(volts);
-        expected = 0;
-        for (int i = 0; i < legs.size(); i++) {
-            SpeedPlan speeds = SpeedPlan.between(plans.slippery[i], plans.usual[i], share);
-            expected += SpeedPlan.estimateSeconds(legs.get(i), speeds, model, plan, tuning.grip, tuning.hardestPush());
-            expected += SpeedPlan.turnSeconds(turnAfter(legs, i), model, plan);
-        }
-        if (newPath.stopsAtEnd()) expected += SETTLES;
+        expected = expects(volts);
         begins = true;
         s = 0;
         wall.reset();
@@ -210,6 +204,18 @@ public final class PathFollower {
         resting = false;
         mode = Mode.PATH;
         target = newPath.end();
+    }
+
+    /** How many seconds the whole path should take, by its plans and on this floor. */
+    private double expects(double volts) {
+        double share = (Math.max(SLIPPERY, Math.min(1, observer.floor())) - SLIPPERY) / (1 - SLIPPERY);
+        double plan = planningVolts(volts), seconds = path.stopsAtEnd() ? SETTLES : 0;
+        for (int i = 0; i < legs.size(); i++) {
+            SpeedPlan speeds = SpeedPlan.between(plans.slippery[i], plans.usual[i], share);
+            seconds += SpeedPlan.estimateSeconds(legs.get(i), speeds, model, plan, tuning.grip, tuning.hardestPush(), plans.dead);
+            seconds += SpeedPlan.turnSeconds(turnAfter(legs, i), model, plan, plans.dead);
+        }
+        return seconds;
     }
 
     /** Holds a pose until told otherwise. */
@@ -292,10 +298,10 @@ public final class PathFollower {
         double[][] all = new double[legs.size()][];
         for (int k = 0; k < all.length; k++) {
             Path leg = legs.get(k);
-            SpeedPlan speeds = SpeedPlan.compute(leg, model, plan, tuning.grip, most, tuning.stoppingGain());
-            double[] its = all[k] = SpeedPlan.times(leg, speeds, model, plan, tuning.grip, most);
+            SpeedPlan speeds = SpeedPlan.compute(leg, model, plan, tuning.grip, most, tuning.stoppingGain(), -1);
+            double[] its = all[k] = SpeedPlan.times(leg, speeds, model, plan, tuning.grip, most, -1);
             for (int i = 0; i < its.length; i++) its[i] += began;
-            began = its[its.length - 1] + SpeedPlan.turnSeconds(turnAfter(legs, k), model, plan);
+            began = its[its.length - 1] + SpeedPlan.turnSeconds(turnAfter(legs, k), model, plan, -1);
         }
         double[] last = all[all.length - 1];
         if (path.stopsAtEnd()) last[last.length - 1] += SETTLES;
@@ -348,7 +354,10 @@ public final class PathFollower {
         solver.limitPush(byHand && aim == null ? tuning.hardestPushByHand() : tuning.hardestPush());
         solver.fullest = tuning.fullest();
         // From now on it may push less hard than when it planned this path, or harder.
-        if (mode == Mode.PATH && plans.most != tuning.hardestPush()) plans = prepare(path, volts);
+        if (mode == Mode.PATH && (plans.most != tuning.hardestPush() || plans.dead != observer.loads.dead)) {
+            plans = prepare(path, volts);
+            expected = Math.max(expected, expects(volts));
+        }
         if (mode == Mode.PATH) followPath(safeVolts, pose, now);
         if (mode == Mode.HOLD) holdTarget(target, safeVolts, pose, now);
         if (byHand) followSticks(safeVolts);
@@ -404,7 +413,7 @@ public final class PathFollower {
         boolean last = leg + 1 == legs.size();
         if (Double.isNaN(cornerSince)) findPlace(on, s);
         if (begins) {
-            double turns = SpeedPlan.turnSeconds(Angles.wrap(at.heading - observer.pHeading), model, 12);
+            double turns = SpeedPlan.turnSeconds(Angles.wrap(at.heading - observer.pHeading), model, 12, observer.loads.dead);
             expected += TURNS_OFF * Math.max(0, turns - TURNS_ANYWAY);
             begins = false;
         }
@@ -461,7 +470,7 @@ public final class PathFollower {
         double wx = -uy, wy = ux, back = crossTrack > 0 ? -1 : 1; // across, in the robot frame, and which way that is back to the path
 
         // Across the path: bend with it, and close the error without overshooting.
-        double most = SpeedPlan.SPARE * tuning.hardestPush(), holds = Math.min(1, observer.floor());
+        double most = SpeedPlan.SPARE * tuning.hardestPush(), holds = holds();
         double bend = at.curvature * progress * along;
         double share = tuning.correctionShare * holds * strength(Math.abs(crossTrack), back * wx, back * wy, Math.max(0, back * bend));
         double room = Math.min(most, share * Math.min(model.maxAccelX, model.maxAccelY));
@@ -610,7 +619,7 @@ public final class PathFollower {
 
     private void arriveAtCorner(double now) {
         cornerSince = workingSince = now;
-        cornerUntil = now + tuning.settleTimeout + 1.5 * SpeedPlan.turnSeconds(turnAfter(legs, leg), model, 12);
+        cornerUntil = now + tuning.settleTimeout + 1.5 * SpeedPlan.turnSeconds(turnAfter(legs, leg), model, 12, observer.loads.dead);
         resting = false;
     }
 
@@ -683,9 +692,40 @@ public final class PathFollower {
         return Math.min(tuning.headingGain() * quick * observer.calm(), atOnce(turnGain(quick)) / FIRMER);
     }
 
-    /** On a slippery floor the robot corrects its turning more gently, or it would swing back and forth. 1 is the usual. */
+    /** With a dead motor, a robot is about so strong, compared with the usual. */
+    private static final double THREE = 0.5;
+
+    /** 1 as long as all motors work. */
+    private double strong() {
+        return observer.loads.dead < 0 ? 1 : THREE;
+    }
+
+    /** How hard the robot can push now, compared with the usual: less on a slippery floor, and less with a dead motor. */
+    private double holds() {
+        return strong() * Math.min(1, observer.floor());
+    }
+
+    /** A robot that can't push hard corrects its turning more gently, or it would swing back and forth. 1 is the usual. */
     private double quickToTurn() {
-        return Math.sqrt(Math.min(1, observer.floor()));
+        return Math.sqrt(holds());
+    }
+
+    /**
+     * The drive motor whose current the robot has to know now to find out whether that motor does anything, or -1: front left, front
+     * right, back left, back right. The answer goes to {@link #draws}.
+     */
+    public int motorToAsk(double now) {
+        return observer.motors.asks(now);
+    }
+
+    /** Says how many amps that motor draws, or NaN if nobody can tell. */
+    public void draws(double amps) {
+        observer.motors.draws(amps);
+    }
+
+    /** The drive motor that does nothing, or -1. As long as there is one, the robot drives with the other three. */
+    public int deadMotor() {
+        return observer.loads.dead;
     }
 
     /** Grip of this floor compared with the one the robot was tuned on. 1 means the same. */
@@ -770,7 +810,7 @@ public final class PathFollower {
         }
         double dirX = distance < 1e-6 ? 0 : ex / distance, dirY = distance < 1e-6 ? 0 : ey / distance;
         double ux = dirX * c + dirY * sn, uy = -dirX * sn + dirY * c; // the way there, in the robot frame
-        double holds = Math.min(1, observer.floor()), quick = quickToTurn(), strength = strength(distance, ux, uy, 0);
+        double holds = holds(), quick = quickToTurn(), strength = strength(distance, ux, uy, 0);
         double fix = atOnce(speedGain());
         double room = Math.min(SpeedPlan.SPARE * tuning.hardestPush(), tuning.grip * holds * gripAlong(ux, uy));
         double turnRoom = TURN_SHARE * holds * model.maxAccelW;
@@ -801,7 +841,8 @@ public final class PathFollower {
         double rx = ax * c + ay * sn, ry = -ax * sn + ay * c;
         double driving = Math.abs(rx) / (rx * observer.pvx < 0 ? model.maxBrakeX : model.maxAccelX)
                 + Math.abs(ry) / (ry * observer.pvy < 0 ? model.maxBrakeY : model.maxAccelY);
-        double turning = Math.abs(aw) / model.maxAccelW;
+        double turning = Math.abs(aw) / model.maxAccelW / strong();
+        driving /= strong();
         fits = 1;
         if (driving + turning > 1) {
             // Both together ask for more grip than there is. What would go too far otherwise gets most of it. A robot that is about to roll
@@ -935,19 +976,21 @@ public final class PathFollower {
     /** Ends a path or a turn that is blocked or takes far too long, so an autonomous never freezes. */
     private void watch(double now) {
         if (finished) return;
-        double turn = 3 * Math.abs(headingError); // inches the wheels have to go for it, more or less
+        // A robot with a dead motor drifts while it turns. That is no reason to give up, so then the turn counts for more.
+        boolean three = observer.loads.dead >= 0;
+        double turn = (three ? 10 : 3) * Math.abs(headingError), wait = three ? 2 : 1; // inches the wheels have to go, more or less
         if (mode == Mode.HOLD) {
             // A path that began far away may have its nearest place here. Then the robot has to come here first, as with goTo.
             if (path != null && Double.isNaN(settledBy) && crossTrack < NEAR) {
-                double turning = Math.abs(headingError) < 0.1 ? 0 : 1.5 * SpeedPlan.turnSeconds(headingError, model, 12);
-                settledBy = now + tuning.settleTimeout + turning;
+                double turns = Math.abs(headingError) < 0.1 ? 0 : SpeedPlan.turnSeconds(headingError, model, 12, observer.loads.dead);
+                settledBy = now + tuning.settleTimeout + 1.5 * turns;
             }
             double patience = now > settledBy ? Math.min(MOMENT, tuning.settleTimeout) : Math.max(STARTS, tuning.settleTimeout);
-            if (closer.missingFor(now, -crossTrack - turn) > patience) finished = timedOut = true;
+            if (closer.missingFor(now, -crossTrack - turn) > wait * patience) finished = timedOut = true;
             return;
         }
         double away = Math.hypot(at.x - observer.px, at.y - observer.py);
-        boolean stuck = closer.missingFor(now, s - away - turn) > 1, stands = further.missingFor(now, s - turn) > 1;
+        boolean stuck = closer.missingFor(now, s - away - turn) > wait, stands = further.missingFor(now, s - turn) > wait;
         // A robot that slides along a wall gets on, even where the path leads further into the wall. If it ends there, that is no use.
         boolean slides = wall.leans() && !stands && legs.get(leg).length() - s > BLOCKED_NEAR;
         if (stuck && !slides || now - startedAt > expected * 2 + 2.5) {
@@ -1009,7 +1052,7 @@ public final class PathFollower {
     private void followSticks(double volts) {
         double c = Math.cos(observer.pHeading), sn = Math.sin(observer.pHeading);
         double goX = onField ? stickX * c + stickY * sn : stickX, goY = onField ? stickY * c - stickX * sn : stickY;
-        double quick = quickToTurn(), room = TURN_SHARE * Math.min(1, observer.floor()) * model.maxAccelW;
+        double quick = quickToTurn(), room = TURN_SHARE * holds() * model.maxAccelW;
         boolean looks = aim != null || !Double.isNaN(faces);
         double turn = looks ? turnToLook(goX, goY, quick, room, volts) : stickTurn;
         if (!looks) headingError = 0;

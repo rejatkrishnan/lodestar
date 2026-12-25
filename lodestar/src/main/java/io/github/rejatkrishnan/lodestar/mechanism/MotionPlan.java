@@ -88,7 +88,12 @@ final class MotionPlan {
             most = Math.max(0.05 * most, Math.min(most, left / perAcceleration));
         }
         speed += Math.max(-most * dt, Math.min(most * dt, change));
-        position += speed * dt;
+        double next = position + speed * dt;
+        if (next > high && speed > 0 || next < low && speed < 0) { // it came too fast, but its end stops it anyway
+            next = speed > 0 ? Math.max(high, position) : Math.min(low, position);
+            speed = 0;
+        }
+        position = next;
     }
 
     /** If it goes on this fast for a moment, it can still stop within this distance. */

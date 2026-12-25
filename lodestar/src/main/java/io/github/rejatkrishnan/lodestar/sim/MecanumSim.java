@@ -40,7 +40,10 @@ public final class MecanumSim implements Drivetrain, Clock {
     private double rockX, rockY, rockVx, rockVy; // robot frame: how far the bottom is from under the middle
     private double twist; // how far the rollers have given way to turning, in radians
     private final double[] wheel = new double[4], turned = new double[4]; // radians per second, and radians so far
-    private final double[] power = new double[4];
+    private final double[] power = new double[4], drawn = new double[4]; // what each motor takes from the battery, in amps
+
+    /** Which motors are connected to the hub. */
+    final boolean[] connected = {true, true, true, true};
     private double sag, others; // volts lost, and amps for the robot's other motors
     private double wall = 1e9, halfLength, halfWidth;
     private double wallX, wallY, wallTorque; // what the walls do to the robot, in the field's directions
@@ -137,6 +140,11 @@ public final class MecanumSim implements Drivetrain, Clock {
         return time;
     }
 
+    @Override
+    public double amps(int motor) {
+        return Math.abs(drawn[motor]);
+    }
+
     /** What the robot's other motors draw from the battery, in amps. */
     void othersDraw(double amps) {
         others = amps;
@@ -174,8 +182,8 @@ public final class MecanumSim implements Drivetrain, Clock {
             // A REV hub lets go of the motor between pulses. Less power than the turning motor makes by itself
             // does not brake it then: it coasts. No power at all does brake it.
             boolean coasts = given == 0 ? c.floatAtZero : c.coastsAtLowPower && amps * given < 0 && given * back > 0;
-            if (coasts) amps = 0;
-            current += power[i] * amps;
+            if (coasts || !connected[i]) amps = 0;
+            current += drawn[i] = power[i] * amps;
             double drive = amps * torquePerAmp * c.motorStrength[i];
 
             // Contact point velocity over the ground, and how fast the roller's grip line slips.

@@ -202,7 +202,10 @@ public final class PositionMotor extends Mechanism {
         return this;
     }
 
-    /** Power per unit of error, as long as nobody has tuned it. Leave it out, unless it shakes or gives way too easily. */
+    /**
+     * Power per unit of error, as long as nobody has tuned it. Leave it out, unless it shakes or gives way too easily. When it is more
+     * than the motor can follow, it counts as the most that it can.
+     */
     public PositionMotor stiffness(double powerPerUnit) {
         stiffness = powerPerUnit;
         return changed();
@@ -732,7 +735,7 @@ public final class PositionMotor extends Mechanism {
             goal = plan.restingPlace();
         }
         dt = Math.min(dt, 0.1);
-        if (!tuned && stiffness >= 0) rate = rateOf(stiffness);
+        if (!tuned && stiffness >= 0) rate = Math.min(rateOf(stiffness), 1 / (0.02 + motor.delay + loopTime)); // more would shake it
         double spring = spring(), spare = spare(battery);
         plan.limits(min, max, byHand && !speedWritten ? Double.MAX_VALUE : topSpeed, accel);
         plan.motor(spare - hold, spare + hold, motor.kV, motor.kA);

@@ -13,7 +13,7 @@ import java.util.Arrays;
  */
 final class FloorFinder {
     /** So many floors, and how much grip the most slippery one has, compared with the one where the robot was tuned. */
-    private static final int FLOORS = 13;
+    static final int FLOORS = 13;
     private static final double LEAST = 0.18;
 
     /**
@@ -95,10 +95,6 @@ final class FloorFinder {
      */
     private double grip = 1;
 
-    /** What {@link #likely} and {@link #grip} were when somebody wanted to {@link #remember} them. */
-    private final double[] knewLikely = new double[FLOORS];
-    private double knewGrip = 1;
-
     /**
      * @param loads what each wheel carries
      * @param holds {@link DriveModel#holds}
@@ -128,15 +124,15 @@ final class FloorFinder {
     }
 
     /** Keeps in mind what it knows now, because what it learns from here on may be wrong. */
-    void remember() {
-        System.arraycopy(likely, 0, knewLikely, 0, FLOORS);
-        knewGrip = grip;
+    void remember(Memory memory) {
+        System.arraycopy(likely, 0, memory.likely, 0, FLOORS);
+        memory.grip = grip;
     }
 
     /** Forgets what it has learned since then. */
-    void forgetNews() {
-        System.arraycopy(knewLikely, 0, likely, 0, FLOORS);
-        loads.floor = grip = knewGrip;
+    void goBackTo(Memory memory) {
+        System.arraycopy(memory.likely, 0, likely, 0, FLOORS);
+        loads.floor = grip = memory.grip;
     }
 
     /**

@@ -38,6 +38,13 @@ final class Commands {
         return -1;
     }
 
+    /** The command that was in force so many seconds before this one was given, or the oldest one that is still known. */
+    int before(int command, double seconds) {
+        int first = command;
+        while (first > 0 && first > count - KEPT + 1 && times[command % KEPT] - times[first % KEPT] < seconds) first--;
+        return first;
+    }
+
     /** When a command reaches the wheels. */
     double arrives(int command, double latency) {
         return times[command % KEPT] + latency;

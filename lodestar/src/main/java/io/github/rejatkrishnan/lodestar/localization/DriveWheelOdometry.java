@@ -25,7 +25,7 @@ public final class DriveWheelOdometry implements Odometry {
     /** After an inch, it is about so many inches off. */
     static final double DRIFTS = 0.12;
 
-    static final String[] NAMES = {"front left", "front right", "back left", "back right"};
+    public static final String[] NAMES = {"front left", "front right", "back left", "back right"};
 
     private final DoubleSupplier[] encoders;
     private final DoubleSupplier gyro;

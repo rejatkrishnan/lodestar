@@ -14,6 +14,7 @@ import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
 import io.github.rejatkrishnan.lodestar.localization.HeadingCorrection;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.ReadyCheck;
@@ -69,6 +70,9 @@ public abstract class LodestarRobot {
 
     private static final String DRIVE_ENCODERS = "drive encoders";
 
+    /** The drivers hear about a drive motor once it has done nothing for so many seconds, but not about a plug that slips for a moment. */
+    private static final double DEAD_FOR = 2;
+
     private String[] motorNames;
     private OdometryMaker odometryMaker;
     private String odometryKind = "none";
@@ -99,7 +103,7 @@ public abstract class LodestarRobot {
     private RobotCalibration calibration;
     private Scheduler scheduler;
     private Clock clock;
-    private double lastLoop, loopSeconds = 0.01, slowest;
+    private double lastLoop, loopSeconds = 0.01, slowest, allWorkedAt; // the last one: when no drive motor was dead
     private int loops;
 
     // ---- Describing the robot ------------------------------------------------------------------------
@@ -448,6 +452,13 @@ public abstract class LodestarRobot {
             said.clear();
             hardware.clearWarnings();
             for (int i = 0; i < warnings.size(); i++) hardware.warn(warnings.get(i));
+        }
+        int dead = drive.follower().deadMotor();
+        if (dead < 0) allWorkedAt = clock.seconds();
+        if (clock.seconds() - allWorkedAt > DEAD_FOR) {
+            problem = "The " + DriveWheelOdometry.NAMES[dead] + " drive motor (\"" + motorNames[dead] + "\") does nothing. Check its cable,"
+                    + " and that its wheel sits tight. Until it works again, the robot drives with the other three.";
+            sayOnce(problem, problem);
         }
         if (drive.headingLost) {
             problem = "Lodestar no longer knows which way the robot faces. \"Forward\" on the stick is now the robot's own front.";

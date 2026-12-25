@@ -46,6 +46,15 @@ public final class SimHardware implements RobotHardware {
     /** Which wheel each of the four drive motors really turns, for a robot whose motors have each other's names. */
     public int[] motorNames = {0, 1, 2, 3};
 
+    /** Set one to false, also while the robot drives, and the power cable of that drive motor is off. */
+    public boolean[] motorCables = {true, true, true, true};
+
+    /**
+     * What the hub says when a drive motor draws so many amps: {@code currentGain} times as many, and {@code currentOffset} more as long as
+     * the motor has power. The chips in real hubs may be off by 20% and by 0.9 A. A gain of 0 stands for one that can't measure its motor.
+     */
+    public double[] currentGain = {1, 1, 1, 1}, currentOffset = new double[4];
+
     /** Which encoders of the drive motors count the other way than their motors turn. */
     public boolean[] encodersBackward = new boolean[4];
 
@@ -72,7 +81,7 @@ public final class SimHardware implements RobotHardware {
     private double ahead; // seconds that the world has moved further than it was told to
     private RobotCalibration calibration;
     private Properties values;
-    private final Random random;
+    private final Random random, current;
     private final long seed;
 
     public SimHardware(SimConfig config, long seed) {
@@ -80,6 +89,7 @@ public final class SimHardware implements RobotHardware {
         this.pods = new SimPods(sim, seed);
         this.otos = new SimOtos(sim, pods, seed + 9, this::lost);
         this.random = new Random(seed + 77);
+        this.current = new Random(seed + 78);
         this.seed = seed;
     }
 
@@ -93,6 +103,7 @@ public final class SimHardware implements RobotHardware {
     /** Moves the world forward. Call this once per loop with how long the loop took. */
     public void advance(double seconds) {
         double left = seconds - ahead;
+        for (int i = 0; i < 4; i++) sim.connected[motorNames[i]] = motorCables[i];
         while (left > 1e-9) {
             double from = sim.seconds();
             sim.advance(Math.min(0.001, left));
@@ -204,6 +215,14 @@ public final class SimHardware implements RobotHardware {
                     turns[wheel] = reversed[i] == motorsBackward[wheel] ? powers[i] : -powers[i];
                 }
                 sim.setPowers(turns[0], turns[1], turns[2], turns[3]);
+            }
+
+            /** A hub is off by a few hundredths of an amp. */
+            @Override
+            public double amps(int motor) {
+                int wheel = motorNames[motor];
+                double says = currentGain[motor] * sim.amps(wheel) + (turns[wheel] == 0 ? 0 : currentOffset[motor]);
+                return Math.abs(says + 0.03 * sim.config.sensorNoise * current.nextGaussian());
             }
 
             @Override

@@ -3,6 +3,28 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.16.0, December 25, 2026
+
+- **A drive motor whose cable comes off no longer ends your autonomous.** Before, the robot drifted, thought that the floor was slippery,
+  and gave up steps of its program. Now it mostly knows within half a second which motor does nothing, makes sure of it by its current,
+  and drives on with the other three. That takes about a third longer. The driver can go on, too, and the robot still goes where the stick
+  points. The Driver Station says which motor to check. [How it finds out](docs/how-it-works.md#what-must-each-wheel-do)
+- **The same for** a set screw that gets loose, a motor that burns out, and a plug that only slips for a moment. Once the motor works again,
+  the robot uses it again, mostly within 0.2 seconds.
+- **You don't have to do anything for this,** and you don't have to tune again. It works with every kind of odometry.
+- **Auto Tune notices it, too.** If a drive motor stops working while it tunes, it stops and names the motor. Before, it could finish with
+  wrong numbers.
+- **The [page after a run](docs/runs.md)** says which motor did nothing and for how long, and does not blame the floor or another robot for
+  what came of it. The log has three new columns for it.
+- **Tested in simulation:** in 480 random programs a motor died on the way. The robots gave up 31 steps of these programs, and 177 with the
+  version before. In 60 hours in which simulated drivers rammed walls, slipped and got shoved, it took three good motors for dead, two of
+  them only for a moment. If you want to see it on your robot, pull out one cable:
+  [how](docs/first-test.md#10-let-something-break-if-you-like).
+- **Lifts, arms and turrets with a far too high `stiffness(...)`** in `Robot.java` no longer shake, or run to their end at full power. More
+  than the motor can follow now counts as the most that it can. Those that you have tuned move as before.
+- **The [comparison with Pedro Pathing](docs/comparison.md#when-a-drive-motor-fails)** has drives in which a motor dies, too.
+- Everything else drives as before.
+
 ## 0.15.0, December 24, 2026
 
 - **An odometry wheel that jams no longer sends the robot into a wall.** A string gets caught in it, its spring breaks, or the robot drives

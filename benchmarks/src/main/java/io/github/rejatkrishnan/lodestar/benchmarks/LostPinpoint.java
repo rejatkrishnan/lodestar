@@ -3,12 +3,13 @@ package io.github.rejatkrishnan.lodestar.benchmarks;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.function.BiFunction;
+import java.util.function.ToDoubleFunction;
 import java.util.stream.IntStream;
 import org.firstinspires.ftc.teamcode.race.Route;
 
 /**
  * The Pinpoint stops answering half way along each route and does not come back, as when its plug comes off. Or one of its two odometry
- * wheels jams there. Where does the robot end up?
+ * wheels jams there, or the cable of a drive motor comes off. Where does the robot end up, and when?
  *
  * <p>Run it with {@code ./gradlew -p benchmarks lostPinpoint}.
  */
@@ -35,11 +36,16 @@ public final class LostPinpoint {
         title("Its strafe odometry wheel jammed half way.");
         look("Lodestar", World.Trouble.STRAFE_WHEEL_JAMS, lodestar::drive);
         look("Pedro Pathing", World.Trouble.STRAFE_WHEEL_JAMS, pedro::drive);
+        title("The cable of a drive motor came off half way.");
+        look("Lodestar", World.Trouble.MOTOR_DIES, lodestar::drive);
+        look("Pedro Pathing, best settings", World.Trouble.MOTOR_DIES, pedro::drive);
+        pedro.settings = new PedroDriver.Settings();
+        look("Pedro Pathing, as its tuner leaves it", World.Trouble.MOTOR_DIES, pedro::drive);
     }
 
     private static void title(String what) {
         System.out.printf("%nInches from the end of the path where the robot ends up. %s%n", what);
-        System.out.printf("%-52s %8s %8s %8s %8s%n", "", "drives", "average", "worst", "degrees");
+        System.out.printf("%-52s %8s %8s %8s %8s %8s %8s%n", "", "drives", "average", "worst", "degrees", "off path", "seconds");
     }
 
     private static void look(String name, World.Trouble trouble, BiFunction<Route, World, Run> driver) {
@@ -49,9 +55,12 @@ public final class LostPinpoint {
             world.trouble = trouble;
             return driver.apply(route, world);
         })).toArray(Run[]::new);
-        System.out.printf("%-52s %8d %8.1f %8.1f %8.1f%n", name, runs.length,
-                Arrays.stream(runs).mapToDouble(r -> r.endInches).average().getAsDouble(),
-                Arrays.stream(runs).mapToDouble(r -> r.endInches).max().getAsDouble(),
-                Arrays.stream(runs).mapToDouble(r -> r.endDegrees).average().getAsDouble());
+        System.out.printf("%-52s %8d %8.1f %8.1f %8.1f %8.1f %8.1f%n", name, runs.length, average(runs, r -> r.endInches),
+                Arrays.stream(runs).mapToDouble(r -> r.endInches).max().getAsDouble(), average(runs, r -> r.endDegrees),
+                average(runs, r -> r.furthest), average(runs, r -> r.time));
+    }
+
+    private static double average(Run[] runs, ToDoubleFunction<Run> of) {
+        return Arrays.stream(runs).mapToDouble(of).average().getAsDouble();
     }
 }

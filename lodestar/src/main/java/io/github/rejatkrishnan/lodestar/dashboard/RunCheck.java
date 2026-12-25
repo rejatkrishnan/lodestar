@@ -87,6 +87,12 @@ final class RunCheck {
     /** True if one of them pushed much less than the others. */
     private boolean lame;
 
+    /** The rows in which a drive motor was dead. Before that, the robot may have driven for a moment without noticing it. */
+    private final boolean[] three;
+
+    /** True if there are such rows. What the robot learned about itself in this run is less sure then. */
+    private boolean lost;
+
     private final List<int[]> silences = new ArrayList<>(), hits = new ArrayList<>(), shakes = new ArrayList<>();
 
     /** From where the robot was beside a path when that began, to where it was on it. */
@@ -109,6 +115,7 @@ final class RunCheck {
         mode = table.column("mode");
         off = table.column("positionError", 0);
         read = table.column("odometryRead");
+        three = new boolean[table.rows];
         fx = new double[table.rows];
         fy = new double[table.rows];
         for (int i = 0; i < table.rows; i++) {
@@ -123,6 +130,7 @@ final class RunCheck {
         odometry();
         gyro();
         hits();
+        motors();
         wheels();
         floor();
         frame();
@@ -328,8 +336,8 @@ final class RunCheck {
             for (; i <= last && time[i] - time[to] < 0.5 && mode[i] != RunReport.IDLE; i++) if (off(i) >= OFF) to = i;
             if (!isExplained(from, to)) (hasArrived(from) ? slid : left).add(new int[] {from, to});
         }
-        tell(slid, "The robot slid %.1f in past the end of its path", unlessLame("Run Auto Tune again, on the floor that it drives on."
-                + " If it still slides, lower **Grip** on the dashboard to 0.5, and clean the rollers of the wheels."));
+        tell(slid, "The robot slid %.1f in past the end of its path", unlessLame(slid, "Run Auto Tune again, on the floor that it drives"
+                + " on. If it still slides, lower **Grip** on the dashboard to 0.5, and clean the rollers of the wheels."));
         String beside = null;
         for (int[] each : left) {
             String touched = null;
@@ -340,12 +348,25 @@ final class RunCheck {
         }
         tell(left, "The robot was %.1f in off its path", beside != null
                 ? "It touched " + beside + ". A robot that turns needs more room than one that goes straight."
-                : unlessLame("Something pushed it or was in its way, or its wheels slipped. If that happens at the same place every time,"
-                + " let it drive slower there with `maxSpeed(...)`."));
+                : unlessLame(left, "Something pushed it or was in its way, or its wheels slipped. If that happens at the same place"
+                + " every time, let it drive slower there with `maxSpeed(...)`."));
     }
 
-    private String unlessLame(String advice) {
+    private String unlessLame(List<int[]> places, String advice) {
+        for (int[] each : places) {
+            if (isLame(each[0], each[1])) return "It had only three motors then, and that is the most likely reason.";
+        }
         return lame ? "Its weak wheel is the most likely reason." : advice;
+    }
+
+    private String unlessLame(int from, int to, String advice) {
+        return unlessLame(Collections.singletonList(new int[] {from, to}), advice);
+    }
+
+    /** True if a drive motor was dead between these rows. */
+    private boolean isLame(int from, int to) {
+        for (int i = from; i <= to; i++) if (three[i]) return true;
+        return false;
     }
 
     private void tell(List<int[]> places, String what, String advice) {
@@ -404,7 +425,7 @@ final class RunCheck {
                 String then = (slow ? say("After %.1f s instead of %.1f s", took, d.planned) : "It had not got any closer for a second, so")
                         + (run.byHand ? " it stopped trying. " : " the program went on with its next step. ");
                 String why = at == null ? shook ? "It shook instead of driving on."
-                        : unlessLame("Something was in its way, or its wheels had no grip.")
+                        : unlessLame(c.from, c.to, "Something was in its way, or its wheels had no grip.")
                         : "It stood at " + at + (d.path ? ". If it is not meant to push against that, end the path further away. If it is,"
                         + " `.timeout(...)` saves time." : ". `goTo` drives straight. A path can go around something.");
                 tell(at == null ? Kind.BAD : Kind.LOOK, Math.max(c.from, rowAt(time[c.to] - 1)), c.to,
@@ -412,8 +433,9 @@ final class RunCheck {
             } else if ((c.how.equals("done") || c.how.equals("gave up")) && !silent && (d.missed > 0.7 || d.missedTurn > 2.5)) {
                 String missed = say("The robot stopped %.1f in and %.1f degrees from where it should", d.missed, d.missedTurn);
                 tell(Kind.LOOK, c.to, c.to, missed, c.what,
-                        unlessLame("Something may have been in its way. If it always does that, run Auto Tune again."));
-            } else if (c.how.equals("done") && !silent && !touched && !lame && usualGrip > SLIPPERY && took > 1.3 * d.planned + 0.8) {
+                        unlessLame(c.from, c.to, "Something may have been in its way. If it always does that, run Auto Tune again."));
+            } else if (c.how.equals("done") && !silent && !touched && !lame && !isLame(c.from, c.to) && usualGrip > SLIPPERY
+                    && took > 1.3 * d.planned + 0.8) {
                 tell(Kind.LOOK, c.from, c.to, say("This drive took %.1f s instead of %.1f s", took, d.planned), c.what, shook
                         ? "It shook on the way." : "Something held the robot back, such as another robot or a weak battery.");
             }
@@ -455,7 +477,7 @@ final class RunCheck {
         boolean knows = false;
         for (int i = start + 1; i <= last; i++) {
             if (grip[i] != grip[i - 1]) knows = neighbor(i) == null;
-            if (knows && mode[i] == RunReport.PATH) found[n++] = grip[i];
+            if (knows && mode[i] == RunReport.PATH && !three[i]) found[n++] = grip[i];
         }
         if (n < 50 || lame) return;
         Arrays.sort(found, 0, n);
@@ -475,7 +497,7 @@ final class RunCheck {
         float[] twist = table.column("twist");
         // Auto Tune measures it more exactly than one run can, and a run on a slippery floor is less sure than others.
         double enough = (usualGrip > SLIPPERY ? 1.5 : 2) * DriveModel.TWISTED;
-        return twist == null || Math.abs(twist[last]) < enough ? 0 : twist[last];
+        return twist == null || lost || Math.abs(twist[last]) < enough ? 0 : twist[last];
     }
 
     private void frame() {
@@ -556,7 +578,7 @@ final class RunCheck {
     /** Motors that react later than Auto Tune has measured. The robot notices that while it drives, but not before. */
     private void reaction() {
         float[] reacts = table.column("reactionMs");
-        if (reacts == null || lame || usualGrip < SLIPPERY || twist() != 0 || reacts[last] - reacts[start] < LATE) return;
+        if (reacts == null || lame || lost || usualGrip < SLIPPERY || twist() != 0 || reacts[last] - reacts[start] < LATE) return;
         add(Kind.LOOK, start, last, say("The drive motors reacted after about %.0f ms. In Auto Tune it was %.0f ms", reacts[last],
                 reacts[start]), "Lodestar notices that while it drives, but it begins every run less exactly. Run Auto Tune again.");
     }
@@ -660,22 +682,70 @@ final class RunCheck {
 
     // ---- Commands and mechanisms ---------------------------------------------------------------------------
 
+    private static final String[] WHEELS = {"front left", "front right", "back left", "back right"};
+
+    /** What the robot itself has said about its drive motors. */
+    private final List<RunTable.Event> aboutMotors = new ArrayList<>();
+
+    /** In how much of its driving each motor was dead. */
+    private final double[] without = new double[4];
+
+    /** Motors that the robot had to do without. */
+    private void motors() {
+        float[] dead = table.column("motorDead", 0);
+        int drives = 1;
+        for (int i = start; i <= last; i++) {
+            if (Math.hypot(vx[i], vy[i]) < 4) continue;
+            drives++;
+            if (dead[i] > 0) without[(int) dead[i] - 1]++;
+        }
+        for (int k = 0; k < 4; k++) {
+            without[k] /= drives;
+            List<int[]> places = new ArrayList<>();
+            double longest = 0;
+            for (int i = start; i <= last; i++) {
+                if (dead[i] != k + 1) continue;
+                int from = i;
+                while (i < last && dead[i + 1] == k + 1) i++;
+                places.add(new int[] {from, i});
+                longest = Math.max(longest, time[i] - time[from]);
+                // It takes a moment until the robot notices that a motor does nothing, and once it works again, to be back on its path.
+                Arrays.fill(three, Math.max(start, rowAt(time[from] - 1)), Math.min(last, rowAt(time[i] + 1)) + 1, true);
+            }
+            if (places.isEmpty()) continue;
+            lost = true;
+            String motor = "The " + WHEELS[k] + " drive motor";
+            for (RunTable.Event e : table.events) {
+                if (!e.verb.equals("warning") || !e.what.startsWith(motor)) continue;
+                aboutMotors.add(e);
+                int name = e.what.indexOf(" does nothing");
+                if (name > 0) motor = e.what.substring(0, name); // with its name in the configuration
+            }
+            boolean again = places.get(places.size() - 1)[1] < last;
+            add(Kind.BAD, places, motor + say(" did nothing for %.1f s", longest) + (places.size() == 1 ? ""
+                    : say(", and %d times in all", places.size())) + ". The robot drove with the other three", "Check both ends of its"
+                    + " cable, and the set screws of the wheel and the gears." + (again ? " It worked again after that, so a plug is"
+                    + " loose. Secure it with a zip tie or tape." : ""));
+        }
+    }
+
     private void wheels() {
         // Leave out the moments in which something else pushed the robot, too.
         boolean[] free = new boolean[table.rows];
-        for (int i = start; i <= last; i++) free[i] = Math.abs(off(i)) < 1 && neighbor(i) == null;
+        for (int i = start; i <= last; i++) free[i] = !three[i] && Math.abs(off(i)) < 1 && neighbor(i) == null;
         for (int[] hit : hits) Arrays.fill(free, hit[0], Math.min(last, hit[1]) + 1, false);
         WheelCheck.Strengths found = WheelCheck.strengths(table, start, last, free);
         if (found == null) return;
-        pushes = found.of;
+        pushes = found.of.clone();
+        for (int k = 0; k < 4; k++) pushes[k] *= 1 - without[k];
         int weakest = 0;
-        for (int k = 1; k < 4; k++) if (pushes[k] < pushes[weakest]) weakest = k;
-        double share = pushes[weakest] / ((4 - pushes[weakest]) / 3);
+        for (int k = 1; k < 4; k++) if (found.of[k] < found.of[weakest]) weakest = k;
+        double share = found.of[weakest] / ((4 - found.of[weakest]) / 3);
         lame = share + 3 * found.unsure[weakest] < 0.75; // else it can be chance
         // In a twisted frame, one of the two light wheels may be the weakest. Then nothing is wrong with it.
         if (share > 0.35 && (weakest == 0 || weakest == 3 ? twist() > 0 : twist() < 0)) lame = false;
-        if (!lame) return;
-        String wheel = "The " + new String[] {"front left", "front right", "back left", "back right"}[weakest] + " wheel ";
+        if (!lame || without[weakest] > 0) return; // the robot has noticed that itself
+        String wheel = "The " + WHEELS[weakest] + " wheel ";
         String pushed = share < 0.2 ? "did not push" : say("pushed only %.0f%% as hard as the others", 100 * share);
         add(share < 0.35 ? Kind.BAD : Kind.LOOK, start, last, wheel + pushed, "Its motor was told to. Check both ends of its cable,"
                 + " the set screws of the wheel and the gears, and whether enough of the robot's weight is on it.");
@@ -837,7 +907,7 @@ final class RunCheck {
     private void warnings() {
         for (RunTable.Event e : table.events) {
             if (!e.verb.equals("warning")) continue;
-            if (aboutOdometry.contains(e)) continue; // that is told
+            if (aboutOdometry.contains(e) || aboutMotors.contains(e)) continue; // that is told
             int row = Math.min(e.row, last), point = e.what.indexOf(". ");
             String first = point < 0 ? e.what : e.what.substring(0, point);
             if (first.endsWith(".")) first = first.substring(0, first.length() - 1);

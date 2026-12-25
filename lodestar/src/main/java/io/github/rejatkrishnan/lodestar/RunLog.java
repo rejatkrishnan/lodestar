@@ -28,7 +28,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
             + "targetX,targetY,targetHeading,positionError,headingError,distanceLeft,targetSpeed,pathSeconds,floorGrip,twist,"
             + "reactionMs,responsiveness,"
             + "frontLeft,frontRight,backLeft,backRight,volts,"
-            + "odometryRead,gyroError,sensorsMs,commandsMs,mechanismsMs,motorsMs";
+            + "odometryRead,gyroError,motorDead,motorAsked,amps,sensorsMs,commandsMs,mechanismsMs,motorsMs";
     private static final String CAMERAS = ",tagsInView,tagsUsed,sureToInches";
     private static final String TRUTH = ",realX,realY,realHeading";
 
@@ -278,6 +278,9 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         data[i++] = (float) drive.voltageNow();
         data[i++] = drive.odometry().readFailed() ? 0 : byDriveWheels ? 2 : 1;
         data[i++] = (float) gyroError;
+        data[i++] = drive.follower().deadMotor() + 1;
+        data[i++] = drive.asked + 1;
+        data[i++] = drive.asked < 0 ? 0 : (float) drive.drew;
         for (int k = 0; k < 4; k++) data[i++] = (float) (1000 * parts[k]);
         if (cameras) {
             data[i++] = drive.tagsInView();

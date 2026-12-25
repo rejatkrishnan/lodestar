@@ -19,7 +19,8 @@ import java.util.Arrays;
  */
 final class LoadFinder {
     /** So many numbers there are, and the last one says how many seconds later than usual the wheels react. */
-    private static final int ALL = 4, LATE = 3;
+    static final int ALL = 4;
+    private static final int LATE = 3;
 
     /** How uneven robots are as a rule: the twist, and how far their weight sits ahead or to the left. And how late they are. */
     private static final double[] LIKELY = {0.2, 0.1, 0.07, 0.02};
@@ -52,11 +53,6 @@ final class LoadFinder {
     private final double[] accel = new double[3], other = new double[3];
     private double late;
 
-    /** What {@link WheelLoads#uneven}, {@link #late} and {@link #unsure} were when somebody wanted to {@link #remember} them. */
-    private final double[] knewUneven = new double[3];
-    private final double[][] knewUnsure = new double[ALL][ALL];
-    private double knewLate;
-
     private double shouldX, shouldY, didX, didY, lastX, lastY; // how the speed should have changed lately, and how it did
 
     LoadFinder(WheelLoads loads) {
@@ -86,17 +82,17 @@ final class LoadFinder {
     }
 
     /** Keeps in mind what it knows now, because what it learns from here on may be wrong. */
-    void remember() {
-        System.arraycopy(loads.uneven, 0, knewUneven, 0, 3);
-        for (int i = 0; i < ALL; i++) System.arraycopy(unsure[i], 0, knewUnsure[i], 0, ALL);
-        knewLate = late;
+    void remember(Memory memory) {
+        System.arraycopy(loads.uneven, 0, memory.uneven, 0, 3);
+        for (int i = 0; i < ALL; i++) System.arraycopy(unsure[i], 0, memory.unsure[i], 0, ALL);
+        memory.late = late;
     }
 
     /** Forgets what it has learned since then. */
-    void forgetNews() {
-        System.arraycopy(knewUneven, 0, loads.uneven, 0, 3);
-        for (int i = 0; i < ALL; i++) System.arraycopy(knewUnsure[i], 0, unsure[i], 0, ALL);
-        late = knewLate;
+    void goBackTo(Memory memory) {
+        System.arraycopy(memory.uneven, 0, loads.uneven, 0, 3);
+        for (int i = 0; i < ALL; i++) System.arraycopy(memory.unsure[i], 0, unsure[i], 0, ALL);
+        late = memory.late;
     }
 
     /**

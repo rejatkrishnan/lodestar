@@ -31,6 +31,7 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | The odometry is not sending readings | A loose cable, or the wrong name. |
 | The heading is changing while the robot sits still | Someone touched it during INIT. Press INIT again and leave it alone. |
 | The ... motor did not move the robot | That motor's power cable, or its name. |
+| The ... motor stopped working | Its power cable came off while the robot tuned itself, or its wheel is loose. Check both ends of the cable and the set screws. |
 | The robot spun instead of driving forward | Two motors have each other's names. |
 | The names in motors(...) are in the wrong order | All four motors have another one's name, left and right or front and back. The robot then drives like its own mirror image. The message says how to find out which of the two it is. |
 | The forward odometry wheel did not turn | It is off the floor, unplugged, or swapped with the strafe wheel. |
@@ -61,6 +62,7 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | does not start a path, and the Driver Station says that the Control Hub's gyro stopped answering | Static electricity from the field tiles can do that. Press INIT again. If that does not help, restart the robot. |
 | drives on, but the Driver Station says that the left or the right odometry wheel did not roll | That wheel jammed, left the floor, or its cable came off. With three wheels Lodestar can go on without it. Check it before the next match. |
 | drives on, but the Driver Station says that the encoder of a drive motor has stopped counting | Its thin cable came off. Lodestar goes on with the other three. Push it back in before the next match. |
+| drives on, but the Driver Station says that a drive motor does nothing | The motor's power cable, the thick one, has come off, its wheel or a gear is loose on its shaft, or it has burned out. Lodestar drives with the other three, which takes about a third longer. Check it before the next match, and secure the plug with a zip tie or tape. |
 | slides past the end | Run Auto Tune again, then `tuning().grip = 0.5`. Clean the mecanum rollers. |
 | lifts its front or back wheels | Run Auto Tune again. It notices that, and keeps the push low enough from then on. If they still lift, add `tuning().maxAcceleration = 160;` to `Robot.java`, and lower the number until all wheels stay down. Moving heavy parts lower helps even more. |
 | does not move in an autonomous or in Test Path | Read the first line on the Driver Station. The robot has not been tuned, or its odometry has changed since. |

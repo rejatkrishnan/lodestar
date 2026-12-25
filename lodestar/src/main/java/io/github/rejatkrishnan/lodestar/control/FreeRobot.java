@@ -16,6 +16,7 @@ public final class FreeRobot {
     private final Commands commands = new Commands();
     private final WheelLoads.Push push = new WheelLoads.Push();
     private final double[] accel = new double[3], pushed = new double[4], carried = new double[4];
+    private final Memory before = new Memory(); // from when somebody began to doubt the odometry
     private double ahead, left, leansBack, leansRight;
 
     FreeRobot(DriveModel model, MotionObserver real) {
@@ -31,12 +32,12 @@ public final class FreeRobot {
 
     /** Says that the odometry may be wrong from now on. So the real robot had better keep in mind what it has learned until now. */
     public void doubt() {
-        real.remember();
+        real.remember(before);
     }
 
     /** The odometry was wrong since the last {@link #doubt}. The real robot forgets what it has learned from it. */
     public void wasRight() {
-        real.forgetNews();
+        real.goBackTo(before);
     }
 
     /** How fast it drives ahead, in inches per second. */
@@ -82,7 +83,7 @@ public final class FreeRobot {
         for (double t = from; to - t > 1e-6; ) {
             double dt = Math.min(STEP, to - t);
             int command = commands.active(t + dt / 2, latency);
-            WheelSolver.push(model, commands.powers(command), commands.volts(command), ahead, left, turning, push);
+            WheelSolver.push(model, commands.powers(command), commands.volts(command), ahead, left, turning, real.loads.dead, push);
             loads.act(push, leansBack, leansRight, real.loads.uneven, accel);
             leansBack = WheelLoads.leans(leansBack, accel[0], dt);
             leansRight = WheelLoads.leans(leansRight, accel[1], dt);
@@ -110,7 +111,8 @@ public final class FreeRobot {
             double since = command < 0 ? from : Math.max(from, commands.arrives(command, latency));
             double[] powers = commands.powers(command);
             for (int i = 0; i < 4; i++) {
-                double back = model.kVx * speeds[i], net = MotorDriver.push(powers[i], commands.volts(command), back);
+                double back = model.kVx * speeds[i];
+                double net = i == real.loads.dead ? 0 : MotorDriver.push(powers[i], commands.volts(command), back);
                 pushed[i] += (net - WheelSolver.friction(model.kSx, back, net)) * (until - since);
             }
             until = since;

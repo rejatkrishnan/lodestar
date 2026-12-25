@@ -299,6 +299,27 @@ until it stands. And while it aims at a point, it knows how quickly it is drivin
 What if the robot does not do what the sticks say, because something is in its way or an odometry wheel is stuck? Then it goes less and
 less by what it measures, until the sticks only say how many volts the motors get. So no sensor can take the robot away from its driver.
 
+**A drive motor that does nothing,** because its power cable has come off, a set screw is loose or it has burned out. A robot can still go
+everywhere on three wheels. But each of them has to do something else than before, or the robot turns and drifts. So Lodestar has to know
+which one is missing. Each motor pushes the robot in its own way: ahead or back, to one side, and around. So Lodestar lets five robots
+drive along that only exist in numbers. One of them has all its motors, and the other four each lack another one. Once one of these four
+foretells the speed better than the first, that motor is a suspect, and Lodestar asks the hub how much current it draws. A motor that
+should draw half an amp or more and draws nothing, twice, is dead. Such a question takes a third of a loop, so the robot only asks when it
+suspects something. In a healthy one that happens a few times a minute at most.
+
+A wheel that hangs in the air draws no current, either. A tall robot can push against a wall so hard that it tips. But then two of its
+wheels hang in the air, and a dead motor is alone. So Lodestar also asks the motors next to it before it believes anything.
+
+**On three wheels.** Four wheels can share a push in many ways, and three in only one. There is one diagonal that does not need the dead
+wheel, and that way the robot is as strong as before. All other ways, two wheels do the work of four, so it speeds up about half as hard.
+Lodestar plans the rest of the path anew with that, so that it brakes early enough. The wheel without a motor still gets a little power.
+Once its plug sits tight again, that motor draws current, and from then on it counts again, mostly within 0.2 seconds.
+
+All this is simulation so far. In 480 random programs a motor died on the way. Half of the robots noticed it within half a second, and nine
+of ten within 1.1 seconds. All of them together gave up 31 steps of their programs, against 177 with the version before. In 60 hours in
+which simulated drivers rammed walls, slipped and got shoved, it took three good motors for dead: two for a moment, and one as long as
+the robot leaned on a wall. It needs no other cables than the ones that are there anyway, and works with every kind of odometry.
+
 ## Mechanisms
 
 **One model for all of them.** A motor that turns makes volts by itself, against the ones that it gets. What is left pushes. The gears
@@ -345,14 +366,14 @@ the model alone, and Lodestar keeps track of how far off that can be by now.
 
 ## How does it know what went wrong?
 
-The robot writes down about 40 numbers on every loop. After the run, the [page of the runs](runs.md) looks for things that a healthy
+The robot writes down more than 40 numbers on every loop. After the run, the [page of the runs](runs.md) looks for things that a healthy
 robot does not do.
 
 - **A hit.** No motor can change the speed of a robot by 22 inches per second within a twentieth of a second. Something else did.
 - **Shaking.** The robot swings, and its motors swing at the same rate. If only the robot swings, it is rocking or driving a curve.
-- **A weak drive wheel.** All four wheels move the robot together. Which one does less? A least-squares fit finds how hard each one
-  pushed, from the power that each got and how the robot gained speed with it. If two wheels across from each other push less, the
-  frame is twisted.
+- **A weak drive wheel.** This one still pushes, but less than the others. All four wheels move the robot together. Which one does less? A
+  least-squares fit finds how hard each one pushed, from the power that each got and how the robot gained speed with it. If two wheels
+  across from each other push less, the frame is twisted.
 - **Slow loops.** Each loop is timed in parts, so the page can name the part that took long, and the command that ran then.
 - **One trouble explains another.** After a hit, the robot is off its path and arrives late. Then the page only tells you about the
   hit.
@@ -376,6 +397,7 @@ a point replaces those few characters and nothing else. The times come from the 
 | `control/WheelLoads.java`, `LoadFinder.java` | How much weight each wheel carries, and how late the wheels react |
 | `control/FloorFinder.java`, `BounceFinder.java` | How much grip the floor has |
 | `control/ShakeFinder.java` | When the robot shakes |
+| `control/MotorFinder.java`, `tuning/MotorCheck.java` | A drive motor that does nothing, in a match and during Auto Tune |
 | `localization/PoseEstimator.java` | The Kalman filter for the position |
 | `localization/WheelOdometry.java`, `HeadingFilter.java` | Two or three wheels, and one of them failing |
 | `localization/DriveWheelOdometry.java`, `CableCheck.java` | Robots without odometry wheels, and encoder cables that come off or are mixed up |

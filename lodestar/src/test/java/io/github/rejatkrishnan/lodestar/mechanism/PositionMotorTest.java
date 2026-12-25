@@ -663,6 +663,25 @@ public class PositionMotorTest {
         }
     }
 
+    /** Somebody has written far too much into Robot.java. */
+    @Test
+    public void isNeverTooStiff() {
+        for (double perInch : new double[] {0.5, 5, 100}) {
+            build();
+            hardware.saveCalibration(RobotCalibration.untuned());
+            robot = new Robot();
+            robot.lift.ticksPerUnit(INCH).limits(0, TOP).gravity(0.12).stiffness(perInch);
+            robot.connect(hardware);
+            for (double goal : new double[] {25, 5, 14}) {
+                finish(robot.lift.to(goal));
+                for (int i = 0; i < 100; i++) {
+                    assertEquals(perInch + " per inch", goal, height(), 0.6);
+                    loopOnce();
+                }
+            }
+        }
+    }
+
     /** Then it stops at its goals, although nobody has tuned it. */
     @Test
     public void findsOutHowHeavyItIsWhileItMoves() {

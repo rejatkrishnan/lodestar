@@ -18,7 +18,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Twist;
  */
 public final class MotionObserver {
     private final DriveModel model;
-    private final Commands commands = new Commands();
+    final Commands commands = new Commands();
 
     private double vx, vy, w; // of the point the robot turns around
     private double dx, dy, dw;
@@ -28,6 +28,9 @@ public final class MotionObserver {
     /** What becomes of the push of each wheel, and who learns that. */
     final WheelLoads loads;
     private final LoadFinder loadFinder;
+
+    /** Who notices when one of the motors does nothing. */
+    final MotorFinder motors;
     private final WheelLoads.Push push = new WheelLoads.Push(), earlier = new WheelLoads.Push(), later = new WheelLoads.Push();
 
     /** How far the robot leans back and to the right, see {@link WheelLoads#leans(double)}. */
@@ -116,6 +119,7 @@ public final class MotionObserver {
         loads = new WheelLoads(model);
         floors = new FloorFinder(loads, model.holds, tuning);
         loadFinder = new LoadFinder(loads);
+        motors = new MotorFinder(model, this);
     }
 
     /** One that finds out how much the wheels hold on the floor where the robot is tuned. Before that, all other floors mean nothing. */
@@ -132,6 +136,7 @@ public final class MotionObserver {
     /** Records motor powers sent at {@code time}. */
     public void sent(double time, double[] wheelPowers, double batteryVolts) {
         commands.add(time, wheelPowers, batteryVolts);
+        motors.sent(time, wheelPowers, batteryVolts);
     }
 
     /** The newest command that has reached the wheels by {@code time}, or -1. */
@@ -151,7 +156,7 @@ public final class MotionObserver {
 
     /** Works out what the motors do to the wheels after this command. */
     private void push(int command, double vx, double vy, double w, WheelLoads.Push out) {
-        WheelSolver.push(model, commands.powers(command), commands.volts(command), vx, vy, w, out);
+        WheelSolver.push(model, commands.powers(command), commands.volts(command), vx, vy, w, loads.dead, out);
     }
 
     /**
@@ -196,6 +201,7 @@ public final class MotionObserver {
             floors.reset(vx, vy);
             bounces.reset();
             loadFinder.reset(vx, vy, w);
+            motors.reset(vx, vy);
             leanX = leanY = offX = offY = wasDone = heldX = heldY = 0;
             slow = false;
             seenX = vx;
@@ -217,6 +223,7 @@ public final class MotionObserver {
         fy.rocks = finder.rate(1);
         loadFinder.listen(measuredX, measuredY, measured.omega, push, earlier, leanX, leanY, c, s, dt, fx.rocks, fy.rocks,
                 driven && blockedFor + doubtful == 0);
+        motors.listen(lastTime, time, measuredX, measuredY, measured.omega, driven ? push : null, leanX, leanY, c, s, fx.rocks, fy.rocks);
         fx.speed = rx;
         fy.speed = ry;
         fx.update(measuredX, accel[0], dt);
@@ -278,15 +285,21 @@ public final class MotionObserver {
     }
 
     /** Keeps in mind what the robot has learned about itself and the floor, because its speeds may be wrong from now on. */
-    void remember() {
-        floors.remember();
-        loadFinder.remember();
+    void remember(Memory memory) {
+        floors.remember(memory);
+        loadFinder.remember(memory);
     }
 
-    /** They were wrong. So it forgets what it has learned since then, and goes on from the next speed. */
-    void forgetNews() {
-        floors.forgetNews();
-        loadFinder.forgetNews();
+    /** Forgets what it has learned about the floor since then. */
+    void forgetFloor(Memory memory) {
+        floors.goBackTo(memory);
+    }
+
+    /** They were wrong. So it forgets all it has learned since then, and goes on from the next speed. */
+    void goBackTo(Memory memory) {
+        floors.goBackTo(memory);
+        loadFinder.goBackTo(memory);
+        dx = dy = dw = 0;
         lastTime = Double.NaN;
     }
 
@@ -435,7 +448,7 @@ public final class MotionObserver {
 
     /** What the motors take from the battery with these powers at the present speed. */
     double load(double[] wheelPowers, double batteryVolts) {
-        return WheelSolver.load(model, wheelPowers, batteryVolts, vx, vy, w);
+        return WheelSolver.load(model, wheelPowers, batteryVolts, vx, vy, w, loads.dead);
     }
 
     /** From the robot's position to the point it turns around, in field directions. */

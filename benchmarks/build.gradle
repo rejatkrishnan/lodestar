@@ -41,11 +41,11 @@ tasks.register('cameraMatches', JavaExec) {
     mainClass = 'io.github.rejatkrishnan.lodestar.benchmarks.CameraMatches'
 }
 
-// The Pinpoint dies half way along each route, or one of its odometry wheels jams. Where does the robot end up?
+// The Pinpoint dies half way along each route, one of its odometry wheels jams, or a drive motor dies. Where does the robot end up?
 //   ./gradlew -p benchmarks lostPinpoint
 tasks.register('lostPinpoint', JavaExec) {
     group = 'application'
-    description = 'Lets the Pinpoint die or one of its wheels jam on the way, and says how far from the end of its path the robot ends up.'
+    description = 'Lets the Pinpoint, one of its wheels or a drive motor fail on the way, and says where the robot ends up, and when.'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'io.github.rejatkrishnan.lodestar.benchmarks.LostPinpoint'
 }

@@ -28,6 +28,8 @@ public class MotionPlanTest {
             double way = Math.signum(goal - from), past = Math.max(0, speed * way > 0 ? needs - left : 0);
             plan.begin(from, speed);
             plan.goTo(goal, 0);
+            double rest = from + speed * Math.abs(speed) / (2 * hardest); // if it only slows down
+            boolean fits = rest >= 0 && rest <= 100; // else its end has to stop it
             String which = "run " + i + " from " + from + " with " + speed + " to " + goal;
             for (int loop = 0; !plan.isAtRest(); loop++) {
                 assertTrue(which + " takes too long", loop < 100000);
@@ -35,9 +37,8 @@ public class MotionPlanTest {
                 plan.advance(dt);
                 assertTrue(which + " is too fast", Math.abs(plan.speed) <= fastest * 1.001);
                 // It snaps to its goal within the last step of 2 ms.
-                assertTrue(which + " is too hard", Math.abs(plan.speed - before) <= hardest * (dt + 0.007));
-                boolean fits = from + speed * Math.abs(speed) / (2 * hardest) >= 0 && from + speed * Math.abs(speed) / (2 * hardest) <= 100;
-                assertTrue(which + " leaves its ends", !fits || plan.position > -0.02 && plan.position < 100.02);
+                assertTrue(which + " is too hard", !fits || Math.abs(plan.speed - before) <= hardest * (dt + 0.007));
+                assertTrue(which + " leaves its ends", plan.position > -0.02 && plan.position < 100.02);
                 assertTrue(which + " goes past", (plan.position - goal) * way < past + 0.01 * fastest * 0.03 + 0.02);
             }
             assertEquals(which, goal, plan.position, 0);

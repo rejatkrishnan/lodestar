@@ -187,6 +187,11 @@ public final class FtcHardware implements RobotHardware {
             }
 
             @Override
+            public double amps(int motor) {
+                return motors[motor].amps();
+            }
+
+            @Override
             public double voltage() {
                 return FtcHardware.this.voltage();
             }

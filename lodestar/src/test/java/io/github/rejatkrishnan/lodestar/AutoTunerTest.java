@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -352,18 +353,55 @@ public class AutoTunerTest {
         return low + (high - low) * r.nextDouble();
     }
 
+    /** With what it finds out with three motors, the robot would drive badly from then on. */
+    @Test
+    public void namesAMotorThatDiesMeanwhile() {
+        String[] motors = {
+                "front left motor (\"fl\")", "front right motor (\"fr\")", "back left motor (\"bl\")", "back right motor (\"br\")"};
+        double[] first = {0.95, 1.95, 2.8, 3.7}; // while it turns its wheel alone for the first time
+        for (int i = 0; i < 16; i++) {
+            SimHardware h = new SimHardware(new SimConfig(), i);
+            TestRobot robot = new TestRobot(i % 2 == 0, false);
+            robot.connect(h);
+            AutoTuner tuner = new AutoTuner(robot);
+            double dies = i < 4 ? first[i] : 2.2 * i;
+            while (!tuner.step()) {
+                h.motorCables[i % 4] = h.sim.seconds() < dies;
+                h.advance(0.010);
+            }
+            String said = motors[i % 4] + " died after " + dies + " s: " + tuner.problem();
+            assertNotNull(said, tuner.problem());
+            assertTrue(said, tuner.problem().startsWith("The " + motors[i % 4] + " stopped working. Check both ends of its cable"));
+            assertNull(said, tuner.result());
+        }
+    }
+
+    @Test
+    public void findsOutWhoseCurrentTheHubCannotMeasure() {
+        for (int i = 0; i < 4; i++) {
+            SimHardware h = new SimHardware(new SimConfig(), i);
+            h.currentGain[i] = 0;
+            AutoTuner tuner = TestRobot.tune(new TestRobot(i % 2 == 0, false), h);
+            assertNull(tuner.problem(), tuner.problem());
+            for (int m = 0; m < 4; m++) assertEquals("motor " + m, m == i, tuner.result().currentUnknown[m]);
+        }
+    }
+
     @Test
     public void calibrationSurvivesFilesAndText() throws Exception {
         java.util.Map<String, Double> lift = new java.util.LinkedHashMap<>();
         lift.put("ticksPerUnit", 123.456);
         RobotCalibration tuned = TestRobot.tunedOnce();
         DriveModel uneven = tuned.model.withHolds(1.23).withWeight(0.15, -0.1, 0.05).withBatterySag(0.07);
-        RobotCalibration c = tuned.withDrive(tuned.motorReversed, tuned.pods, uneven).withMechanism("lift", lift);
+        RobotCalibration c = tuned.withDrive(tuned.motorReversed, tuned.pods, uneven).withMechanism("lift", lift)
+                .withCurrentUnknown(new boolean[] {false, false, true, false});
         File f = new File(folder.getRoot(), "deep/calibration.properties");
         c.save(f);
-        check(c.model, RobotCalibration.load(f).model);
-        RobotCalibration text = RobotCalibration.parse(c.toText());
+        RobotCalibration file = RobotCalibration.load(f), text = RobotCalibration.parse(c.toText());
+        check(c.model, file.model);
         check(c.model, text.model);
+        assertArrayEquals(c.currentUnknown, file.currentUnknown);
+        assertArrayEquals(c.currentUnknown, text.currentUnknown);
         assertTrue(text.tuned);
         assertEquals(123.456, text.mechanisms.get("lift").get("ticksPerUnit"), 1e-6);
     }

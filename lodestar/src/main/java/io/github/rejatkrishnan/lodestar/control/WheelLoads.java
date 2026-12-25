@@ -42,6 +42,9 @@ final class WheelLoads {
     /** How much grip this floor has, compared with the one where the robot was tuned. */
     double floor = 1;
 
+    /** The wheel whose motor does nothing, or -1 as long as all four work, see {@link MotorFinder}. */
+    int dead = -1;
+
     private final DriveModel model;
     private final double holdsAhead, holdsLeft; // volts
     private final double lags;

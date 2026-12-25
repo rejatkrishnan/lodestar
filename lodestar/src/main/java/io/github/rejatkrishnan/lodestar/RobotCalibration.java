@@ -24,6 +24,12 @@ public final class RobotCalibration {
     /** True for each drive motor that must be reversed: front left, front right, back left, back right. */
     public final boolean[] motorReversed;
 
+    /**
+     * True for each drive motor whose current the hub can't measure, in the same order. That hardly ever happens. But then a current of
+     * 0 does not show that the motor is dead.
+     */
+    public final boolean[] currentUnknown;
+
     public final PodCalibration pods;
     public final DriveModel model;
 
@@ -60,15 +66,16 @@ public final class RobotCalibration {
     public RobotCalibration(
             boolean[] motorReversed, PodCalibration pods, DriveModel model,
             Map<String, CameraMount> cameras, Map<String, Map<String, Double>> mechanisms, boolean tuned) {
-        this(motorReversed, pods, model, cameras, new LinkedHashMap<>(), mechanisms, tuned, 1, Double.POSITIVE_INFINITY,
+        this(motorReversed, new boolean[4], pods, model, cameras, new LinkedHashMap<>(), mechanisms, tuned, 1, Double.POSITIVE_INFINITY,
                 null, false);
     }
 
     private RobotCalibration(
-            boolean[] motorReversed, PodCalibration pods, DriveModel model, Map<String, CameraMount> cameras,
+            boolean[] motorReversed, boolean[] currentUnknown, PodCalibration pods, DriveModel model, Map<String, CameraMount> cameras,
             Map<String, CameraMount> camerasInCode, Map<String, Map<String, Double>> mechanisms, boolean tuned,
             double headingScale, double hardestPush, String odometry, boolean outdated) {
         this.motorReversed = motorReversed.clone();
+        this.currentUnknown = currentUnknown.clone();
         this.pods = pods;
         this.model = model;
         this.cameras = new LinkedHashMap<>(cameras);
@@ -99,24 +106,30 @@ public final class RobotCalibration {
         for (Map.Entry<String, CameraMount> e : cameras.entrySet()) {
             all.put(e.getKey(), e.getValue().movedBy(forward, left));
         }
-        return new RobotCalibration(motorReversed, pods.movedBy(forward, left), model.withPivot(forward, left), all, camerasInCode,
-                mechanisms, tuned, headingScale, hardestPush, odometry, outdated);
+        return new RobotCalibration(motorReversed, currentUnknown, pods.movedBy(forward, left), model.withPivot(forward, left), all,
+                camerasInCode, mechanisms, tuned, headingScale, hardestPush, odometry, outdated);
     }
 
     public RobotCalibration withDrive(boolean[] reversed, PodCalibration newPods, DriveModel newModel) {
-        return new RobotCalibration(reversed, newPods, newModel, cameras, camerasInCode, mechanisms, true, headingScale,
+        return new RobotCalibration(reversed, new boolean[4], newPods, newModel, cameras, camerasInCode, mechanisms, true, headingScale,
                 Double.POSITIVE_INFINITY, odometry, false);
+    }
+
+    /** @param which the drive motors whose current the hub can't measure */
+    public RobotCalibration withCurrentUnknown(boolean[] which) {
+        return new RobotCalibration(motorReversed, which, pods, model, cameras, camerasInCode, mechanisms, tuned, headingScale,
+                hardestPush, odometry, outdated);
     }
 
     /** @param push how hard the robot can be pushed before it lifts its wheels, in in/s^2 */
     public RobotCalibration withHardestPush(double push) {
-        return new RobotCalibration(motorReversed, pods, model, cameras, camerasInCode, mechanisms, tuned, headingScale,
+        return new RobotCalibration(motorReversed, currentUnknown, pods, model, cameras, camerasInCode, mechanisms, tuned, headingScale,
                 push, odometry, outdated);
     }
 
     /** @param kind what the robot measures its position with, such as "Pinpoint" */
     public RobotCalibration withOdometry(String kind) {
-        return new RobotCalibration(motorReversed, pods, model, cameras, camerasInCode, mechanisms, tuned, headingScale,
+        return new RobotCalibration(motorReversed, currentUnknown, pods, model, cameras, camerasInCode, mechanisms, tuned, headingScale,
                 hardestPush, kind.replace(';', ',').replace('=', ' ').trim(), outdated);
     }
 
@@ -128,7 +141,7 @@ public final class RobotCalibration {
         Map<String, CameraMount> all = new LinkedHashMap<>(cameras), said = new LinkedHashMap<>(camerasInCode);
         all.put(name, mount);
         said.put(name, inCode);
-        return new RobotCalibration(motorReversed, pods, model, all, said, mechanisms, tuned, headingScale, hardestPush,
+        return new RobotCalibration(motorReversed, currentUnknown, pods, model, all, said, mechanisms, tuned, headingScale, hardestPush,
                 odometry, outdated);
     }
 
@@ -137,13 +150,13 @@ public final class RobotCalibration {
         Map<String, Map<String, Double>> all = new LinkedHashMap<>(mechanisms);
         if (numbers == null) all.remove(name);
         else all.put(name, new LinkedHashMap<>(numbers));
-        return new RobotCalibration(motorReversed, pods, model, cameras, camerasInCode, all, tuned, headingScale,
+        return new RobotCalibration(motorReversed, currentUnknown, pods, model, cameras, camerasInCode, all, tuned, headingScale,
                 hardestPush, odometry, outdated);
     }
 
     /** @param scale how far the robot really turns for each degree its sensors count */
     public RobotCalibration withHeadingScale(double scale) {
-        return new RobotCalibration(motorReversed, pods, model, cameras, camerasInCode, mechanisms, tuned, scale,
+        return new RobotCalibration(motorReversed, currentUnknown, pods, model, cameras, camerasInCode, mechanisms, tuned, scale,
                 hardestPush, odometry, outdated);
     }
 
@@ -165,7 +178,10 @@ public final class RobotCalibration {
         p.setProperty("version", outdated ? "1" : "2");
         if (odometry != null) p.setProperty("odometry", odometry);
         p.setProperty("tuned", Boolean.toString(tuned));
-        for (int i = 0; i < 4; i++) p.setProperty("motor." + WHEELS[i] + ".reversed", Boolean.toString(motorReversed[i]));
+        for (int i = 0; i < 4; i++) {
+            p.setProperty("motor." + WHEELS[i] + ".reversed", Boolean.toString(motorReversed[i]));
+            if (currentUnknown[i]) p.setProperty("motor." + WHEELS[i] + ".currentUnknown", "true");
+        }
         put(p, "pod.forward.left", pods.forwardLeft);
         put(p, "pod.forwardRight.left", pods.forwardRightLeft);
         put(p, "pod.strafe.forward", pods.strafeForward);
@@ -222,8 +238,12 @@ public final class RobotCalibration {
     }
 
     public static RobotCalibration fromProperties(Properties p) {
-        boolean[] reversed = new boolean[4];
-        for (int i = 0; i < 4; i++) reversed[i] = flag(p, "motor." + WHEELS[i] + ".reversed");
+        boolean[] reversed = new boolean[4], currentUnknown = new boolean[4];
+        for (int i = 0; i < 4; i++) {
+            reversed[i] = flag(p, "motor." + WHEELS[i] + ".reversed");
+            String current = "motor." + WHEELS[i] + ".currentUnknown";
+            currentUnknown[i] = p.getProperty(current) != null && flag(p, current);
+        }
         PodCalibration pods = new PodCalibration(
                 number(p, "pod.forward.left"), number(p, "pod.forwardRight.left"), number(p, "pod.strafe.forward"),
                 flag(p, "pod.forward.reversed"), flag(p, "pod.forwardRight.reversed"),
@@ -278,7 +298,7 @@ public final class RobotCalibration {
         double push = p.getProperty("drive.maxPush") == null ? Double.POSITIVE_INFINITY : number(p, "drive.maxPush");
         if (!(push > 0)) throw new IllegalArgumentException("the limit on acceleration makes no sense");
         boolean tuned = flag(p, "tuned");
-        return new RobotCalibration(reversed, pods, model, cameras, camerasInCode, mechanisms, tuned, scale, push,
+        return new RobotCalibration(reversed, currentUnknown, pods, model, cameras, camerasInCode, mechanisms, tuned, scale, push,
                 p.getProperty("odometry"), tuned && !"2".equals(p.getProperty("version")));
     }
 

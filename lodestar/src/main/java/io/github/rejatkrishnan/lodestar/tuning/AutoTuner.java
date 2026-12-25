@@ -77,6 +77,7 @@ public final class AutoTuner {
     private static final double LIFTED = 3, DOWN = 1.5, TIPPED = 45;
     private static final double SPARE = 1.15; // the test runs push this much harder than Lodestar will later
     private static final double SLOW = 0.4; // the power of the slowest runs is less than this
+    private static final double ARRIVED = 0.06, LAUNCHES = 0.25; // from when to when in a run all motors push hard, in seconds
 
     /**
      * A robot that moves slower than so many in/s shows little of what its motors do. When it creeps like that in both of its slowest
@@ -107,6 +108,7 @@ public final class AutoTuner {
     private final RobotHardware hardware;
     private final Odometry odometry;
     private final Drivetrain wheels;
+    private final MotorCheck motors;
     private final Clock clock;
     private final Level level;
 
@@ -195,6 +197,7 @@ public final class AutoTuner {
         encoders = driveWheels == null ? robot.hardware().driveTicks(robot.motorNames()) : null;
         clock = hardware.clock();
         wheels = hardware.drivetrain(robot.motorNames(), new boolean[4]);
+        motors = new MotorCheck(wheels);
         hardware.readVoltageOften(true);
         level = hardware.level();
         robot.tuning().staysDownUpTo(Double.POSITIVE_INFINITY); // that is measured again
@@ -514,7 +517,8 @@ public final class AutoTuner {
     /** Turns one wheel a little, and back. The way the robot twists says which way the motor went. */
     private final class Pulse extends Step {
         final int wheel;
-        double startHeading, power, way, backSince;
+        double startHeading, power, way, backSince, farthest;
+        double drew; // the most that the motor drew this way, in amps, or NaN if nobody has asked yet
         double[] startTicks;
 
         Pulse(int wheel) {
@@ -528,6 +532,8 @@ public final class AutoTuner {
             startTicks = ticks;
             power = 0;
             way = 0;
+            farthest = 0;
+            drew = Double.NaN;
         }
 
         @Override
@@ -538,6 +544,7 @@ public final class AutoTuner {
                 if (elapsed() < 1.2 && Math.abs(turned) < Math.toRadians(5)) {
                     power = Math.min(1, 0.35 + elapsed() * 0.6);
                     push(power);
+                    ask();
                     return false;
                 }
                 if (Math.abs(turned) < Math.toRadians(1.5)) {
@@ -551,13 +558,20 @@ public final class AutoTuner {
                 if (ticks != null) counted[wheel] = difference(ticks, startTicks);
                 way = Math.signum(turned);
                 backSince = now;
+                motors.works(wheel, drew, true);
+                drew = Double.NaN;
             }
+            farthest = Math.max(farthest, turned * way);
             // Back again, so that the robot stays where it was put.
             if (Double.isNaN(quietAt) && turned * way > Math.toRadians(2) && now - backSince < 0.6) {
                 push(-power);
+                if (now - backSince > ARRIVED) ask();
                 return false;
             }
             wheels.setPowers(0, 0, 0, 0);
+            // Its cable may have come off since it turned the robot.
+            boolean cameBack = farthest - turned * way > Math.toRadians(1);
+            if (Double.isNaN(quietAt) && !motors.works(wheel, drew, cameBack)) return failBecauseOfMotor(wheel);
             stillSince(0.25);
             return quiet();
         }
@@ -566,6 +580,11 @@ public final class AutoTuner {
             double[] p = new double[4];
             p[wheel] = power;
             wheels.setPowers(p[0], p[1], p[2], p[3]);
+        }
+
+        private void ask() {
+            double amps = motors.amps(wheel);
+            drew = drew > amps ? drew : amps;
         }
     }
 
@@ -1153,6 +1172,7 @@ public final class AutoTuner {
 
         @Override
         boolean run() {
+            if (model != null && hasDeadMotor(follower)) return true; // it needs the numbers to tell
             send(follower.update(now, clock.seconds(), tracker.pose(), tracker.velocity(), volts));
             follower.sent(sentAt, toWheels, volts);
             if (!follower.isDone() && elapsed() < 4) return false;
@@ -1160,6 +1180,19 @@ public final class AutoTuner {
             stillSince(0.2);
             return quiet();
         }
+    }
+
+    /** Lets the robot find out whether one of its motors stopped working, as in a match, and gives up if so. */
+    private boolean hasDeadMotor(PathFollower follower) {
+        int asked = follower.motorToAsk(clock.seconds());
+        if (asked >= 0) follower.draws(motors.amps(asked));
+        return follower.deadMotor() >= 0 && failBecauseOfMotor(follower.deadMotor());
+    }
+
+    private boolean failBecauseOfMotor(int dead) {
+        fail("The " + WHEELS[dead] + " motor (\"" + robot.motorNames()[dead] + "\") stopped working. Check both ends of its cable, and that"
+                + " its wheel sits tight. Then tune again.");
+        return true;
     }
 
     /** Sends powers for the four wheels, given as if none were reversed. */
@@ -1334,7 +1367,12 @@ public final class AutoTuner {
                 fail("The robot did not move. Check the battery and that nothing is in the way.");
                 return true;
             }
-            quickest = Math.max(quickest, axis == 2 ? 12 * Math.abs(moves.omega) : Math.abs(moving));
+            double wheelSpeed = axis == 2 ? 12 * Math.abs(moves.omega) : Math.abs(moving);
+            if (!braking && elapsed() > ARRIVED && elapsed() < LAUNCHES) {
+                int dead = motors.ask(now, toWheels, volts, (axis == 2 ? DriveModel.untuned().kVx : rough[1]) * wheelSpeed);
+                if (dead >= 0) return failBecauseOfMotor(dead);
+            }
+            quickest = Math.max(quickest, wheelSpeed);
             if (!braking || now - brakeAt < 0.45) return false;
             watch(false);
             if (lifted) again();
@@ -1402,6 +1440,7 @@ public final class AutoTuner {
                 result = result.withHardestPush(staysDownUpTo());
             }
             Twist moves = odometry.velocity();
+            if (hasDeadMotor(follower)) return true;
             send(follower.update(now, clock.seconds(), p, moves, volts));
             follower.sent(sentAt, toWheels, volts);
             log.add(now, sentAt, 0, volts, 0, 0, false, moves, toWheels);
@@ -1525,8 +1564,8 @@ public final class AutoTuner {
         }
         model = withWeight().withBatterySag(batterySag());
         if (encoders != null) understandEncoders();
-        result = robot.calibration().withDrive(motorReversed, pods(), model).withOdometry(robot.odometryKind())
-                .withHardestPush(staysDownUpTo());
+        result = robot.calibration().withDrive(motorReversed, pods(), model).withCurrentUnknown(motors.unknown)
+                .withOdometry(robot.odometryKind()).withHardestPush(staysDownUpTo());
         if (otos != null) result = result.withHeadingScale(turnScale);
         robot.tuning().staysDownUpTo(staysDownUpTo());
     }
@@ -1566,7 +1605,7 @@ public final class AutoTuner {
                         next = d.t[i] + BatteryModel.EVERY;
                         // When it was read, the wheels still had the powers of the loop before.
                         Twist moves = d.moves(i);
-                        double load = WheelSolver.load(model, d.powers(i - 1), d.v[i], moves.vx, moves.vy, moves.omega);
+                        double load = WheelSolver.load(model, d.powers(i - 1), d.v[i], moves.vx, moves.vy, moves.omega, -1);
                         battery.read(d.t[i], d.v[i], load);
                     }
                 }

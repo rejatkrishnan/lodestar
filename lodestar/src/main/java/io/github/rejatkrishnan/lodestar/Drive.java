@@ -46,6 +46,7 @@ public final class Drive {
     private final TagMap map;
     private final Clock clock;
     private final DriveModel model;
+    private final boolean[] currentUnknown;
     private final Tuning tuning;
     private final PathFollower follower;
     private PoseEstimator estimator;
@@ -85,6 +86,11 @@ public final class Drive {
 
     /** True while the driver's sticks count from the robot's own front because nothing knows its heading any more. */
     boolean headingLost;
+
+    /** The drive motor whose current the robot asked for in this loop, or -1, and the answer in amps. */
+    int asked = -1;
+    double drew;
+
     private double lockedHeading = Double.NaN;
     private double turnReleasedAt = -1, stickMovedAt = -1;
 
@@ -97,6 +103,7 @@ public final class Drive {
         this.cameras = cameras;
         this.map = map;
         this.model = calibration.model;
+        currentUnknown = calibration.currentUnknown;
         this.tuning = tuning;
         this.clock = clock;
         this.follower = new PathFollower(model, tuning);
@@ -552,6 +559,8 @@ public final class Drive {
     /** Reads the sensors and updates the pose. The robot calls this at the start of each loop. */
     void sense() {
         looping = true;
+        asked = follower.motorToAsk(clock.seconds());
+        if (asked >= 0) follower.draws(drew = currentUnknown[asked] ? Double.NaN : wheels.amps(asked));
         odometry.pushed(sent);
         odometry.update();
         double now = clock.seconds();
@@ -671,6 +680,7 @@ public final class Drive {
      */
     private void handPowers(double[] p) {
         double battery = Math.max(8, voltsNow), fastest = model.topSpeedForward(battery);
+        byStick.leaveOut(follower.deadMotor());
         byStick.keepGoing(handForward * fastest, handLeft * fastest, handTurn * model.topSpeedTurn(battery), 0, battery, p);
         if (!tuning.limitsAcceleration() || isBlind()) {
             for (int i = 0; i < 4; i++) p[i] /= battery;

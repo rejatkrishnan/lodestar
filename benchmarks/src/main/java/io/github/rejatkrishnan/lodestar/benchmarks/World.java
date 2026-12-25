@@ -21,13 +21,15 @@ final class World {
         TALL_ROBOT
     }
 
-    /** What can happen to the odometry on the way. It stays like that. */
+    /** What can fail on the way. It stays like that. */
     enum Trouble {
         NONE,
         /** The Pinpoint stops answering. */
         PINPOINT_DIES,
         FORWARD_WHEEL_JAMS,
-        STRAFE_WHEEL_JAMS
+        STRAFE_WHEEL_JAMS,
+        /** The power cable of a drive motor comes off, each day that of another one. */
+        MOTOR_DIES
     }
 
     final SimConfig config = new SimConfig();
@@ -39,6 +41,7 @@ final class World {
     Trouble trouble = Trouble.NONE;
     boolean inTrouble;
 
+    private final long day;
     private final Random random;
     private double loop = 0.010, jitter = 0;
 
@@ -52,6 +55,7 @@ final class World {
     }
 
     private World(Kind kind, boolean tall, long day) {
+        this.day = day;
         random = new Random(day * 7919 + 13);
         if (tall) makeTall();
         shove = kind != Kind.PUSHED ? 0 : day % 2 == 0 ? 1 : -1;
@@ -101,6 +105,7 @@ final class World {
         if (trouble == Trouble.PINPOINT_DIES) hardware.loseOdometry(1000);
         if (trouble == Trouble.FORWARD_WHEEL_JAMS) hardware.pods.forwardRolls = 0;
         if (trouble == Trouble.STRAFE_WHEEL_JAMS) hardware.pods.strafeRolls = 0;
+        if (trouble == Trouble.MOTOR_DIES) hardware.motorCables[(int) (day % 4)] = false;
     }
 
     double seconds() {

@@ -20,7 +20,7 @@ public class WheelSolverTest {
 
     /** How strongly the rollers hold back a robot that rolls like this without power: to the side, and in turning. */
     private double[] drag(double ahead, double left, double turn) {
-        WheelSolver.push(MODEL, new double[4], VOLTS, ahead, left, turn, push);
+        WheelSolver.push(MODEL, new double[4], VOLTS, ahead, left, turn, -1, push);
         return new double[] {push.dragY, push.dragW};
     }
 
@@ -77,7 +77,7 @@ public class WheelSolverTest {
 
     /** True if what these powers do is easy to foretell: every wheel turns, no motor is at its end, and none has to coast. */
     private boolean isPlain(double[] powers, double vx, double vy, double w) {
-        WheelSolver.push(MODEL, powers, VOLTS, vx, vy, w, push);
+        WheelSolver.push(MODEL, powers, VOLTS, vx, vy, w, -1, push);
         boolean plain = Math.min(Math.abs(vy + MODEL.reach * w), Math.abs(vy - MODEL.reach * w)) > 3.5;
         for (int k = 0; k < 4; k++) {
             double turns = push.turns[k];
@@ -104,5 +104,52 @@ public class WheelSolverTest {
         assertEquals(1.3 * straight, hardest(45), 1);
         assertEquals(0.7 * straight, hardest(-45), 1);
         assertEquals("ahead, both pairs have to push alike, or it turns", 0.7 * MODEL.maxAccelX, hardest(0), 1);
+    }
+
+    /** Three wheels have only one way to do what four can share in many ways. */
+    @Test
+    public void threeWheelsDoTheWorkOfFour() {
+        Random random = new Random(4);
+        double[] powers = new double[4], does = new double[3];
+        for (int dead = 0; dead < 4; dead++) {
+            solver.leaveOut(dead);
+            int count = 0;
+            double pushed = 0, turned = 0;
+            for (int i = 0; i < 20000; i++) {
+                double vx = 30 * random.nextGaussian(), vy = 20 * random.nextGaussian(), w = 2 * random.nextGaussian();
+                double ahead = 30 * random.nextGaussian(), side = 15 * random.nextGaussian(), turn = random.nextGaussian();
+                solver.load(vx, vy, w, vx, vy, w, 0, side, turn, 1, 0, 0, 0, 0, 0);
+                if (!solver.range(VOLTS, 1, 1) || ahead < solver.lo || ahead > solver.hi) continue; // it knows that it can't do that
+                solver.powers(ahead, VOLTS, null, powers);
+                if (!isPlain(powers, vx, vy, w)) continue;
+                WheelSolver.push(MODEL, powers, VOLTS, vx, vy, w, dead, push); // whatever the dead motor gets
+                for (int k = 0; k < 5; k++) {
+                    loads.act(push, WheelLoads.leans(does[0]), WheelLoads.leans(does[1]), loads.uneven, does);
+                }
+                count++;
+                pushed += Math.hypot(does[0] - ahead, does[1] - side);
+                turned += Math.abs(does[2] - turn);
+            }
+            assertTrue(count + " times", count > 1000);
+            assertEquals("not pushed as it should without wheel " + dead + ", in in/s^2", 0, pushed / count, 0.2);
+            assertEquals("not turned as it should, in rad/s^2", 0, turned / count, 0.02);
+        }
+    }
+
+    /**
+     * With a dead motor, it goes by 0.8 of the grip. One diagonal does not need that wheel. For the other ways, two wheels push for four.
+     */
+    @Test
+    public void knowsHowMuchThreeWheelsCanDo() {
+        double straight = hardest(0), left = hardest(45), right = hardest(-45);
+        for (int dead = 0; dead < 4; dead++) {
+            solver.leaveOut(dead);
+            boolean needsLeft = dead == 1 || dead == 2; // these two push the robot ahead and to the left
+            assertEquals(0.4 * straight, hardest(0), 2);
+            assertEquals((needsLeft ? 0.4 : 0.8) * left, hardest(45), 2);
+            assertEquals((needsLeft ? 0.8 : 0.4) * right, hardest(-45), 2);
+        }
+        solver.leaveOut(-1);
+        assertEquals(straight, hardest(0), 1e-9);
     }
 }

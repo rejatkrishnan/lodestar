@@ -23,6 +23,9 @@ public final class SpeedPlan {
     /** How much of the hardest allowed push to plan with. The rest is kept for corrections. */
     static final double SPARE = 0.7;
 
+    /** With a dead motor, a turn takes about so many times as long. */
+    private static final double SLOWER = 1.5;
+
     private SpeedPlan(double[] limit, double step, double length) {
         this.limit = limit;
         this.step = step;
@@ -33,13 +36,14 @@ public final class SpeedPlan {
      * @param grip fraction of the tire grip to plan with; the rest is kept for corrections
      * @param most the hardest push the robot may get, in in/s^2
      * @param settle how quickly the last inch is closed, in 1/seconds
+     * @param dead the wheel whose motor does nothing, or -1
      */
     public static SpeedPlan compute(
-            Path path, DriveModel model, double volts, double grip, double most, double settle) {
+            Path path, DriveModel model, double volts, double grip, double most, double settle, int dead) {
         int n = path.size();
         double step = path.step();
         double[] v = new double[n];
-        WheelSolver solver = new WheelSolver(model);
+        WheelSolver solver = new WheelSolver(model, dead);
         solver.limitPush(SPARE * most * path.grip());
         solver.gentle = path.grip();
         PathSample p = new PathSample();
@@ -118,14 +122,14 @@ public final class SpeedPlan {
 
     /** Estimated time to drive the whole path from a standstill, in seconds. */
     public static double estimateSeconds(
-            Path path, SpeedPlan plan, DriveModel model, double volts, double grip, double most) {
-        double[] times = times(path, plan, model, volts, grip, most);
+            Path path, SpeedPlan plan, DriveModel model, double volts, double grip, double most, int dead) {
+        double[] times = times(path, plan, model, volts, grip, most, dead);
         return times[times.length - 1];
     }
 
     /** Estimated time to turn on the spot, in seconds. */
-    static double turnSeconds(double radians, DriveModel model, double volts) {
-        return turnSeconds(radians, 0.85 * model.maxAccelW, 0.9 * model.topSpeedTurn(volts));
+    static double turnSeconds(double radians, DriveModel model, double volts, int dead) {
+        return (dead < 0 ? 1 : SLOWER) * turnSeconds(radians, 0.85 * model.maxAccelW, 0.9 * model.topSpeedTurn(volts));
     }
 
     private static double turnSeconds(double radians, double accel, double fastest) {
@@ -134,8 +138,8 @@ public final class SpeedPlan {
     }
 
     /** When the robot gets to each stored point of the path, in seconds after it starts from a standstill. */
-    static double[] times(Path path, SpeedPlan plan, DriveModel model, double volts, double grip, double most) {
-        WheelSolver solver = new WheelSolver(model);
+    static double[] times(Path path, SpeedPlan plan, DriveModel model, double volts, double grip, double most, int dead) {
+        WheelSolver solver = new WheelSolver(model, dead);
         solver.limitPush(most);
         PathSample p = new PathSample();
         double[] times = new double[path.size()];
@@ -153,7 +157,7 @@ public final class SpeedPlan {
         // A short move with a big turn takes as long as the turn.
         path.sample(path.length(), p);
         double turns = turnSeconds(p.heading - turned, 0.6 * model.maxAccelW, 0.8 * model.topSpeedTurn(volts));
-        double longer = turns / times[times.length - 1];
+        double longer = (dead < 0 ? 1 : SLOWER) * turns / times[times.length - 1];
         if (longer > 1) for (int i = 0; i < times.length; i++) times[i] *= longer;
         return times;
     }
