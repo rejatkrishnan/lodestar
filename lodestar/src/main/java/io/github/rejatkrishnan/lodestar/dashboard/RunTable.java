@@ -11,12 +11,12 @@ final class RunTable {
         final int row;
 
         /**
-         * "begin", "did", "done", "stopped", "time up", "gave up", "refused", "START", "READY", "WAIT", "position set", "was off" or
-         * "warning". A command can also end with a reason of its own, such as "no wall".
+         * "begin", "did", "done", "stopped", "time up", "gave up", "refused", "START", "READY", "WAIT", "position set", "was off",
+         * "answers" or "warning". A command can also end with a reason of its own, such as "no wall".
          */
         final String verb;
 
-        /** What a command belongs to, such as "drive", and its name. */
+        /** What a command belongs to, such as "drive", and its name. Or "hub" with the name of a hub, and what is wrong with that. */
         final String lane, what;
 
         Event(int row, String verb, String lane, String what) {
@@ -155,9 +155,9 @@ final class RunTable {
     private void happened(int row, String all) {
         if (all.isEmpty()) return;
         for (String each : all.split(" \\| ")) {
-            int open = each.indexOf(" ["), close = each.indexOf("] "), colon = each.indexOf(": ");
-            if (each.startsWith("warning") && colon > 0) {
-                events.add(new Event(row, "warning", "", each.substring(colon + 2)));
+            int open = each.indexOf(" ["), close = each.indexOf("] ");
+            if (each.startsWith("warning: ")) {
+                events.add(new Event(row, "warning", "", each.substring("warning: ".length())));
             } else if (open > 0 && close > open) {
                 String lane = each.substring(open + 2, close);
                 events.add(new Event(row, each.substring(0, open), lane, each.substring(close + 2)));

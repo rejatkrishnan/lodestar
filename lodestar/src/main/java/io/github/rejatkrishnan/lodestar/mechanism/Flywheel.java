@@ -83,12 +83,14 @@ public final class Flywheel extends Mechanism {
     private double latest, earlier; // how fast it was by the last two readings that have counted
     private double pushedSince; // in vain
     private boolean silent, wasSilent; // the encoder does not count, although the wheel turns
-    private boolean noPower; // the motor's own cable is off
+    private boolean noPower, hadNoPower; // the motor's own cable is off
     private double nothingAt; // when the motor drew nothing, although it was pushed
     private double askedAt; // when it asked for the current last, to see whether the motor has power
     private double hardSince, hasBeen; // since when it is pushed hard, and how fast it has been since then
     private int again; // readings in a row in which it did count after that
     private double turnedAround; // what the code or the tuning says about the ticks in a turn, if the encoder counts the other way
+    private boolean away; // its hub does not answer
+    private int restarts; // of its hub, which was without power each time
     private boolean ready, slowing;
     private double closeSince = -1; // when it came close enough to its target
     private final boolean[] powerFlipped;
@@ -185,13 +187,36 @@ public final class Flywheel extends Mechanism {
     }
 
     private void startsCounting() {
+        countsFromHere();
+        wheel.begin(readAt, turns() * 60, modelled);
+    }
+
+    private void countsFromHere() {
         lastTicks = countedTicks = restTicks = motors[0].ticks();
         readAt = pushedSince = motors[0].readAt();
+        away = !motors[0].answers();
+        restarts = motors[0].restarts();
         countedAt = -1e9;
+        hadNoPower |= noPower;
         hasTurned = silent = noPower = false;
         latest = earlier = 0;
         nothingAt = -1e9;
-        wheel.begin(readAt, turns() * 60, modelled);
+    }
+
+    /** Its hub does not answer. As soon as anything gets there again, it should turn as fast as before. */
+    private void isAway() {
+        away = true;
+        ready = slowing = false;
+        closeSince = -1;
+        send(target <= 0 ? 0 : (motor.kS + motor.kV * target) / battery);
+    }
+
+    /** Its hub answers again. It says how fast the wheel is, though not very exactly. */
+    private void comesBack() {
+        countsFromHere();
+        double speed = Math.max(0, motors[0].ticksPerSecond() / ticksPerTurn * 60);
+        wheel.goesOn(readAt, turns() * 60, speed, 0.1 * speed + 40 * oneTick());
+        if (speed > 0) countedAt = readAt;
     }
 
     /** Sets the speed and finishes at once. The wheel keeps spinning. */
@@ -301,6 +326,11 @@ public final class Flywheel extends Mechanism {
         }
         if (Math.abs(target - lastTarget) > tolerance) pushedSince = time; // another try
         lastTarget = target;
+        if (!motors[0].answers()) {
+            isAway();
+            return;
+        }
+        if (away || restarts != motors[0].restarts()) comesBack();
         if (noPower) {
             waitForPower();
             return;
@@ -374,7 +404,7 @@ public final class Flywheel extends Mechanism {
 
     private boolean read() {
         double ticks = motors[0].ticks();
-        if (!motors[0].readOnTime()) return false; // a millisecond is more than a tick, so rather ask again in the next loop
+        if (!motors[0].answers() || !motors[0].readOnTime()) return false; // a millisecond is more than a tick, so rather ask again in the next loop
         lastTicks = ticks;
         readAt = motors[0].readAt();
         return true;
@@ -476,7 +506,8 @@ public final class Flywheel extends Mechanism {
                     modelled ? "Its cables are not where they were. Run \"Lodestar 5: Tune Mechanisms\" again."
                     : "Write ticksPerTurn(" + Math.round(ticksPerTurn) + ") in Robot.java.");
         }
-        return wasSilent ? name() + "'s encoder did not count for a moment. Check its cable." : null;
+        if (wasSilent) return name() + "'s encoder did not count for a moment. Check its cable.";
+        return hadNoPower ? name() + "'s motor got no power for a moment. Check its cable." : null;
     }
 
     private void send(double newPower) {

@@ -45,6 +45,9 @@ public final class MotionObserver {
     /** Looks ahead in steps of so many seconds at most. */
     private static final double STEP = 0.012;
 
+    /** A guessed way is made of parts that take so many seconds. */
+    private static final double PART = 0.05;
+
     private final FloorFinder floors;
     private final ShakeFinder shakes = new ShakeFinder();
 
@@ -133,10 +136,17 @@ public final class MotionObserver {
         lastTime = Double.NaN;
     }
 
-    /** Records motor powers sent at {@code time}. */
+    /** Records motor powers sent at {@code time}. NaN stands for a motor that is off. */
     public void sent(double time, double[] wheelPowers, double batteryVolts) {
         commands.add(time, wheelPowers, batteryVolts);
         motors.sent(time, wheelPowers, batteryVolts);
+    }
+
+    /** Says that a motor was off since then, because its hub had no power. */
+    void wasOff(int motor, double since) {
+        commands.recall();
+        commands.wasOff(motor, since);
+        motors.wasOff(motor, since);
     }
 
     /** The newest command that has reached the wheels by {@code time}, or -1. */
@@ -383,6 +393,21 @@ public final class MotionObserver {
     /** The same, but what pushes the robot besides its motors only does so until some moment. */
     void coast(Pose pose, double from, double to, double pushedUntil) {
         predict(pose, from, to, pushedUntil, Double.NaN);
+    }
+
+    /**
+     * The way of the robot between two moments, going by what its motors did. Afterwards {@link #pvx}, {@link #pvy} and {@link #pw} say how
+     * fast it should be at the end.
+     */
+    GuessedWay guess(Pose pose, double from, double to, double pushedUntil) {
+        GuessedWay way = new GuessedWay(pose);
+        commands.recall(); // the robot may have given up in the meantime
+        int parts = (int) Math.max(1, Math.ceil((to - from) / PART));
+        for (int i = 1; i <= parts; i++) {
+            coast(pose, from, from + (to - from) * i / parts, pushedUntil);
+            way.goesTo(new Pose(px, py, pHeading));
+        }
+        return way;
     }
 
     /**

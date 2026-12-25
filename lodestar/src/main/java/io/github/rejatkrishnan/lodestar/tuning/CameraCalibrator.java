@@ -46,11 +46,13 @@ public final class CameraCalibrator {
     private boolean finished;
     private String problem;
     private double error;
+    private final int gaps;
 
     public CameraCalibrator(LodestarRobot robot, TagCamera camera) {
         this.robot = robot;
         this.camera = camera;
         this.guess = camera.mount();
+        gaps = robot.drive.odometry().gaps();
     }
 
     /** The movements that show the camera the tag from enough different places. */
@@ -71,6 +73,9 @@ public final class CameraCalibrator {
 
     /** Takes in what the camera sees now. Call it on every loop. */
     public void look() {
+        if (robot.odometryProblem() != null || robot.drive.odometry().gaps() > gaps) {
+            problem = "The odometry did not work all the time, so the result would be wrong. Check its cables and try again.";
+        }
         // Only while standing still, so that camera delay cannot matter.
         if (robot.drive.velocity().speed() > 0.6 || Math.abs(robot.drive.velocity().omega) > 0.03) return;
         for (TagSighting t : robot.drive.sightings()) {
@@ -105,6 +110,7 @@ public final class CameraCalibrator {
 
     /** Works out the camera's position, or returns null if there was not enough to go on. */
     public CameraMount solve() {
+        if (problem != null) return null;
         if (views.size() < 60) {
             problem = "The camera saw a tag in only " + views.size() + " pictures. Start with a tag from Robot.java's"
                     + " map in the middle of the view, 3 to 4 feet away, and try again.";

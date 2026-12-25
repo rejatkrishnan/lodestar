@@ -131,6 +131,40 @@ public class MechanismTuningTest {
         assertEquals(15 * 132, hardware.simMotor("lift").truePosition(), 60);
     }
 
+    /** Whatever it measures while its hub has no power is wrong. It says what to check, lets go of the lift, and works the next time. */
+    @Test
+    public void stopsWhenTheHubFails() {
+        hardware.expansionHub.plugIn("lift", "lift2");
+        robot.connect(hardware);
+        SimMotor lift = hardware.simMotor("lift");
+        for (double at : new double[] {2, 6, 10, 14}) {
+            double began = hardware.sim.seconds();
+            try {
+                robot.lift.doTune(new Person(lift, 0, 2640, 0) {
+                    boolean failed;
+
+                    @Override
+                    public Keys loop(String... lines) {
+                        if (!failed && hardware.sim.seconds() - began > at) {
+                            hardware.expansionHub.losePower(0.05);
+                            failed = true;
+                        }
+                        return super.loop(lines);
+                    }
+                });
+                fail("it should have stopped");
+            } catch (TuningConsole.Problem e) {
+                assertEquals("Expansion Hub 2 had no power for a moment. Check its power cable and the battery. Then tune again.",
+                        e.getMessage());
+                assertEquals("after " + at + " s, it stopped", at, hardware.sim.seconds() - began, 0.4);
+            }
+            for (int i = 0; i < 100; i++) loopOnce();
+            assertEquals("it has let go of the lift", 0, robot.lift.load(), 0);
+            assertEquals(0, lift.trueSpeed(), 1);
+        }
+        assertEquals(132, robot.lift.doTune(new Person(lift, 0, 2640, 0)).get("ticksPerUnit"), 0.5);
+    }
+
     /** Also on a hub that is busy with many other devices. */
     @Test
     public void stopsWithoutSwingingPast() {

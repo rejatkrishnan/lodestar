@@ -64,6 +64,25 @@ public class TurnCheckTest {
                 RobotCalibration.parse(robot.calibration().toText()).headingScale, 1e-6);
     }
 
+    /** The Pinpoint had no power for a moment while the robot turned. So nobody knows how far that was. */
+    @Test
+    public void changesNothingWhenTheOdometryFailed() {
+        hardware.saveCalibration(TestRobot.tunedOnce());
+        hardware.expansionHub.plugIn("pinpoint");
+        begin();
+        TurnCheck check = new TurnCheck(robot);
+        turnRight(4);
+        hardware.expansionHub.losePower(0.1);
+        turnRight(6);
+        String said = check.linedUp();
+        assertTrue(said, said.startsWith("The odometry did not work all the time, so this does not count."));
+        assertEquals(1, robot.calibration().headingScale, 0);
+        check = new TurnCheck(robot);
+        turnRight(10);
+        said = check.linedUp();
+        assertTrue(said, said.startsWith("Saved."));
+    }
+
     @Test
     public void changesNothingWhenItIsNotLinedUp() {
         hardware.saveCalibration(TestRobot.tunedOnce());

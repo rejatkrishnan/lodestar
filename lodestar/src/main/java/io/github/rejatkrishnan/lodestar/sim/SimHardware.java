@@ -7,6 +7,7 @@ import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
+import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
@@ -30,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Random;
+import java.util.Set;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
@@ -39,6 +41,9 @@ public final class SimHardware implements RobotHardware {
     public final SimPods pods;
     public final SimOtos otos;
     public SimField field;
+
+    /** Everything is plugged into the Control Hub, unless you say that it is plugged into this one. */
+    public final SimHub expansionHub = new SimHub(this);
 
     /** Which drive motors are wired backward. The code has to find this out. */
     public boolean[] motorsBackward = {true, false, true, false};
@@ -61,6 +66,8 @@ public final class SimHardware implements RobotHardware {
     /** Whose encoder is plugged in where the one of each drive motor should be, or -1 for none. Then the hub stops counting there. */
     public int[] encoderCables = {0, 1, 2, 3};
     private final double[] counted = new double[4], counters = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+    private final double[] turns = new double[4]; // the powers of the wheels
+    private final boolean[] letGo = new boolean[4]; // whether a hub does not drive one of the motors at all
 
     /** How far off the cameras' measured mounts are, in inches and degrees. */
     public double mountError = 0.4, mountAngleError = 0.6;
@@ -72,9 +79,11 @@ public final class SimHardware implements RobotHardware {
     public Logs logs;
 
     private final Map<String, SimMotor> motors = new HashMap<>();
+    private final Map<String, SimServo> servos = new HashMap<>();
     private final List<SimCamera> cameras = new ArrayList<>();
     private SimPinpoint pinpoint; // of the latest OpMode
     private OtosOdometry optical; // what has read the OTOS last
+    private String eye; // the name of the Pinpoint or the OTOS
     private Supplier<Pose> wheels; // how far they have rolled since the last OpMode
     private double battery = Double.NaN, batteryReadAt, batteryInterval = BatteryModel.EVERY;
     private double lostUntil = -1;
@@ -87,7 +96,7 @@ public final class SimHardware implements RobotHardware {
     public SimHardware(SimConfig config, long seed) {
         this.sim = new MecanumSim(config);
         this.pods = new SimPods(sim, seed);
-        this.otos = new SimOtos(sim, pods, seed + 9, this::lost);
+        this.otos = new SimOtos(sim, pods, seed + 9, this::cannotSee);
         this.random = new Random(seed + 77);
         this.current = new Random(seed + 78);
         this.seed = seed;
@@ -103,8 +112,8 @@ public final class SimHardware implements RobotHardware {
     /** Moves the world forward. Call this once per loop with how long the loop took. */
     public void advance(double seconds) {
         double left = seconds - ahead;
-        for (int i = 0; i < 4; i++) sim.connected[motorNames[i]] = motorCables[i];
         while (left > 1e-9) {
+            for (int i = 0; i < 4; i++) sim.connected[motorNames[i]] = motorCables[i] && !letGo[i];
             double from = sim.seconds();
             sim.advance(Math.min(0.001, left));
             double dt = sim.seconds() - from; // the world moves in whole steps
@@ -118,6 +127,7 @@ public final class SimHardware implements RobotHardware {
             }
             sim.othersDraw(draws * sim.config.stallCurrent);
             for (SimCamera c : cameras) c.advance();
+            expansionHub.step();
             left -= dt;
         }
         ahead = -left;
@@ -134,6 +144,13 @@ public final class SimHardware implements RobotHardware {
         otos.restart();
         if (pinpoint != null) pinpoint.restart();
         else if (optical == null) Arrays.fill(counted, 0); // then it was the hub
+    }
+
+    /** The hub with these devices was without power. */
+    void sensorsStartAgain(Set<String> names) {
+        if (!names.contains(eye)) return;
+        otos.restart();
+        if (pinpoint != null) pinpoint.losePower();
     }
 
     /** Lets the OTOS see nothing for a while, for example because the robot drives over something. */
@@ -161,9 +178,17 @@ public final class SimHardware implements RobotHardware {
         return sim.seconds() < lostUntil;
     }
 
-    /** A hub that cannot read an encoder says zero. */
-    private DoubleSupplier encoder(DoubleSupplier wheel) {
-        return () -> lost() ? 0 : wheel.getAsDouble();
+    /** True while the Pinpoint or the OTOS can't be read. */
+    private boolean cannotSee() {
+        return lost() || expansionHub.has(eye) && !expansionHub.reaches();
+    }
+
+    /** How far an odometry wheel has rolled, and how fast it does, in inches. A hub that cannot read its encoder says zero. */
+    private DoubleSupplier encoder(String name, DoubleSupplier rolled, DoubleSupplier speed) {
+        if (!expansionHub.has(name)) return () -> lost() ? 0 : rolled.getAsDouble();
+        double ticks = pods.ticksPerInch; // that is how a hub counts
+        expansionHub.ofOdometry(name);
+        return expansionHub.encoder(name, () -> rolled.getAsDouble() * ticks, () -> speed.getAsDouble() * ticks, ticks);
     }
 
     /** Gives the simulated motors loads that suit the mechanisms they drive. */
@@ -191,6 +216,10 @@ public final class SimHardware implements RobotHardware {
         return motors.get(name);
     }
 
+    public SimServo simServo(String name) {
+        return servos.get(name);
+    }
+
     public List<SimCamera> cameras() {
         return cameras;
     }
@@ -201,28 +230,51 @@ public final class SimHardware implements RobotHardware {
     }
 
     @Override
-    public void beginLoop() {}
+    public void beginLoop() {
+        expansionHub.beginLoop();
+    }
+
+    @Override
+    public List<Hub> hubs() {
+        return expansionHub.inUse();
+    }
 
     @Override
     public Drivetrain drivetrain(String[] names, boolean[] reversed) {
-        double[] turns = new double[4];
+        DriveMotor[] motors = new DriveMotor[4];
+        MotorIO[] elsewhere = new MotorIO[4]; // those at the other hub
+        Arrays.fill(turns, 0);
+        for (int i = 0; i < 4; i++) {
+            int motor = i;
+            motors[i] = new DriveMotor(i, reversed[i]);
+            if (!expansionHub.has(names[i])) continue;
+            elsewhere[i] = expansionHub.motor(names[i], motors[i], () -> count(motor), () -> countsPerSecond(motor));
+            elsewhere[i].setBrake(true);
+        }
         return new Drivetrain() {
             @Override
             public void setPowers(double fl, double fr, double bl, double br) {
                 double[] powers = {fl, fr, bl, br};
                 for (int i = 0; i < 4; i++) {
-                    int wheel = motorNames[i];
-                    turns[wheel] = reversed[i] == motorsBackward[wheel] ? powers[i] : -powers[i];
+                    if (elsewhere[i] == null) motors[i].set(powers[i]);
+                    else elsewhere[i].setPower(powers[i]);
                 }
                 sim.setPowers(turns[0], turns[1], turns[2], turns[3]);
             }
 
-            /** A hub is off by a few hundredths of an amp. */
             @Override
             public double amps(int motor) {
-                int wheel = motorNames[motor];
-                double says = currentGain[motor] * sim.amps(wheel) + (turns[wheel] == 0 ? 0 : currentOffset[motor]);
-                return Math.abs(says + 0.03 * sim.config.sensorNoise * current.nextGaussian());
+                return elsewhere[motor] == null ? motors[motor].amps() : elsewhere[motor].amps();
+            }
+
+            @Override
+            public boolean listens(int motor) {
+                return elsewhere[motor] == null || elsewhere[motor].answers();
+            }
+
+            @Override
+            public double lostPowerAt(int motor) {
+                return elsewhere[motor] == null ? Double.NEGATIVE_INFINITY : elsewhere[motor].lostAt();
             }
 
             @Override
@@ -232,25 +284,71 @@ public final class SimHardware implements RobotHardware {
         };
     }
 
+    /** A drive motor, whichever hub it is plugged into. */
+    private final class DriveMotor implements SimHub.Device {
+        private final int motor;
+        private final boolean reversed;
+
+        DriveMotor(int motor, boolean reversed) {
+            this.motor = motor;
+            this.reversed = reversed;
+        }
+
+        void set(double power) {
+            int wheel = motorNames[motor];
+            turns[wheel] = reversed == motorsBackward[wheel] ? power : -power;
+            letGo[motor] = false;
+        }
+
+        @Override
+        public void give(double power) {
+            set(power);
+            sim.setPowers(turns[0], turns[1], turns[2], turns[3]);
+        }
+
+        @Override
+        public void letGo() {
+            letGo[motor] = true;
+        }
+
+        @Override
+        public void setBrake(boolean brake) {
+            sim.brakes[motorNames[motor]] = brake;
+        }
+
+        /** A hub is off by a few hundredths of an amp. */
+        @Override
+        public double amps() {
+            int wheel = motorNames[motor];
+            double says = currentGain[motor] * sim.amps(wheel) + (turns[wheel] == 0 ? 0 : currentOffset[motor]);
+            return Math.abs(says + 0.03 * sim.config.sensorNoise * current.nextGaussian());
+        }
+    }
+
     @Override
     public Odometry pinpoint(String name, OdometryPod pod, RobotCalibration c) {
-        pinpoint = new SimPinpoint(pods, c.pods, seed + 5, sim.config, pinpoint, this::lost);
+        eye = name;
+        pinpoint = new SimPinpoint(pods, c.pods, seed + 5, sim.config, pinpoint, this::cannotSee).at(expansionHub.ofOdometry(name), sim);
         return pinpoint;
     }
 
     @Override
     public Odometry otos(String name, RobotCalibration c) {
+        eye = name;
         optical = new OtosOdometry(otos, optical, c.pods, sim);
-        return optical;
+        Hub hub = expansionHub.ofOdometry(name);
+        return hub == null ? optical : optical.at(hub);
     }
 
     @Override
     public Odometry twoWheels(String forward, String strafe, OdometryPod pod, RobotCalibration c) {
-        return goOn(WheelOdometry.twoWheels(encoder(pods::forward), encoder(pods::strafe), pods::gyro, c.pods, sim));
+        return goOn(WheelOdometry.twoWheels(encoder(forward, pods::forward, () -> pods.speed(0)),
+                encoder(strafe, pods::strafe, () -> pods.speed(2)), pods::gyro, c.pods, sim));
     }
 
     @Override
     public Odometry driveEncoders(String[] names, RobotCalibration c) {
+        for (String name : names) expansionHub.ofOdometry(name);
         DriveWheelOdometry next = new DriveWheelOdometry(driveTicks(names), pods::gyro, c.pods, sim).after(movedMeanwhile());
         wheels = next::movedSince;
         return next;
@@ -262,15 +360,17 @@ public final class SimHardware implements RobotHardware {
         DoubleSupplier[] encoders = new DoubleSupplier[4];
         for (int i = 0; i < 4; i++) {
             int motor = i;
-            encoders[i] = () -> lost() && pinpoint == null && optical == null ? 0 : count(motor);
+            encoders[i] = expansionHub.has(names[i]) ? expansionHub.encoder(names[i], () -> count(motor), () -> countsPerSecond(motor), 1)
+                    : () -> lost() && pinpoint == null && optical == null ? 0 : count(motor);
         }
         return encoders;
     }
 
     @Override
     public Odometry threeWheels(String left, String right, String strafe, OdometryPod pod, RobotCalibration c) {
-        return goOn(WheelOdometry.threeWheels(encoder(pods::forward), encoder(pods::forwardRight),
-                encoder(pods::strafe), pods::gyro, c.pods, sim));
+        return goOn(WheelOdometry.threeWheels(encoder(left, pods::forward, () -> pods.speed(0)),
+                encoder(right, pods::forwardRight, () -> pods.speed(1)), encoder(strafe, pods::strafe, () -> pods.speed(2)),
+                pods::gyro, c.pods, sim));
     }
 
     /** What the hub has counted at the encoder port of a drive motor. */
@@ -284,6 +384,15 @@ public final class SimHardware implements RobotHardware {
         if (now != counters[motor] && !Double.isNaN(now - counters[motor])) counted[motor] += now - counters[motor];
         counters[motor] = now;
         return counted[motor];
+    }
+
+    /** How fast it counts there. */
+    private double countsPerSecond(int motor) {
+        int cable = encoderCables[motor];
+        if (cable < 0) return 0;
+        int wheel = motorNames[cable];
+        double turns = sim.turnsPerSecond(wheel) * pods.ticksPerTurn;
+        return motorsBackward[wheel] == encodersBackward[wheel] ? turns : -turns;
     }
 
     private Odometry goOn(WheelOdometry next) {
@@ -388,17 +497,20 @@ public final class SimHardware implements RobotHardware {
 
     @Override
     public MotorIO motor(String name) {
-        return motors.computeIfAbsent(name, n -> new SimMotor(sim.seconds()));
+        SimMotor motor = motors.computeIfAbsent(name, n -> new SimMotor(sim.seconds()));
+        return expansionHub.has(name) ? expansionHub.motor(name, motor, motor::rawTicks, motor::rawTicksPerSecond) : motor;
     }
 
     @Override
     public ServoIO servo(String name) {
-        return position -> {};
+        SimServo servo = servos.computeIfAbsent(name, n -> new SimServo());
+        return expansionHub.has(name) ? expansionHub.servo(name, servo) : servo;
     }
 
     @Override
     public CrServoIO crServo(String name) {
-        return power -> {};
+        SimServo servo = servos.computeIfAbsent(name, n -> new SimServo());
+        return expansionHub.has(name) ? expansionHub.servo(name, servo) : servo;
     }
 
     /** Reading the battery takes time on a hub, so just like there it is read only now and then. */

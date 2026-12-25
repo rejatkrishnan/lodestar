@@ -415,7 +415,7 @@ public final class WheelSolver {
     public static double load(DriveModel m, double[] powers, double volts, double vx, double vy, double w, int dead) {
         double sum = 0;
         for (int i = 0; i < 4; i++) {
-            if (i == dead) continue;
+            if (i == dead || Double.isNaN(powers[i])) continue;
             double back = m.kVx * vx + SY[i] * m.kVy * vy + SW[i] * m.kVw * w;
             // One that is still turned the other way soon makes its wheel slip. It takes no more than one that stands still.
             double stalled = powers[i] * powers[i] * volts;

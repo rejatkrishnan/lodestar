@@ -14,6 +14,7 @@ import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.sim.SimMotor;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import org.junit.Before;
@@ -493,10 +494,126 @@ public class PositionMotorTest {
             assertEquals(12, height(), 0.6);
             assertEquals(40, angle(), 2.1);
             assertEquals(-30, turret.truePosition() / DEGREE, 1.6);
-            assertNull(robot.lift.problem());
-            assertNull(robot.arm.problem());
-            assertNull(robot.turret.problem());
+            for (PositionMotor each : new PositionMotor[] {robot.lift, robot.arm, robot.turret}) {
+                assertEquals(each.name() + "'s motor got no power for a moment. Check its cable.", each.problem());
+            }
         }
+    }
+
+    /** Its hub was without power, so the lift has sunk and the arm has fallen, and nobody has counted how far. */
+    @Test
+    public void knowWhereTheyAreAfterTheirHubHadNoPower() {
+        Random random = new Random(8);
+        double[] off = new double[3];
+        int days = 24, unsure = 0;
+        for (int day = 0; day < days; day++) {
+            build();
+            plugIntoOneHub();
+            Command[] moves = {robot.lift.to(4 + 20 * random.nextDouble()), robot.arm.to(-30 + 130 * random.nextDouble()),
+                    robot.turret.to(150 - 300 * random.nextDouble())};
+            for (Command each : moves) robot.run(each);
+            loops(15 + random.nextInt(100));
+            hardware.expansionHub.losePower(0.05 + 0.6 * random.nextDouble());
+            loops(150);
+            assertEquals(robot.problems().toString(), 1, robot.problems().stream().filter(each -> each.startsWith("Expansion Hub 2 had no power")).count());
+            off[0] = Math.max(off[0], Math.abs(height() - robot.lift.position()) / TOP);
+            off[1] = Math.max(off[1], Math.abs(angle() - robot.arm.position()) / 160);
+            off[2] = Math.max(off[2], Math.abs(turret.truePosition() / DEGREE - robot.turret.position()) / 340);
+            for (Command each : moves) assertFalse(robot.scheduler().isRunning(each));
+            if (robot.lift.problem() == null) continue;
+            unsure++;
+            // As soon as the lift has been all the way down, it is sure again.
+            assertTrue(robot.lift.problem(), robot.lift.problem().matches("lift's place may be off by up to [0-9.]+, because its hub had no"
+                    + " power for a moment. Send it to 0 once, and Lodestar knows it again."));
+            assertTrue(robot.problems().contains(robot.lift.problem()));
+            finish(robot.lift.to(0));
+            loops(30);
+            assertNull(robot.lift.problem());
+            assertFalse(robot.problems().toString(), robot.problems().toString().contains("lift's place"));
+            finish(robot.lift.to(12));
+            assertEquals(12, height(), 0.3);
+        }
+        System.out.printf(Locale.US, "After a power cut a lift is off by up to %.1f%% of its range, an arm by %.1f%%, a turret by %.1f%%. %d of"
+                + " %d lifts are not sure%n", 100 * off[0], 100 * off[1], 100 * off[2], unsure, days);
+        assertTrue(off[0] < 0.05 && off[1] < 0.05 && off[2] < 0.03);
+        assertTrue(unsure > 0 && unsure < days / 2);
+    }
+
+    /** Then they still find out on their way how heavy they are. */
+    @Test
+    public void knowAboutWhereTheyAreWhenNobodyHasTunedThem() {
+        Random random = new Random(4);
+        int days = 24, unsure = 0;
+        double most = 0;
+        for (int day = 0; day < days; day++) {
+            build();
+            lift.pull = 0.02 + 0.3 * random.nextDouble();
+            lift.friction = 0.02 + 0.08 * random.nextDouble();
+            hardware.saveCalibration(RobotCalibration.untuned());
+            hardware.expansionHub.plugIn("lift");
+            connectUnweighed();
+            robot.started(false);
+            finish(robot.lift.to(8 + 16 * random.nextDouble()));
+            finish(robot.lift.to(2 + 6 * random.nextDouble()));
+            robot.run(robot.lift.to(16 + 8 * random.nextDouble()));
+            loops(15 + random.nextInt(60));
+            hardware.expansionHub.losePower(0.05 + 0.6 * random.nextDouble());
+            loops(60);
+            double off = Math.abs(height() - robot.lift.position());
+            if (robot.lift.problem() == null) most = Math.max(most, off);
+            else unsure++;
+            if (off > 0.08 * TOP) assertTrue(off + " " + robot.lift.problem(), robot.lift.problem().contains("lift's place may be off by up to"));
+        }
+        System.out.printf(Locale.US, "After a power cut an untuned lift is off by up to %.1f%% of its range. %d of %d are not sure%n",
+                100 * most / TOP, unsure, days);
+        assertTrue(most < 0.08 * TOP && unsure < days / 2);
+    }
+
+    /** Nobody has written down how much power just holds it. So it has to find that out while it lifts. */
+    @Test
+    public void liftsWhatNobodyHasWeighed() {
+        for (double pull : new double[] {0, 0.2, 0.38}) {
+            build();
+            lift.pull = pull;
+            hardware.saveCalibration(RobotCalibration.untuned());
+            connectUnweighed();
+            for (double goal : new double[] {20, 5, 14}) {
+                double took = finish(robot.lift.to(goal));
+                assertTrue(pull + ": " + took, took < 1.3);
+                for (int i = 0; i < 60; i++) {
+                    loopOnce();
+                    assertEquals("with " + pull, goal, height(), 0.6);
+                }
+            }
+        }
+    }
+
+    /** They stay where they are, or go on as they were, and their encoders count all the time. */
+    @Test
+    public void goOnAfterTheCableOfTheirHubWasOff() {
+        build();
+        plugIntoOneHub();
+        for (double seconds : new double[] {0.1, 0.4, 1.5}) {
+            robot.run(robot.lift.to(20));
+            robot.run(robot.arm.to(60));
+            robot.run(robot.turret.to(90));
+            loops(15);
+            hardware.expansionHub.loseCable(seconds);
+            loops(250);
+            assertEquals(20, height(), 0.3);
+            assertEquals(60, angle(), 1);
+            assertEquals(90, turret.truePosition() / DEGREE, 1);
+            for (PositionMotor each : new PositionMotor[] {robot.lift, robot.arm, robot.turret}) assertNull(each.problem());
+            finish(robot.lift.to(3));
+            finish(robot.arm.to(0));
+            finish(robot.turret.to(-60));
+        }
+    }
+
+    private void plugIntoOneHub() {
+        hardware.expansionHub.plugIn("lift", "arm", "turret");
+        connectTuned();
+        robot.started(false);
     }
 
     /** Then it would run away. So it turns the encoder around, and says what to change. */
@@ -718,6 +835,12 @@ public class PositionMotorTest {
     private void connectUntuned() {
         robot = new Robot();
         robot.lift.ticksPerUnit(INCH).limits(0, TOP).gravity(0.14);
+        robot.connect(hardware);
+    }
+
+    private void connectUnweighed() {
+        robot = new Robot();
+        robot.lift.ticksPerUnit(INCH).limits(0, TOP);
         robot.connect(hardware);
     }
 

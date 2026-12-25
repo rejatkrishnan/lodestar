@@ -144,7 +144,11 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
 
     /** Writes down that something happened just now. */
     void note(String verb, String what) {
-        add(new Note(rows, verb, "", what));
+        note(verb, "", what);
+    }
+
+    void note(String verb, String lane, String what) {
+        add(new Note(rows, verb, lane, what));
     }
 
     private void add(Note note) {
@@ -255,11 +259,11 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     }
 
     /**
-     * @param byDriveWheels true while the drive wheels stand in for the odometry
+     * @param odometryRead 1 while the odometry works, 2 while the drive wheels stand in for it, and 0 when nothing does
      * @param gyroError what the gyro was found to count too much, in degrees per second
      * @param waiting true before START
      */
-    void add(double seconds, boolean byDriveWheels, double gyroError, boolean waiting) {
+    void add(double seconds, int odometryRead, double gyroError, boolean waiting) {
         if (Double.isNaN(began)) began = last = seconds;
         else if (waiting && seconds - last < WHILE_WAITING) return;
         room = Math.min(BURST, room + STEADY * (seconds - last));
@@ -294,7 +298,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         data[i++] = (float) f.responsiveness();
         for (int k = 0; k < 4; k++) data[i++] = (float) power[k];
         data[i++] = (float) drive.voltageNow();
-        data[i++] = drive.odometry().readFailed() ? 0 : byDriveWheels ? 2 : 1;
+        data[i++] = odometryRead;
         data[i++] = (float) gyroError;
         data[i++] = drive.follower().deadMotor() + 1;
         data[i++] = drive.asked + 1;
@@ -370,7 +374,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     private static void write(StringBuilder b, Note n) {
         if (b.length() > 0) b.append(" | ");
         b.append(n.verb);
-        if (n.verb.equals("warning")) b.append(": ").append(simple(n.what));
+        if (n.verb.equals("warning") && n.lane.isEmpty()) b.append(": ").append(simple(n.what));
         else if (!n.what.isEmpty()) b.append(" [").append(simple(n.lane)).append("] ").append(simple(n.what));
     }
 }

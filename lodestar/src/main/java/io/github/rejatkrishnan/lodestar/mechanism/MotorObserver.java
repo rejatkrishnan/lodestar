@@ -18,6 +18,7 @@ final class MotorObserver {
     private double at;
     private WeightFinder weight; // null when the weight in the model has been measured
     private double faster; // what the model said last about how the speed changes
+    private double pushed; // the volts that went into that since the last reading
 
     /** Where it will be, and how fast, at the moment given to {@link #lookAhead}. */
     double soon, soonSpeed;
@@ -48,6 +49,16 @@ final class MotorObserver {
         weight = null;
     }
 
+    /** The share by which the weight in the model may be wrong. */
+    double weightIsOffBy() {
+        return weight == null ? 0.08 : weight.isOffBy();
+    }
+
+    /** The volts that have changed its speed since the reading before the last one. */
+    double pushed() {
+        return pushed;
+    }
+
     /** Something keeps it from moving as it should, or has just let go of it. */
     void isHeld() {
         if (weight != null) weight.isHeld();
@@ -62,11 +73,28 @@ final class MotorObserver {
         hasCounted(position);
     }
 
+    /** Nobody could read its encoder for a while. Now it is here and moves this fast. */
+    void goesOn(double time, double position, double speed) {
+        reset(time, position);
+        model.speed = soonSpeed = unseenSpeed = speed;
+    }
+
+    /** Its hub has switched the motor off, so nothing drives or brakes it until the next volts get there. */
+    void isLetGo() {
+        double nothing = 1e-9 * Math.signum(model.speed); // none at all would brake it
+        sent(at - model.delay, nothing, sent > 0 ? sentHold[(sent - 1) % HISTORY] : 0);
+    }
+
     private void hasCounted(double measured) {
         counted = measured;
         unseen = model.position;
         unseenSpeed = model.speed;
         unseenAt = at;
+    }
+
+    /** The moment for which {@link #position} and {@link #speed} are true. */
+    double time() {
+        return at;
     }
 
     double position() {
@@ -145,7 +173,9 @@ final class MotorObserver {
     void read(double time, double measured, double tick, boolean learns) {
         double dt = time - at;
         if (dt < 0) return;
+        double before = model.speed;
         move(time, weight);
+        pushed = dt > 0 ? model.kA * (model.speed - before) / dt : 0;
         double missed = measured - model.position;
         if (Math.abs(missed) > TOO_FAST / model.kV * Math.max(dt, 0.005)) { // no motor does that, so the encoder has jumped
             reset(time, measured);

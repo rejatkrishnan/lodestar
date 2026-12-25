@@ -564,6 +564,36 @@ public class FollowingTest {
         assertEquals(36, at[1], 2);
     }
 
+    /** One path leads into the next one at speed. But when no path follows, the robot must not roll on into a wall. */
+    @Test
+    public void comesBackWhenNoPathFollows() {
+        Path first = Path.from(-30, 0, 0).lineTo(10, 0).dontStop().build(), second = Path.from(10, 0, 0).lineTo(50, 0).build();
+        begin(new SimConfig(), first.start(), false);
+        robot.run(Commands.sequence(robot.drive.follow(first), robot.drive.follow(second)));
+        double slowest = 100;
+        while (hardware.sim.truePose().x < 30) {
+            robot.loop();
+            hardware.advance(0.01);
+            if (hardware.sim.truePose().x > 0) slowest = Math.min(slowest, hardware.sim.trueVelocity().vx);
+        }
+        assertTrue("it only slowed down to " + slowest, slowest > 50);
+
+        for (boolean waits : new boolean[] {false, true}) {
+            begin(new SimConfig(), first.start(), false);
+            Command go = robot.drive.follow(first);
+            robot.run(waits ? Commands.sequence(go, Commands.waitSeconds(3)) : go);
+            double farthest = -100;
+            for (int i = 0; i < 400; i++) {
+                robot.loop();
+                hardware.advance(0.01);
+                farthest = Math.max(farthest, hardware.sim.truePose().x);
+            }
+            assertTrue("it came to " + farthest, farthest < 24);
+            assertEquals(0, hardware.sim.truePose().distanceTo(first.end()), 0.5);
+            assertFalse(robot.drive.follower().gaveUp());
+        }
+    }
+
     @Test
     public void givesUpWhenBlocked() {
         SimConfig c = new SimConfig();

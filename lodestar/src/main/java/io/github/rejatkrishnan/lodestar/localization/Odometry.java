@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar.localization;
 
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.hardware.Encoder;
 
 /**
  * Tracks motion from odometry wheels. The pose it reports starts wherever it likes and never jumps;
@@ -11,6 +12,12 @@ import io.github.rejatkrishnan.lodestar.geometry.Twist;
  * wheels. Implement this interface to use a different sensor.
  */
 public interface Odometry {
+    /** Part of what the drivers hear when the robot had to guess where it went. */
+    String MAY_BE_OFF = ", so the robot may be a few inches off from now on";
+
+    /** What a sensor says after its power was gone. Give it its name. */
+    String LOST_POWER = "The %s lost its power for a moment" + MAY_BE_OFF + ". Check the %1$s's cable.";
+
     /** Reads the sensors once. Called at the start of every loop. */
     void update();
 
@@ -28,6 +35,23 @@ public interface Odometry {
      */
     default boolean restarted() {
         return false;
+    }
+
+    /**
+     * What the last {@link #update} knows about a time without readings that has just ended, if the robot may have gone a long way in that
+     * time. It says how far the robot went ahead and to the left, as it sees that itself, and how far it turned, in inches and radians.
+     * NaN stands for what the sensor does not know. The robot then works out the way by what its motors did. Null in all other loops.
+     */
+    default Twist unseen() {
+        return null;
+    }
+
+    /**
+     * How often it has stopped counting for a while, so that the robot had to find out in another way where it went. Whatever somebody
+     * measures with it in the meantime is wrong.
+     */
+    default int gaps() {
+        return 0;
     }
 
     /**
@@ -83,6 +107,14 @@ public interface Odometry {
 
     /** The raw wheel readings the auto-tuner needs, or null if this sensor has none. */
     default RawPods raw() {
+        return null;
+    }
+
+    /**
+     * The odometry wheels of a sensor that has a gyro of its own, if they can be read one by one as well: how far the wheels for ahead and
+     * for sideways have rolled, in inches, as their encoders count it. They say NaN while nobody knows. Null if it has no such wheels.
+     */
+    default Encoder[] wheels() {
         return null;
     }
 

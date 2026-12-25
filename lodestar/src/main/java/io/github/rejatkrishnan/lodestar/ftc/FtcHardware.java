@@ -6,12 +6,13 @@ import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.hardware.sparkfun.SparkFunOTOS;
 import com.qualcomm.robotcore.hardware.CRServo;
-import com.qualcomm.robotcore.hardware.DcMotorController;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.ServoController;
+import com.qualcomm.robotcore.hardware.ServoControllerEx;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.RobotLog;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
@@ -20,6 +21,10 @@ import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
+import io.github.rejatkrishnan.lodestar.hardware.Hub;
+import io.github.rejatkrishnan.lodestar.hardware.HubEncoder;
+import io.github.rejatkrishnan.lodestar.hardware.HubMotor;
+import io.github.rejatkrishnan.lodestar.hardware.HubServo;
 import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
@@ -40,13 +45,13 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Properties;
+import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
-import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
@@ -74,8 +79,7 @@ public final class FtcHardware implements RobotHardware {
     private static OtosOdometry lastOtos;
 
     private final HardwareMap map;
-    private final List<LynxModule> hubs;
-    private final Map<DcMotorController, HubRead> reads = new HashMap<>();
+    private final List<FtcHub> hubs = new ArrayList<>();
     private final VoltageSensor battery;
     private IMU imu;
     private double volts = 12, readAt = -1;
@@ -83,8 +87,7 @@ public final class FtcHardware implements RobotHardware {
 
     public FtcHardware(HardwareMap map) {
         this.map = map;
-        hubs = map.getAll(LynxModule.class);
-        for (LynxModule hub : hubs) hub.setBulkCachingMode(LynxModule.BulkCachingMode.MANUAL);
+        for (LynxModule each : map.getAll(LynxModule.class)) hubs.add(new FtcHub(each, map.getNamesOf(each), clock()));
         battery = map.voltageSensor.iterator().hasNext() ? map.voltageSensor.iterator().next() : null;
         voltage();
     }
@@ -96,8 +99,7 @@ public final class FtcHardware implements RobotHardware {
 
     @Override
     public void beginLoop() {
-        for (int i = 0; i < hubs.size(); i++) hubs.get(i).clearBulkCache();
-        for (HubRead each : reads.values()) each.beginLoop();
+        for (int i = 0; i < hubs.size(); i++) hubs.get(i).beginLoop();
     }
 
     @Override
@@ -132,41 +134,54 @@ public final class FtcHardware implements RobotHardware {
     @Override
     public MotorIO motor(String name) {
         DcMotorEx motor = find(DcMotorEx.class, "motor", name);
-        return new FtcMotor(motor, readOf(motor));
+        return new HubMotor(hubOf(motor.getController()), motor.getPortNumber(), new FtcMotor(motor));
     }
 
-    private HubRead readOf(DcMotorEx motor) {
-        return reads.computeIfAbsent(motor.getController(), c -> new HubRead(clock()));
+    /** What Lodestar knows about the hub that a motor or a servo is plugged into. */
+    private Hub hubOf(HardwareDevice controller) {
+        FtcHub hub = find(controller);
+        hub.add(controller);
+        return hub.hub;
+    }
+
+    private FtcHub find(HardwareDevice device) {
+        for (FtcHub each : hubs) if (each.has(device)) return each;
+        FtcHub unknown = new FtcHub(null, Collections.emptySet(), clock());
+        hubs.add(unknown);
+        return unknown;
+    }
+
+    @Override
+    public List<Hub> hubs() {
+        List<Hub> all = new ArrayList<>();
+        for (FtcHub each : hubs) all.add(each.hub);
+        return all;
     }
 
     @Override
     public ServoIO servo(String name) {
         Servo servo = find(Servo.class, "servo", name);
-        return new ServoIO() {
-            private double sent = Double.NaN;
-
-            @Override
-            public void setPosition(double position) {
-                if (position == sent) return;
-                servo.setPosition(position);
-                sent = position;
-            }
-        };
+        return servo(servo.getController(), servo.getPortNumber(), servo::setPosition);
     }
 
     @Override
     public CrServoIO crServo(String name) {
         CRServo servo = find(CRServo.class, "continuous servo", name);
-        return new CrServoIO() {
-            private double sent = Double.NaN;
+        return servo(servo.getController(), servo.getPortNumber(), servo::setPower);
+    }
+
+    private HubServo servo(ServoController controller, int port, DoubleConsumer servo) {
+        return new HubServo(hubOf(controller), new Hub.Output() {
+            @Override
+            public void tell(double value) {
+                servo.accept(value);
+            }
 
             @Override
-            public void setPower(double power) {
-                if (power == sent) return;
-                servo.setPower(power);
-                sent = power;
+            public boolean isOn() {
+                return !(controller instanceof ServoControllerEx) || ((ServoControllerEx) controller).isServoPwmEnabled(port);
             }
-        };
+        });
     }
 
     @Override
@@ -192,6 +207,16 @@ public final class FtcHardware implements RobotHardware {
             }
 
             @Override
+            public boolean listens(int motor) {
+                return motors[motor].answers();
+            }
+
+            @Override
+            public double lostPowerAt(int motor) {
+                return motors[motor].lostAt();
+            }
+
+            @Override
             public double voltage() {
                 return FtcHardware.this.voltage();
             }
@@ -202,14 +227,15 @@ public final class FtcHardware implements RobotHardware {
 
     @Override
     public Odometry pinpoint(String name, OdometryPod pod, RobotCalibration calibration) {
-        return new PinpointOdometry(find(GoBildaPinpointDriver.class, "goBILDA Pinpoint", name), pod,
-                calibration.pods, Clock.SYSTEM);
+        GoBildaPinpointDriver pinpoint = find(GoBildaPinpointDriver.class, "goBILDA Pinpoint", name);
+        return new PinpointOdometry(pinpoint, pod, calibration.pods, Clock.SYSTEM).at(find(pinpoint).hub);
     }
 
     @Override
     public Odometry otos(String name, RobotCalibration calibration) {
-        OtosIO sensor = new FtcOtos(find(SparkFunOTOS.class, "SparkFun OTOS", name), Clock.SYSTEM);
-        lastOtos = new OtosOdometry(sensor, lastOtos, calibration.pods, Clock.SYSTEM);
+        SparkFunOTOS otos = find(SparkFunOTOS.class, "SparkFun OTOS", name);
+        OtosIO sensor = new FtcOtos(otos, Clock.SYSTEM);
+        lastOtos = new OtosOdometry(sensor, lastOtos, calibration.pods, Clock.SYSTEM).at(find(otos).hub);
         return lastOtos;
     }
 
@@ -236,15 +262,19 @@ public final class FtcHardware implements RobotHardware {
     public Odometry driveEncoders(String[] motors, RobotCalibration calibration) {
         Pose moved = movedMeanwhile();
         DriveWheelOdometry wheels =
-                new DriveWheelOdometry(driveTicks(motors), gyroNeeded(), calibration.pods, Clock.SYSTEM).after(moved);
+                new DriveWheelOdometry(driveTicks(motors, true), gyroNeeded(), calibration.pods, Clock.SYSTEM).after(moved);
         lastWheels = wheels::movedSince;
         return wheels;
     }
 
     @Override
     public DoubleSupplier[] driveTicks(String[] motors) {
+        return driveTicks(motors, false);
+    }
+
+    private DoubleSupplier[] driveTicks(String[] motors, boolean areOdometry) {
         DoubleSupplier[] encoders = new DoubleSupplier[4];
-        for (int i = 0; i < 4; i++) encoders[i] = ticks(motors[i]);
+        for (int i = 0; i < 4; i++) encoders[i] = encoder(motors[i], 1, areOdometry);
         return encoders;
     }
 
@@ -257,19 +287,17 @@ public final class FtcHardware implements RobotHardware {
         }
     }
 
-    /** Inches rolled. */
-    private DoubleSupplier encoder(String name, OdometryPod pod) {
-        DoubleSupplier ticks = ticks(name);
-        return () -> ticks.getAsDouble() / pod.ticksPerInch;
+    /** Inches rolled by an odometry wheel. */
+    private HubEncoder encoder(String name, OdometryPod pod) {
+        return encoder(name, pod.ticksPerInch, true);
     }
 
-    /** What an encoder counts. Read through the port, so a drive motor on the same port cannot flip its sign. */
-    private DoubleSupplier ticks(String name) {
+    /** What the hub counts at the port with this name. */
+    private HubEncoder encoder(String name, double ticks, boolean isOdometry) {
         DcMotorEx motor = find(DcMotorEx.class, "motor port", name);
-        int port = motor.getPortNumber();
-        IntSupplier position = () -> motor.getController().getMotorCurrentPosition(port);
-        HubRead hub = readOf(motor);
-        return () -> hub.read(position);
+        Hub hub = hubOf(motor.getController());
+        if (isOdometry) hub.hasOdometry();
+        return new HubEncoder(hub, motor.getPortNumber(), ticks);
     }
 
     @Override

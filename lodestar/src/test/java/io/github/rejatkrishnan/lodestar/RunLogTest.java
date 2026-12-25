@@ -29,6 +29,7 @@ public class RunLogTest {
         final Flywheel wheel = add(new Flywheel("launcher"));
         final Positions gate = add(new Positions("gate").at("down", 0.6).at("up", 0.9));
         final Roller intake = add(new Roller("intake"));
+        String trouble;
 
         Robot() {
             motors("fl", "fr", "bl", "br");
@@ -41,6 +42,11 @@ public class RunLogTest {
                 @Override
                 public String status() {
                     return "on";
+                }
+
+                @Override
+                public String problem() {
+                    return trouble;
                 }
             });
             hideDashboard();
@@ -135,6 +141,22 @@ public class RunLogTest {
         int failed = 0;
         for (int i = 0; i < rows.size(); i++) if (number(i, "odometryRead") == 0) failed++;
         assertEquals(1, failed);
+    }
+
+    /** The drivers see it for as long as it is wrong, and the log has it once. */
+    @Test
+    public void saysWhatIsWrongWithAMechanism() {
+        robot.started(false);
+        for (int i = 0; i < 3; i++) {
+            loops(50);
+            assertEquals("[]", robot.problems().toString());
+            robot.trouble = "The lights are out.";
+            loops(50);
+            assertEquals("[The lights are out.]", robot.problems().toString());
+            robot.trouble = null;
+        }
+        end();
+        assertEquals(1, events().stream().filter(e -> e.contains("The lights are out.")).count());
     }
 
     @Test

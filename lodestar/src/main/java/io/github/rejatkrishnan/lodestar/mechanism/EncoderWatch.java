@@ -34,7 +34,7 @@ final class EncoderWatch {
     private double asksAt, patience = SOON; // when to ask next for the current, and how long to wait after that
     private double last = Double.MAX_VALUE; // what it said the last time
     private int turns, nothing; // how often in a row it said that the motor turns, or that it draws nothing
-    private boolean noPower;
+    private boolean noPower, hadNone;
 
     /** @param withEncoder the motor whose encoder is the one that counts */
     EncoderWatch(MotorIO withEncoder) {
@@ -74,6 +74,7 @@ final class EncoderWatch {
      */
     void see(double speed, double push, double hold, boolean hasRoom, double seconds) {
         double now = motor.ticks();
+        hadNone |= noPower;
         if (Math.abs(now - ticks) > 1.5) { // a loose cable can bring a single tick now and then
             ticks = now;
             up = down = 0;
@@ -128,6 +129,15 @@ final class EncoderWatch {
         return clear ? !noPower : turns > 1;
     }
 
+    /** Nobody could read the encoder for a while, so whatever was odd before that begins anew. */
+    void goesOn() {
+        ticks = motor.ticks();
+        up = down = 0;
+        hard.way = any.way = 0;
+        turns = nothing = 0;
+        last = Double.MAX_VALUE;
+    }
+
     /** It was pushed hard, and has not counted. */
     boolean isSilent() {
         return silent;
@@ -141,5 +151,10 @@ final class EncoderWatch {
     /** The motor's own cable is off, or was when it was pushed last. */
     boolean hasNoPower() {
         return noPower;
+    }
+
+    /** Its cable was off at some time, so it may well come off again. */
+    boolean hadNoPower() {
+        return hadNone;
     }
 }

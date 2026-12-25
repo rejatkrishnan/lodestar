@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.hardware.Encoder;
 import java.util.function.DoubleSupplier;
 import org.junit.Test;
 
@@ -19,7 +20,8 @@ public class DriveWheelOdometryTest {
     private static final class Rolling {
         final DriveWheels wheels = new DriveWheels(new boolean[] {true, false, true, false}, 0.024, 0.021, 560);
         final double[] rolled = {500, 500, 500, 500};
-        final boolean[] unplugged = new boolean[4];
+        final boolean[] unplugged = new boolean[4], silent = new boolean[4];
+        final int[] restarts = new int[4];
         final double[] ticks = new double[4];
         final DriveWheelOdometry counted;
         final Odometry odometry;
@@ -31,7 +33,17 @@ public class DriveWheelOdometryTest {
             DoubleSupplier[] encoders = new DoubleSupplier[4];
             for (int i = 0; i < 4; i++) {
                 int wheel = i;
-                encoders[i] = () -> ticks[wheel];
+                encoders[i] = new Encoder() {
+                    @Override
+                    public double getAsDouble() {
+                        return silent[wheel] ? Double.NaN : ticks[wheel];
+                    }
+
+                    @Override
+                    public int restarts() {
+                        return restarts[wheel];
+                    }
+                };
             }
             roll(0, 0, 0);
             PodCalibration pods = PodCalibration.none().with(wheels);
@@ -51,7 +63,7 @@ public class DriveWheelOdometryTest {
                 public Twist velocity() {
                     return Twist.ZERO;
                 }
-            }, encoders, () -> heading, pods, 0, 0, () -> now);
+            }, encoders, new SpareGyro(() -> heading), pods, 0, 0, () -> now);
         }
 
         /** Speeds in inches and degrees per second. */
@@ -74,6 +86,20 @@ public class DriveWheelOdometryTest {
             for (int i = 0; i < 4; i++) {
                 rolled[i] += ahead / wheels.ahead + sideways[i] * left / wheels.sideways + turning[i] * turned * wheels.turning;
                 if (!unplugged[i]) ticks[i] = Math.floor(wheels.reversed[i] ? -rolled[i] : rolled[i]);
+            }
+        }
+
+        /** The hub of these motors has no cable. It comes back when this is called without any. */
+        void silent(int... motors) {
+            for (int i = 0; i < 4; i++) silent[i] = false;
+            for (int i : motors) silent[i] = true;
+        }
+
+        /** The hub of these motors had no power for a moment. */
+        void restart(int... motors) {
+            for (int i : motors) {
+                rolled[i] = 0;
+                restarts[i]++;
             }
         }
 
@@ -109,6 +135,66 @@ public class DriveWheelOdometryTest {
             robot.drive(20, 0, 0, 2);
             assertEquals(turn + " degrees per second", 0, robot.off(), 0.3);
         }
+    }
+
+    /** The motors of one side or of one end hang on a hub that does not answer for a while. The other two stand in for them. */
+    @Test
+    public void goesOnWithTwoWheels() {
+        for (int[] motors : new int[][] {{0, 2}, {1, 3}, {0, 1}, {2, 3}, {1}}) {
+            for (boolean noPower : new boolean[] {false, true}) {
+                String which = motors[0] + " of " + motors.length + (noPower ? ", no power" : "");
+                Rolling robot = new Rolling();
+                robot.drive(40, 10, 30, 0.5);
+                robot.silent(motors);
+                robot.drive(30, -10, 60, 0.5);
+                assertFalse(which, robot.odometry.readFailed());
+                robot.drive(-10, 25, -90, 1);
+                if (noPower) robot.restart(motors);
+                robot.silent();
+                robot.drive(30, 20, 45, 1);
+                assertEquals(which, 0, robot.off(), 0.3);
+                assertEquals(which, 0, robot.headingOff(), 0.1);
+                assertNull(which, robot.odometry.problem());
+            }
+        }
+    }
+
+    /** Nobody stands in for both wheels of a diagonal, nor for all four. When the hub has only lost its cable, they have counted on. */
+    @Test
+    public void waitsWithoutAWholeDiagonal() {
+        for (int[] motors : new int[][] {{0, 3}, {1, 2}, {0, 1, 2, 3}}) {
+            Rolling robot = new Rolling();
+            robot.drive(40, 10, 30, 0.5);
+            robot.silent(motors);
+            robot.drive(30, -10, 60, 0.3);
+            assertTrue(robot.odometry.readFailed());
+            robot.silent();
+            robot.drive(30, -10, 60, 0.3);
+            assertFalse(robot.odometry.readFailed());
+            assertEquals(0, robot.off(), 0.3);
+            assertEquals(0, robot.headingOff(), 0.1);
+        }
+    }
+
+    /** After a power cut nobody knows how far they have rolled. But the gyro does know how far the robot has turned. */
+    @Test
+    public void saysWhatItDoesNotKnowAfterAPowerCut() {
+        Rolling robot = new Rolling();
+        robot.drive(40, 10, 30, 0.5);
+        Pose before = robot.counted.pose();
+        robot.silent(0, 1, 2, 3);
+        robot.drive(30, -10, 60, 0.3);
+        assertNull(robot.counted.unseen());
+        robot.restart(0, 1, 2, 3);
+        robot.silent();
+        robot.drive(0, 0, 0, LOOP);
+        Twist unseen = robot.counted.unseen();
+        assertTrue(Double.isNaN(unseen.vx) && Double.isNaN(unseen.vy));
+        assertEquals(18, Math.toDegrees(unseen.omega), 0.01);
+        assertEquals("it stays where it was", 0, robot.counted.pose().distanceTo(before), 1e-9);
+        robot.drive(20, 0, 0, 0.5);
+        assertNull(robot.counted.unseen());
+        assertEquals(10, robot.counted.pose().distanceTo(before), 0.1);
     }
 
     @Test

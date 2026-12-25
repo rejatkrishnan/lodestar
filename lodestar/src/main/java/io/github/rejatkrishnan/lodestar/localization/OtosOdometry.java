@@ -4,6 +4,7 @@ import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.OtosIO;
 
 /**
@@ -63,6 +64,9 @@ public final class OtosOdometry implements Odometry {
     // After a power cut
     private boolean startsOver, calibratedAgain;
     private int powerCuts;
+    private Hub hub; // that it is plugged into, or null
+    private double workedAt = Double.NaN; // when it could be used last
+    private boolean byHub; // the last power cut was one of the hub, which tells the drivers itself
     private double stillForward, stillStrafe, stillTurning, stillSince;
 
     /** @param before what read the same sensor in the last program, or null */
@@ -95,6 +99,13 @@ public final class OtosOdometry implements Odometry {
         update();
     }
 
+    /** Says which hub it is plugged into. */
+    public OtosOdometry at(Hub itsHub) {
+        hub = itsHub;
+        hub.hasOdometry();
+        return this;
+    }
+
     private void begin() {
         sensor.beginAt(BEGINS, BEGINS);
         x = y = BEGINS;
@@ -111,6 +122,7 @@ public final class OtosOdometry implements Odometry {
         double now = clock.seconds();
         if (!Double.isNaN(silentSince) && now < asksAt) return;
         failed = !sensor.read(reading);
+        if (hub != null) hub.heard(now);
         if (calibrating) calibrating = sensor.isCalibrating();
         if (failed) {
             if (Double.isNaN(silentSince)) silentSince = now;
@@ -125,7 +137,8 @@ public final class OtosOdometry implements Odometry {
         silentSince = Double.NaN;
         trouble = null;
         if (strange || marked && isNearZero()) {
-            if (!strange) powerCuts++;
+            byHub = !strange && hub != null && hub.tookPowerFromSensor(workedAt);
+            if (!byHub && !strange) powerCuts++;
             startOver();
             failed = true;
             return;
@@ -141,6 +154,7 @@ public final class OtosOdometry implements Odometry {
         }
         failed = startsOver || spoiled;
         if (failed) return;
+        workedAt = now;
         pose = robotAt(x, y, heading);
         // It says how fast it moves along the axes that it began with. The robot wants to know how fast it moves itself, ahead and left.
         double way = calibration.angle - heading, c = calibration.scale * Math.cos(way), s = calibration.scale * Math.sin(way);
@@ -212,10 +226,8 @@ public final class OtosOdometry implements Odometry {
     @Override
     public String problem() {
         if (trouble != null) return trouble;
-        if (powerCuts > 0) {
-            return "The OTOS lost its power for a moment, so the robot may be a few inches off from now on. Check the OTOS's cable.";
-        }
-        return startsOver ? "The OTOS answers now. It takes over once the robot has stood still for a second." : null;
+        if (powerCuts > 0) return String.format(LOST_POWER, "OTOS");
+        return startsOver && !byHub ? "The OTOS answers now. It takes over once the robot has stood still for a second." : null;
     }
 
     @Override

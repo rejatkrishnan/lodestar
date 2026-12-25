@@ -149,6 +149,14 @@ public final class SimPods {
         return counts(2, early());
     }
 
+    /** How fast the wheel at a port rolls, in inches per second as its encoder counts. */
+    double speed(int port) {
+        int wheel = cables[port];
+        if (wheel == 0) return forwardReversed ? -forwardRate : forwardRate;
+        if (wheel == 1) return forwardRightReversed ? -forwardRightRate : forwardRightRate;
+        return strafeReversed ? -strafeRate : strafeRate;
+    }
+
     /** What a port has counted, so many seconds later than at this moment. */
     private double counts(int port, double later) {
         int wheel = cables[port];

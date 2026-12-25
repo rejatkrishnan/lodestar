@@ -161,7 +161,27 @@ public final class SlowHub {
 
         @Override
         public boolean readOnTime() {
-            return onTime;
+            return onTime && real.readOnTime();
+        }
+
+        @Override
+        public double hubTicks() {
+            return real.hubTicks();
+        }
+
+        @Override
+        public boolean answers() {
+            return real.answers();
+        }
+
+        @Override
+        public int restarts() {
+            return real.restarts();
+        }
+
+        @Override
+        public double lostAt() {
+            return real.lostAt();
         }
 
         @Override

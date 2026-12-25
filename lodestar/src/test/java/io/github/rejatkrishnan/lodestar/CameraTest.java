@@ -404,6 +404,8 @@ public class CameraTest {
 
     // ---- What was measured before ------------------------------------------------------------------------
 
+    private boolean odometryFails;
+
     /** What "Lodestar 4: Calibrate Camera" does, in front of a HIVE. */
     private CameraCalibrator calibrate() {
         hardware.place(Pose.of(-52, -14, 3));
@@ -413,8 +415,21 @@ public class CameraTest {
         for (int i = 0; i < 4000 && !calibrator.isFinished(); i++) {
             step();
             calibrator.look();
+            if (i == 300 && odometryFails) hardware.restartOdometry();
         }
         return calibrator;
+    }
+
+    /** It compares what the camera sees with how far the robot has driven. */
+    @Test
+    public void theCalibrationNeedsAnOdometryThatWorks() {
+        begin(CODE, CameraMount.at(8, -0.8, 9).yawLeft(4).pitchUp(35), 81);
+        odometryFails = true;
+        CameraCalibrator calibrator = calibrate();
+        assertNull(calibrator.solve());
+        assertTrue(calibrator.problem(), calibrator.problem().startsWith("The odometry did not work all the time"));
+        odometryFails = false;
+        assertNotNull(calibrate().solve());
     }
 
     @Test

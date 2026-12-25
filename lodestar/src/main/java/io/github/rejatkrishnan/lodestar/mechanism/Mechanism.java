@@ -146,7 +146,7 @@ public abstract class Mechanism {
     public final Map<String, Double> doTune(TuningConsole console) {
         devices.readVoltageOften(true);
         try {
-            return tune(console);
+            return tune(console.watching(devices.hubs()));
         } finally {
             devices.readVoltageOften(false);
         }

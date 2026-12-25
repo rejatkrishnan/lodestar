@@ -17,6 +17,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.hardware.Csv;
+import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheels;
@@ -106,6 +107,7 @@ public final class AutoTuner {
 
     private final LodestarRobot robot;
     private final RobotHardware hardware;
+    private final List<Hub> hubs;
     private final Odometry odometry;
     private final Drivetrain wheels;
     private final MotorCheck motors;
@@ -185,6 +187,8 @@ public final class AutoTuner {
     public AutoTuner(LodestarRobot robot) {
         this.robot = robot;
         hardware = robot.hardware();
+        hubs = hardware.hubs();
+        for (Hub hub : hubs) hub.isFineNow(); // whatever has happened before
         odometry = robot.drive.odometry();
         if (odometry.raw() == null) {
             throw new IllegalStateException("This kind of odometry cannot be tuned automatically.");
@@ -252,11 +256,17 @@ public final class AutoTuner {
         if (finished) return true;
         hardware.beginLoop();
         odometry.update();
-        if (odometry.readFailed()) {
+        String fault = Hub.fault(hubs);
+        // Whatever begins to count from zero in the middle of this spoils all that has been measured.
+        if (fault == null && odometry.restarted()) fault = "The odometry had no power for a moment. Check its cable.";
+        if (fault == null && odometry.readFailed()) {
             // Nothing new to learn from. The motors go on as they were, but not for long.
             if (clock.seconds() - now < PathFollower.BLIND_AFTER) return false;
-            String its = odometry.problem();
-            fail((its != null ? its : "The odometry stopped sending readings. Check its cables.") + " Then tune again.");
+            fault = odometry.problem();
+            if (fault == null) fault = "The odometry stopped sending readings. Check its cables.";
+        }
+        if (fault != null) {
+            fail(fault.replace(Odometry.MAY_BE_OFF, "") + " Then tune again.");
             stop();
             return true;
         }

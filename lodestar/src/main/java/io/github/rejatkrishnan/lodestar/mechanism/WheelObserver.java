@@ -95,6 +95,13 @@ final class WheelObserver {
         fits();
     }
 
+    /** Nobody could read the encoder for a while. Now it is here and about this fast. What is known about its weight and its bearings is still true. */
+    void goesOn(double time, double place, double speed, double doubt) {
+        standsAt(time, place);
+        motor.speed = speed;
+        wrong[SPEED][SPEED] = doubt * doubt;
+    }
+
     /** It is here, and about as fast as the model says. The readings before have nothing to do with this one. */
     void isAt(double time, double place) {
         follow(time);

@@ -1,5 +1,7 @@
 package io.github.rejatkrishnan.lodestar.control;
 
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+
 /**
  * A robot that only exists in numbers. It gets the same commands as the real one, but nothing is ever in its way.
  *
@@ -28,6 +30,11 @@ public final class FreeRobot {
     /** Records what the motors of the real robot got at {@code time}. */
     void sent(double time, double[] powers, double volts) {
         commands.add(time, powers, volts);
+    }
+
+    /** Says that one of them was off since then. */
+    void wasOff(int motor, double since) {
+        commands.wasOff(motor, since);
     }
 
     /** Says that the odometry may be wrong from now on. So the real robot had better keep in mind what it has learned until now. */
@@ -65,6 +72,11 @@ public final class FreeRobot {
         }
         out[0] = floor * model.maxAccelX * x;
         out[1] = floor * model.maxAccelY * y;
+    }
+
+    /** The way that the real robot should have gone between two moments, going by what its motors did. */
+    public GuessedWay guess(Pose seen, double from, double to) {
+        return real.guess(seen, from, to, to);
     }
 
     /** Makes it as fast as this from now on, in inches per second. */

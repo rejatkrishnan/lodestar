@@ -39,6 +39,7 @@ somewhere else. So also look at the robot itself. In the simulator, a gray line 
 
 | Trouble | For example |
 |---|---|
+| A hub failed | It had no power for a moment, or it did not answer. The page says how often, for how long, and which cable to check |
 | It lost track of where it is | A plug of the odometry is loose, an odometry wheel jammed or counts backward, encoder cables are mixed up, somebody touched the robot while its gyro calibrated, or a wall showed that it was a few inches off |
 | It did not drive as it should | Another robot hit it, a wall was in its way, a path began somewhere else than where the robot was, the floor is slippery, a drive motor did nothing, the cables of the drive motors are mixed up, one drive wheel pushes less than the others, two of them carry too little weight, the motors react later than in Auto Tune, or the robot shakes |
 | A mechanism did not do its job | The launcher never got to its speed, the arm is blocked, an encoder does not count, or a lift shakes |

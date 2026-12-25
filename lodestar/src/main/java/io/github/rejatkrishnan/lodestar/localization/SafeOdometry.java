@@ -77,6 +77,11 @@ public final class SafeOdometry implements Odometry {
     }
 
     @Override
+    public Twist unseen() {
+        return failed ? null : sensor.unseen();
+    }
+
+    @Override
     public boolean needsSteadyGyro() {
         return sensor.needsSteadyGyro();
     }

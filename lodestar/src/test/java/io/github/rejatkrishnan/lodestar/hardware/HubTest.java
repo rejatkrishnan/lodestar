@@ -1,0 +1,409 @@
+package io.github.rejatkrishnan.lodestar.hardware;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Random;
+import org.junit.Before;
+import org.junit.Test;
+
+/** A hub whose cable or power fails, as the FTC SDK shows it. */
+public class HubTest {
+    private static final String THIN_CABLE = "Check the thin cable between it and the Control Hub";
+    private static final String NO_POWER = "Expansion Hub 2 had no power for a moment. Check its power cable and the battery.";
+
+    private double now = 100;
+    private double takes = 0.002, pause = 0.005; // seconds for each command, and between two loops
+    private double backAt = Double.MAX_VALUE; // when its power comes back by itself
+    private double answersAt = Double.MAX_VALUE; // when its answer to a command that nobody waits for comes in
+    private boolean connected = true, answers = true, arrives = true, hasEncoders = true;
+    private double[] counts = new double[4], speeds = new double[4];
+    private int reads;
+
+    private Hub hub;
+    private Thing motor, servo;
+    private HubMotor lift;
+    private HubServo claw;
+
+    /**
+     * The FTC SDK sends a command again when no answer comes, for the last time after 0.2 seconds. After 0.25 seconds it gives up. From then
+     * on it refuses all commands at once until the hub says something again. The first one that gets there is refused, too.
+     */
+    private boolean send() {
+        boolean waits = answers();
+        if (now >= backAt) connected = true;
+        if (!connected && waits) {
+            connected = backAt < now + 0.2;
+            now += connected ? 0.2 : 0.25;
+            answers = connected;
+        }
+        arrives = connected;
+        if (connected && waits) now += takes;
+        else if (connected) answersAt = Math.min(answersAt, now + takes);
+        return connected && waits;
+    }
+
+    private boolean answers() {
+        if (now >= answersAt) {
+            answers = true;
+            answersAt = Double.MAX_VALUE;
+        }
+        return answers;
+    }
+
+    private final class Link implements Hub.Link {
+        @Override
+        public String name() {
+            return "Expansion Hub 2";
+        }
+
+        @Override
+        public boolean read() {
+            reads++;
+            return send() && hasEncoders;
+        }
+
+        @Override
+        public double count(int port) {
+            return counts[port];
+        }
+
+        @Override
+        public double speed(int port) {
+            return speeds[port];
+        }
+
+        @Override
+        public boolean answers() {
+            return HubTest.this.answers();
+        }
+
+        @Override
+        public void forget() {}
+    }
+
+    /** A motor or a servo that is plugged into it. */
+    private final class Thing implements Hub.Motor {
+        double does = Double.NaN;
+        boolean brakes;
+
+        @Override
+        public void tell(double value) {
+            send();
+            if (arrives) does = value;
+        }
+
+        /** The FTC SDK says yes when it does not know. */
+        @Override
+        public boolean isOn() {
+            return !send() || !Double.isNaN(does);
+        }
+
+        @Override
+        public void setReversed(boolean reversed) {}
+
+        @Override
+        public void setBrake(boolean brake) {
+            send();
+            if (arrives) brakes = brake;
+        }
+
+        @Override
+        public boolean countsDown() {
+            return false;
+        }
+
+        @Override
+        public double amps() {
+            return send() ? 2 : 0;
+        }
+
+        @Override
+        public double topTicksPerSecond() {
+            return 2800;
+        }
+    }
+
+    @Before
+    public void build() {
+        connected = answers = hasEncoders = true;
+        backAt = answersAt = Double.MAX_VALUE;
+        pause = 0.005;
+        counts = new double[4];
+        speeds = new double[4];
+        hub = new Hub(new Link(), true, () -> now);
+        motor = new Thing();
+        servo = new Thing();
+        lift = new HubMotor(hub, 0, motor);
+        claw = new HubServo(hub, servo);
+        lift.setBrake(true);
+    }
+
+    /** The claw is on another hub. */
+    private void buildOnlyALift() {
+        build();
+        hub = new Hub(new Link(), true, () -> now);
+        lift = new HubMotor(hub, 0, motor);
+    }
+
+    /** What a program does in each loop. */
+    private void loop(double power, double position) {
+        hub.beginLoop();
+        lift.ticks();
+        lift.setPower(power);
+        claw.setPosition(position);
+        now += pause;
+    }
+
+    private void loops(double seconds, double power, double position) {
+        for (double end = now + seconds; now < end;) loop(power, position);
+    }
+
+    private void losesPower() {
+        connected = false;
+        motor.does = servo.does = Double.NaN;
+        motor.brakes = false;
+        counts = new double[4];
+        speeds = new double[4];
+    }
+
+    @Test
+    public void isReadOnceInEachLoop() {
+        HubMotor other = new HubMotor(hub, 1, new Thing());
+        counts[0] = 300;
+        counts[1] = -40;
+        hub.beginLoop();
+        assertEquals(300, lift.ticks(), 0);
+        counts[0] = 310;
+        assertEquals(-40, other.ticks(), 0);
+        assertEquals("both belong to the same moment", 300, lift.ticks(), 0);
+        assertEquals(1, reads);
+        hub.beginLoop();
+        assertEquals(310, lift.ticks(), 0);
+        assertEquals(2, reads);
+    }
+
+    @Test
+    public void knowsWhenAReadingTookTooLong() {
+        for (int i = 0; i < 20; i++) assertTrue(readsIn(i % 2 == 0 ? 0.002 : 0.0025));
+        assertFalse(readsIn(0.008));
+        assertTrue(readsIn(0.002));
+        // A hub that has become slow for good is no reason to ignore it for good.
+        for (int i = 0; i < 60; i++) readsIn(0.006);
+        assertTrue(readsIn(0.006));
+    }
+
+    private boolean readsIn(double seconds) {
+        takes = seconds;
+        hub.beginLoop();
+        double before = now;
+        assertTrue(hub.read());
+        assertEquals(before + seconds / 2, hub.readAt(), 1e-9);
+        now += 0.004;
+        return hub.onTime();
+    }
+
+    /** Whatever a motor or a servo is told while the cable is off never gets there, so it is told again. */
+    @Test
+    public void tellsEverythingAgainThatDidNotGetThere() {
+        loops(0.5, 0.5, 0.2);
+        connected = false;
+        loops(0.55, 0.8, 0.7);
+        assertEquals(0.5, motor.does, 0);
+        assertEquals(0.2, servo.does, 0);
+        assertTrue(hub.isSilent());
+        assertFalse(lift.answers());
+        double before = now;
+        loop(0.8, 0.7);
+        assertTrue("it does not wait for each command", now - before < 0.01);
+        assertEquals("Expansion Hub 2 does not answer. " + THIN_CABLE + ", and its power cable. Until then, nothing that is plugged into it"
+                + " works.", hub.problem());
+        connected = true;
+        loops(0.05, 0.8, 0.7);
+        assertEquals(0.8, motor.does, 0);
+        assertEquals(0.7, servo.does, 0);
+        assertFalse(hub.isSilent());
+        assertEquals("everything is still on", 0, hub.restarts());
+        assertEquals("Expansion Hub 2 did not answer for 0.6 seconds. " + THIN_CABLE + ".", hub.problem());
+        connected = false;
+        loops(0.3, 0.8, 0.7);
+        connected = true;
+        loops(0.05, 0.8, 0.7);
+        assertEquals("Expansion Hub 2 stopped answering 2 times, once for 0.6 seconds. " + THIN_CABLE + ".", hub.problem());
+    }
+
+    /** Then its motors are off, its servos are limp and its encoders count from zero. But nothing changes for the code. */
+    @Test
+    public void goesOnAfterItHadNoPower() {
+        for (double seconds : new double[] {0.02, 0.1, 0.2, 0.5, 2, 8}) {
+            build();
+            Arrays.fill(counts, 1500);
+            loops(0.5, 0.5, 0.2);
+            losesPower();
+            loops(seconds, 0.5, 0.2);
+            connected = true;
+            loops(0.2, 0.5, 0.2);
+            String about = seconds + " seconds: ";
+            assertEquals(about, 1, hub.restarts());
+            assertEquals(about, 0.5, motor.does, 0);
+            assertTrue(about, motor.brakes);
+            assertEquals(about, 0.2, servo.does, 0);
+            assertEquals(about, 1500, lift.ticks(), 0);
+            counts[0] = 60;
+            loop(0.5, 0.2);
+            assertEquals(about + "it counts on from where it was", 1560, lift.ticks(), 0);
+            assertEquals(about, NO_POWER, hub.problem());
+        }
+    }
+
+    /** Its encoder comes back to zero, or goes past it, and once in a while a loop takes long. That is no power cut. */
+    @Test
+    public void knowsAMotorThatTurnsBackToZero() {
+        Random random = new Random(5);
+        for (double speed : new double[] {300, 1200, 2700, 9000}) {
+            for (double start : new double[] {80, 400, 3000}) {
+                build();
+                double began = now;
+                speeds[0] = -speed;
+                while (now - began < 2 * start / speed) {
+                    counts[0] = Math.rint(start - speed * (now - began));
+                    loop(-0.4, 0.2);
+                    if (random.nextInt(20) == 0) now += 0.04;
+                }
+                assertEquals(speed + " from " + start, 0, hub.restarts());
+                assertNull(hub.problem());
+            }
+        }
+    }
+
+    /** Nobody has asked for the encoders for a second, and the robot is back where they began to count. Hubs don't do that in no time. */
+    @Test
+    public void knowsARobotThatComesBack() {
+        for (boolean comesBack : new boolean[] {true, false}) {
+            buildOnlyALift();
+            Arrays.setAll(counts, i -> i % 2 == 0 ? -1200 : 1750);
+            Arrays.fill(speeds, 900);
+            loops(0.5, 0.5, 0.2);
+            for (int i = 0; i < (comesBack ? 40 : 1); i++) {
+                now += 0.03;
+                hub.beginLoop();
+                lift.setPower(0.4 - 0.01 * i); // so it is no use to ask whether it is still on
+            }
+            counts = new double[] {-109, -43, 108, -120};
+            Arrays.fill(speeds, -900);
+            hub.read();
+            assertEquals(comesBack ? 0 : 1, hub.restarts());
+        }
+    }
+
+    /** The robot has hardly begun, so its encoder says nothing. And while the hub was silent, its only motor was told to stop. */
+    @Test
+    public void asksAMotorThatHeardNothing() {
+        for (boolean hadPower : new boolean[] {true, false}) {
+            buildOnlyALift();
+            loop(0.5, 0.2);
+            if (!hadPower) losesPower();
+            connected = false;
+            loops(1, 0, 0.2);
+            connected = true;
+            loops(0.1, 0, 0.2);
+            assertEquals(hadPower ? 0 : 1, hub.restarts());
+            assertTrue(hub.problem(), hub.problem().contains(hadPower ? "did not answer for" : "had no power"));
+        }
+    }
+
+    /**
+     * It has its power again while the FTC SDK still waits for an answer. The next command gets there and switches its motor on. So a motor
+     * that is on does not prove that the hub had power all the time.
+     */
+    @Test
+    public void isNotFooledByItsOwnCommands() {
+        for (int hundredths = 2; hundredths < 40; hundredths++) {
+            for (double power : new double[] {0, 0.5}) {
+                buildOnlyALift();
+                if (hundredths % 2 == 0) pause = 0.0005; // so quick that the FTC SDK still waits for the answer to the last command
+                counts[0] = 25;
+                loops(0.5, 0.5, 0.2);
+                losesPower();
+                backAt = now + 0.01 * hundredths;
+                loops(0.5, power, 0.2);
+                String about = hundredths + " hundredths of a second, then " + power;
+                assertEquals(about, 1, hub.restarts());
+                assertEquals(about, power, motor.does, 0);
+                assertEquals(about, 25, lift.ticks(), 0);
+            }
+        }
+    }
+
+    /** A sensor that is plugged into it may notice that sooner or later than the hub. */
+    @Test
+    public void countsEachPowerCutOnce() {
+        for (int order = 0; order < 3; order++) {
+            build();
+            hub.hasOdometry();
+            Arrays.fill(counts, 700);
+            loops(0.5, 0.5, 0.2);
+            double worked = now;
+            losesPower();
+            loops(0.1, 0.5, 0.2);
+            connected = true;
+            if (order == 0) assertTrue(hub.tookPowerFromSensor(worked));
+            loop(0.5, 0.2);
+            if (order == 1) assertTrue(hub.tookPowerFromSensor(worked));
+            loops(0.1, 0.5, 0.2);
+            if (order == 2) assertTrue(hub.tookPowerFromSensor(worked));
+            loops(0.1, 0.5, 0.2);
+            assertEquals(NO_POWER, hub.fault());
+            assertEquals(NO_POWER + " The robot may be a few inches off from now on.", hub.problem());
+            assertFalse("this time it is the sensor's own cable", hub.tookPowerFromSensor(now));
+        }
+    }
+
+    /** Before the match, people plug and unplug things. */
+    @Test
+    public void forgetsWhatHasHappenedBeforeStart() {
+        loops(0.2, 0, 0.2);
+        connected = false;
+        loops(0.6, 0, 0.2);
+        hub.isFineNow();
+        assertTrue("it still is not", hub.problem().contains("does not answer"));
+        assertEquals(hub.fault(), Hub.fault(Collections.singletonList(hub)));
+        connected = true;
+        loops(0.1, 0, 0.2);
+        assertTrue(hub.problem().contains("did not answer for"));
+        hub.isFineNow();
+        assertNull(hub.problem());
+        assertNull(Hub.fault(Collections.singletonList(hub)));
+    }
+
+    /** A Servo Hub has no encoders, so it never says anything about them. */
+    @Test
+    public void takesAServoHubAsItIs() {
+        hasEncoders = false;
+        loops(1, 0.5, 0.2);
+        assertFalse(hub.isSilent());
+        assertEquals(0.2, servo.does, 0);
+        losesPower();
+        loops(0.7, 0.5, 0.6);
+        connected = true;
+        loops(0.3, 0.5, 0.6);
+        assertEquals(0.6, servo.does, 0);
+    }
+
+    /** The team's own code may switch off a servo by the FTC SDK. The hub is all right then. */
+    @Test
+    public void leavesAServoAloneThatSomebodyElseSwitchedOff() {
+        loops(5, 0.5, 0.2);
+        servo.does = Double.NaN;
+        loops(5, 0.5, 0.2);
+        assertTrue(Double.isNaN(servo.does));
+        assertEquals(0.5, motor.does, 0);
+        assertNull(hub.problem());
+        loops(0.1, 0.5, 0.4);
+        assertEquals("now the code wants something new from it", 0.4, servo.does, 0);
+    }
+}

@@ -54,9 +54,9 @@ public final class MotorDriver {
         return Math.max(down, Math.min(up, wanted));
     }
 
-    /** The volts that push the motor when it gets this power: what is left after its own. */
+    /** The volts that push the motor when it gets this power: what is left after its own. NaN stands for a motor that is off. */
     public static double push(double power, double battery, double back) {
         double given = power * battery;
-        return given * back > 0 && Math.abs(given) < Math.abs(back) ? 0 : given - back;
+        return Double.isNaN(power) || given * back > 0 && Math.abs(given) < Math.abs(back) ? 0 : given - back;
     }
 }

@@ -346,7 +346,10 @@ public final class PathBuilder {
         return this;
     }
 
-    /** Leaves the end of the path at speed instead of stopping. Use it when another path follows. */
+    /**
+     * Leaves the end of the path at speed instead of stopping. Use it when another path follows. If none does, the robot stops as soon as
+     * it can, and comes back to the end.
+     */
     public PathBuilder dontStop() {
         stopAtEnd = false;
         return this;

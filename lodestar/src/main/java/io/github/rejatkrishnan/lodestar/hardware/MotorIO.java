@@ -14,6 +14,14 @@ public interface MotorIO {
     double ticks();
 
     /**
+     * What its hub itself has counted. That is less than {@link #ticks} if the hub was without power since the program began, because it
+     * starts at zero then.
+     */
+    default double hubTicks() {
+        return ticks();
+    }
+
+    /**
      * When {@link #ticks} was read, on the robot's clock. A hub answers a few milliseconds after the loop began, sometimes
      * more, and a fast wheel turns several ticks in that time.
      */
@@ -22,6 +30,21 @@ public interface MotorIO {
     /** False when the hub took much longer than usual to answer, so that {@link #readAt} may be some milliseconds off. */
     default boolean readOnTime() {
         return true;
+    }
+
+    /** False while its hub does not answer. Then {@link #ticks} stays as it was, and a new power gets there later. */
+    default boolean answers() {
+        return true;
+    }
+
+    /** How often its hub was without power since the program began. Nobody knows how far it has moved while that was so. */
+    default int restarts() {
+        return 0;
+    }
+
+    /** About when its hub lost its power the last time, on the robot's clock. Negative infinity if it never did. */
+    default double lostAt() {
+        return Double.NEGATIVE_INFINITY;
     }
 
     /** Encoder speed in ticks per second. */

@@ -11,7 +11,7 @@ import java.util.List;
  * <p>It sits on a REV hub, which lets go of a motor between its pulses. So less power than the turning motor makes by
  * itself does not slow it down: it coasts.
  */
-public final class SimMotor implements MotorIO {
+public final class SimMotor implements MotorIO, SimHub.Device {
     private static final double STEP = 0.0005;
 
     /** Encoder speed at full power, ticks per second. Most FTC motors are close to 2800. */
@@ -59,7 +59,7 @@ public final class SimMotor implements MotorIO {
     private int oldest, newest;
     private final double[] past = new double[100]; // positions over the last 50 ms
     private int pastSteps;
-    private boolean reversed, brakes = true;
+    private boolean reversed, brakes = true, off; // off means that its hub does not drive it at all
     private double draws, amps;
 
     /** @param now the simulator's time */
@@ -99,6 +99,7 @@ public final class SimMotor implements MotorIO {
 
     @Override
     public void setPower(double newPower) {
+        off = false;
         double p = Math.max(-1, Math.min(1, newPower)) * sign();
         if (p == asked) return;
         asked = p;
@@ -127,6 +128,33 @@ public final class SimMotor implements MotorIO {
         if (!encoderOff) counted += countsBackward ? countedAt - now : now - countedAt;
         countedAt = now;
         return counted * sign();
+    }
+
+    /** What the hub has counted, whichever way the code calls up. */
+    double rawTicks() {
+        return countsDown() ? -ticks() : ticks();
+    }
+
+    double rawTicksPerSecond() {
+        return countsDown() ? -ticksPerSecond() : ticksPerSecond();
+    }
+
+    @Override
+    public boolean countsDown() {
+        return reversed;
+    }
+
+    @Override
+    public void give(double value) {
+        setPower(value);
+    }
+
+    @Override
+    public void letGo() {
+        off = true;
+        asked = Double.NaN;
+        power = 0;
+        oldest = newest;
     }
 
     @Override
@@ -194,7 +222,7 @@ public final class SimMotor implements MotorIO {
         time += STEP;
         while (oldest < newest && time - sentAt[oldest % 64] >= delay) power = sentPower[oldest++ % 64];
         double given = power * volts / 12;
-        boolean coasts = powerOff || (given == 0 ? !brakes : given * back > 0 && Math.abs(given) < Math.abs(back));
+        boolean coasts = powerOff || off || (given == 0 ? !brakes : given * back > 0 && Math.abs(given) < Math.abs(back));
         double pushes = coasts ? 0 : given - back;
         amps = stalledAmps * Math.abs(pushes);
         first.draws += Math.max(0, power * pushes);

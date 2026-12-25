@@ -98,4 +98,9 @@ final class WeightFinder {
     double weight() {
         return weight;
     }
+
+    /** The share by which it may still be wrong. */
+    double isOffBy() {
+        return Math.max(0.1, Math.min(0.7, Math.sqrt(unsureWeight) / weight));
+    }
 }

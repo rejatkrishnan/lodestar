@@ -9,6 +9,7 @@ import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
+import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
@@ -17,8 +18,10 @@ import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
 import io.github.rejatkrishnan.lodestar.localization.HeadingCorrection;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
+import io.github.rejatkrishnan.lodestar.localization.OwnWheels;
 import io.github.rejatkrishnan.lodestar.localization.ReadyCheck;
 import io.github.rejatkrishnan.lodestar.localization.SafeOdometry;
+import io.github.rejatkrishnan.lodestar.localization.SpareGyro;
 import io.github.rejatkrishnan.lodestar.localization.StandIn;
 import io.github.rejatkrishnan.lodestar.localization.SteadyGyro;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
@@ -103,6 +106,11 @@ public abstract class LodestarRobot {
     private final List<String> warnings = new ArrayList<>();
     private final Map<String, String> said = new HashMap<>(); // each problem, and how the drivers were told
     private String saidOfCables; // the last thing that they heard about cables that are mixed up
+    private List<Hub> hubs = Collections.emptyList();
+    private final Map<Hub, String> saidOfHubs = new HashMap<>(); // the last thing that they heard about each of them
+    private final Map<Mechanism, String> saidOfMechanisms = new HashMap<>();
+    private Odometry itself; // the odometry, without anything that stands in for it
+    private double odometryWorkedAt;
     private boolean started, waiting, ready, beingPlaced;
 
     private RobotHardware hardware;
@@ -322,14 +330,18 @@ public abstract class LodestarRobot {
         placed = aroundTheMiddle(from);
         List<TagCamera> cameras = new ArrayList<>();
         for (CameraMaker c : cameraMakers) cameras.add(c.make(from, placed, map));
-        gyro = new SteadyGyro(new SafeOdometry(odometryMaker.make(from, placed), clock), placed.pods, clock);
+        itself = odometryMaker.make(from, placed);
+        Odometry sensor = OwnWheels.of(itself, from.gyro(), placed.pods, clock);
+        gyro = new SteadyGyro(new SafeOdometry(sensor, clock), placed.pods, clock);
         readyCheck = new ReadyCheck(gyro);
         heading = new HeadingCorrection(gyro, placed.headingScale);
         DriveModel model = placed.model;
-        standIn = new StandIn(heading, from.driveTicks(motorNames), from.gyro(), placed.pods, model.pivotForward, model.pivotLeft, clock);
+        SpareGyro spare = new SpareGyro(from.gyro());
+        standIn = new StandIn(heading, from.driveTicks(motorNames), spare, placed.pods, model.pivotForward, model.pivotLeft, clock);
         drive = new Drive(from.drivetrain(motorNames, placed.motorReversed),
-                standIn, checksCables ? odometryWheels : -1, from.gyro(), cameras, map, placed, tuning, clock);
+                standIn, checksCables ? odometryWheels : -1, spare, cameras, map, placed, tuning, clock);
         standIn.compareWith(drive.follower().freeRobot());
+        hubs = from.hubs();
         if (measured) {
             drive.length = length;
             drive.width = width;
@@ -346,6 +358,8 @@ public abstract class LodestarRobot {
         started = waiting = ready = beingPlaced = false;
         said.clear();
         saidOfCables = null;
+        saidOfHubs.clear();
+        saidOfMechanisms.clear();
         log = from.logs() == null ? null : new RunLog(Dashboard.opMode(), this);
         scheduler.watch(log);
         for (String problem : problems()) if (log != null) log.note("warning", problem);
@@ -379,6 +393,11 @@ public abstract class LodestarRobot {
             @Override
             public void readVoltageOften(boolean often) {
                 from.readVoltageOften(often);
+            }
+
+            @Override
+            public List<Hub> hubs() {
+                return hubs;
             }
 
             @Override
@@ -465,15 +484,21 @@ public abstract class LodestarRobot {
         partEnds();
         drive.act(load);
         partEnds();
-        if (log != null) log.add(now, standIn.isNeeded(), gyro.errorDegrees(), waiting);
+        // While the odometry calibrates its gyro, the robot stands still. That is no failure.
+        int read = itself.isCalibrating() ? 1 : standIn.readFailed() ? 0 : standIn.isNeeded() ? 2 : 1;
+        if (log != null) log.add(now, read, gyro.errorDegrees(), waiting);
         if (dashboardOn) Dashboard.afterLoop(this);
     }
 
     /** Tells the drivers once about each thing that has failed. */
     private void sayWhatIsWrong() {
+        for (int i = 0; i < hubs.size(); i++) sayWhatIsWrongWith(hubs.get(i));
         String problem = standIn.problem(), now = odometryProblem();
+        if (!itself.readFailed()) odometryWorkedAt = clock.seconds();
         if (problem == null) problem = now;
-        if (problem != null) {
+        if (hubThatStopsOdometry() != null) {
+            // Then it is not the odometry's fault, and the drivers have heard about the hub.
+        } else if (problem != null) {
             sayOnce(problem, now == null ? problem : now);
         } else if (waiting && !said.isEmpty()) {
             // Somebody has plugged it in before the match, so nothing is wrong any more.
@@ -498,10 +523,34 @@ public abstract class LodestarRobot {
             problem = "Lodestar no longer knows which way the robot faces. \"Forward\" on the stick is now the robot's own front.";
             sayOnce(problem, problem);
         }
-        for (int i = 0; started && i < mechanisms.size(); i++) {
-            problem = mechanisms.get(i).problem();
-            if (problem != null) sayOnce(problem, problem);
-        }
+        for (int i = 0; started && i < mechanisms.size(); i++) sayWhatIsWrongWith(mechanisms.get(i));
+    }
+
+    /** The drivers see what is wrong with a mechanism for as long as it is. The log has each text once. */
+    private void sayWhatIsWrongWith(Mechanism mechanism) {
+        String problem = mechanism.problem(), before = saidOfMechanisms.put(mechanism, problem);
+        if (Objects.equals(problem, before)) return;
+        if (before != null) takeBack(Collections.singletonList(before));
+        if (problem == null) return;
+        if (said.put(problem, problem) == null) warn(problem);
+        else show(problem);
+    }
+
+    /** What there is to say about a hub changes when it answers again. */
+    private void sayWhatIsWrongWith(Hub hub) {
+        if (waiting) hub.isFineNow(); // somebody has plugged it in again before the match
+        String problem = hub.problem(), before = saidOfHubs.put(hub, problem);
+        if (Objects.equals(problem, before)) return;
+        if (before != null) takeBack(Collections.singletonList(before));
+        String lane = "hub " + hub.name();
+        if (problem != null) warn(lane, problem);
+        else if (log != null) log.note("answers", lane, "again");
+    }
+
+    /** The hub that keeps the odometry from working, or null. */
+    private Hub hubThatStopsOdometry() {
+        for (int i = 0; i < hubs.size(); i++) if (hubs.get(i).stopsOdometry(odometryWorkedAt)) return hubs.get(i);
+        return null;
     }
 
     private void sayOnce(String problem, String message) {
@@ -518,14 +567,24 @@ public abstract class LodestarRobot {
     }
 
     private void warn(String message) {
+        warn("", message);
+    }
+
+    private void warn(String lane, String message) {
+        show(message);
+        if (log != null) log.note("warning", lane, message);
+    }
+
+    private void show(String message) {
         warnings.add(message);
         hardware.warn(message);
-        if (log != null) log.note("warning", message);
     }
 
     /** What is wrong with the odometry right now, in words, or null while it works. */
     public final String odometryProblem() {
         String problem = standIn.problem();
+        Hub hub = hubThatStopsOdometry();
+        if (hub != null) return drive.isBlind() || standIn.isNeeded() ? hub.problem() : null;
         if (drive.isBlind()) return problem == null ? "The odometry stopped sending readings. Check its cables." : problem;
         return problem == null || !standIn.isNeeded() ? null
                 : problem + " Until it works again, the robot goes by its drive wheels, which is less exact.";

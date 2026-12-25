@@ -1,5 +1,7 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
+import io.github.rejatkrishnan.lodestar.hardware.Hub;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -31,6 +33,26 @@ public abstract class TuningConsole {
         public Problem(String whatToCheck) {
             super(whatToCheck);
         }
+    }
+
+    /** The same console. But as soon as one of these hubs fails, tuning stops, because whatever it measures then is wrong. */
+    final TuningConsole watching(List<Hub> hubs) {
+        for (Hub hub : hubs) hub.isFineNow(); // whatever has happened before
+        TuningConsole all = this;
+        return new TuningConsole() {
+            @Override
+            public Keys loop(String... lines) {
+                Keys pressed = all.loop(lines);
+                String fault = Hub.fault(hubs);
+                if (fault != null) throw new Problem(fault + " Then tune again.");
+                return pressed;
+            }
+
+            @Override
+            public double seconds() {
+                return all.seconds();
+            }
+        };
     }
 
     /** Shows these lines, runs one loop and returns what was pressed. Throws {@link Stopped} at the end. */

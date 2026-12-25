@@ -116,11 +116,21 @@ final class MotorFinder {
         free.sent(time, powers, volts);
     }
 
+    /** Says that a motor was off since then, because its hub had no power. */
+    void wasOff(int motor, double since) {
+        free.wasOff(motor, since);
+    }
+
+    /** Nothing that has happened until now speaks against any motor. */
+    void pause() {
+        begins = true;
+        Arrays.fill(clues, 0);
+    }
+
     /** Begins anew with a robot that is this fast. */
     void reset(double vx, double vy) {
         free.goesOn(vx, vy);
-        begins = true;
-        Arrays.fill(clues, 0);
+        pause();
     }
 
     /**
@@ -219,6 +229,7 @@ final class MotorFinder {
         double low = Math.min(one, other), high = Math.max(one, other), least = Double.MAX_VALUE, way = 0;
         for (int i = told.before(arrived, SPINS_ON); i < told.count(); i++) {
             double power = told.powers(i)[motor], volts = told.volts(i), gets = Math.abs(power) * volts;
+            if (Double.isNaN(power)) return 0; // it was off
             double spins = Math.signum(power) * Math.max(0, Math.min(SPINS * gets, gets - slips));
             low = Math.min(low, spins);
             high = Math.max(high, spins);

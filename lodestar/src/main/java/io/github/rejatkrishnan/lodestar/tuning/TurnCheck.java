@@ -11,6 +11,7 @@ import java.util.Locale;
 public final class TurnCheck {
     private final LodestarRobot robot;
     private double start, startHeading;
+    private int gaps;
 
     public TurnCheck(LodestarRobot robot) {
         this.robot = robot;
@@ -21,6 +22,7 @@ public final class TurnCheck {
     public void begin() {
         start = robot.drive.odometry().pose().heading;
         startHeading = robot.pose().heading;
+        gaps = robot.drive.odometry().gaps();
     }
 
     /** Turns since then. Turning right counts down. */
@@ -38,6 +40,9 @@ public final class TurnCheck {
         double real = Math.rint(turns);
         if (Math.abs(real) < 5) {
             return "Turn it ten times in one direction first, and line it up exactly as it was at the start.";
+        }
+        if (robot.odometryProblem() != null || robot.drive.odometry().gaps() > gaps) {
+            return "The odometry did not work all the time, so this does not count. Check its cables, press B, and turn it ten times again.";
         }
         double factor = real / turns;
         if (Math.abs(factor - 1) > 0.02) {

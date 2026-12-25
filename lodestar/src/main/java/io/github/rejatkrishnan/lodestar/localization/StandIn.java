@@ -2,8 +2,10 @@ package io.github.rejatkrishnan.lodestar.localization;
 
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.FreeRobot;
+import io.github.rejatkrishnan.lodestar.control.GuessedWay;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.hardware.Encoder;
 import java.util.function.DoubleSupplier;
 
 /**
@@ -40,18 +42,22 @@ public final class StandIn implements Odometry {
     private static final double SPARES_AFTER = 0.05, SPARES_FOR = 1;
 
     private final Odometry odometry;
-    private final DoubleSupplier[] encoders;
-    private final DoubleSupplier gyro;
+    private final Encoder[] encoders;
+    private final SpareGyro gyro;
     private final Clock clock;
     private final double pivotForward, pivotLeft;
     private PodCalibration wheels; // how the drive wheels count, or null if nobody knows
     private PodCalibration pods; // where the odometry wheels are
-    private RollCheck rolls; // null as long as nobody has said how the robot should move
+    private FreeRobot free; // knows how the robot should move, or null as long as nobody has said that
+    private RollCheck rolls;
 
     private Pose pose;
     private Twist velocity = Twist.ZERO;
     private double readAt;
     private boolean failed, restarted, atWall;
+    private Twist unseen;
+    private int gaps;
+    private boolean stuck; // one of the odometry wheels, in the last loop
 
     // Where the odometry was, and where the robot was at that moment, or null as long as that is the same.
     private Pose itsPlace, place;
@@ -59,6 +65,7 @@ public final class StandIn implements Odometry {
     // While the drive wheels stand in
     private SteadyGyro drives;
     private DriveWheelOdometry count; // what they go by
+    private GuessedWay guessed; // the way of the robot since the odometry has said something last
     private Pose start; // where the robot was when they began to count
     private double silentSince, sparesUntil = Double.NEGATIVE_INFINITY;
     private boolean placed; // somebody has said where the robot is in the meantime
@@ -68,6 +75,7 @@ public final class StandIn implements Odometry {
     // How the robot has moved since the last look at the encoders, as the robot sees it
     private final double[] counted = new double[4], step = new double[4];
     private double ahead, left, turned, way, lookedAt = Double.NaN;
+    private int restarts; // how often the hubs of the encoders were without power until then
 
     // What the encoders should have counted lately, and by how much they were off, in inches for each of them
     private double should, off;
@@ -75,15 +83,15 @@ public final class StandIn implements Odometry {
 
     /**
      * @param encoders of the front left, front right, back left and back right motor, in ticks, or null if there are none
-     * @param gyro the hub's own gyro: a heading in radians, NaN when it cannot be read, or null if there is none
+     * @param gyro the hub's own
      * @param calibration what is known about the odometry and the drive wheels
      * @param pivotForward how far in front of the robot's position the point is around which it turns, in inches
      * @param pivotLeft the same to the left
      */
-    public StandIn(Odometry odometry, DoubleSupplier[] encoders, DoubleSupplier gyro, PodCalibration calibration,
+    public StandIn(Odometry odometry, DoubleSupplier[] encoders, SpareGyro gyro, PodCalibration calibration,
             double pivotForward, double pivotLeft, Clock clock) {
         this.odometry = odometry;
-        this.encoders = encoders;
+        this.encoders = Encoder.of(encoders);
         this.gyro = gyro;
         this.clock = clock;
         this.pivotForward = pivotForward;
@@ -93,6 +101,7 @@ public final class StandIn implements Odometry {
 
     /** Also notices from now on when an odometry wheel no longer rolls along with the robot. */
     public void compareWith(FreeRobot free) {
+        this.free = free;
         rolls = wheels == null ? null : new RollCheck(free, encoders, wheels, pods, clock);
     }
 
@@ -119,8 +128,9 @@ public final class StandIn implements Odometry {
 
     private void use(PodCalibration calibration) {
         pods = calibration;
+        free = null;
         rolls = null;
-        boolean known = encoders != null && gyro != null && calibration.driveWheels != null && !odometry.usesDriveWheels();
+        boolean known = encoders != null && gyro.gyro() != null && calibration.driveWheels != null && !odometry.usesDriveWheels();
         wheels = known ? PodCalibration.none().movedBy(pivotForward, pivotLeft).with(calibration.driveWheels) : null;
         pose = odometry.pose();
         velocity = odometry.velocity();
@@ -139,10 +149,13 @@ public final class StandIn implements Odometry {
         double time = clock.seconds();
         failed = odometry.readFailed();
         restarted = odometry.restarted();
+        unseen = failed ? null : odometry.unseen();
         if (!failed) {
             Pose before = pose;
+            if (drives == null && (restarted || unseen != null)) gaps++;
             velocity = drives != null ? handBack() : odometry.velocity();
             pose = from(odometry.pose());
+            if (unseen != null) lookedAt = Double.NaN;
             if (rolls != null) listen(before, time);
             readAt = time;
             if (wheels != null && (rolls == null || !rolls.isLooking())) check(before, time);
@@ -155,9 +168,11 @@ public final class StandIn implements Odometry {
     /** Looks whether the odometry wheels still roll along with the robot, and puts right what they get wrong. */
     private void listen(Pose before, double time) {
         if (!fit()) rolls.reset();
-        else if (restarted || atWall && !rolls.isNeeded()) rolls.pause();
+        else if (restarted || unseen != null || atWall && !rolls.isNeeded()) rolls.pause();
         else rolls.listen(before, pose, velocity, readAt, time, !doubted);
         doubtWheels(doubted);
+        if (rolls.isNeeded() && !stuck) gaps++;
+        stuck = rolls.isNeeded();
         if (rolls.corrects()) {
             place = pose = rolls.pose();
             itsPlace = odometry.pose();
@@ -168,15 +183,23 @@ public final class StandIn implements Odometry {
         if (rolls.isLooking()) lookedAt = Double.NaN;
     }
 
-    /** The first reading has failed. Until the next one, the robot goes on as it did. */
+    /** The first reading has failed. Until the drive wheels begin to count, the robot goes on as its motors make it. */
     private void stepIn(double time) {
-        count = new DriveWheelOdometry(encoders, gyro, wheels, clock);
+        count = new DriveWheelOdometry(encoders, gyro.gyro(), wheels, clock);
         SteadyGyro next = new SteadyGyro(new SafeOdometry(count, clock), wheels, clock);
         next.update();
         if (next.readFailed()) return;
         drives = next;
-        double dt = time - readAt;
-        start = pose.plusLocal(new Pose(velocity.vx * dt, velocity.vy * dt, velocity.omega * dt));
+        if (free == null) {
+            double dt = time - readAt;
+            guessed = new GuessedWay(pose);
+            guessed.goesTo(pose.plusLocal(new Pose(velocity.vx * dt, velocity.vy * dt, velocity.omega * dt)));
+        } else {
+            guessed = free.guess(pose, readAt, time);
+        }
+        double faces = gyro.odometrysHeading(count.raw().heading);
+        if (!Double.isNaN(faces)) guessed.hasTurned(faces - pose.heading); // a hub that does not answer has kept the robot waiting
+        start = guessed.end();
         silentSince = readAt;
         placed = rolls != null && rolls.isNeeded(); // the odometry does not know where the robot is then
         if (rolls != null) rolls.pause();
@@ -193,6 +216,7 @@ public final class StandIn implements Odometry {
         if (failed) return;
         Pose next = joined(start, Pose.ZERO, drives.pose());
         way += next.distanceTo(pose);
+        guessed.goesTo(next);
         pose = next;
         velocity = drives.velocity();
         readAt = time;
@@ -204,15 +228,21 @@ public final class StandIn implements Odometry {
         drives.update();
         Twist speed = drives.readFailed() ? odometry.velocity() : drives.velocity();
         Pose here = joined(start, Pose.ZERO, drives.pose()), its = odometry.pose();
+        guessed.goesTo(here);
+        // Odometry wheels only know how far they have rolled all in all, and the drive wheels know when.
+        if (unseen != null && !placed) here = guessed.end(unseen);
         // It may have begun from zero again without saying so.
         boolean fromZero = its.distanceTo(Pose.ZERO) < way + ROOM && here.distanceTo(from(its)) > way + ROOM;
+        boolean lostCount = restarted || unseen != null || fromZero;
+        if (lostCount) gaps++;
         // If it went on counting all the time, it knows better where the robot is. Unless a camera has corrected that by now.
-        if (restarted || placed || fromZero) {
+        if (lostCount || placed) {
             place = here;
             itsPlace = its;
         }
         drives = null;
         restarted = false;
+        unseen = null;
         lookedAt = Double.NaN;
         return speed;
     }
@@ -241,12 +271,18 @@ public final class StandIn implements Odometry {
         turned += turn;
         way += Math.hypot(stepAhead, stepLeft);
         if (way < LOOKS_AFTER && time - lookedAt < LOOKS_EVERY) return;
+        double all = 0;
+        int begun = 0;
         for (int i = 0; i < 4; i++) {
             double now = encoders[i].getAsDouble();
             step[i] = now - counted[i];
             counted[i] = now;
+            all += step[i];
+            begun += encoders[i].restarts();
         }
-        if (!Double.isNaN(lookedAt)) compare();
+        // It says nothing about them when their hub did not answer now or at the last look, or when they count from zero again.
+        if (begun == restarts && !Double.isNaN(lookedAt + all)) compare();
+        restarts = begun;
         lookedAt = time;
         ahead = left = turned = way = 0;
     }
@@ -344,6 +380,16 @@ public final class StandIn implements Odometry {
     @Override
     public boolean restarted() {
         return restarted;
+    }
+
+    @Override
+    public Twist unseen() {
+        return unseen;
+    }
+
+    @Override
+    public int gaps() {
+        return gaps;
     }
 
     @Override

@@ -44,8 +44,8 @@ public final class MecanumSim implements Drivetrain, Clock {
     private final double[] wheel = new double[4], turned = new double[4]; // radians per second, and radians so far
     private final double[] power = new double[4], drawn = new double[4]; // what each motor takes from the battery, in amps
 
-    /** Which motors are connected to the hub. */
-    final boolean[] connected = {true, true, true, true};
+    /** Which motors are connected to the hub, and which it brakes when their power is zero. */
+    final boolean[] connected = {true, true, true, true}, brakes = {true, true, true, true};
     private double sag, others; // volts lost, and amps for the robot's other motors
     private double wall = 1e9, halfLength, halfWidth;
     private final List<double[]> posts = new ArrayList<>(); // where their middles are, and how thick they are
@@ -205,7 +205,7 @@ public final class MecanumSim implements Drivetrain, Clock {
             double amps = (given - back) / resistance;
             // A REV hub lets go of the motor between pulses. Less power than the turning motor makes by itself
             // does not brake it then: it coasts. No power at all does brake it.
-            boolean coasts = given == 0 ? c.floatAtZero : c.coastsAtLowPower && amps * given < 0 && given * back > 0;
+            boolean coasts = given == 0 ? c.floatAtZero || !brakes[i] : c.coastsAtLowPower && amps * given < 0 && given * back > 0;
             if (coasts || !connected[i]) amps = 0;
             current += drawn[i] = power[i] * amps;
             double drive = amps * torquePerAmp * c.motorStrength[i];

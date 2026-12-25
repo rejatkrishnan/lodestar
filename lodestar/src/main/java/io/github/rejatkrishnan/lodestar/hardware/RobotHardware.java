@@ -33,7 +33,8 @@ public interface RobotHardware extends Devices {
     }
 
     /**
-     * What the encoders of the drive motors count, in ticks. They all say 0 when they cannot be read. Null if this hardware cannot tell.
+     * What the encoders of the drive motors count, in ticks. They all say 0 or NaN when they cannot be read. Null if this hardware cannot
+     * tell. If they are {@link Encoder}s, they also say when they begin to count from zero again.
      *
      * @param motors front left, front right, back left, back right
      */

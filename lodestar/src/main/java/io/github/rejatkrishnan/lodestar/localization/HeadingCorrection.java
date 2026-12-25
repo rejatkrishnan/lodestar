@@ -36,6 +36,12 @@ public final class HeadingCorrection implements Odometry {
     }
 
     @Override
+    public Twist unseen() {
+        Twist unseen = sensor.unseen();
+        return unseen == null ? null : scaled(unseen);
+    }
+
+    @Override
     public String problem() {
         return sensor.problem();
     }

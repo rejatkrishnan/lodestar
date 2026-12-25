@@ -78,6 +78,12 @@ final class RunCheck {
     /** During one loop of so many seconds the robot loses its way. */
     private static final double VERY_SLOW = 0.15;
 
+    /** So many seconds before the robot says something about a hub, that hub did not answer. */
+    private static final double HUB_SILENT = 0.4;
+
+    /** What the robot says about a hub as long as that does not answer. */
+    private static final String NO_ANSWER = " does not answer.";
+
     /** REV says that a hub may shut down soon when the battery is this low while the robot works. */
     private static final double WEAK = 9, EMPTY = 12;
 
@@ -108,6 +114,9 @@ final class RunCheck {
 
     /** Where something that the robot touched held it off its path. */
     private final List<int[]> touches = new ArrayList<>();
+
+    /** Where one of the hubs did not answer, or was without power. */
+    private final List<int[]> outages = new ArrayList<>();
 
     /** Where the robot tried out what its cables do, because it did not drive the way it should. */
     private final List<int[]> tests = new ArrayList<>();
@@ -141,6 +150,7 @@ final class RunCheck {
 
     /** Everything worth telling, the most serious first. */
     List<Finding> findings() {
+        hubs();
         cables();
         odometry();
         gyro();
@@ -189,6 +199,35 @@ final class RunCheck {
         return false;
     }
 
+    /** What the robot has said about its hubs. Whatever else goes wrong at such a moment has the same reason. */
+    private void hubs() {
+        Map<String, String> said = new LinkedHashMap<>();
+        Map<String, List<int[]>> places = new HashMap<>();
+        for (RunTable.Event e : table.events) {
+            if (!e.lane.startsWith("hub ")) continue;
+            List<int[]> its = places.computeIfAbsent(e.lane, lane -> new ArrayList<>());
+            int row = Math.min(e.row, last), from = row;
+            if (e.verb.equals("answers")) { // it was all right again before START
+                said.remove(e.lane);
+                its.clear();
+                continue;
+            }
+            // It takes a moment until the robot is sure. And while it waits for an answer, it does nothing else.
+            while (from > 0 && time[row] - time[from] < HUB_SILENT) from--;
+            boolean goesOn = said.containsKey(e.lane) && said.get(e.lane).contains(NO_ANSWER);
+            if (goesOn) its.get(its.size() - 1)[1] = row;
+            else its.add(new int[] {from, row});
+            if (e.what.contains(NO_ANSWER)) its.get(its.size() - 1)[1] = last;
+            said.put(e.lane, e.what);
+        }
+        for (Map.Entry<String, String> each : said.entrySet()) {
+            String[] text = each.getValue().split("\\. ", 2);
+            add(Kind.BAD, places.get(each.getKey()), text[0], text.length < 2 ? "" : text[1]);
+            outages.addAll(places.get(each.getKey()));
+        }
+        silences.addAll(outages);
+    }
+
     // ---- Knowing where it is -----------------------------------------------------------------------------
 
     private static final String ONLY_STICKS = "the robot only follows the sticks";
@@ -216,7 +255,7 @@ final class RunCheck {
         double longest = 0, alone = 0, blind = 0; // seconds: with nothing to go by in this one, and in the worst one
         for (int i = start; i <= last; i++) {
             if (read[i] != 1) {
-                failed++;
+                if (!isNear(outages, i, i, 0.5)) failed++;
                 if (from < 0) from = i;
                 if (read[i] == 0 && i > start) alone += time[i] - time[i - 1];
                 if (i < last) continue;
@@ -224,11 +263,13 @@ final class RunCheck {
             if (from < 0) continue;
             double seconds = time[i] - time[from];
             if (seconds > SILENT) {
-                missing.add(new int[] {from, i});
                 // The drive wheels know nearly as well where it is. When the odometry is back, it may find out that it is somewhere else.
                 silences.add(new int[] {alone > SILENT ? from : i, i});
-                longest = Math.max(longest, seconds);
-                blind = Math.max(blind, alone);
+                if (!isNear(outages, from, i, 0.5)) {
+                    missing.add(new int[] {from, i});
+                    longest = Math.max(longest, seconds);
+                    blind = Math.max(blind, alone);
+                }
             }
             from = -1;
             alone = 0;
@@ -958,7 +999,7 @@ final class RunCheck {
     /** Checks one time that a mechanism had to go somewhere and stay there. */
     private void arrives(RunTable.Part p, int from, int to, double range) {
         double goal = p.goal[from];
-        if (goal == 0 && p.power[to] == 0) return; // switched off
+        if (goal == 0 && p.power[to] == 0 || isNear(outages, from, to, 0)) return; // switched off, or its hub may be to blame
         int closest = from, moved = from;
         boolean wheel = p.kind.equals("wheel");
         for (int i = from; i <= to; i++) {
@@ -1012,7 +1053,7 @@ final class RunCheck {
     private void warnings() {
         for (RunTable.Event e : table.events) {
             if (!e.verb.equals("warning")) continue;
-            if (aboutOdometry.contains(e) || aboutMotors.contains(e)) continue; // that is told
+            if (aboutOdometry.contains(e) || aboutMotors.contains(e) || e.lane.startsWith("hub ")) continue; // that is told
             int row = Math.min(e.row, last), point = e.what.indexOf(". ");
             String first = point < 0 ? e.what : e.what.substring(0, point);
             if (first.endsWith(".")) first = first.substring(0, first.length() - 1);
@@ -1047,11 +1088,12 @@ final class RunCheck {
         int longest = start + 1, many = 0;
         for (int i = start + 1; i <= last; i++) {
             took[i - start - 1] = time[i] - time[i - 1];
+            if (isNear(outages, i, i, 0)) continue; // it waited for a hub
             if (time[i] - time[i - 1] > SLOW_LOOP) many++;
             if (time[i] - time[i - 1] > time[longest] - time[longest - 1]) longest = i;
         }
         Arrays.sort(took);
-        double usual = took[n / 2], worst = took[n - 1];
+        double usual = took[n / 2], worst = time[longest] - time[longest - 1];
         if (usual > SLOW_LOOPS) {
             add(Kind.LOOK, start, last, say("Only %.0f loops a second", 1 / usual), "A robot is more exact with 50 or more. "
                     + blame(start + 1, last));

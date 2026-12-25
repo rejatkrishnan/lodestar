@@ -15,6 +15,7 @@ import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.dashboard.LastRun;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
@@ -23,6 +24,7 @@ import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.function.DoubleSupplier;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -39,6 +41,7 @@ public class PowerCutTest {
     private Pinpoint pinpoint;
     private LodestarRobot robot;
     private PinpointOdometry odometry;
+    private boolean onExpansionHub, hubsGyroWorks = true;
 
     /** Answers like the real one, going by the wheels of the simulated robot. */
     private final class Pinpoint {
@@ -49,6 +52,7 @@ public class PowerCutTest {
         private double xTicks, yTicks, xStart, yStart;
         private int commands;
         private boolean xUnplugged, yUnplugged, seesNothing; // the last one says that it cannot see its wheels, but they do count
+        private boolean turnsCounts; // whether its counts of a reversed wheel go the other way, which nobody knows about a real one
 
         void cutPower(double seconds) {
             cutUntil = hardware.sim.seconds() + seconds;
@@ -109,7 +113,7 @@ public class PowerCutTest {
 
         byte[] read(int register, int bytes) {
             ByteBuffer b = ByteBuffer.allocate(Math.max(40, bytes)).order(ByteOrder.LITTLE_ENDIAN);
-            if (hardware.sim.seconds() >= cutUntil) {
+            if (itsHubAnswers() && hardware.sim.seconds() >= cutUntil) {
                 if (register == 2) b.putInt(3);
                 if (register == 15) b.putFloat((float) offsetX);
                 if (register == 16) b.putFloat((float) offsetY);
@@ -117,7 +121,7 @@ public class PowerCutTest {
                     count();
                     int missing = (xUnplugged || seesNothing ? 4 : 0) + (yUnplugged || seesNothing ? 8 : 0);
                     b.putInt(hardware.sim.seconds() < readyAt ? 2 : missing > 0 ? missing : 1).putInt(700);
-                    b.putInt((int) xTicks).putInt((int) yTicks);
+                    b.putInt((int) xTicks * (turnsCounts && xReversed ? -1 : 1)).putInt((int) yTicks * (turnsCounts && yReversed ? -1 : 1));
                     b.putFloat((float) x).putFloat((float) y).putFloat((float) heading);
                     b.putFloat((float) speedX).putFloat((float) speedY).putFloat((float) speedTurn);
                 }
@@ -127,8 +131,13 @@ public class PowerCutTest {
             return out;
         }
 
+        /** Asking a hub that does not answer takes time. */
+        private boolean itsHubAnswers() {
+            return !onExpansionHub || hardware.expansionHub.read();
+        }
+
         void write(int register, byte[] bytes) {
-            if (hardware.sim.seconds() < cutUntil) return;
+            if (!itsHubAnswers() || hardware.sim.seconds() < cutUntil) return;
             ByteBuffer b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
             if (register == 14) ticksPerMm = b.getFloat();
             if (register == 15) offsetX = b.getFloat();
@@ -174,6 +183,7 @@ public class PowerCutTest {
         PodCalibration pods = new PodCalibration(3.2, 0, -4.1, true, false, true).with(standIn ? tuned.pods.driveWheels : null);
         hardware.saveCalibration(tuned.withDrive(tuned.motorReversed, pods, tuned.model));
         hardware.logs = new MemoryLogs(1);
+        if (onExpansionHub) hardware.expansionHub.plugIn("lift");
         before.run();
         connect();
         robot.drive.setPose(Pose.ZERO);
@@ -183,11 +193,19 @@ public class PowerCutTest {
         robot = new LodestarRobot() {
             {
                 motors("fl", "fr", "bl", "br");
-                odometry("Pinpoint", (h, c) -> odometry = new PinpointOdometry(pinpoint.driver(), POD, c.pods, h.clock()));
+                odometry("Pinpoint", (h, c) -> {
+                    odometry = new PinpointOdometry(pinpoint.driver(), POD, c.pods, h.clock());
+                    h.motor("lift");
+                    return onExpansionHub ? odometry.at(h.hubs().get(0)) : odometry;
+                });
                 hideDashboard();
             }
         };
-        robot.connect(hardware);
+        robot.connect((RobotHardware) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {RobotHardware.class}, (proxy, method, a) -> {
+                    if (method.getName().equals("gyro") && !hubsGyroWorks) return (DoubleSupplier) () -> Double.NaN;
+                    return method.invoke(hardware, a);
+                }));
     }
 
     private void loop() {
@@ -236,6 +254,74 @@ public class PowerCutTest {
                 assertTrue(odometry.problem(), odometry.problem().contains("lost its power"));
                 isRight(5, 1);
             }
+        }
+    }
+
+    /** Its wheels count again as soon as it answers, and the Control Hub has a gyro, too. So the robot need not wait for the Pinpoint's. */
+    @Test
+    public void goesOnByItsWheelsAfterAPowerCut() {
+        for (boolean turnsCounts : new boolean[] {false, true}) {
+            for (double seconds : new double[] {0.003, 0.02, 0.4}) { // the first one is over before anybody asks the Pinpoint again
+                for (int loops = 50; loops < 120; loops += 30) {
+                    String when = (turnsCounts ? "counts turned, " : "") + seconds + " s after " + loops + " loops: ";
+                    begin();
+                    pinpoint.turnsCounts = turnsCounts;
+                    Command go = robot.drive.follow(OUT);
+                    robot.run(go);
+                    for (int i = 0; i < loops; i++) loop();
+                    pinpoint.cutPower(seconds);
+                    double cutAt = hardware.sim.seconds();
+                    hardware.advance(0.005);
+                    while (robot.scheduler().isRunning(go)) {
+                        loop();
+                        double since = hardware.sim.seconds() - cutAt;
+                        if (since > seconds + 0.32) assertFalse(when + "still blind after " + since + " s", robot.drive.isBlind());
+                        assertTrue(when + "it took too long", since < 3);
+                    }
+                    assertFalse(when + "it gave up", robot.drive.follower().gaveUp());
+                    isRight(1, 0.5);
+                }
+            }
+        }
+    }
+
+    /** Without another gyro, the robot stops until the Pinpoint's has calibrated, and then drives on. */
+    @Test
+    public void stopsForAMomentWhenTheHubHasNoGyro() {
+        hubsGyroWorks = false;
+        begin();
+        Command go = robot.drive.follow(OUT);
+        robot.run(go);
+        for (int i = 0; i < 80; i++) loop();
+        pinpoint.cutPower(0.1);
+        double cutAt = hardware.sim.seconds(), slowest = 99;
+        while (robot.scheduler().isRunning(go)) {
+            loop();
+            slowest = Math.min(slowest, hardware.sim.trueVelocity().speed());
+            assertTrue("it took too long", hardware.sim.seconds() < cutAt + 3.5);
+        }
+        assertEquals(0, slowest, 0.5);
+        assertFalse("it gave up", robot.drive.follower().gaveUp());
+        isRight(5, 8); // nothing has seen how far it turned
+    }
+
+    /** One message is enough, and it has to be the one that says which cable to check. */
+    @Test
+    public void leavesItToItsHubToSayWhatHappened() {
+        onExpansionHub = true;
+        for (boolean standIn : new boolean[] {false, true}) {
+            begin(standIn, () -> {});
+            Command go = robot.drive.follow(OUT);
+            robot.run(go);
+            for (int i = 0; i < 80; i++) loop();
+            pinpoint.cutPower(0.1);
+            hardware.expansionHub.losePower(0.1);
+            while (robot.scheduler().isRunning(go)) loop();
+            for (int i = 0; i < 100; i++) loop();
+            says("Expansion Hub 2 had no power for a moment. Check its power cable and the battery. The robot may be a few inches off from now on.");
+            assertNull(odometry.problem());
+            assertNull(robot.odometryProblem());
+            isRight(1.5, 0.5);
         }
     }
 

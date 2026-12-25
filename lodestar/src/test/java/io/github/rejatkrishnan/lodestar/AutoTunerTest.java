@@ -67,6 +67,37 @@ public class AutoTunerTest {
         }
     }
 
+    /** A loose cable in the middle of it. What it measures then is wrong, so it stops at once and says what to check. */
+    @Test
+    public void stopsWhenSomethingFails() {
+        Random random = new Random(3);
+        for (int day = 0; day < 15; day++) {
+            boolean threeWheels = day % 3 == 1, ownCable = day % 3 == 2;
+            SimHardware h = new SimHardware(new SimConfig(), day);
+            if (threeWheels) h.expansionHub.plugIn("left", "right", "strafe");
+            else if (!ownCable) h.expansionHub.plugIn("pinpoint");
+            TestRobot robot = new TestRobot(threeWheels, false);
+            robot.connect(h);
+            AutoTuner tuner = new AutoTuner(robot);
+            double at = 3 + 25 * random.nextDouble();
+            boolean failed = false;
+            while (!tuner.step()) {
+                if (!failed && h.sim.seconds() > at) {
+                    failed = true;
+                    if (ownCable) h.loseOdometry(0.5);
+                    else h.expansionHub.losePower(0.02 + random.nextDouble());
+                }
+                h.advance(0.010);
+            }
+            String said = tuner.problem();
+            assertTrue("after " + at + " s: " + said, said.startsWith(ownCable ? "The odometry stopped sending readings." : "Expansion Hub 2 "));
+            assertTrue(said, said.contains(ownCable ? "Check its cables." : "its power cable") && said.endsWith(" Then tune again."));
+            assertNull(tuner.result());
+            for (int i = 0; i < 100; i++) h.advance(0.010);
+            assertEquals("it has let go of the wheels", 0, h.sim.trueVelocity().speed(), 0.1);
+        }
+    }
+
     @Test
     public void saysSoWhenTheRobotCannotMove() {
         SimConfig stuck = new SimConfig();

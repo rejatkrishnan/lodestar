@@ -226,7 +226,7 @@ public final class WiringCheck {
         heading += turned;
         paused = v == null || !drives;
         boolean hit = takeIn(v == null ? its : v, its.omega, seconds) && !testing;
-        if (paused || hit || odometry.restarted() || !(seconds < BREAK)) {
+        if (paused || hit || odometry.restarted() || odometry.unseen() != null || !(seconds < BREAK)) {
             interrupt(time);
             beginHere(time);
             return null;
@@ -251,10 +251,11 @@ public final class WiringCheck {
         return Math.hypot(speed[0] - ahead, speed[1] - left) > HIT + HIT_HARDER * model.maxAccelX * seconds;
     }
 
-    /** Nobody sees any more what the robot does. If it was trying its wheels, it goes on with that later. */
+    /** For a while, nobody sees what the robot does, or its wheels don't hear it. If it was trying them, it goes on with that later. */
     public void pause() {
         paused = true;
         interrupt(last);
+        last = Double.NEGATIVE_INFINITY; // whatever comes next has nothing to do with what was before
     }
 
     /** Begins the last push again later. */

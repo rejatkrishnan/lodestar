@@ -41,6 +41,7 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | When the ... wheel turned, the encoder of the ... motor counted | Swap the encoder cables of those two motors. |
 | The robot did not drive ahead, or did not slide to its left | Two motors have each other's names, or two mecanum wheels are swapped. Seen from above, the rollers have to form an X. |
 | The measurements do not fit together, or do not add up | A wheel or an odometry wheel slips on its shaft, or the battery is low. |
+| ... lost its power for a moment, had no power for a moment, or does not answer. Then tune again | A cable came loose while the robot tuned itself, so its numbers would have been wrong. The message says which cable to check. **Lodestar 5: Tune Mechanisms** stops for that, too. |
 | The robot strayed ... inches from its test path | Something is loose, or the battery is low. |
 | ... because the Control Hub stopped for ... seconds | The hub was busy. Restart the robot, and close other pages on its Wi-Fi. |
 
@@ -60,6 +61,9 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | stops, and the Driver Station says that the encoders of the drive motors do not count the way their motors push | Their encoder cables are mixed up. Each belongs in the encoder port with the same number as its motor. Then run Auto Tune. |
 | drives toward its own front when you push the stick forward, and the Driver Station says that Lodestar no longer knows which way it faces | The odometry and the Control Hub's gyro have both failed. Check the cables, and restart the robot. |
 | does not start a path, and the Driver Station says that the Control Hub's gyro stopped answering | Static electricity from the field tiles can do that. Press INIT again. If that does not help, restart the robot. |
+| drives on, but the Driver Station says that an Expansion Hub had no power, or did not answer | One of its two cables is loose. The thick one brings its power, and the thin one its orders from the Control Hub. Push them in at both ends, and hold the plugs with a zip tie. A weak battery can also make a hub start again. [What happens then](mechanisms.md#when-a-hub-fails) |
+| does nothing with some of its motors and servos, and the Driver Station says that an Expansion Hub does not answer | The same two cables. Everything on this hub works again as soon as it answers. |
+| stops for a moment, and the Driver Station says that the Control Hub did not answer | Something metal may touch the hub, or static electricity from the field tiles has disturbed it. If it goes on, switch the robot off and on again. |
 | drives on, but the Driver Station says that the left or the right odometry wheel did not roll | That wheel jammed, left the floor, or its cable came off. With three wheels Lodestar can go on without it. Check it before the next match. |
 | drives on, but the Driver Station says that the encoder of a drive motor has stopped counting | Its thin cable came off. Lodestar goes on with the other three. Push it back in before the next match. |
 | drives on, but the Driver Station says that a drive motor does nothing | The motor's power cable, the thick one, has come off, its wheel or a gear is loose on its shaft, or it has burned out. Lodestar drives with the other three, which takes about a third longer. Check it before the next match, and secure the plug with a zip tie or tape. |
@@ -91,7 +95,8 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | NOT SET UP | Run **Lodestar 5: Tune Mechanisms**. It will not move until then. |
 | The encoder did not count | The encoder cable must be in the port of the first motor you list. |
 | lift's encoder does not count | Check its thin cable at both ends. Until then the lift goes by what it knows about its motor. [What that means](mechanisms.md#when-a-cable-comes-off) |
-| lift's motor gets no power | Check its power cable, the thick one, at both ends. |
+| lift's motor gets no power, or got no power for a moment | Check its power cable, the thick one, at both ends. |
+| lift's place may be off by up to 2.5, because its hub had no power for a moment | Nobody has counted how far it moved in that time. Do what the message says, mostly send it to 0 once, and the message is gone. Then check [the cables of that hub](mechanisms.md#when-a-hub-fails). |
 | lift's encoder counts down when its motor pushes up | Lodestar has turned it around, so the lift works. Do what the message says, and the sentence is gone. |
 | lift seems to be at 17.8, but this program begins with it at 0.0 | It is still up from the last run. Put it where it starts, then press INIT again. |
 | lift moves a little and gives up | Something blocks it. When nothing does, its motor is too weak for what it carries. |

@@ -3,6 +3,38 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.19.0, December 25, 2026
+
+- **A hub that loses its power or its cable for a moment no longer ruins your match.** A hit loosens one of the two cables of an Expansion
+  Hub, and everything that is plugged into it stops. If it was the power, the hub then counts from zero again. Until now, a lift that was
+  up then thought that it was down and drove into its upper end, a claw stayed limp, and odometry wheels on that hub sent the robot into a
+  wall. Now Lodestar notices it, works out where the robot and its mechanisms are by then, tells every motor and servo again what they
+  should do, and goes on. The Driver Station says which cable to check.
+  [What happens to each part of the robot](docs/mechanisms.md#when-a-hub-fails)
+- **You don't have to do anything for this,** and you don't have to tune again. But you can make it rare: plug the drive motors and the
+  odometry into the Control Hub.
+- **When a lift, an arm or a turret isn't sure where it is,** it comes close to its ends slowly, and the Driver Station says how far off it
+  may be. Send it to 0 once, and it knows its place again.
+- **A Pinpoint that loses its power for a moment** no longer needs the encoder cables of the drive motors to go on. The robot goes by the
+  Pinpoint's own wheels and the Control Hub's gyro, until the Pinpoint's gyro has calibrated again. And until now, nobody noticed when the
+  power was back within a hundredth of a second, so the robot never found the end of its path. That is fixed.
+- **Heavy lifts and arms work without tuning,** even if nobody has written down how heavy they are. Until now, they came late or never when
+  it took more than 2 volts to hold them. Now 6 volts are fine, too.
+- **`dontStop()` no longer ends at a wall.** If no other path followed, for example because an action came next, the robot rolled on at full
+  speed. Now it stops, and comes back to the end of its path.
+- **Auto Tune, Tune Mechanisms, Calibrate Camera and the ten-turn check** stop when a cable comes loose in the middle of them, and say which
+  one. Before, some of them could end with wrong numbers.
+- **Robots without odometry wheels** no longer take a hard stop for mixed-up encoder cables. That made 2 of 240 simulated robots stop in the
+  middle of a program.
+- **The [page after a run](docs/runs.md)** names the hub that failed, and leaves out what only came of it.
+- **If you have written a mechanism of your own,** the Driver Station now shows what its `problem()` returns for as long as you return it.
+- **Tested in simulation:** in 240 random programs, the hub of all mechanisms lost its power once, for up to 5 seconds. With the version
+  before, nearly nine of ten moves after that ended in the wrong place. Now nearly nine of ten end in the right one. In 240 other programs
+  it was the hub of two odometry wheels. Half of the robots ended within 0.5 inches of their place, instead of 14 inches away. This version
+  changes how every motor and servo gets its orders. So a whole robot has also driven with FIRST's own hub software, on make-believe hubs
+  that failed in 36 different ways. It finished every program, 0.1 to 2.2 inches off. Nobody has tried it on a real hub yet.
+- Everything else drives as before.
+
 ## 0.18.0, December 25, 2026
 
 - **Mixed-up motor cables no longer send the robot away.** Somebody changes a drive motor between two matches, and afterwards two of them

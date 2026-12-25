@@ -17,6 +17,18 @@ final class MotorModel {
     /** Where it is now, and how fast it moves. */
     double position, speed;
 
+    MotorModel copy() {
+        MotorModel same = new MotorModel();
+        same.kS = kS;
+        same.kV = kV;
+        same.kA = kA;
+        same.loss = loss;
+        same.delay = delay;
+        same.position = position;
+        same.speed = speed;
+        return same;
+    }
+
     /**
      * Goes on for so many seconds with the same volts at the motor.
      *
@@ -26,6 +38,20 @@ final class MotorModel {
     void move(double given, double hold, double seconds) {
         double left = seconds;
         for (int i = 0; i < 4 && left > 1e-9; i++) left = coasts(given, hold) ? coast(given, hold, left) : push(given, hold, left);
+    }
+
+    /** Goes on for so many seconds without any power, as after its hub has lost its own. Nothing but friction and gravity slows it down then. */
+    void roll(double hold, double seconds) {
+        double left = seconds;
+        for (int i = 0; i < 2 && left > 1e-9; i++) {
+            if (speed == 0 && Math.abs(hold) <= kS) return;
+            double way = Math.signum(speed != 0 ? speed : -hold), faster = -(hold + kS * way) / kA;
+            boolean stops = faster * way < 0 && speed / -faster < left;
+            double time = stops ? speed / -faster : left;
+            position += (speed + faster * time / 2) * time;
+            speed = stops ? 0 : speed + faster * time;
+            left -= time;
+        }
     }
 
     /** With less power than the motor makes by itself, a hub lets it coast. Only friction and gravity change its speed then. */

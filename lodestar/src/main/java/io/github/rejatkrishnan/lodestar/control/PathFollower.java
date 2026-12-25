@@ -121,9 +121,19 @@ public final class PathFollower {
     /** The robot stops after this many seconds without a reading, and then it gives up what it was doing. */
     public static final double BLIND_AFTER = 0.25, GIVES_UP_AFTER = 2;
 
+    /**
+     * At the end of a path that does not stop, the robot rolls on in the same direction for so many seconds at most. Usually the next path
+     * takes over at once. If there is none, it comes back to the end.
+     */
+    private static final double ROLLS_ON = 0.05;
+
+    /** So many seconds after a robot has begun to brake, it stands. Motors whose hub does not hear that go on for 2.5 seconds. */
+    private static final double STANDS_AFTER = 4.5;
+
     private Plans plans;
     private Pose target = Pose.ZERO;
     private double s;
+    private double endedAt; // when it came to the end of a path that does not stop there
     private double startedAt, expected, pathSpeedCap = Double.MAX_VALUE;
     private boolean begins; // true until the first loop of a path
     private double settledBy; // the end of its time to get exact at the end of a path, NaN before it is there
@@ -140,7 +150,9 @@ public final class PathFollower {
     private double crossTrack, headingError, targetSpeed;
     private double fits = 1; // how much of the last correction the wheels could do
     private double pushX, pushY; // what else pushes the robot, as far as it pushes back
-    private Pose rolledTo; // where the robot stopped after its odometry failed
+    private double blindSince = Double.NaN; // when the robot stopped because its odometry had failed, or NaN
+    private double lastSensed = Double.NaN;
+    private boolean silent; // the odometry has not said anything new
 
     private boolean steered, onField; // what the driver wants in the next loop
     private double stickX, stickY, stickTurn, faces, aimOffset;
@@ -329,11 +341,13 @@ public final class PathFollower {
             loop += Math.min(1, took / LEARNS_LOOP) * (took - loop);
         }
         lastTime = now;
+        silent = sensed == lastSensed && now > sensed;
+        lastSensed = sensed;
         observer.measure(sensed, measured, pose);
         // The motors still run on the powers of the last loop.
         double load = observer.load(out, volts);
         battery.read(now, volts, load);
-        if (now - sensed <= BLIND_AFTER) rolledTo = null;
+        if (now - sensed <= BLIND_AFTER) blindSince = Double.NaN;
         boolean byHand = steered && mode == Mode.IDLE;
         steered = false;
         if (mode == Mode.IDLE && !byHand) {
@@ -343,11 +357,7 @@ public final class PathFollower {
         double safeVolts = battery.under(load);
         if (now - sensed > BLIND_AFTER) {
             out[0] = out[1] = out[2] = out[3] = 0;
-            if (rolledTo == null) {
-                observer.sent(now, out, safeVolts);
-                observer.coast(pose, sensed, now + 1.5, now);
-                rolledTo = new Pose(observer.px, observer.py, observer.pHeading);
-            }
+            if (Double.isNaN(blindSince)) blindSince = now;
             if (now - sensed > GIVES_UP_AFTER && !finished) {
                 idle();
                 timedOut = true;
@@ -369,29 +379,49 @@ public final class PathFollower {
         return out;
     }
 
-    /**
-     * Where the robot should be by now, going by what its motors did since it was last seen. If that is long ago, it is
-     * where the robot rolled to before it stopped.
-     */
-    public Pose guess(Pose seen, double sensed, double now) {
-        if (rolledTo != null) return rolledTo;
-        observer.predict(seen, sensed, now);
-        return new Pose(observer.px, observer.py, observer.pHeading);
+    /** The way that the robot should have gone since it was last seen, going by what its motors did. */
+    public GuessedWay guess(Pose seen, double sensed, double now) {
+        if (Double.isNaN(blindSince)) return observer.guess(seen, sensed, now, now);
+        return observer.guess(seen, sensed, Math.min(now, blindSince + STANDS_AFTER), blindSince);
+    }
+
+    /** How fast it should be after that, as the robot sees it. */
+    public Twist guessedSpeed() {
+        return new Twist(observer.pvx, observer.pvy, observer.pw);
     }
 
     /**
      * Says which powers were sent to the wheels, whoever made them. Without that, nobody knows what the robot is about to do.
      *
      * @param when the wheels were told
+     * @param powers NaN for a motor that is off
      * @param volts the battery as long as the motors do nothing
      * @return the battery now that they pull at it
      */
     public double sent(double when, double[] powers, double volts) {
         if (when >= lastTime && when - lastTime < 0.05) takes += 0.1 * (when - lastTime - takes);
         double under = battery.under(observer.load(powers, volts));
+        // While it waits for its odometry, it would otherwise soon forget what it did before that.
+        if (silent && observer.commands.isLast(powers)) return under;
         observer.sent(when, powers, under);
         if (free != null) free.sent(when, powers, under);
         return under;
+    }
+
+    /** Says that a motor was off since then, because its hub had no power. */
+    public void wasOff(int motor, double since) {
+        observer.wasOff(motor, since);
+        if (free != null) free.wasOff(motor, since);
+    }
+
+    /**
+     * Some of the drive motors don't hear what they should do, or have only just begun to hear it again. So how the robot moves in this loop
+     * says nothing about its wheels, about the floor, or about what is in its way.
+     */
+    public void deaf() {
+        observer.blocked();
+        observer.motors.pause();
+        wall.reset();
     }
 
     /** True if the robot doesn't get any closer to where it should go, and will soon give up. */
@@ -468,10 +498,11 @@ public final class PathFollower {
                 workingSince = now;
                 settledBy = Double.NaN;
                 closer.reset();
-            } else {
+            } else if (!finished) {
                 finished = true;
-                // Keep rolling along the last direction until the next path takes over.
-                if (now - startedAt > expected * 3 + 2) idle();
+                endedAt = now;
+            } else if (now - endedAt > ROLLS_ON) {
+                mode = Mode.HOLD;
             }
             if (mode == Mode.HOLD) return;
         }

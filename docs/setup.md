@@ -34,7 +34,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.18.0'                              // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.19.0'                              // and this
    }
    ```
 
@@ -100,7 +100,8 @@ public class Robot extends LodestarRobot {
 | Anything else | `OdometryPod.wheel(diameterInInches, ticksPerTurn)` |
 
 For wheels in motor ports, the name is the motor port the encoder is plugged into. That may be a drive motor's own
-port. If nothing else is plugged into the port, add a motor with that name to the configuration.
+port. If nothing else is plugged into the port, add a motor with that name to the configuration. REV Through Bore Encoders belong in the
+ports 0 and 3, because in 1 and 2 a hub [can miss some of their ticks](https://ftc-docs.firstinspires.org/tech_tips/tech-tips/tech-tip-hub-tips/tech-tip-hub-tips.html).
 
 **Pinpoint wiring:** the forward wheel goes in the X port and the strafe wheel in the Y port. Connect the Pinpoint to an
 I2C port, and choose "goBILDA Pinpoint Odometry Computer" in the configuration.
@@ -109,6 +110,10 @@ I2C port, and choose "goBILDA Pinpoint Odometry Computer" in the configuration.
 If the Pinpoint fails in a match, for example because its plug comes off, or if one of its wheels jams, the drive wheels then stand in, and
 the robot finishes its autonomous. Without them it stops, or it runs into a wall. Auto Tune says at the end whether that works. A Pinpoint
 leaves those ports free, so this costs nothing. [What that is worth](comparison.md#when-the-pinpoint-fails)
+
+**Is there an Expansion Hub, too?** Then plug the four drive motors and the Pinpoint into the Control Hub, and mechanisms into the other
+one. That one hangs on two more cables, and when one of them comes loose, the robot still knows where it is.
+[More about that](mechanisms.md#when-a-hub-fails)
 
 The Control Hub may be mounted any way you like. There is nothing to tell Lodestar about it. Just leave its gyro alone: your
 own code should not call `resetYaw()`.

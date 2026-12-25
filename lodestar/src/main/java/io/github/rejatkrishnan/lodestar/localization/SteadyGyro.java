@@ -375,6 +375,11 @@ public final class SteadyGyro implements Odometry {
     }
 
     @Override
+    public Twist unseen() {
+        return sensor.unseen();
+    }
+
+    @Override
     public String problem() {
         return sensor.problem();
     }

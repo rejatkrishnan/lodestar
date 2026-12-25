@@ -44,7 +44,7 @@ More, for when you need it:
 | `maxSpeed(20)` ... `fullSpeed()` | Limits the speed of the pieces in between, in inches per second |
 | `gentle(0.5)` | Speeds up and brakes half as hard on this path |
 | `cornerRadius(5)` | How far a corner between two pieces may be cut. With 0 the robot stops at each corner. |
-| `dontStop()` | Leaves the end at speed, for when another path follows that goes on in about the same direction |
+| `dontStop()` | Leaves the end at speed, for when another path follows that goes on in about the same direction. If none follows, the robot stops and comes back to the end. |
 
 `Path.after(other)` starts where another path ends.
 

@@ -36,8 +36,9 @@ what it missed until it noticed.
 **Mixed-up encoder cables** are worse, because all four go on counting. If somebody plugs them into the wrong ports after Auto Tune, the
 robot thinks that it moves in ways in which it does not, and runs away. But each motor pushes its own wheel. So over a few inches, each
 encoder has to count the way its motor pushes, and the whole robot has to go the way all four push. Lodestar multiplies how hard something
-was pushed by how far it went, and adds that up. When one of these sums falls far enough below zero, the robot stops and says so. It
-noticed 397 of 400 simulated mix-ups, half of them within 4 inches. In 3,200 programs with the right cables it was never wrong.
+was pushed by how far it went, and adds that up. When one of these sums falls far enough below zero, the robot stops and says so.
+Braking doesn't count, because then every motor pushes against the way its wheel turns. It noticed 234 of 240 simulated mix-ups, half of
+them within 4 inches. In 720 programs and 240 matches with a simulated driver, it was never wrong about cables that were right.
 
 **A SparkFun OTOS** looks at the floor and counts how far it has moved along its own two axes. To make use of that, Lodestar has to know
 where on the robot the sensor sits, which way it points, and how wrong its inches and degrees are. Auto Tune sees which way it points
@@ -52,6 +53,19 @@ from there to zero on a field. When the sensor still says that it is near zero, 
 **Failed readings.** A loose cable or a busy hub makes a reading fail, and the FTC SDK then hands over zeros as if they had
 been measured. Lodestar ignores those, and any jump that no robot could make. Meanwhile it goes by its motors. If nothing can stand in for
 the odometry, the robot stops after a quarter of a second without a reading, and gives up the path after two seconds.
+
+**A hub that fails** takes everything with it that is plugged into it. An Expansion Hub hangs on two cables: the thick one brings its
+power, and the thin one its orders from the Control Hub. Lodestar can tell which of them was loose. A hub that only lost the thin one has
+counted all the time, so its encoders go on where they really are. One that lost its power starts again, and counts from zero.
+
+While the hub is silent, Lodestar goes by the last orders that its motors got. It knows what those make this robot do, so it works out how
+the robot rolls on and comes to a stop. If some of the drive motors don't listen, the others brake. Once the hub is back, its odometry
+wheels say how far they have rolled, unless they had no power. Then Lodestar only has to guess in which order that was. And it tells every
+motor and every servo again what they should do, because the hub has not heard it, or has forgotten it.
+
+In 240 random programs we took the power from the hub of two odometry wheels, for up to 5 seconds. Half of the robots ended within 0.5
+inches of their place, nine of ten within 1.5, and none of them drove into a wall because of that. Without all this, half of them ended more
+than 14 inches away, and 59 hit a wall. [What mechanisms do](mechanisms.md#when-a-hub-fails) when their hub fails is on another page.
 
 **The drive wheels stand in for a Pinpoint** or an OTOS that fails in a match, because its plug has come off or static electricity has shut
 it down. From one loop to the next, the robot then goes by the encoders of its four drive motors and the hub's gyro. Auto Tune measures
@@ -90,10 +104,16 @@ of all four drive motors, like everything that the drive wheels stand in for.
 
 **A Pinpoint that comes back.** When its plug only loosens for a moment, a Pinpoint forgets which way its wheels count and where they sit.
 It starts again from zero, and it calibrates its gyro while the robot is still moving. Lodestar notices that its settings are gone, and
-sets it up again. The drive wheels finish the path. Once the robot has stood still for half a second, the Pinpoint's gyro has calibrated
-again, and it takes over from there. In 21 simulated power cuts the robot ended 0.4 inches from its place on average and lost no time.
-If the drive wheels cannot stand in, it stops on the way for the Pinpoint's gyro, and works out from the motors how far it rolled in the
-meantime. Then it was 0.6 inches on average, and it lost 0.9 seconds. With an OTOS all this works the same way.
+sets it up again. Its two wheels are fine, so from then on the robot goes by these wheels and the Control Hub's gyro. Once it has stood
+still for half a second, the Pinpoint's gyro has calibrated again, and the Pinpoint takes over.
+
+And before the power is back? Then the drive wheels count. If their encoder cables are not plugged in, the robot brakes, and works out from
+its motors how far it rolls. In 240 random programs the Pinpoint had no power for up to 5 seconds. Half of the robots ended within 0.6
+inches of their place, nine of ten within 1.6, and none of them gave up a step. Without the cables of the drive motors it is as good, as
+long as the power is back within about a second.
+
+An OTOS has no wheels of its own. With that one, the drive wheels finish the path. If they can't, the robot stops on the way until the OTOS
+has calibrated.
 
 **A driver can go on without any odometry.** The hub's own gyro takes over, so "forward" on the stick stays the same direction on the
 field. If that gyro does not answer either, the sticks count from the robot's own front. The gamepad buzzes, and the Driver
@@ -413,6 +433,16 @@ off? The current of the motor tells. A blocked motor draws a lot, one that turns
 To ask for it takes as long as a third of a loop, so Lodestar only asks when ticks are missing. A mechanism without its encoder goes on by
 the model alone, and Lodestar keeps track of how far off that can be by now.
 
+**A hub without power.** The motor of a lift then gets nothing, and nobody counts how far the lift drops. Once the hub is back, its encoder
+begins at zero, wherever the lift is. But how fast it was before and how fast it is now says a lot about the way in between, together with
+its weight and its friction. Lodestar has learned these two while the lift moved: weight takes more volts on the way up than on the way
+down, and friction takes the same both ways. So it lets 105 lifts drop that only exist in numbers, each a little heavier or lighter,
+smoother or stiffer. It believes those most that are now as fast as the hub says. The further these are apart, the less sure it is, and
+the slower the lift comes close to its ends. Once it rests at the lower one, it knows its place exactly again.
+
+In 240 random programs with a power cut of up to 5 seconds, half of the tuned lifts knew their place to within 0.2% of their range, and
+nine of ten to within 1.1%. For arms it was 0.9% and 2.7%.
+
 ## How does it know what went wrong?
 
 The robot writes down more than 40 numbers on every loop. After the run, the [page of the runs](runs.md) looks for things that a healthy
@@ -455,7 +485,10 @@ a point replaces those few characters and nothing else. The times come from the 
 | `localization/SafeOdometry.java`, `JumpCheck.java` | Failed readings |
 | `localization/ReadyCheck.java`, `SteadyGyro.java` | A gyro that creeps |
 | `ftc/PinpointOdometry.java`, `localization/OtosOdometry.java` | The Pinpoint and the OTOS, and what happens when they lose their power |
-| `SpareGyro.java` | The hub's gyro, for when the odometry fails |
+| `localization/OwnWheels.java` | Goes by the wheels of a Pinpoint until its gyro has calibrated again |
+| `localization/SpareGyro.java` | The hub's gyro, for when the odometry fails |
+| `hardware/Hub.java`, `Told.java` | When the encoders were read, and hubs that lose their cable or their power |
+| `control/GuessedWay.java` | The way that the robot went while nobody counted |
 | `tuning/AutoTuner.java` | The tuning procedure |
 | `tuning/Recording.java`, `EncoderFit.java`, `OtosFit.java` | How its test runs become numbers, how the encoders of the drive motors count, and how an OTOS sits on the robot |
 | `ftc/HubLevel.java` | How far the robot leans |
@@ -465,7 +498,7 @@ a point replaces those few characters and nothing else. The times come from the 
 | `mechanism/MotorObserver.java`, `WheelObserver.java` | How fast a mechanism moves right now, and what else pushes it |
 | `mechanism/WeightFinder.java` | How heavy a mechanism is that nobody has tuned |
 | `mechanism/EncoderWatch.java` | Encoders and motors whose cables have come off |
-| `ftc/HubRead.java` | When the encoders were read |
+| `mechanism/UnseenWay.java`, `GravityFinder.java` | How far a mechanism drops or rolls while its hub has no power |
 | `sim/MecanumSim.java` | The simulated robot |
 | `dashboard/PathCode.java`, `PathMaker.java` | How the path maker reads your code, and its times and warnings |
 | `RunLog.java` | What is written down on every loop |

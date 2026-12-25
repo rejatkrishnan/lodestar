@@ -98,9 +98,10 @@ final class HeadingFilter {
         mistaken = certain = false;
     }
 
-    /** The wheels have missed a part of the way, so the gyro knows better, whatever it says. */
-    void wheelsMissed() {
-        slipped += 1;
+    /** The wheels have not counted for so many seconds. So the gyro knows better how far the robot has turned, whatever it says. */
+    void wheelsMissed(double seconds) {
+        double most = Math.max(1, FASTEST * seconds);
+        slipped += most * most;
     }
 
     /** What the wheels say from now on has nothing to do with what they said before. */

@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.localization;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.hardware.Encoder;
 import java.util.function.DoubleSupplier;
 
 /**
@@ -16,7 +17,8 @@ import java.util.function.DoubleSupplier;
  * steady, rather than a straight line.
  */
 public final class WheelOdometry implements Odometry {
-    private final DoubleSupplier forward, forwardRight, strafe, gyro;
+    private final Encoder forward, forwardRight, strafe;
+    private final DoubleSupplier gyro;
     private final Clock clock;
     private final RawPods raw = new RawPods();
     private PodCalibration calibration;
@@ -47,14 +49,26 @@ public final class WheelOdometry implements Odometry {
     private Twist unchecked = Twist.ZERO;
     private final JumpCheck check = new JumpCheck();
     private boolean failed;
+    private int restarts; // how often the hubs of its encoders were without power
+    private Twist unseen;
+
+    /**
+     * After so many seconds without a reading, nobody knows any more on which way the robot has got to where it is. That only matters if it
+     * has gone further than so many inches.
+     */
+    private static final double GAP = 0.15, FAR = 1;
+
+    /** So many radians can the gyro of two wheels turn in between if it has not begun anew, and so many more in each second. */
+    private static final double TURNS = 0.1, TURNS_IN_A_SECOND = 20;
+
     private double silentSince = Double.NaN; // since when the gyro of two wheels has not answered
 
     private WheelOdometry(
             DoubleSupplier forward, DoubleSupplier forwardRight, DoubleSupplier strafe,
             DoubleSupplier gyro, PodCalibration calibration, Clock clock) {
-        this.forward = forward;
-        this.forwardRight = forwardRight;
-        this.strafe = strafe;
+        this.forward = Encoder.of(forward);
+        this.forwardRight = Encoder.of(forwardRight);
+        this.strafe = Encoder.of(strafe);
         this.gyro = gyro;
         this.calibration = calibration;
         this.clock = clock;
@@ -93,6 +107,7 @@ public final class WheelOdometry implements Odometry {
 
     @Override
     public void update() {
+        unseen = null;
         double now = clock.seconds();
         PodCalibration c = calibration;
         double rolledForward = forward.getAsDouble(), rolledLeft = strafe.getAsDouble();
@@ -102,9 +117,12 @@ public final class WheelOdometry implements Odometry {
         double h = forwardRight == null ? gyro.getAsDouble() : 0;
         if (!Double.isNaN(h)) silentSince = Double.NaN;
         else if (Double.isNaN(silentSince)) silentSince = now;
+        int restartsNow = forward.restarts() + strafe.restarts() + (forwardRight == null ? 0 : forwardRight.restarts());
+        boolean anew = restartsNow != restarts;
         if (Double.isNaN(lastTime)) {
             failed = Double.isNaN(f + r + s + h);
             if (failed) return;
+            restarts = restartsNow;
             remember(f, r, s, h, now);
             startAt(now);
             setRaw(rolledForward, rolledLeft, h);
@@ -113,27 +131,27 @@ public final class WheelOdometry implements Odometry {
         double dt = now - lastTime;
         if (dt < 1e-4) return;
         // When a hub cannot be read, every wheel suddenly says zero.
-        boolean nothing = f == 0 && r == 0 && s == 0
+        boolean nothing = !anew && f == 0 && r == 0 && s == 0
                 && Math.abs(lastForward) + Math.abs(lastRight) + Math.abs(lastStrafe) > 0.1;
         failed = nothing || Double.isNaN(f + r + s + h);
         if (failed) {
             check.nothing();
             return;
         }
-        JumpCheck.Step step =
-                check.judge(now, lastTime, f - lastForward, r - lastRight, s - lastStrafe, h - lastHeading);
+        JumpCheck.Step step = anew ? JumpCheck.Step.RESTARTED
+                : check.judge(now, lastTime, f - lastForward, r - lastRight, s - lastStrafe, h - lastHeading);
         failed = step == JumpCheck.Step.WRONG;
         if (failed) return;
         setRaw(rolledForward, rolledLeft, h);
         if (step == JumpCheck.Step.RESTARTED) {
-            if (filter != null) filter.wheelsMissed();
-            remember(f, r, s, h, now);
-            startAt(now);
+            restarts = restartsNow;
+            startAgain(f, r, s, h, now, dt);
             return;
         }
 
         double df = f - lastForward, dr = r - lastRight;
         step(df, dr, s - lastStrafe, h - lastHeading);
+        if (dt > GAP && Math.abs(dx) + Math.abs(dy) > FAR) unseen = new Twist(dx, dy, turn);
         double cos = Math.cos(heading), sin = Math.sin(heading);
         x += ahead * cos - left * sin;
         y += ahead * sin + left * cos;
@@ -142,6 +160,7 @@ public final class WheelOdometry implements Odometry {
         if (wheels != null) unchecked = wheels.moved(now, dx, dy, turn);
         if (filter != null && Math.abs(c.forwardLeft - c.forwardRightLeft) >= 0.5) correct(now, dt, df, dr);
         velocity = speedometer.moved(now, dx, dy, turn);
+        if (unseen != null) startAt(now); // that was only how fast it went on average
         if (filter == null) {
             pose = new Pose(x, y, heading);
             return;
@@ -151,6 +170,30 @@ public final class WheelOdometry implements Odometry {
         double farX = x - pose.x, farY = y - pose.y, far = Math.hypot(farX, farY), part = far > most ? most / far : 1;
         double more = Math.max(-mostTurn, Math.min(mostTurn, heading - pose.heading));
         pose = new Pose(pose.x + part * farX, pose.y + part * farY, pose.heading + more);
+    }
+
+    /** The wheels count from somewhere else now. So nobody knows how far they have rolled since the last reading, but the gyro has gone on. */
+    private void startAgain(double f, double r, double s, double h, double now, double seconds) {
+        check.nothing();
+        double before = heading;
+        boolean known = false;
+        if (forwardRight == null) {
+            known = Math.abs(h - lastHeading) < TURNS + TURNS_IN_A_SECOND * seconds;
+            if (known) heading += h - lastHeading;
+        } else if (filter != null) {
+            double wasX = x, wasY = y;
+            filter.wheelsMissed(seconds);
+            askGyro(now);
+            known = !Double.isNaN(filter.off());
+            // It has only turned meanwhile. All that it did before was right.
+            x = askedX = wasX;
+            y = askedY = wasY;
+            lastOff = bentX = bentY = spunX = spunY = otherX = otherY = 0;
+        }
+        unseen = new Twist(Double.NaN, Double.NaN, known ? heading - before : Double.NaN);
+        remember(f, r, s, h, now);
+        startAt(now);
+        pose = new Pose(x, y, heading);
     }
 
     /** Works out what the robot did while its wheels rolled this far and its gyro turned by this much. */
@@ -282,6 +325,11 @@ public final class WheelOdometry implements Odometry {
     @Override
     public boolean readFailed() {
         return failed;
+    }
+
+    @Override
+    public Twist unseen() {
+        return unseen;
     }
 
     @Override

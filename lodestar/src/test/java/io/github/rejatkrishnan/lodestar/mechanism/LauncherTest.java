@@ -32,6 +32,7 @@ public class LauncherTest {
     private Robot robot;
     private SimMotor motor;
     private double loopTime = 0.008, ticksPerTurn = 28;
+    private boolean onExpansionHub;
 
     /** @param slowness seconds the wheel needs for two thirds of its top speed */
     private void build(double slowness) {
@@ -40,6 +41,7 @@ public class LauncherTest {
 
     private void build(double slowness, boolean unplugged, boolean countsBackward) {
         world = new SimHardware(new SimConfig(), 1);
+        if (onExpansionHub) world.expansionHub.plugIn("launcher");
         world.motor("launcher");
         motor = world.simMotor("launcher");
         motor.encoderOff = unplugged;
@@ -281,7 +283,31 @@ public class LauncherTest {
             motor.powerOff = false;
             assertEquals("plugged in again", 0, secondsFor(robot.launcher.spinUp(3000)), 1.2);
             assertEquals(3000, rpm(), 75);
-            assertTrue(robot.problems().toString(), robot.problems().isEmpty());
+            assertEquals("[launcher's motor got no power for a moment. Check its cable.]", robot.problems().toString());
+        }
+    }
+
+    /** The wheel rolls on while its hub has no power. When only the cable is off, the motor goes on, too. Neither is its encoder's fault. */
+    @Test
+    public void isSoonReadyAgainAfterItsHubFailed() {
+        onExpansionHub = true;
+        for (boolean noPower : new boolean[] {true, false}) {
+            for (double seconds : new double[] {0.05, 0.4, 1.5, 4}) {
+                String about = (noPower ? "no power for " : "no cable for ") + seconds + " s";
+                build(0.6);
+                assertEquals(about, 0, secondsFor(robot.launcher.spinUp(3000)), 0.8);
+                if (noPower) world.expansionHub.losePower(seconds);
+                else world.expansionHub.loseCable(seconds);
+                runFor(seconds);
+                if (seconds > 0.3) assertFalse(about, robot.launcher.ready());
+                double slowed = rpm();
+                assertEquals(about, 0, secondsUntil(2950), 0.4 + 0.6 * (3000 - slowed) / 3000);
+                runFor(0.5);
+                holds(3000, 1);
+                String said = robot.problems().toString(), wrong = noPower ? "had no power for a moment." : "did not answer for ";
+                if (noPower || seconds > 0.3) assertTrue(said, said.startsWith("[Expansion Hub 2 " + wrong));
+                assertEquals(said, noPower || seconds > 0.3 ? 1 : 0, robot.problems().size());
+            }
         }
     }
 

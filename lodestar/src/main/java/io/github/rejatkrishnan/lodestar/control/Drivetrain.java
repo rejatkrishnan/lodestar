@@ -14,6 +14,19 @@ public interface Drivetrain {
         return Double.NaN;
     }
 
+    /**
+     * False while the hub of a motor does not answer. Then the motor goes on as it was told last. The hub switches it off when it has heard
+     * nothing for 2.5 seconds, and if the hub itself has no power, the motor is off right away.
+     */
+    default boolean listens(int motor) {
+        return true;
+    }
+
+    /** About when the hub of a motor lost its power the last time, on the robot's clock. Negative infinity if it never did. */
+    default double lostPowerAt(int motor) {
+        return Double.NEGATIVE_INFINITY;
+    }
+
     /** Battery voltage under the present load. */
     double voltage();
 }

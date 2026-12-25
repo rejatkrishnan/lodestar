@@ -6,9 +6,12 @@ import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver.EncoderDirection;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.hardware.Encoder;
+import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
+import java.util.function.DoubleSupplier;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit;
 
@@ -28,6 +31,9 @@ final class PinpointOdometry implements Odometry {
      * robot is, however short that was. Without them, it does less harm to pass over a moment.
      */
     private static final double SPOILS = 0.05;
+
+    /** When nobody has asked it for so many seconds, it may have been without power in between, and have calibrated its gyro, too. */
+    private static final double MISSED = 0.2;
 
     /** A wheel that rolls this far, in inches, is plugged in, whatever the Pinpoint says. */
     private static final double COUNTS = 0.2;
@@ -54,14 +60,17 @@ final class PinpointOdometry implements Odometry {
 
     // While it does not answer, or while something is wrong with it
     private boolean strange; // it has not answered since this program began, so it is not set up either
-    private double silentSince = Double.NaN, asksAt, faultSince = Double.NaN;
+    private double heardAt, silentSince = Double.NaN, asksAt, faultSince = Double.NaN;
     private String trouble;
 
     // After a power cut
     private boolean remembers; // false if it cannot say how it is set up
     private boolean interrupted, startsOver, calibratedAgain, restarted;
-    private int forgot, powerCuts;
+    private int forgot, powerCuts, restarts;
+    private Hub hub; // that it is plugged into, or null
+    private boolean byHub; // the last power cut was one of the hub, which tells the drivers itself
     private double stillForward, stillStrafe, stillSince;
+    private boolean wheelsCount, noX, noY; // whether the numbers in raw are what its wheels have rolled, and which one it does not see
 
     // The Pinpoint reports velocity along its own fixed axes. Firmware could differ, so check that
     // against how the position changes and use whichever reading of it fits.
@@ -85,6 +94,13 @@ final class PinpointOdometry implements Odometry {
         this.clock = clock;
         movedMeanwhile = lastRead == null ? null : movedSince(lastRead, lastSetUp);
         calibrate(calibration);
+    }
+
+    /** Says which hub it is plugged into. */
+    PinpointOdometry at(Hub itsHub) {
+        hub = itsHub;
+        hub.hasOdometry();
+        return this;
     }
 
     /** Afterwards it is as if the app had just been started. */
@@ -155,12 +171,13 @@ final class PinpointOdometry implements Odometry {
     /** What it says is wrong with it, in words, or null. */
     private String fault() {
         DeviceStatus status = pinpoint.getDeviceStatus();
+        noX = noY = false;
         if (status == DeviceStatus.READY) seesWheels = true;
         if (status == DeviceStatus.FAULT_IMU_RUNAWAY) return "The Pinpoint says that its gyro does not work. Switch the robot off and on.";
         boolean none = status == DeviceStatus.FAULT_NO_PODS_DETECTED;
         double enough = COUNTS * pod.ticksPerInch;
-        boolean noX = X.isMissing(!none && status != DeviceStatus.FAULT_X_POD_NOT_DETECTED, pinpoint.getEncoderX(), enough);
-        boolean noY = Y.isMissing(!none && status != DeviceStatus.FAULT_Y_POD_NOT_DETECTED, pinpoint.getEncoderY(), enough);
+        noX = X.isMissing(!none && status != DeviceStatus.FAULT_X_POD_NOT_DETECTED, pinpoint.getEncoderX(), enough);
+        noY = Y.isMissing(!none && status != DeviceStatus.FAULT_Y_POD_NOT_DETECTED, pinpoint.getEncoderY(), enough);
         if (noX && noY) return "The Pinpoint cannot see its odometry wheels. Check their cables.";
         return noX || noY ? "The Pinpoint cannot see the odometry wheel on its " + (noX ? "X" : "Y") + " port. Check that cable." : null;
     }
@@ -174,10 +191,28 @@ final class PinpointOdometry implements Odometry {
     @Override
     public String problem() {
         if (trouble != null) return trouble;
-        if (powerCuts > 0) {
-            return "The Pinpoint lost its power for a moment, so the robot may be a few inches off from now on. Check the Pinpoint's cable.";
-        }
-        return startsOver ? "The Pinpoint answers now. It takes over once the robot has stood still for half a second." : null;
+        if (powerCuts > 0) return String.format(LOST_POWER, "Pinpoint");
+        return startsOver && !byHub ? "The Pinpoint answers now. It takes over once the robot has stood still for half a second." : null;
+    }
+
+    /** They count again as soon as it answers, long before its gyro is ready. */
+    @Override
+    public Encoder[] wheels() {
+        return new Encoder[] {wheel(() -> noX ? Double.NaN : raw.forward), wheel(() -> noY ? Double.NaN : raw.strafe)};
+    }
+
+    private Encoder wheel(DoubleSupplier rolled) {
+        return new Encoder() {
+            @Override
+            public double getAsDouble() {
+                return wheelsCount ? rolled.getAsDouble() : Double.NaN;
+            }
+
+            @Override
+            public int restarts() {
+                return restarts;
+            }
+        };
     }
 
     @Override
@@ -208,6 +243,7 @@ final class PinpointOdometry implements Odometry {
         strange = !answered();
         remembers = !strange && !hasForgotten(calibration);
         lookAtWheels();
+        heardAt = clock.seconds();
         update();
     }
 
@@ -225,7 +261,8 @@ final class PinpointOdometry implements Odometry {
         if (!hasForgotten(calibration)) {
             interrupted = false;
         } else if (++forgot >= 2) { // this could have been a failed read as well
-            powerCuts++;
+            byHub = hub != null && hub.tookPowerFromSensor(lastTime);
+            if (!byHub) powerCuts++;
             startOver();
         }
     }
@@ -233,6 +270,7 @@ final class PinpointOdometry implements Odometry {
     private void startOver() {
         strange = interrupted = false;
         startsOver = true;
+        restarts++;
         calibratedAgain = false;
         stillSince = Double.NaN;
         setUp();
@@ -256,10 +294,12 @@ final class PinpointOdometry implements Odometry {
 
     @Override
     public void update() {
-        restarted = false;
-        if (!Double.isNaN(silentSince) && clock.seconds() < asksAt) return;
+        restarted = wheelsCount = false;
+        double before = clock.seconds();
+        if (!Double.isNaN(silentSince) && before < asksAt) return;
         pinpoint.update();
         double now = clock.seconds();
+        if (hub != null) hub.heard(before);
         double x = pinpoint.getPosX(DistanceUnit.INCH), y = pinpoint.getPosY(DistanceUnit.INCH);
         double h = pinpoint.getHeading(UnnormalizedAngleUnit.RADIANS);
         double vx = pinpoint.getVelX(DistanceUnit.INCH), vy = pinpoint.getVelY(DistanceUnit.INCH);
@@ -282,12 +322,20 @@ final class PinpointOdometry implements Odometry {
         }
         silentSince = Double.NaN;
         trouble = null;
+        // No reading fails when it is without power for less time than a loop takes. But then it calibrates although nobody has asked for that.
+        boolean odd = !calibrated && !isCalibrating() || now - heardAt > MISSED;
+        heardAt = now;
+        if (odd && !interrupted && !startsOver) {
+            interrupted = remembers;
+            forgot = 0;
+        }
         if (strange) startOver();
         else if (interrupted) lookForPowerCut();
         raw.forward = pinpoint.getEncoderX() / pod.ticksPerInch;
         raw.strafe = pinpoint.getEncoderY() / pod.ticksPerInch;
         raw.heading = h;
         String fault = fault();
+        wheelsCount = calibrated && !interrupted;
         boolean first = Double.isNaN(lastTime), standIn = calibration.driveWheels != null;
         if (fault == null) {
             restarted = now - faultSince > (standIn ? 0 : SPOILS);

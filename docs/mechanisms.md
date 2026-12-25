@@ -73,6 +73,30 @@ cable, mostly within a second. The Driver Station and the [page of the run](runs
 | An encoder counts the wrong way | Lodestar turns it around, and everything works as usual. The Driver Station says what to change in `Robot.java`. |
 | The motor itself gets no power | It cannot move, but the commands end after about 2 seconds, and your autonomous goes on. |
 
+## When a hub fails
+
+An Expansion Hub hangs on two cables. The thick one brings its power, and the thin one its orders from the Control Hub. When a hit loosens
+one of them for a moment, everything that is plugged into this hub stops. If it was the power, the hub then counts from zero again. A lift
+that is up would think that it is down, and drive into its upper end.
+
+Lodestar notices that. Once the hub is back, it tells every motor and every servo again what they should do, and your program goes on. The
+Driver Station says which hub it was and which cable to check, and so does the [page of the run](runs.md).
+
+| Plugged into that hub | What happens |
+|---|---|
+| Servos and rollers | They go on within 0.15 seconds after the hub is back. |
+| A flywheel | It keeps turning by itself, and is ready again within about 0.2 seconds after the hub is back. |
+| A lift, an arm or a turret | Lodestar works out [how far it has dropped or rolled on](how-it-works.md#mechanisms). If that is not certain, it comes close to its ends slowly, and the Driver Station says how far off it may be and what to do. Mostly that is: **send it to 0 once, and Lodestar knows its place again.** |
+| Drive motors or odometry | The robot brakes, and drives on once the hub is back. It may be a few inches off. [How it finds its way](how-it-works.md#where-am-i) |
+
+What you can do:
+
+- Plug the four drive motors and the Pinpoint or the OTOS into the Control Hub. It runs your program, so it needs no thin cable for that.
+- Hold the plugs of both cables with a zip tie or tape, at both ends.
+- Give an Expansion Hub a second thin cable. Each hub has two ports for them, and when one cable comes loose, the other one is enough. That
+  is [a tip from FIRST](https://ftc-docs.firstinspires.org/tech_tips/tech-tips/tech-tip-hub-tips/tech-tip-hub-tips.html).
+- Run **Lodestar 5: Tune Mechanisms**. It measures weight and friction, so a lift then knows best how far it has dropped.
+
 ## Commands
 
 A command is something the robot does. Build big ones out of small ones:
@@ -164,8 +188,8 @@ public class Hopper extends Mechanism {
 
 Then `public final Hopper hopper = add(new Hopper());`. Override `update(dt)` for work on every loop, `panel(...)` for
 buttons and sliders on the dashboard, and `status()` for a line on the Driver Station. When something is wrong with your mechanism, let
-`problem()` return a sentence that says what to check, and `null` otherwise. `resume(seconds)` is called when driver control starts, so
-that it can go on from where autonomous has left it.
+`problem()` return a sentence that says what to check, and `null` otherwise. The drivers see it for as long as you return it.
+`resume(seconds)` is called when driver control starts, so that it can go on from where autonomous has left it.
 
 You can also skip all of this and use the normal FTC classes in your OpMode. Lodestar does not mind.
 

@@ -90,6 +90,9 @@ public class RunCheckTest {
             config.commandDelay = 0.03;
         }
 
+        /** Before INIT: says what is plugged into the second hub, for example. */
+        void beforeInit() {}
+
         /** On the field, before START. */
         void atInit() {}
 
@@ -129,6 +132,7 @@ public class RunCheckTest {
             hardware.sim.walls(70.5, 16, 15);
             hardware.saveCalibration(tuned);
             Dashboard.showOpMode("RED");
+            beforeInit();
             robot = new Robot(measured, checksCables);
             robot.connect(hardware);
             hardware.matchMechanisms(robot);
@@ -376,6 +380,38 @@ public class RunCheckTest {
 
     // ---- The robot ---------------------------------------------------------------------------------------
 
+    /** Whatever else goes wrong meanwhile has the same reason, so the page only talks about the hub. */
+    @Test
+    public void namesTheHubThatFailed() {
+        String[][] plugs = {{"launcher", "arm", "intake", "gate"}, {"pinpoint"}, {"pinpoint", "fl", "bl"}, {"fr", "br", "launcher"}, {"arm"}};
+        for (String[] names : plugs) {
+            String off = names[0].equals("pinpoint") ? " The robot may be a few inches off from now on." : "";
+            says(new Run() {
+                @Override
+                void beforeInit() {
+                    hardware.expansionHub.plugIn(names);
+                }
+
+                @Override
+                void inEachLoop() {
+                    if (isTime(1.2)) hardware.expansionHub.losePower(0.5);
+                }
+            }, "BAD 1.2 Expansion Hub 2 had no power for a moment. Check its power cable and the battery." + off);
+            says(new Run() {
+                @Override
+                void beforeInit() {
+                    hardware.expansionHub.plugIn(names);
+                }
+
+                @Override
+                void inEachLoop() {
+                    if (isTime(1) || isTime(2)) hardware.expansionHub.loseCable(0.6);
+                }
+            }, "BAD 1 Expansion Hub 2 stopped answering 2 times, once for ... seconds. Check the thin cable between it and the Control Hub"
+                    + (names.length == 1 && off.length() > 0 ? ", and its power cable" : "") + "." + off);
+        }
+    }
+
     @Test
     public void namesALooseSensor() {
         Run loose = new Run() {
@@ -571,7 +607,7 @@ public class RunCheckTest {
 
             @Override
             void inEachLoop() {
-                config.pushX = 110 * Math.sin(2 * Math.PI * 5 * seconds);
+                config.pushX = 100 * Math.sin(2 * Math.PI * 5 * seconds);
             }
         }, "BAD * The robot shook for ... s, about 5 times a second. Lodestar noticed, and it corrected itself more gently after that.",
                 "NOTE * The program was stopped after 3.0 s, before it was done.");

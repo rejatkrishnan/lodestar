@@ -27,10 +27,11 @@ drives the paths you write.
 - **It copes with trouble**: a slippery floor, a wall that is closer than you thought, a twisted frame, a gyro that creeps. If the cable of
   a drive motor comes off in the middle of a match, the robot goes on with the other three. If somebody has mixed up these cables, it finds
   out which ones, and drives on. If an odometry wheel jams, or the Pinpoint or the OTOS dies, it finishes its autonomous by the encoders
-  of its drive motors. The Driver Station says what to check
+  of its drive motors. If an Expansion Hub loses its power for a moment, the robot works out where it is by then, and where its lift is.
+  The Driver Station says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.18.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
+> **Status: 0.19.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
 > autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 

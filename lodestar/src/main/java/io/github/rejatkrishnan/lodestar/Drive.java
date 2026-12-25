@@ -16,6 +16,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.CameraReport;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.PoseEstimator;
+import io.github.rejatkrishnan.lodestar.localization.SpareGyro;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
@@ -61,9 +62,20 @@ public final class Drive {
     private PoseEstimator estimator;
     private final List<TagSighting> sightings = new ArrayList<>();
     private final double[] sent = {9, 9, 9, 9};
+    private boolean tellAll; // the next powers, even if they are the same, because some motors have not heard the last ones
+    private final double[] really = new double[4]; // what they really get, NaN for one that is off
+    private final double[] heardAt = new double[4], lostPowerAt = new double[4]; // about their hubs
+    private double deafSince = Double.NaN; // since when some of them don't hear the robot, NaN if all do
+    private double hearsWellAt; // from then on, they have heard it for long enough
 
     /** So many seconds after a driver has let go of the sticks, the robot may still roll, but nobody wants it to go anywhere any more. */
     private static final double LET_GO = 0.3;
+
+    /** A hub switches its motors off when it has heard nothing for so many seconds. */
+    private static final double SWITCHES_OFF = 2.5;
+
+    /** What the robot does while some motors don't hear it, and until so many seconds after that, says nothing about its wheels. */
+    private static final double LEARNS_AFTER = 0.15;
 
     /** A change of a wheel's power that is smaller than this waits. The wheels' friction is about three times as much. */
     private static final double SMALLEST_CHANGE = 0.03;
@@ -104,6 +116,8 @@ public final class Drive {
     private boolean staying; // it holds the place where it was when it was told to
     private double handForward, handLeft, handTurn;
 
+    private Twist arrives; // how fast the robot should be in this loop, when the odometry only knows how far it has come. Otherwise null
+
     /** True while the driver's sticks count from the robot's own front because nothing knows its heading any more. */
     boolean headingLost;
 
@@ -127,14 +141,14 @@ public final class Drive {
     private double turnReleasedAt = -1, stickMovedAt = -1;
 
     /**
-     * @param spareGyro a second gyro for when the odometry fails, or null
+     * @param spare a second gyro for when the odometry fails
      * @param odometryWheels how many there are, 0 for a sensor that looks at the floor, or -1 if nobody knows what the odometry goes by
      */
-    Drive(Drivetrain wheels, Odometry odometry, int odometryWheels, DoubleSupplier spareGyro, List<TagCamera> cameras, TagMap map,
+    Drive(Drivetrain wheels, Odometry odometry, int odometryWheels, SpareGyro spare, List<TagCamera> cameras, TagMap map,
             RobotCalibration calibration, Tuning tuning, Clock clock) {
         this.wheels = wheels;
         this.odometry = odometry;
-        spare = new SpareGyro(spareGyro);
+        this.spare = spare;
         this.cameras = cameras;
         this.map = map;
         this.model = calibration.model;
@@ -143,7 +157,7 @@ public final class Drive {
         this.clock = clock;
         this.follower = new PathFollower(model, tuning);
         this.byStick = new WheelSolver(model);
-        cables = new WiringCheck(model, tuning, calibration.motorReversed, Math.max(0, odometryWheels), calibration.pods, spareGyro);
+        cables = new WiringCheck(model, tuning, calibration.motorReversed, Math.max(0, odometryWheels), calibration.pods, spare.gyro());
         remember(calibration);
         if (odometryWheels < 0 || !calibration.tuned) cables.switchOff();
         volts = voltsNow = wheels.voltage();
@@ -724,16 +738,19 @@ public final class Drive {
             follower.draws(drew = currentUnknown[port] ? Double.NaN : wheels.amps(port));
         }
         odometry.pushed(sent);
+        askHubs(clock.seconds()); // when the odometry answers again, it matters what the motors did meanwhile
         odometry.update();
         double now = clock.seconds();
+        askHubs(now);
         if (!odometry.readFailed()) {
             double before = sensedAt;
             sensedAt = now;
             checkCables(now, now - before);
             estimator.odometryDrifts(odometry.driftPerInch());
+            Pose seen = estimator.pose();
             estimator.odometry(now, odometry.pose());
-            if (odometry.restarted()) carryOn(before, now);
-            else spare.follow(now, estimator.pose().heading);
+            if (odometry.restarted() || odometry.unseen() != null) carryOn(seen, before, now);
+            else spare.follow(now, estimator.pose().heading, odometry.pose().heading, odometry.velocity().omega);
         } else if (isBlind()) {
             cables.pause();
         }
@@ -768,15 +785,34 @@ public final class Drive {
         rememberedAt = Clock.SYSTEM.seconds();
     }
 
+    /** Notices when the hub of some drive motors does not answer, and when it was without power. */
+    private void askHubs(double now) {
+        boolean deaf = false;
+        for (int i = 0; i < 4; i++) {
+            int port = cables.port(i);
+            deaf |= !wheels.listens(port);
+            double lost = wheels.lostPowerAt(port);
+            if (lost > lostPowerAt[i]) follower.wasOff(i, lost);
+            lostPowerAt[i] = lost;
+        }
+        if (!deaf && !Double.isNaN(deafSince)) tellAll = true;
+        if (!deaf) deafSince = Double.NaN;
+        else if (Double.isNaN(deafSince)) deafSince = now;
+        if (deaf) hearsWellAt = now + LEARNS_AFTER;
+        if (now < hearsWellAt) follower.deaf();
+    }
+
     /** Looks whether the robot goes where its motors push it, see {@link WiringCheck}. */
     private void checkCables(double now, double seconds) {
-        if (cables.isTesting()) follower.waited(seconds);
+        if (cables.isTesting() || now - deafSince < SWITCHES_OFF) follower.waited(seconds);
         cables.doesNothing(follower.deadMotor());
         boolean drives = byHand ? now - stickMovedAt < LET_GO : follower.mode() != PathFollower.Mode.IDLE;
-        WiringCheck.Finding found = cables.listen(now, odometry, drives && trusted && own == null, byHand, follower.getsNowhere());
+        WiringCheck.Finding found = null;
+        if (now < hearsWellAt) cables.pause();
+        else found = cables.listen(now, odometry, drives && trusted && own == null, byHand, follower.getsNowhere());
         // Once the robot is lost, nobody has to find out any more which odometry wheel has stopped.
         odometry.pushesAgainstWall(own == pushing || cables.isLost());
-        odometry.doubtWheels(cables.isTesting() || cables.isLost());
+        odometry.doubtWheels(cables.isTesting() || cables.isLost() || now < hearsWellAt);
         if (found == null) return;
         if (found == WiringCheck.Finding.LOST) {
             trusted = false;
@@ -790,20 +826,26 @@ public final class Drive {
     }
 
     /**
-     * The odometry has started again and says nothing about the time in between. How the robot turned, the hub's gyro has
-     * seen. How far it drove, only its motors can tell, and if a driver kept driving for long, nobody can.
+     * The odometry has said nothing for a while and does not know exactly what the robot did in that time. How the robot turned, a gyro has
+     * seen. On which way it drove, only its motors can tell, and if a driver kept driving for long, nobody can.
      */
-    private void carryOn(double before, double now) {
-        double missed = now - before;
-        Pose seen = estimator.pose();
-        boolean guessed = !byHand || missed < PathFollower.BLIND_AFTER;
-        Pose p = guessed ? follower.guess(seen, before, now) : seen;
-        double facing = spare.heading();
-        boolean known = !Double.isNaN(facing), lost = estimator.isGuess();
+    private void carryOn(Pose seen, double before, double now) {
+        double seconds = now - before;
+        Twist unseen = odometry.unseen();
+        if (unseen == null) unseen = new Twist(Double.NaN, Double.NaN, spare.heading() - seen.heading); // it has started again
+        boolean known = !Double.isNaN(unseen.omega), guessed = !byHand || seconds < PathFollower.BLIND_AFTER;
+        Pose p = seen;
+        if (guessed) {
+            p = follower.guess(seen, before, now).end(unseen);
+            arrives = follower.guessedSpeed();
+        } else {
+            if (!Double.isNaN(unseen.vx)) p = estimator.pose(); // as well as odometry wheels can tell it
+            if (known) p = new Pose(p.x, p.y, seen.heading + unseen.omega);
+        }
+        boolean lost = estimator.isGuess();
         // The less that is certain, the more a camera may correct.
-        estimator.reset(new Pose(p.x, p.y, known ? facing : p.heading), odometry.pose(), now,
-                guessed ? 1 + 0.3 * p.distanceTo(seen) : Math.min(72, 1 + 40 * missed),
-                known ? 0.03 : Math.min(1, 0.03 + missed));
+        estimator.reset(p, odometry.pose(), now, guessed ? 1 + 0.3 * p.distanceTo(seen) : Math.min(72, 1 + 40 * seconds),
+                known ? 0.03 : Math.min(1, 0.03 + seconds));
         if (lost) estimator.guess();
     }
 
@@ -829,7 +871,8 @@ public final class Drive {
         follower.othersPull(others);
         double now = clock.seconds();
         double[] p = powers(now);
-        boolean changed = false;
+        boolean changed = tellAll;
+        tellAll = false;
         for (int i = 0; i < 4; i++) {
             if (own != null ? p[i] != sent[i] : matters(p[i], sent[i])) changed = true;
             else p[i] = sent[i];
@@ -842,14 +885,24 @@ public final class Drive {
         }
         // Telling one wheel after the other can take a hub some milliseconds. What counts is when half of them know.
         double when = (from + clock.seconds()) / 2;
-        cables.sent(when, ports, follower.sent(when, p, volts));
+        for (int i = 0; i < 4; i++) {
+            if (wheels.listens(cables.port(i))) {
+                really[i] = p[i];
+                heardAt[i] = when;
+            } else if (when - heardAt[i] > SWITCHES_OFF) {
+                really[i] = Double.NaN;
+            }
+        }
+        cables.sent(when, ports, follower.sent(when, really, volts));
     }
 
     private double[] powers(double now) {
         if (cables.isTesting()) return cables.powers(now, voltsNow);
-        double[] p = follower.update(sensedAt, now, estimator.pose(), odometry.velocity(), volts);
-        if (byHand && (!trusted || isBlind())) handPowers(p);
+        double[] p = follower.update(sensedAt, now, estimator.pose(), arrives == null ? odometry.velocity() : arrives, volts);
+        arrives = null;
+        if (byHand && (!trusted || isBlind() || now - deafSince > SWITCHES_OFF)) handPowers(p);
         if (own != null) ownPowers(p);
+        else if (!byHand && !Double.isNaN(deafSince)) Arrays.fill(p, 0); // with some of its wheels alone, it would end up somewhere else
         return p;
     }
 
