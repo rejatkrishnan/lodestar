@@ -57,6 +57,10 @@ public abstract class DriverControl extends LodestarTeleOp {
         // Press BACK with the robot facing away from your wall, if the directions are ever wrong.
         when(() -> gamepad1.back).onPress(() -> drive.setHeading(alliance.driverFacing()));
 
+        // Press down on the D-pad near a wall: the robot lays itself flat against it, and knows its exact place again.
+        // Before you use this, write how large your robot really is into size(...) in Robot.java.
+        // when(() -> gamepad1.dpad_down).onPress(drive.squareUp());
+
         // TODO: your mechanisms. For example:
         // when(() -> gamepad1.right_bumper).whileHeld(robot.intake.in());
         // when(() -> gamepad1.a).onPress(robot.claw.to("closed"));

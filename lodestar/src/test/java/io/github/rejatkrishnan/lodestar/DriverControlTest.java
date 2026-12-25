@@ -44,6 +44,7 @@ public class DriverControlTest {
             when(() -> gamepad1.x).onPress(robot.drive.goTo(SPOT));
             when(() -> gamepad1.y).whileHeld(robot.drive.sticks(() -> 0, () -> 0, () -> 0).driverFacing(facing).aimAt(HIVE));
             when(() -> gamepad1.back).onPress(() -> robot.drive.setHeading(facing));
+            if (robot.drive.length > 0) when(() -> gamepad1.b).onPress(robot.drive.squareUp());
         }
     }
 
@@ -56,7 +57,11 @@ public class DriverControlTest {
     }
 
     private void next(boolean camera, double driverFacing) {
-        robot = new TestRobot(false, camera ? CameraMount.at(7, 0, 9).pitchUp(40) : null);
+        next(new TestRobot(false, camera ? CameraMount.at(7, 0, 9).pitchUp(40) : null), camera, driverFacing);
+    }
+
+    private void next(LodestarRobot next, boolean camera, double driverFacing) {
+        robot = next;
         driving = new Driving(robot, driverFacing);
         gamepad = driving.gamepad1;
         robot.connect(hardware);
@@ -209,6 +214,49 @@ public class DriverControlTest {
         drive(3);
         now = hardware.sim.truePose();
         assertTrue("it went to " + now, now.distanceTo(SPOT) < 2 && Math.abs(now.headingErrorDegrees(SPOT)) < 3);
+    }
+
+    /** The robot takes its place from the wall when the driver presses a button. With the stick, the driver has it back at any time. */
+    @Test
+    public void theDriverTakesOverAtTheWall() {
+        Pose stands = Pose.of(56, 20, 3);
+        for (double when = 0; when < 1.6; when += 0.1) {
+            hardware = new SimHardware(new SimConfig(), 7);
+            hardware.saveCalibration(TestRobot.tunedOnce());
+            hardware.sim.walls(70.67, 16, 14);
+            hardware.place(stands);
+            next(new TestRobot(false, null) {
+                {
+                    size(16, 14);
+                }
+            }, false, 180);
+            robot.drive.setPose(Pose.of(55, 20, 1));
+            gamepad.b = true;
+            drive(0.1);
+            gamepad.b = false;
+            drive(when);
+            Pose from = hardware.sim.truePose();
+            gamepad.left_stick_y = -0.8f; // away from the driver, and from the wall
+            drive(0.6);
+            gamepad.left_stick_y = 0;
+            assertTrue(when + " s: it did not leave", hardware.sim.truePose().x < from.x - 8);
+            assertFalse(gamepad.isRumbling());
+            drive(0.6);
+            assertEquals(0, hardware.sim.trueVelocity().speed(), 0.3);
+        }
+        // This time it could finish.
+        gamepad.b = true;
+        drive(0.1);
+        gamepad.b = false;
+        drive(3);
+        assertEquals(70.67 - 8, robot.drive.pose().x, 0.15);
+        assertEquals(hardware.sim.truePose().x, robot.drive.pose().x, 0.15);
+        assertFalse(gamepad.isRumbling());
+
+        robot.drive.setPose(Pose.of(0, 20, 0));
+        gamepad.b = true;
+        drive(0.2);
+        assertTrue("the driver does not feel it", gamepad.isRumbling());
     }
 
     /**

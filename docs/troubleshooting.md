@@ -74,6 +74,10 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | starts an autonomous by driving the wrong way | The robot is not where `startPose()` says. |
 | drives sideways when the driver pushes the stick forward | Press BACK with the robot facing away from your wall. |
 | does not drive to a spot, and the gamepad buzzes once | It does not know yet where it is. Let its camera see a HIVE, or run an autonomous first. |
+| is off after a hard hit, or toward the end of a match | Let it [take its place from a wall](paths.md#take-the-exact-place-from-a-wall), or give it a [camera](cameras.md). |
+| does not find the wall with `squareUp()`, and the gamepad buzzes once | The next wall is more than two feet away, the robot thinks that it is somewhere else, or something stands in its way. The [page of that run](runs.md) says which. |
+| is off by the same amount after every `squareUp()` | Measure the robot again for `size(length, width)`, to the outside of what touches the wall. If its drive wheels are not centered in the frame, [say so](setup.md#if-the-drive-wheels-are-not-centered-in-the-frame). |
+| gives up a turn at a wall | It has no room for its corners. Check `size(length, width)` in `Robot.java`. Then it moves away from the wall as far as they need. |
 
 ## Mechanisms
 

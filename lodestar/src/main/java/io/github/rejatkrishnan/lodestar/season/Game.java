@@ -10,6 +10,9 @@ import java.util.List;
  * copy {@link Biobuzz}, and change the tags and the drawing.
  */
 public interface Game {
+    /** From the middle of a field to the inside of its walls, in inches. */
+    double FIELD_WALL = 70.67;
+
     /** The game's name, for the dashboard. */
     String name();
 

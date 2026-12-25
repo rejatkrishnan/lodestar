@@ -46,10 +46,10 @@ public class RunCheckTest {
         final Roller intake = add(new Roller("intake"));
         final Positions gate = add(new Positions("gate").at("down", 0.6).at("up", 0.9));
 
-        Robot() {
+        Robot(boolean measured) {
             motors("fl", "fr", "bl", "br");
             pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
-            size(16, 15);
+            if (measured) size(16, 15);
             game(GAME);
             hideDashboard();
         }
@@ -64,6 +64,9 @@ public class RunCheckTest {
         SimHardware hardware;
         Robot robot;
         Random random;
+
+        /** True if Robot.java says how large the robot is. */
+        boolean measured = true;
 
         /** Since START, and when it stops the program. */
         double seconds, limit = 30;
@@ -119,7 +122,7 @@ public class RunCheckTest {
             hardware.sim.walls(70.5, 16, 15);
             hardware.saveCalibration(tuned);
             Dashboard.showOpMode("RED");
-            robot = new Robot();
+            robot = new Robot(measured);
             robot.connect(hardware);
             hardware.matchMechanisms(robot);
             robot.arm.guessNumbers();
@@ -278,7 +281,7 @@ public class RunCheckTest {
         assertEquals("RED", LastRun.opMode());
 
         // A program that is not started does not change that.
-        LodestarRobot waits = new Robot();
+        LodestarRobot waits = new Robot(true);
         SimHardware hardware = new SimHardware(new SimConfig(), 1);
         hardware.logs = new MemoryLogs(1);
         hardware.saveCalibration(TestRobot.tunedOnce());
@@ -293,6 +296,75 @@ public class RunCheckTest {
 
         new Run().log(3);
         assertNull(LastRun.trouble());
+    }
+
+    // ---- Walls -------------------------------------------------------------------------------------------
+
+    /** Takes its place from the wall below it, and drives on. The robot stands somewhere else than it believes. */
+    private static class AtTheWall extends Run {
+        private final Pose real;
+
+        AtTheWall(double x, double y, double degrees) {
+            real = Pose.of(START.x + x, START.y + y, START.headingDegrees() + degrees);
+        }
+
+        @Override
+        void atInit() {
+            hardware.place(real);
+        }
+
+        @Override
+        Command program() {
+            return sequence(robot.drive.squareUp(), robot.drive.goTo(20, -48, 180));
+        }
+    }
+
+    @Test
+    public void saysWhatTheWallShowed() {
+        says(new AtTheWall(0.5, 0.5, 0.5));
+        says(new AtTheWall(0, -1, 0.5), "NOTE * The wall showed that the robot was 1...in and 0...degrees off. It has put that right. If"
+                + " the robot is off by as much every time, check `startPose()`, and `size(...)` in Robot.java.");
+        says(new AtTheWall(0, 0, 2), "NOTE * The wall showed that the robot was 0...in and ...degrees off. It has put that right.");
+        says(new AtTheWall(0, 4, 0), "LOOK * The wall showed that the robot was ...in and 0...degrees off. It has put that right.");
+    }
+
+    @Test
+    public void saysWhyItDidNotSquareUp() {
+        says(new AtTheWall(0, 0, 0) {
+            @Override
+            void atInit() {
+                hardware.sim.walls(80, 16, 15);
+            }
+        }, "LOOK 0 The robot drove on where the wall should be, and nothing held it: square up. It was somewhere else than it thought, or"
+                + " `size(...)` in Robot.java is too large.");
+        says(new AtTheWall(0, 0, 11), "LOOK 0 The robot did not lie flat against the wall: square up. A ball may have been in between, or"
+                + " it was turned another way than it thought. If one of its sides is not flat, name the others, such as"
+                + " `squareUp(180, 90)`.");
+        says(new Run() {
+            @Override
+            Command program() {
+                return sequence(robot.drive.goTo(0, -35, 90), robot.drive.squareUpInCorner(), waitSeconds(0.2));
+            }
+        }, "LOOK * The robot was more than two feet away from a corner: square up in the corner. Drive closer first, such as with a path"
+                + " that ends there.");
+    }
+
+    /** After that it stands at the wall. A path that begins where it was before does not fit any more. */
+    @Test
+    public void aPathDoesNotBeginAtTheWallByItself() {
+        says(new AtTheWall(0, 0, 0) {
+            @Override
+            Command program() {
+                return sequence(robot.drive.squareUp(), robot.drive.follow(Path.from(START).lineTo(20, -48).build()));
+            }
+        }, "BAD * The robot was ...in away from its path when that began: follow Path...`squareUp()` leaves the robot at the wall. Begin"
+                + " the path there, or go to its beginning with `goTo(...)`.");
+        says(new AtTheWall(0, 0, 0) {
+            @Override
+            Command program() {
+                return sequence(robot.drive.squareUp(), robot.drive.follow(Path.from(48, -62.67, 90).lineTo(48, -20).build()));
+            }
+        });
     }
 
     // ---- The robot ---------------------------------------------------------------------------------------
@@ -334,8 +406,8 @@ public class RunCheckTest {
                     hardware.encoderCables = cables;
                 }
             }, "LOOK * The encoder" + (cables[3] < 0 ? " of the back right drive motor does not count. Check its cable."
-                    : "s of the drive motors do not count how the robot drives. Check their cables, and run Auto Tune. Until then, the drive"
-                    + " wheels cannot stand in when the odometry fails."));
+                    : "s of the drive motors do not count how the robot drives. Check their cables, and run Auto Tune. Until then, the"
+                    + " drive wheels cannot stand in when the odometry fails."));
         }
     }
 
@@ -516,6 +588,25 @@ public class RunCheckTest {
         }, "LOOK 0.5 The robot ran into the wall. Its speed changed by ... in/s at once.",
                 "LOOK * The robot gave up ... in before it was there: follow Path (48.00, -48.00, 90.0 deg) to (68.00, -48.00, 90.0 deg),"
                 + " 20 in. It had not got any closer for a second, so the program went on with its next step. It stood at the wall.");
+    }
+
+    /** A robot that knows how large it is makes room for its corners. */
+    @Test
+    public void saysWhyItCannotTurnAtAWall() {
+        class Turns extends Run {
+            Turns(boolean measured) {
+                this.measured = measured;
+            }
+
+            @Override
+            Command program() {
+                return sequence(robot.drive.goTo(48, -62, 90), robot.drive.turnTo(45), robot.drive.goTo(20, -40, 45));
+            }
+        }
+        says(new Turns(true));
+        says(new Turns(false), "LOOK * The robot gave up ... in before it was there: turn to 45.0. It had not got any closer for a second,"
+                + " so the program went on with its next step. It stood at the wall, where its corners have no room. If"
+                + " `size(length, width)` in Robot.java is right, it moves away from the wall as far as they need.");
     }
 
     @Test

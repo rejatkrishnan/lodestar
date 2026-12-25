@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
@@ -73,6 +74,63 @@ public class WallTest {
             }
         }
         assertEquals("seconds without and with a push before", seconds[0], seconds[1], 0.04 * seconds[0]);
+    }
+
+    /** A robot that knows how large it is, at rest in this place. */
+    private void beginAt(Pose place, int day) {
+        begin(day);
+        robot.close();
+        robot = new TestRobot(false, false) {{
+            size(LONG, WIDE);
+        }};
+        hardware.place(place);
+        robot.connect(hardware);
+        while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
+        robot.drive.setPose(place);
+    }
+
+    /** At a wall there is no room for the corners of a robot that turns. So it has to move away from the wall, but only as far as that. */
+    @Test
+    public void makesRoomForItsCorners() {
+        double[] turns = {45, -90, 135, 180};
+        Pose atTheWall = Pose.of(-20, WALL - LONG / 2, 90), inTheCorner = Pose.of(WALL - WIDE / 2, -(WALL - LONG / 2), 90);
+        for (int i = 0; i < 2 * turns.length; i++) {
+            Pose from = i % 2 == 0 ? atTheWall : inTheCorner;
+            double to = from.headingDegrees() + turns[i / 2], corner = Math.hypot(LONG, WIDE) / 2;
+            String what = "from " + from + " to " + to;
+            beginAt(from, i + 1);
+            double took = run(what, robot.drive.turnTo(to));
+            Pose p = hardware.truePose();
+            assertFalse(what + ": gave up", robot.drive.follower().gaveUp());
+            assertEquals(what, 0, p.headingErrorDegrees(Pose.of(0, 0, to)), 1.5);
+            assertTrue(what + ": took " + took + " s", took < 1.8);
+            double most = 3.7 * (from == atTheWall ? 1 : Math.sqrt(2)) + 1.5;
+            assertTrue(what + ": went to " + p, p.distanceTo(from) > corner - LONG / 2 && p.distanceTo(from) < most + 1);
+        }
+    }
+
+    /** From there it looks at the point, not from where it was before. */
+    @Test
+    public void looksAtAPointFromWhereItTurns() {
+        Vec2 close = new Vec2(-20, 48);
+        beginAt(Pose.of(-28, WALL - LONG / 2, 90), 3);
+        run("face", robot.drive.face(close));
+        Pose p = robot.drive.pose();
+        assertFalse(robot.drive.follower().gaveUp());
+        assertEquals("at " + p, 0, p.headingErrorDegrees(new Pose(0, 0, p.angleTo(close))), 1.5);
+        assertTrue("at " + p, p.y < WALL - LONG / 2 - 3);
+    }
+
+    /** Everywhere else it turns on the spot. And who counts from somewhere else than the middle of the field has no walls there. */
+    @Test
+    public void turnsOnTheSpotAwayFromWalls() {
+        beginAt(Pose.of(20, -56, 90), 4);
+        run("half a foot from the wall", robot.drive.turnTo(-135));
+        assertTrue("" + hardware.truePose(), hardware.truePose().distanceTo(Pose.of(20, -56, 0)) < 0.5);
+        beginAt(Pose.of(0, 0, 0), 5);
+        robot.drive.setPose(Pose.of(100, 20, 0));
+        run("counts from a corner", robot.drive.turnTo(45));
+        assertTrue("" + robot.drive.pose(), robot.drive.pose().distanceTo(Pose.of(100, 20, 0)) < 0.5);
     }
 
     /** Along the wall, as if that were so many inches further away than it is, facing {@code heading} and at the end {@code then}. */

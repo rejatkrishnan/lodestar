@@ -515,7 +515,7 @@ function drawLanes() {
   g.textAlign = 'left';
   const all = bars();
   for (const [i, b] of all.entries()) {
-    const ended = { 'gave up': '--bad', refused: '--bad', 'time up': '--warn' }[b.s.how], next = all[i + 1] && all[i + 1].y === b.y ? all[i + 1].x : w - EDGE;
+    const how = b.s.how, ended = how === 'time up' ? '--warn' : ['done', 'stopped', 'running'].includes(how) ? null : '--bad', next = all[i + 1] && all[i + 1].y === b.y ? all[i + 1].x : w - EDGE;
     g.beginPath(); if (b.w > 6) g.roundRect(b.x, b.y, b.w, b.h, 4); else g.rect(b.x, b.y, b.w, b.h);
     g.fillStyle = css(b.w > 6 ? '--tile' : '--soft'); g.fill();
     if (b.w > 6) { g.strokeStyle = css('--tile-line'); g.lineWidth = 1; g.stroke(); }

@@ -26,7 +26,7 @@ import java.util.List;
  */
 public final class Biobuzz implements Game {
     /** From the center of the field to the inside of a wall. */
-    public static final double WALL = 70.67;
+    public static final double WALL = FIELD_WALL;
 
     /** Edge of a tag's black square. */
     public static final double TAG_SIZE = 3.25;

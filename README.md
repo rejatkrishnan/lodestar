@@ -13,6 +13,8 @@ drives the paths you write.
   [SparkFun OTOS](docs/setup.md#sparkfun-otos). It drives [without any of them](docs/setup.md#no-odometry-wheels), too, only less exactly
 - **Webcams or a Limelight** put the robot right again after a hit, even with BIOBUZZ's moving AprilTags. Measure where the
   camera sits with a ruler, and the robot learns the rest
+- **Without a camera, too**: with one command or one button, the robot lays itself flat against a wall of the field, and
+  [knows its exact place again](docs/paths.md#take-the-exact-place-from-a-wall)
 - **Driver control as exact as a path**: the robot goes where the stick points, keeps its heading, and aims at a point while it drives
 - **Flywheels, lifts, arms, turrets, claws and intakes** that also tune themselves
 - **A path maker in your browser**: drag a point on the field, and the numbers in your own Java file change. It shows how long the
@@ -27,7 +29,7 @@ drives the paths you write.
   the OTOS dies, it finishes its autonomous by the encoders of its drive motors. The Driver Station says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.16.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
+> **Status: 0.17.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
 > autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 

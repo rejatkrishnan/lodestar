@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Finds what went wrong in a run, and says it in words, with what to do about it. */
 final class RunCheck {
@@ -139,6 +141,7 @@ final class RunCheck {
         beginnings();
         offThePath();
         driving();
+        walls();
         waiting();
         mechanisms();
         unfinished();
@@ -321,10 +324,14 @@ final class RunCheck {
             while (to < d.command.to && Math.abs(off[to]) >= OFF) to++;
             beginnings.add(new int[] {from, to});
             // If the one before it did not get there, that is told.
-            if (k > 0 && !run.drives.get(k - 1).command.how.equals("done")) continue;
+            RunReport.Span before = k == 0 ? null : run.drives.get(k - 1).command;
+            if (before != null && !before.how.equals("done")) continue;
+            boolean atWall = false;
+            for (RunReport.Span s : run.spans) atWall |= RunReport.squaresUp(s) && s.to <= from && (before == null || s.from >= before.to);
             tell(away > FAR_OFF ? Kind.BAD : Kind.LOOK, from, to, say("The robot was %.1f in away from its path when that began", away),
                     d.command.what, (mode[from] == RunReport.HOLD ? "The end was the nearest place on it, so the robot drove straight"
-                    + " there. " : "") + "Begin a path where the one before it ends, or check `startPose()` if it is the first one.");
+                    + " there. " : "") + (atWall ? "`squareUp()` leaves the robot at the wall. Begin the path there, or go to its beginning"
+                    + " with `goTo(...)`." : "Begin a path where the one before it ends, or check `startPose()` if it is the first one."));
         }
     }
 
@@ -426,8 +433,9 @@ final class RunCheck {
                         + (run.byHand ? " it stopped trying. " : " the program went on with its next step. ");
                 String why = at == null ? shook ? "It shook instead of driving on."
                         : unlessLame(c.from, c.to, "Something was in its way, or its wheels had no grip.")
-                        : "It stood at " + at + (d.path ? ". If it is not meant to push against that, end the path further away. If it is,"
-                        + " `.timeout(...)` saves time." : ". `goTo` drives straight. A path can go around something.");
+                        : "It stood at " + at + (turns(c) ? noRoom(at) : d.path ? ". If it is not meant to push against that, end the path"
+                        + " further away. If it is, `.timeout(...)` saves time."
+                        : ". `goTo` drives straight. A path can go around something.");
                 tell(at == null ? Kind.BAD : Kind.LOOK, Math.max(c.from, rowAt(time[c.to] - 1)), c.to,
                         say("The robot gave up %.1f in before it was there", d.missed), c.what, then + why);
             } else if ((c.how.equals("done") || c.how.equals("gave up")) && !silent && (d.missed > 0.7 || d.missedTurn > 2.5)) {
@@ -442,9 +450,65 @@ final class RunCheck {
         }
     }
 
+    private static boolean turns(RunReport.Span command) {
+        return command.what.startsWith("turn to ") || command.what.startsWith("face ");
+    }
+
+    private static String noRoom(String at) {
+        return ", where its corners have no room. " + (at.equals("the wall")
+                ? "If `size(length, width)` in Robot.java is right, it moves away from the wall as far as they need."
+                : "Let it drive a little away from there first.");
+    }
+
+    /** What a robot finds out at a wall is worth a line from so many inches or degrees on. From so many inches on, somebody should look. */
+    private static final double WAS_OFF = 1, WAS_FAR_OFF = 3;
+
+    private static final Pattern WHAT_WAS_OFF = Pattern.compile("([0-9.]+) in and ([0-9.]+) degrees");
+
+    /** What the robot found out at the walls of the field, or why it did not. */
+    private void walls() {
+        for (RunTable.Event e : table.events) {
+            Matcher was = WHAT_WAS_OFF.matcher(e.what);
+            if (!e.verb.equals("was off") || !was.matches()) continue;
+            double inches = Double.parseDouble(was.group(1)), degrees = Double.parseDouble(was.group(2));
+            int row = Math.min(e.row, last);
+            if (inches < WAS_OFF && degrees < WAS_OFF) continue;
+            String what = say("The wall showed that the robot was %.1f in and %.1f degrees off", inches, degrees);
+            tell(inches > WAS_FAR_OFF ? Kind.LOOK : Kind.NOTE, row, row, what, null, "It has put that right. If the robot is off by as much"
+                    + " every time, check `startPose()`, and `size(...)` in Robot.java.");
+        }
+        for (RunReport.Span s : run.spans) {
+            if (!s.lane.equals("drive")) continue;
+            String trouble, advice;
+            if (s.how.equals("refused") && RunReport.squaresUp(s)) {
+                trouble = "The robot did not look for a wall, because it did not know where it is";
+                advice = "Say where it starts with `startPose()`, or let its camera see an AprilTag first.";
+            } else if (s.how.equals("too far away")) {
+                trouble = "The robot was more than two feet away from " + (s.what.contains("corner") ? "a corner" : "a wall");
+                advice = "Drive closer first, such as with a path that ends there.";
+            } else if (s.how.equals("no room")) {
+                trouble = "The robot found no free place at the wall";
+                advice = "Something of the field stands everywhere within four feet.";
+            } else if (s.how.equals("blocked")) {
+                trouble = "Something stopped the robot on its way to the wall";
+                advice = "Another robot may have been there.";
+            } else if (s.how.equals("no wall")) {
+                trouble = "The robot drove on where the wall should be, and nothing held it";
+                advice = "It was somewhere else than it thought, or `size(...)` in Robot.java is too large.";
+            } else if (s.how.equals("not flat")) {
+                trouble = "The robot did not lie flat against the wall";
+                advice = "A ball may have been in between, or it was turned another way than it thought. If one of its sides is not flat,"
+                        + " name the others, such as `squareUp(180, 90)`.";
+            } else {
+                continue;
+            }
+            tell(run.byHand ? Kind.NOTE : Kind.LOOK, s.from, s.to, trouble, s.what, advice);
+        }
+    }
+
     private final Map<String, Finding> told = new HashMap<>();
 
-    /** Something about a drive. If the same drive had the same trouble before, that finding only gets one more place. */
+    /** Something about a drive, or null. If the same drive had the same trouble before, that finding only gets one more place. */
     private void tell(Kind kind, int from, int to, String trouble, String drive, String advice) {
         String same = kind + trouble.replaceAll("[0-9]", "") + drive;
         Finding before = told.get(same);
@@ -454,7 +518,7 @@ final class RunCheck {
         }
         List<int[]> places = new ArrayList<>();
         places.add(new int[] {from, to});
-        add(kind, places, trouble + ": " + drive, advice);
+        add(kind, places, drive == null ? trouble : trouble + ": " + drive, advice);
         told.put(same, all.get(all.size() - 1));
     }
 
@@ -734,6 +798,7 @@ final class RunCheck {
         boolean[] free = new boolean[table.rows];
         for (int i = start; i <= last; i++) free[i] = !three[i] && Math.abs(off(i)) < 1 && neighbor(i) == null;
         for (int[] hit : hits) Arrays.fill(free, hit[0], Math.min(last, hit[1]) + 1, false);
+        for (RunReport.Span s : run.spans) if (RunReport.squaresUp(s)) Arrays.fill(free, s.from, Math.min(last, s.to) + 1, false);
         WheelCheck.Strengths found = WheelCheck.strengths(table, start, last, free);
         if (found == null) return;
         pushes = found.of.clone();

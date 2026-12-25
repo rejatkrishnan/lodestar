@@ -122,6 +122,20 @@ looked. That matters when autonomous is cut off in the middle of a drive, becaus
 then knew its place to 0.3 inches, and to 0.8 inches at worst. Going by the last known place, it would be up to 10 inches and 17
 degrees off.
 
+**A wall of the field** stays where it is. A robot that lies flat against one knows how far it is from the middle of the field, and which
+way it faces. So `squareUp()` drives close to the nearest wall, and then pushes straight on with a few volts. Nothing steers any more, so
+the wall turns the robot until one of its sides lies on it. When the robot gets no further, it tries for a moment to turn to the left, and
+then to the right. A flat wall does not let it, and half way between the two tries is the heading of the wall.
+
+But game pieces roll to the walls. A robot that leans on a ball turns further and further when it tries, so it steps back, goes past the
+ball, and looks for the wall again. Two balls are worse, because the robot can lie flat on them. So whenever something holds it more than
+half a ball too early, it only believes that if it finds the same line at a second place.
+
+In simulation, 240 different robots each tried it five times. Before that, their place was about an inch off, and their heading a degree.
+All 1,200 tries worked. Afterwards the robots knew how far they were from the wall to 0.04 inches on average and 0.12 at worst, and their
+heading to 0.1 and 0.4 degrees. With a ball in the way, 1,197 of 1,200 found the wall, and 3 said that they could not. Two balls next to
+each other fooled 6 of 1,200. A real wall is not that exact, because fields are built to about an inch.
+
 **Cameras.** An extended Kalman filter holds x, y and heading, and how unsure it is about them. The same filter also learns what
 is slightly wrong with its own information: how each camera is really turned, tilted and placed, how late its pictures are,
 whether its lens makes everything look too near or too far, and where each HIVE really rests.
@@ -238,7 +252,8 @@ robot can still stop on the line, `v = sqrt(2 a d)`. That is why big corrections
 **Turning on the spot, and driving straight to a place.** There is no path here, only a goal. The robot speeds up until it has to
 brake. From then on it brakes just as hard as it takes to stop exactly there, `a = v² / 2d`, worked out again on every loop. If it
 has to drive and turn, it splits the grip of its tires so that it is done with both at the same time. A quarter turn takes 0.6
-seconds in simulation and does not go too far.
+seconds in simulation and does not go too far. At a wall there is no room for the corners of a robot that turns. If it knows how large it
+is, it moves away from the wall while it turns, by as much as they need.
 
 **Braking.** A motor driver in a REV hub does not brake a wheel that gets a little power in the direction it is turning
 already. The wheel just coasts. Only zero power and reverse power brake it. When a wheel needs less braking than zero power

@@ -20,7 +20,7 @@ import java.util.List;
  */
 final class PathMaker {
     /** Half of the inside of an FTC field, in inches. */
-    private static final double WALL = 70.67;
+    private static final double WALL = Game.FIELD_WALL;
 
     /** A robot counts as in the wall from here on. Fields and tape measures are not more exact. */
     private static final double INTO_WALL = 0.5;

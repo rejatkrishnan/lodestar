@@ -20,7 +20,10 @@ import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.path.PathEvent;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
@@ -56,6 +59,12 @@ public final class Drive {
     /** A change of a wheel's power that is smaller than this waits. The wheels' friction is about three times as much. */
     private static final double SMALLEST_CHANGE = 0.03;
 
+    /**
+     * When it turns next to a wall, the robot leaves so many inches between its corners and the wall, and up to so many more because it may
+     * be off. If it seems to be so many inches too far outside, its coordinates don't count from the middle of the field.
+     */
+    private static final double CLEAR = 0.5, CLEAR_AT_MOST = 2.5, OUTSIDE = 12;
+
     private final WheelSolver byStick; // works out what the wheels have to do for a driver
     private final MotorDriver[] drivers = {new MotorDriver(), new MotorDriver(), new MotorDriver(), new MotorDriver()};
 
@@ -90,6 +99,18 @@ public final class Drive {
     /** The drive motor whose current the robot asked for in this loop, or -1, and the answer in amps. */
     int asked = -1;
     double drew;
+
+    /** The robot's size in inches, or 0 if nobody has said how large it is, and what stands on the field. */
+    double length, width;
+    List<Obstacle> obstacles = Collections.emptyList();
+
+    /** How often the robot has taken its place from a wall, and by how many inches and degrees it was off the last time. */
+    int wallsTouched;
+    double offAtWall, turnedAtWall;
+
+    private final Supplier<double[]> pushing = this::straightOn;
+    private final double[] straightOn = new double[4];
+    private double pushForward, pushLeft, pushMore; // in/s, and in volts for the right wheels
 
     private double lockedHeading = Double.NaN;
     private double turnReleasedAt = -1, stickMovedAt = -1;
@@ -173,8 +194,18 @@ public final class Drive {
     /** False if the robot would drive to the wrong place: its tuning does not fit, or nobody knows where it is. */
     private boolean canFindPlaces() {
         if (trusted && !isLost()) return true;
-        refusedAt = clock.seconds();
+        refuses();
         return false;
+    }
+
+    /** A command does not do what it is for. The driver feels that, see {@link #hasRefused}. */
+    void refuses() {
+        refusedAt = clock.seconds();
+    }
+
+    /** True if somebody has said where the robot is, or a camera has found out, and it can drive to a place. */
+    boolean knowsItsPlace() {
+        return trusted && !estimator.isGuess();
     }
 
     /** True for a moment after a command that drives to a place has done nothing, see {@link #isLost}. */
@@ -246,17 +277,39 @@ public final class Drive {
         }.named("go to");
     }
 
-    /** Turns on the spot to face a heading in degrees. */
+    /**
+     * Turns on the spot to face a heading in degrees. Right at a wall of the field there is no room for the corners of the robot. If
+     * Robot.java says with {@code size(...)} how large it is, it moves away from the wall as far as they need.
+     */
     public Command turnTo(double headingDegrees) {
-        return goTo(() -> pose().withHeadingDegrees(headingDegrees)).named("turn to " + headingDegrees);
+        return goTo(() -> turned(Math.toRadians(headingDegrees))).named("turn to " + headingDegrees);
     }
 
-    /** Turns on the spot to face a point on the field. */
+    /** Turns on the spot to face a point on the field. At a wall it makes room for its corners, as {@link #turnTo} does. */
     public Command face(Vec2 point) {
         return goTo(() -> {
             Pose p = pose();
-            return new Pose(p.x, p.y, p.angleTo(point));
+            for (int i = 0; i < 3; i++) p = turned(p.angleTo(point)); // from the place where it turns
+            return p;
         }).named("face " + point);
+    }
+
+    /** The robot turned to this heading where it stands, or a few inches further from a wall that its corners would touch. */
+    private Pose turned(double heading) {
+        Pose p = pose();
+        if (length == 0 || estimator.isGuess()) return new Pose(p.x, p.y, heading);
+        double turn = Angles.wrap(heading - p.heading), roomX = Game.FIELD_WALL, roomY = Game.FIELD_WALL;
+        for (int i = 0; i <= 12; i++) {
+            double h = p.heading + turn * i / 12, c = Math.abs(Math.cos(h)), s = Math.abs(Math.sin(h));
+            roomX = Math.min(roomX, Game.FIELD_WALL - (length * c + width * s) / 2);
+            roomY = Math.min(roomY, Game.FIELD_WALL - (length * s + width * c) / 2);
+        }
+        double clear = CLEAR + Math.min(CLEAR_AT_MOST, 2 * estimator.positionUncertainty());
+        return new Pose(inside(p.x, roomX - clear), inside(p.y, roomY - clear), heading);
+    }
+
+    private static double inside(double place, double room) {
+        return Math.abs(place) > room + OUTSIDE ? place : Math.max(-room, Math.min(room, place));
     }
 
     /** Stays exactly where it is, pushing back if hit, until another drive command starts. */
@@ -275,6 +328,31 @@ public final class Drive {
                 staying = false;
             }
         }.needs(this).named("hold position");
+    }
+
+    /**
+     * Takes the robot's exact place and heading from the nearest wall of the field. The robot goes there and pushes gently, until the wall
+     * has turned it so that one side lies flat on it. It may have been a few inches off before, for example after a hit, or because its
+     * odometry has counted for two minutes. This is for robots without a camera, and for places where the camera sees no tag.
+     *
+     * <pre>{@code when(() -> gamepad1.b).onPress(robot.drive.squareUp());}</pre>
+     *
+     * <p>The robot has to stand within two feet of the wall, and it takes one to two seconds. If a ball is in between, the robot looks
+     * again beside it. If it finds no wall, it goes on with the place that it knew, and a driver feels the gamepad rumble.
+     *
+     * <p>One wall only tells how far the robot is from it, and not where along the wall. {@link #squareUpInCorner} tells both. The robot
+     * goes by {@code size(...)} in Robot.java, so that has to be right, too.
+     *
+     * @param sides which sides may touch the wall, if some are not flat: 0 for the front, 180 for the back, 90 for the left and -90 for the
+     *     right side. Without them, it takes the side to which it has to turn the least
+     */
+    public Command squareUp(double... sides) {
+        return new SquareUp(this, false, sides);
+    }
+
+    /** The same with both walls of a corner, one after the other. Then the robot knows its exact place in both directions. */
+    public Command squareUpInCorner(double... sides) {
+        return new SquareUp(this, true, sides);
     }
 
     /** Lets go of the wheels. */
@@ -331,6 +409,61 @@ public final class Drive {
     private void release() {
         byHand = false;
         follower.idle();
+    }
+
+    /**
+     * Pushes with so many volts more than friction takes. Nothing corrects what the robot does then, so something that it lies against can
+     * turn it. Call it on every loop, and {@link #letGo} afterwards.
+     *
+     * @param way where to, as the robot sees it: 0 is ahead, and a quarter turn is to the left
+     * @param toTheLeft the right wheels push with so many volts more, and the left ones with so many less
+     */
+    void push(double way, double volts, double toTheLeft) {
+        if (own != pushing) {
+            release();
+            odometry.pushesAgainstWall(true);
+        }
+        own = pushing;
+        double c = Math.cos(way), s = Math.sin(way), speed = volts / (model.kVx * Math.abs(c) + model.kVy * Math.abs(s));
+        pushForward = speed * c;
+        pushLeft = speed * s;
+        pushMore = toTheLeft;
+    }
+
+    /** Ends {@link #push}. */
+    void letGo() {
+        if (own != pushing) return;
+        own = null;
+        odometry.pushesAgainstWall(false);
+    }
+
+    private double[] straightOn() {
+        double battery = Math.max(8, voltsNow);
+        byStick.leaveOut(follower.deadMotor());
+        byStick.keepGoing(pushForward, pushLeft, 0, 0, battery, straightOn);
+        for (int i = 0; i < 4; i++) straightOn[i] = (straightOn[i] + (i % 2 == 0 ? -pushMore : pushMore)) / battery;
+        return straightOn;
+    }
+
+    /** Something has held the robot since that time. Without odometry wheels, it may have seemed to move, because its wheels slipped. */
+    void heldSince(double then) {
+        if (odometry.usesDriveWheels()) estimator.stoodSince(then);
+    }
+
+    /** Says that the robot lies flat against a wall, see {@link PoseEstimator#liesAgainstWall}. Returns false if that can't be. */
+    boolean liesAgainstWall(boolean alongX, double place, double heading, double farthest) {
+        Pose before = pose();
+        if (!estimator.liesAgainstWall(alongX, place, heading, farthest)) return false;
+        odometry.placed();
+        lockedHeading = Double.NaN;
+        offAtWall = before.distanceTo(pose());
+        turnedAtWall = Math.toDegrees(Math.abs(Angles.wrap(pose().heading - before.heading)));
+        wallsTouched++;
+        return true;
+    }
+
+    double seconds() {
+        return clock.seconds();
     }
 
     private abstract class DriveCommand extends Command {

@@ -120,6 +120,9 @@ This number is the robot's own opinion, so the tape matters most. Write both dow
 - [ ] Run **Lodestar 5: Tune Mechanisms** and pick one. [What it asks](tuning.md#mechanisms).
 - [ ] With a camera, measure where it sits and write that in `Robot.java`. [How](cameras.md#set-it-up). If the Driver Station
       asks for it, run **Lodestar 4: Calibrate Camera**.
+- [ ] Without a camera, but with a real field: measure the robot for `size(...)` in `Robot.java`, and take away the `//` in front of
+      `squareUp()` in `DriverControl.java`. Near a wall, press down on the D-pad. The robot lays itself flat against the wall, and
+      [knows its exact place again](paths.md#take-the-exact-place-from-a-wall).
 
 ## 9. Drive an autonomous
 

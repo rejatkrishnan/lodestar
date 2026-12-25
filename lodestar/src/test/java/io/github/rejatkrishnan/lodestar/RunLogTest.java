@@ -229,4 +229,21 @@ public class RunLogTest {
         end();
         assertTrue(events().toString(), events().get(3).startsWith("gave up [drive] follow Path"));
     }
+
+    /** What the robot finds out at a wall tells how good its odometry was. */
+    @Test
+    public void saysHowFarOffTheRobotWasAtTheWall() {
+        hardware.sim.walls(70.67, 16, 14.875);
+        hardware.place(Pose.of(20, -56.2, 88));
+        while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
+        robot.drive.setPose(Pose.of(20, -55, 90));
+        robot.started(true);
+        robot.run(robot.drive.squareUp());
+        loops(600);
+        end();
+        String events = String.join(", ", events());
+        assertTrue(events, events.contains("begin [drive] square up, was off [drive] "));
+        String asMuch = "1\\.[0-4] in and (1\\.[89]|2\\.[012]) degrees";
+        assertTrue(events, events.matches(".*was off \\[drive\\] " + asMuch + ", done \\[drive\\] square up"));
+    }
 }

@@ -382,6 +382,24 @@ public final class PoseEstimator {
 
     private static final double LOOSENS = Math.toRadians(0.2) * Math.toRadians(0.2) / 60;
 
+    /** The robot has not left its place since that time. Whatever the odometry says, only wheels have spun. It may have turned a little. */
+    public void stoodSince(double then) {
+        int from = head, back = 0;
+        while (back < filled - 1 && time[from] > then) {
+            from = (from + SIZE - 1) % SIZE;
+            back++;
+        }
+        double dox = ox[head] - ox[from], doy = oy[head] - oy[from];
+        double offset = s[HEADING] - oh[head], c = Math.cos(offset), sn = Math.sin(offset);
+        s[X] -= dox * c - doy * sn;
+        s[Y] -= dox * sn + doy * c;
+        for (int k = 1, i = head; k < filled; k++) {
+            i = (i + SIZE - 1) % SIZE;
+            ox[i] = k < back ? ox[head] : ox[i] + dox;
+            oy[i] = k < back ? oy[head] : oy[i] + doy;
+        }
+    }
+
     /** Looks up where the odometry was and how fast it moved at a moment in the past. False if that is too long ago. */
     private boolean recall(double at) {
         int i = head, back = 0;
@@ -803,6 +821,59 @@ public final class PoseEstimator {
 
     private void unsure(int row, double by) {
         p[row][row] = Math.max(p[row][row], by * by);
+    }
+
+    // ---- Walls -----------------------------------------------------------------------------------
+
+    /** Fields are built to within so many inches, and the side of a robot is as straight as so many radians. */
+    private static final double BUILT_WITHIN = 0.3, STRAIGHT_WITHIN = Math.toRadians(0.4);
+
+    /**
+     * A robot whose side lies flat on a wall may seem to face another way by what its heading may be off, and so many radians more. But a
+     * robot with a ball under one end of that side is turned by 10 degrees. So more than the second number is no flat side.
+     */
+    private static final double FLAT = Math.toRadians(1), TILTED = Math.toRadians(6);
+
+    /**
+     * The robot lies flat against a wall of the field. That says how far it is from the middle of the field and which way it faces.
+     *
+     * @param alongX true for a wall at one end of x, and false for one at an end of y
+     * @param place the robot's x, or its y, when it lies there
+     * @param heading which way it faces then, in radians
+     * @param farthest it was no more than so many inches off, even if the filter was surer than that. Another robot may have pushed it.
+     * @return false if the robot can't be there. It lies against something else then, and nothing changes.
+     */
+    public boolean liesAgainstWall(boolean alongX, double place, double heading, double farthest) {
+        int row = alongX ? X : Y;
+        double noise = BUILT_WITHIN * BUILT_WITHIN, straight = STRAIGHT_WITHIN * STRAIGHT_WITHIN;
+        double off = Math.abs(place - s[row]), turned = Angles.wrap(heading - s[HEADING]);
+        if (guess || !(off < Math.max(farthest, 3 * Math.sqrt(p[row][row] + noise))) || !mayFace(heading, 0)) return false;
+        // A robot that is off by more than it thought was too sure of its place. What has pushed it may have pushed it to the side as well.
+        double more = Math.max(0, off * off - p[row][row] - noise);
+        p[X][X] += more;
+        p[Y][Y] += more;
+        p[HEADING][HEADING] += Math.max(0, turned * turned - p[HEADING][HEADING] - straight);
+        correct(HEADING, turned, straight);
+        correct(row, place - s[row], noise);
+        pullX = pullY = 0;
+        return true;
+    }
+
+    /** True if the robot may face this way while it lies against a wall. It may seem to be turned by so many radians too much. */
+    public boolean mayFace(double heading, double tooMuch) {
+        double unsure = Math.sqrt(p[HEADING][HEADING] + STRAIGHT_WITHIN * STRAIGHT_WITHIN);
+        return Math.abs(Angles.wrap(heading - s[HEADING])) < Math.min(TILTED, FLAT + 3 * unsure) + tooMuch;
+    }
+
+    /** One of the unknowns was measured. It is this much more than expected. */
+    private void correct(int row, double off, double noise) {
+        double total = p[row][row] + noise;
+        for (int i = 0; i < n; i++) g0[i] = p[i][row];
+        for (int i = 0; i < n; i++) {
+            double gain = g0[i] / total;
+            s[i] += gain * off;
+            for (int j = i; j < n; j++) p[i][j] = p[j][i] = p[i][j] - gain * g0[j];
+        }
     }
 
     /** Decides whether a run of rejected sightings means that the estimate itself is wrong. */

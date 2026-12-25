@@ -13,7 +13,7 @@ final class RunReport {
         final int from;
         int to;
 
-        /** "done", "stopped", "time up", "gave up" or "refused", or "running" if it had not ended. */
+        /** "done", "stopped", "time up", "gave up", "refused" or another reason such as "no wall", or "running" if it had not ended. */
         String how = "running";
 
         Span(String lane, String what, int from) {
@@ -131,7 +131,7 @@ final class RunReport {
         for (RunTable.Event e : table.events) {
             int row = Math.min(e.row, last);
             boolean begins = e.verb.equals("begin"), did = e.verb.equals("did");
-            if (e.what.isEmpty() || e.verb.equals("warning")) continue;
+            if (e.what.isEmpty() || e.verb.equals("warning") || e.verb.equals("was off")) continue;
             Span s = null;
             for (int i = 0; i < open.size() && !begins && !did && s == null; i++) {
                 if (open.get(i).lane.equals(e.lane) && open.get(i).what.equals(e.what)) s = open.remove(i);
@@ -196,7 +196,7 @@ final class RunReport {
     /** What a command drove, or null if it did not drive to a place. */
     private Drive drive(Span s) {
         if (!s.lane.equals("drive")) return null;
-        if (s.what.equals("sticks") || s.what.equals("hold position") || s.what.equals("stop")) return null;
+        if (s.what.equals("sticks") || s.what.equals("hold position") || s.what.equals("stop") || squaresUp(s)) return null;
         float[] mode = table.column("mode"), off = table.column("positionError", 0), left = table.column("distanceLeft", 0);
         float[] planned = table.column("pathSeconds");
         Drive d = new Drive(s);
@@ -229,6 +229,11 @@ final class RunReport {
         d.missed = early ? remaining : stood < 0 ? Double.NaN : Math.abs(off[stood]);
         d.missedTurn = early || stood < 0 ? Double.NaN : Math.abs(table.column("headingError", 0)[stood]);
         return d;
+    }
+
+    /** True for a command that takes the robot's place from a wall. */
+    static boolean squaresUp(Span s) {
+        return s.lane.equals("drive") && s.what.startsWith("square up");
     }
 
     /** The last row in which the robot held the place where a drive ended, or -1. */

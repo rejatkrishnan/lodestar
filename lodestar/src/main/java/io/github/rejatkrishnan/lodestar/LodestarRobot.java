@@ -83,6 +83,7 @@ public abstract class LodestarRobot {
     private TagMap map = new TagMap();
     private Game game;
     private double length = 18, width = 18;
+    private boolean measured; // somebody has said how large the robot is
     private boolean dashboardOn = true;
     private RobotCalibration written;
     private double[] wheelsAt; // forward wheel left, strafe wheel in front, right-hand forward wheel left
@@ -230,10 +231,14 @@ public abstract class LodestarRobot {
         map = tagMap;
     }
 
-    /** The robot's length (front to back) and width in inches. The default is 18 by 18. */
+    /**
+     * The robot's length (front to back) and width in inches. The default is 18 by 18. {@link Drive#squareUp} goes by it, so measure to
+     * the outside of what touches a wall.
+     */
     protected final void size(double lengthInches, double widthInches) {
         length = lengthInches;
         width = widthInches;
+        measured = true;
     }
 
     /** Adds a mechanism. Use it where you declare the mechanism as a field. */
@@ -307,6 +312,11 @@ public abstract class LodestarRobot {
         drive = new Drive(from.drivetrain(motorNames, placed.motorReversed),
                 standIn, from.gyro(), cameras, map, placed, tuning, clock);
         standIn.compareWith(drive.follower().freeRobot());
+        if (measured) {
+            drive.length = length;
+            drive.width = width;
+        }
+        if (game != null) drive.obstacles = game.obstacles();
         notReady = whyNotReady();
         drive.trusted = notReady == null;
         if (notReady == null && calibration.outdated && !from.isSimulated()) {

@@ -34,7 +34,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.16.0'                              // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.17.0'                              // and this
    }
    ```
 
@@ -83,7 +83,7 @@ public class Robot extends LodestarRobot {
 | `odometryWheelsAt(left, inFront)`, or `otosAt(inFront, left)` | Only if the drive wheels are not centered in the frame. See [below](#if-the-drive-wheels-are-not-centered-in-the-frame). |
 | `webcam(name, mount)`, `limelight(name, mount)` | A camera. You can have several. See [Cameras](cameras.md). |
 | `game(new Biobuzz())` | This season's AprilTags and field picture. |
-| `size(length, width)` | Inches, for the dashboard and the simulator. |
+| `size(length, width)` | Inches, measured to the outside. The dashboard draws it, and the robot goes by it [at walls](paths.md#take-the-exact-place-from-a-wall). |
 | `add(...)` | A mechanism. See [Mechanisms](mechanisms.md). |
 | `noDashboard()` | Turns the dashboard off, for example at a competition. |
 | `tuning().grip = 0.5` | One of the few numbers you may want to set yourself. See [Tuning](tuning.md#if-you-want-to-change-how-it-drives). |

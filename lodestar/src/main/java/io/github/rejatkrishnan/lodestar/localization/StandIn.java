@@ -51,7 +51,7 @@ public final class StandIn implements Odometry {
     private Pose pose;
     private Twist velocity = Twist.ZERO;
     private double readAt;
-    private boolean failed, restarted;
+    private boolean failed, restarted, atWall;
 
     // Where the odometry was, and where the robot was at that moment, or null as long as that is the same.
     private Pose itsPlace, place;
@@ -133,7 +133,7 @@ public final class StandIn implements Odometry {
     /** Looks whether the odometry wheels still roll along with the robot, and puts right what they get wrong. */
     private void listen(Pose before, double time) {
         if (!fit()) rolls.reset();
-        else if (restarted) rolls.pause();
+        else if (restarted || atWall && !rolls.isNeeded()) rolls.pause();
         else rolls.listen(before, pose, velocity, readAt, time);
         odometry.doubtWheels(rolls.isLooking());
         if (rolls.corrects()) {
@@ -327,6 +327,11 @@ public final class StandIn implements Odometry {
     public void pushed(double[] powers) {
         odometry.pushed(powers);
         if (drives != null) drives.pushed(powers);
+    }
+
+    @Override
+    public void pushesAgainstWall(boolean pushes) {
+        atWall = pushes;
     }
 
     @Override

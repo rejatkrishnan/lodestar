@@ -92,9 +92,10 @@ there, and copy it back when you are done.
 ```java
 robot.drive.follow(path)            // follow a path, then hold its end
 robot.drive.goTo(44, -12.75, 180)   // go straight there from wherever the robot is
-robot.drive.turnTo(90)              // turn on the spot
+robot.drive.turnTo(90)              // turn on the spot. At a wall it makes room for its corners
 robot.drive.face(point)             // turn to face a point
 robot.drive.holdPosition()          // stay put and push back
+robot.drive.squareUp()              // take the exact place from the nearest wall
 robot.drive.pose()                  // where the robot is now
 robot.drive.wheelPowers(() -> mine) // a controller of your own: front left, front right, back left, back right
 ```
@@ -109,6 +110,40 @@ sequence(
 ```
 
 A path that is blocked gives up by itself, so an autonomous never freezes.
+
+## Take the exact place from a wall
+
+After a hard hit or a few minutes of driving, every robot is a little off. One with a [camera](cameras.md) puts that right by itself. Any
+robot can take its place from a wall of the field:
+
+```java
+robot.drive.squareUp()              // from the nearest wall
+robot.drive.squareUpInCorner()      // from both walls of a corner
+```
+
+The robot goes to the wall, turns one of its sides to it, and pushes gently until that side lies flat. Then it knows how far it is from
+this wall and which way it faces. Where it is along the wall, one wall can't tell. A corner tells both. A wall takes one to three seconds
+and a corner two to four. On a button, it looks like this:
+
+```java
+when(() -> gamepad1.a).onPress(robot.drive.squareUp());
+```
+
+- **It has to know roughly where it is.** The wall may be up to two feet away, and the robot may be a few inches off.
+- **Measure your robot** for `size(length, width)` in `Robot.java`, to the outside of what touches the wall. If the length is an inch too
+  much, the robot is half an inch off afterwards.
+- **It takes the side to which it has to turn the least.** If some sides are not flat, name those that are, such as `squareUp(180, 90)` for
+  the back and the left side. 0 is the front, and -90 is the right side.
+- **Balls roll to the walls.** The robot feels when it leans on something that is not a wall, and looks for the wall again beside it, at up
+  to three places. It keeps away from the FLOWERs.
+- **If it finds no wall,** it goes on with the place that it knew, and a driver feels the gamepad rumble. The [page of the run](runs.md)
+  says why. It also says how far off the robot had been.
+- **It stands at the wall afterwards.** Begin the next path there, or go to its beginning with `goTo(...)`.
+- **In an autonomous,** you mostly don't need it. Somebody has just put the robot down exactly, and for half a minute its odometry is about
+  as exact as a wall. If you do use it there, give it a limit: `robot.drive.squareUp().timeout(3)`.
+
+FIRST allows a field to be an inch longer or shorter than in the drawings, and a wall may give way a little. So on a real field, expect the
+place to be right to about half an inch.
 
 ## Red and blue
 
@@ -131,6 +166,7 @@ the field for blue. That fits BIOBUZZ, whose field looks the same from both side
   out is about a fifth of the top speed, so there is room for exact driving. `speed(0.4)` makes everything 40% as fast.
 - Let go of the stick and the robot brakes until it stands.
 - Touch a stick to take over from a drive command.
+- After a hard hit, `squareUp()` on a button [takes the robot's exact place from a wall](#take-the-exact-place-from-a-wall).
 - After `goTo` the robot holds its place, even when another robot pushes it, until you move a stick.
 - Let go of the turning stick and the robot keeps its heading while you drive, even when hit. Half a second after you let
   go of both sticks the motors switch off, so that nobody has to fight the robot to move it by hand.

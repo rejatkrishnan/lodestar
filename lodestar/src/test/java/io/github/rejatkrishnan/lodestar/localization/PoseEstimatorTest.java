@@ -218,4 +218,84 @@ public class PoseEstimatorTest {
         look(votes, 7, new double[] {30}, 0, 40, 9);
         assertEquals(7, Math.toDegrees(votes.betterThan(0)), 0.6);
     }
+
+    // ---- Walls -----------------------------------------------------------------------------------
+
+    /** A wall says how far the robot is from it, and which way it faces. Where it is along the wall, it can't say. */
+    @Test
+    public void aWallTellsOnePartOfThePlace() {
+        estimator.reset(Pose.of(60, 10, 3), Pose.ZERO, 0, 1, Math.toRadians(2));
+        assertTrue(estimator.liesAgainstWall(true, 62, 0, 8));
+        Pose at = estimator.pose();
+        assertEquals(62, at.x, 0.15);
+        assertEquals(10, at.y, 1e-9);
+        assertEquals(0, at.headingDegrees(), 0.15);
+
+        estimator.reset(Pose.of(10, -60, 87), Pose.ZERO, 0, 1, Math.toRadians(2));
+        assertTrue(estimator.liesAgainstWall(false, -62, Math.PI / 2, 8));
+        at = estimator.pose();
+        assertEquals(10, at.x, 1e-9);
+        assertEquals(-62, at.y, 0.15);
+        assertEquals(90, at.headingDegrees(), 0.15);
+    }
+
+    /** It drove 60 in with a heading that was off by 2 degrees. When it finds that out, it also knows where that has taken it. */
+    @Test
+    public void whatAWallSaysAboutTheHeadingAlsoCorrectsTheWayThere() {
+        estimator.reset(Pose.ZERO, Pose.ZERO, 0, 0.1, Math.toRadians(2));
+        for (int i = 1; i <= 100; i++) estimator.odometry(0.01 * i, new Pose(0.6 * i, 0, 0));
+        assertEquals(0, estimator.pose().y, 1e-9);
+        assertTrue(estimator.liesAgainstWall(true, 60 * Math.cos(Math.toRadians(2)), Math.toRadians(2), 8));
+        assertEquals(60 * Math.sin(Math.toRadians(2)), estimator.pose().y, 0.2);
+        assertEquals(2, estimator.pose().headingDegrees(), 0.1);
+    }
+
+    /** A robot that was sure of a wrong place believes the wall. A quarter of the error would be too much to keep. */
+    @Test
+    public void aRobotThatWasTooSureBelievesTheWall() {
+        estimator.reset(Pose.of(60, 10, 0), Pose.ZERO, 0, 0.2, Math.toRadians(0.5));
+        assertTrue(estimator.liesAgainstWall(true, 62.5, 0, 8));
+        assertEquals(62.5, estimator.pose().x, 0.1);
+        // What has pushed it may have pushed it to the side as well.
+        assertTrue(estimator.positionUncertainty() > 1);
+    }
+
+    /** It is far away from the wall, or turned by as much as a ball at one end of its side would turn it. Or nobody knows where it is. */
+    @Test
+    public void somethingElseIsNoWall() {
+        Pose at = Pose.of(60, 10, 0);
+        estimator.reset(at, Pose.ZERO, 0, 0.5, Math.toRadians(1));
+        assertFalse(estimator.liesAgainstWall(true, 69, 0, 8));
+        assertFalse(estimator.liesAgainstWall(true, 60.5, Math.toRadians(9), 8));
+        assertFalse(estimator.mayFace(Math.toRadians(9), Math.toRadians(2)));
+        assertTrue(estimator.mayFace(Math.toRadians(3), 0));
+        assertEquals(0, estimator.pose().distanceTo(at), 0);
+        // Even a robot that has no idea which way it faces is not turned as much by a wall.
+        estimator.reset(at, Pose.ZERO, 0, 0.5, 1);
+        assertFalse(estimator.mayFace(Math.toRadians(7), 0));
+
+        estimator.guess();
+        assertFalse(estimator.liesAgainstWall(true, 60, 0, 8));
+    }
+
+    /** Drive wheels spin while a wall holds the robot. That was no way that it drove, also not for a camera picture from that time. */
+    @Test
+    public void wheelsThatSpinDoNotMoveTheRobot() {
+        estimator.reset(Pose.ZERO, Pose.of(3, 4, 90), 0);
+        for (int i = 1; i <= 100; i++) estimator.odometry(0.01 * i, Pose.of(3, 4 + 0.1 * i, 90));
+        for (int i = 1; i <= 50; i++) estimator.odometry(1 + 0.01 * i, Pose.of(3 - 0.1 * i, 14 + 0.2 * i, 90 + 0.05 * i));
+        assertEquals(20, estimator.pose().x, 1e-6);
+        assertEquals(5, estimator.pose().y, 1e-6);
+        estimator.stoodSince(1);
+        assertEquals(10, estimator.pose().x, 0.21);
+        assertEquals(0, estimator.pose().y, 0.11);
+        assertEquals(2.5, estimator.pose().headingDegrees(), 1e-6); // it may have turned
+        for (int i = 0; i < 20; i++) assertTrue(estimator.see(from(Pose.of(10, 0, 0.05 * 2 * i), 1 + 0.02 * i)));
+        assertEquals(10, estimator.pose().x, 0.3);
+        assertEquals(0, estimator.pose().y, 0.3);
+
+        Pose from = estimator.pose();
+        for (int i = 1; i <= 50; i++) estimator.odometry(1.5 + 0.01 * i, Pose.of(-2, 24 + 0.1 * i, 92.5));
+        assertEquals(5, estimator.pose().distanceTo(from), 1e-6);
+    }
 }

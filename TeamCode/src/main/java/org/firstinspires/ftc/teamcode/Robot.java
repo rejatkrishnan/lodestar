@@ -49,6 +49,6 @@ public class Robot extends LodestarRobot {
         // limelight("limelight", CameraMount.at(7, 0, 9).pitchUp(40));
 
         game(new Biobuzz());
-        size(18, 18); // length and width in inches, for the dashboard
+        size(18, 18); // length and width in inches. Measure to the outside, because squareUp() goes by it
     }
 }

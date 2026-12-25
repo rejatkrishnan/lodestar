@@ -79,6 +79,9 @@ public interface Odometry {
      */
     default void doubtWheels(boolean doubtful) {}
 
+    /** Says whether the robot pushes against a wall on purpose. Its drive wheels may spin then although it stands. */
+    default void pushesAgainstWall(boolean pushes) {}
+
     /** Uses new wheel positions and directions straight away. */
     default void calibrate(PodCalibration calibration) {}
 

@@ -95,7 +95,7 @@ the Driver Station. Pedro drives as if all four worked, and corrects what comes 
 
 ## Why Lodestar follows more closely
 
-| | Lodestar 0.16.0 | Pedro Pathing 3.0.2 |
+| | Lodestar 0.17.0 | Pedro Pathing 3.0.2 |
 |---|---|---|
 | In a bend | Calculates the sideways push the bend needs and gives it to the wheels first | Corrects once the robot is already off the line |
 | Speed in a bend | Slows down exactly as much as the tires need | Full power, unless you set a limit |
@@ -217,7 +217,7 @@ On Windows, write `.\gradlew` instead. It takes about a minute and needs Java 17
 `./gradlew -p benchmarks lostPinpoint` repeats the drives in which the Pinpoint, one of its wheels or a drive motor fails, in about 40
 seconds.
 
-The numbers here were measured with version 0.13.0, and 0.16.0 gives the same ones to within a hundredth. Version 0.9.0 strays a little
+The numbers here were measured with version 0.13.0, and 0.17.0 gives the same ones to within a hundredth. Version 0.9.0 strays a little
 further in the same simulator: 0.13 inches on a match day instead of 0.12, 0.18 on a rough day instead of 0.14, and 0.15 with the tall robot
 instead of 0.13.
 

@@ -18,7 +18,7 @@ public class Robot extends LodestarRobot {
         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);             // or otos, twoWheels, threeWheels, driveEncoders
         webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));     // in front of the middle, left of it, above the floor
         game(new Biobuzz());
-        size(17, 17);                                                // length and width in inches
+        size(17, 17);                                                // length and width in inches, to the outside
     }
 
     public Command launch() {
@@ -124,6 +124,7 @@ robot.drive.goTo(44, -12.75, 180)         // straight there, from wherever the r
 robot.drive.turnTo(90)
 robot.drive.face(new Vec2(0, 0))
 robot.drive.holdPosition()
+robot.drive.squareUp()                    // takes its exact place from the nearest wall. squareUpInCorner() from two
 robot.drive.pose()                        // where the robot is
 robot.drive.distanceTo(new Vec2(0, 0))
 ```

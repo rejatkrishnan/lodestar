@@ -4,6 +4,8 @@ import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * A physics simulation of a mecanum robot, detailed enough to be a fair test of a path follower.
@@ -46,7 +48,8 @@ public final class MecanumSim implements Drivetrain, Clock {
     final boolean[] connected = {true, true, true, true};
     private double sag, others; // volts lost, and amps for the robot's other motors
     private double wall = 1e9, halfLength, halfWidth;
-    private double wallX, wallY, wallTorque; // what the walls do to the robot, in the field's directions
+    private final List<double[]> posts = new ArrayList<>(); // where their middles are, and how thick they are
+    private double wallX, wallY, wallTorque; // what the walls and posts do to the robot, in the field's directions
 
     private final double[][] queue = new double[64][5];
     private int queueHead, queueTail;
@@ -78,6 +81,11 @@ public final class MecanumSim implements Drivetrain, Clock {
         comeInside();
     }
 
+    /** Puts something round on the field that the robot can't push away, such as a ball that lies against a wall. Sizes in inches. */
+    public void post(double x, double y, double radius) {
+        posts.add(new double[] {x * INCH, y * INCH, radius * INCH});
+    }
+
     /** Somebody who puts the robot down never puts it into a wall. */
     private void comeInside() {
         double cos = Math.abs(Math.cos(heading)), sin = Math.abs(Math.sin(heading));
@@ -89,6 +97,7 @@ public final class MecanumSim implements Drivetrain, Clock {
     /** The walls push on every corner that touches them. So a robot that drives against one turns until its side lies flat on it. */
     private void touchWalls(double cos, double sin) {
         wallX = wallY = wallTorque = 0;
+        for (int i = 0; i < posts.size(); i++) touchPost(posts.get(i), cos, sin);
         double reach = wall - halfLength - halfWidth;
         if (Math.abs(x) < reach && Math.abs(y) < reach) return;
         for (int i = 0; i < 4; i++) {
@@ -101,6 +110,21 @@ public final class MecanumSim implements Drivetrain, Clock {
             wallY += ny;
             wallTorque += rx * ny - ry * nx;
         }
+    }
+
+    /** The post pushes on the spot of the robot's outside that is closest to its middle. */
+    private void touchPost(double[] post, double cos, double sin) {
+        double dx = post[0] - x, dy = post[1] - y, ahead = dx * cos + dy * sin, left = -dx * sin + dy * cos;
+        double px = Math.max(-halfLength, Math.min(halfLength, ahead)), py = Math.max(-halfWidth, Math.min(halfWidth, left));
+        double away = Math.hypot(ahead - px, left - py), in = post[2] - away;
+        if (in <= 0 || away == 0) return;
+        double rx = px * cos - py * sin, ry = px * sin + py * cos, nx = (rx - dx) / away, ny = (ry - dy) / away; // away from the post
+        double cornerVx = vx - omega * ry, cornerVy = vy + omega * rx, slides = cornerVy * nx - cornerVx * ny;
+        double push = Math.max(0, WALL * in - SOFT * (cornerVx * nx + cornerVy * ny)), rubs = RUBS * push * Math.tanh(slides / 0.02);
+        double fx = push * nx + rubs * ny, fy = push * ny - rubs * nx;
+        wallX += fx;
+        wallY += fy;
+        wallTorque += rx * fy - ry * fx;
     }
 
     /** What a wall on either side does to a corner that is here and moves this fast. */

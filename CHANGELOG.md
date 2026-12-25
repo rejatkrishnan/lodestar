@@ -3,6 +3,24 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.17.0, December 25, 2026
+
+- **The robot takes its exact place from a wall.** After a hard hit or a few minutes of driving, every robot is a little off. Put
+  `robot.drive.squareUp()` on a button, and it drives to the nearest wall and lays itself flat against it. Then it knows again how far it
+  is from this wall, and which way it faces. `squareUpInCorner()` does that at both walls of a corner, and then it knows its whole place.
+  That takes no camera, and works with every kind of odometry. [How to use it](docs/paths.md#take-the-exact-place-from-a-wall)
+- **Measure your robot before you use it.** Until now, `size(length, width)` in `Robot.java` was only for the dashboard. At a wall the robot
+  goes by it, so measure to the outside of what touches the wall.
+- **Balls that lie at the wall** rarely fool it. The robot feels when it leans on something that is not a wall, and looks for the wall again
+  beside it. [How it feels that](docs/how-it-works.md#where-am-i)
+- **`turnTo(...)` and `face(...)` work right at a wall, too.** There was no room for the corners of the robot, so it got stuck and gave up
+  most of these turns. Now it moves away from the wall as far as its corners need, if `Robot.java` says how large it is.
+- **The [page after a run](docs/runs.md)** says how far off the robot had been when it lay against a wall, or why it did not find one.
+- **Tested in simulation:** 240 different robots tried it five times each, about an inch and a degree away from where they thought they
+  were. All 1,200 tries worked, in 1.8 seconds on average, and in 3.1 seconds in a corner. With a ball in the way it was 1,197. Nobody has
+  tried it on a real field yet. If you do, please [tell us](https://github.com/rejatkrishnan/lodestar/issues) how it goes.
+- Everything else drives as before, and you don't have to tune again.
+
 ## 0.16.0, December 25, 2026
 
 - **A drive motor whose cable comes off no longer ends your autonomous.** Before, the robot drifted, thought that the floor was slippery,
