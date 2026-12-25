@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.localization;
 
 import io.github.rejatkrishnan.lodestar.control.Clock;
+import io.github.rejatkrishnan.lodestar.control.FreeRobot;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import java.util.function.DoubleSupplier;
@@ -12,6 +13,8 @@ import java.util.function.DoubleSupplier;
  *
  * <p>As long as the odometry works, these encoders are only read once in a while, to see that they still count as they did when Auto Tune
  * looked at them. A robot that believes the wrong ones would run away.
+ *
+ * <p>When only one odometry wheel no longer rolls, the drive wheels just take the place of that one, see {@link RollCheck}.
  */
 public final class StandIn implements Odometry {
     /** It looks at the encoders after so many inches, or after so many seconds. */
@@ -42,6 +45,8 @@ public final class StandIn implements Odometry {
     private final Clock clock;
     private final double pivotForward, pivotLeft;
     private PodCalibration wheels; // how the drive wheels count, or null if nobody knows
+    private PodCalibration pods; // where the odometry wheels are
+    private RollCheck rolls; // null as long as nobody has said how the robot should move
 
     private Pose pose;
     private Twist velocity = Twist.ZERO;
@@ -85,7 +90,14 @@ public final class StandIn implements Odometry {
         use(calibration);
     }
 
+    /** Also notices from now on when an odometry wheel no longer rolls along with the robot. */
+    public void compareWith(FreeRobot free) {
+        rolls = wheels == null ? null : new RollCheck(free, encoders, wheels, pods, clock);
+    }
+
     private void use(PodCalibration calibration) {
+        pods = calibration;
+        rolls = null;
         boolean known = encoders != null && gyro != null && calibration.driveWheels != null && !odometry.usesDriveWheels();
         wheels = known ? PodCalibration.none().movedBy(pivotForward, pivotLeft).with(calibration.driveWheels) : null;
         pose = odometry.pose();
@@ -106,16 +118,32 @@ public final class StandIn implements Odometry {
         failed = odometry.readFailed();
         restarted = odometry.restarted();
         if (!failed) {
-            if (drives != null) handBack();
             Pose before = pose;
+            velocity = drives != null ? handBack() : odometry.velocity();
             pose = from(odometry.pose());
-            velocity = odometry.velocity();
+            if (rolls != null) listen(before, time);
             readAt = time;
-            if (wheels != null) check(before, time);
+            if (wheels != null && (rolls == null || !rolls.isLooking())) check(before, time);
         } else if (wheels != null && fit() && !mixedUp) {
             if (drives == null) stepIn(time);
             else goByWheels(time);
         }
+    }
+
+    /** Looks whether the odometry wheels still roll along with the robot, and puts right what they get wrong. */
+    private void listen(Pose before, double time) {
+        if (!fit()) rolls.reset();
+        else if (restarted) rolls.pause();
+        else rolls.listen(before, pose, velocity, readAt, time);
+        odometry.doubtWheels(rolls.isLooking());
+        if (rolls.corrects()) {
+            place = pose = rolls.pose();
+            itsPlace = odometry.pose();
+            velocity = rolls.velocity();
+            sparesUntil = time + SPARES_FOR;
+        }
+        // What the encoders have counted meanwhile says nothing about them.
+        if (rolls.isLooking()) lookedAt = Double.NaN;
     }
 
     /** The first reading has failed. Until the next one, the robot goes on as it did. */
@@ -128,7 +156,8 @@ public final class StandIn implements Odometry {
         double dt = time - readAt;
         start = pose.plusLocal(new Pose(velocity.vx * dt, velocity.vy * dt, velocity.omega * dt));
         silentSince = readAt;
-        placed = false;
+        placed = rolls != null && rolls.isNeeded(); // the odometry does not know where the robot is then
+        if (rolls != null) rolls.pause();
         way = 0;
     }
 
@@ -148,9 +177,10 @@ public final class StandIn implements Odometry {
         if (time - silentSince > SPARES_AFTER) sparesUntil = time + SPARES_FOR;
     }
 
-    /** The odometry answers again. */
-    private void handBack() {
+    /** The odometry answers again. Says how fast the robot is, because one of its wheels may have got stuck in the meantime. */
+    private Twist handBack() {
         drives.update();
+        Twist speed = drives.readFailed() ? odometry.velocity() : drives.velocity();
         Pose here = joined(start, Pose.ZERO, drives.pose()), its = odometry.pose();
         // It may have begun from zero again without saying so.
         boolean fromZero = its.distanceTo(Pose.ZERO) < way + ROOM && here.distanceTo(from(its)) > way + ROOM;
@@ -162,6 +192,7 @@ public final class StandIn implements Odometry {
         drives = null;
         restarted = false;
         lookedAt = Double.NaN;
+        return speed;
     }
 
     /** Where the robot is when the odometry says this. */
@@ -220,14 +251,19 @@ public final class StandIn implements Odometry {
         return off <= FITS * (BELIEVED + should);
     }
 
-    /** True while the robot goes by its drive wheels. */
+    /** True while the robot goes by its drive wheels, or by them and one odometry wheel. */
     public boolean isNeeded() {
-        return drives != null && !failed;
+        return !failed && (drives != null || oneIsStuck());
     }
 
-    /** The drive wheels with the hub's gyro while they stand in, otherwise null. */
+    /** True while the odometry works, but not all of its wheels roll along with the robot. */
+    private boolean oneIsStuck() {
+        return drives == null && rolls != null && rolls.isNeeded();
+    }
+
+    /** The drive wheels with the hub's gyro while they stand in for all of the odometry, otherwise null. */
     public SteadyGyro driveWheels() {
-        return isNeeded() ? drives : null;
+        return failed ? null : drives;
     }
 
     /** True while the robot has to spare its wheels because it goes by them, and shortly after that. */
@@ -279,12 +315,12 @@ public final class StandIn implements Odometry {
 
     @Override
     public double driftPerInch() {
-        return drives == null ? odometry.driftPerInch() : drives.driftPerInch();
+        return drives != null || oneIsStuck() ? DriveWheelOdometry.DRIFTS : odometry.driftPerInch();
     }
 
     @Override
     public boolean usesDriveWheels() {
-        return drives != null || odometry.usesDriveWheels();
+        return drives != null || oneIsStuck() || odometry.usesDriveWheels();
     }
 
     @Override
@@ -296,7 +332,10 @@ public final class StandIn implements Odometry {
     @Override
     public String problem() {
         String its = odometry.problem();
-        if (drives == null && !(mixedUp && failed)) return its;
+        if (drives == null && !(mixedUp && failed)) {
+            String stuck = oneIsStuck() ? rolls.problem(raw() != null && raw().optical) : null;
+            return its == null ? stuck : stuck == null ? its : its + " " + stuck;
+        }
         if (drives != null && (failed || clock.seconds() - silentSince < WORTH_SAYING)) return null;
         String wheels = mixedUp ? encoderProblem() : drives.problem();
         return (its == null ? "The odometry does not answer. Check its cable." : its) + (wheels == null ? "" : " " + wheels);
@@ -307,6 +346,7 @@ public final class StandIn implements Odometry {
         placed = true;
         odometry.placed();
         if (drives != null) drives.placed();
+        if (rolls != null) rolls.placed();
     }
 
     @Override

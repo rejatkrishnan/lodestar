@@ -132,4 +132,15 @@ This number is the robot's own opinion, so the tape matters most. Write both dow
 - [ ] Press START.
 - [ ] Fill in the lines marked TODO with your own mechanisms.
 
+## 10. Let something break, if you like
+
+With the encoder cables of all four drive motors plugged in, the robot should finish a match even if its odometry fails. So far, only
+simulated robots have done that. This shows whether yours does, too, and takes three minutes. Switch the robot off before you touch it.
+
+- [ ] Tie one odometry wheel up with a zip tie, so that it does not touch the floor. Run **Test Drive**, and drive around with the sticks.
+      Within a few feet the Driver Station names that wheel. Press **A**, and the robot comes back to within a few inches of where it
+      started.
+- [ ] Untie the wheel, pull out the plug of the Pinpoint, and run **Test Drive** again. The Driver Station says that the Pinpoint does not
+      answer. Press START anyway, and do the same.
+
 Something not right? [Troubleshooting](troubleshooting.md) lists every message.

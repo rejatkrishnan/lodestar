@@ -22,6 +22,9 @@ public final class DriveWheelOdometry implements Odometry {
     /** What it missed until then comes back little by little: this share of the rest with each reading. */
     private static final double COMES_BACK = 0.05;
 
+    /** After an inch, it is about so many inches off. */
+    static final double DRIFTS = 0.12;
+
     static final String[] NAMES = {"front left", "front right", "back left", "back right"};
 
     private final DoubleSupplier[] encoders;
@@ -39,7 +42,7 @@ public final class DriveWheelOdometry implements Odometry {
     private final double[] should = new double[4]; // what an encoder that stood still should have counted in that step
     private final double[] missing = new double[4]; // the same since it counted last
     private final double[] madeUp = new double[4], owed = new double[4]; // what has been counted for it, and still has to be
-    private final double[] all = new double[4], rolled = new double[4];
+    private final double[] all = new double[4], rolled = new double[4], likely = new double[4];
     private final boolean[] failed = new boolean[4];
 
     /** @param encoders of the front left, front right, back left and back right motor, in ticks */
@@ -77,6 +80,16 @@ public final class DriveWheelOdometry implements Odometry {
         this.powers = powers;
     }
 
+    /** How far each wheel has rolled forward between the last two good readings, in inches. */
+    double[] rolled() {
+        return rolled;
+    }
+
+    /** False while the wheel on the other end of a diagonal stands in for one. */
+    boolean allCount() {
+        return !(failed[0] || failed[1] || failed[2] || failed[3]);
+    }
+
     /** True once it is certain that somebody has mixed up the cables. */
     boolean cablesAreMixedUp() {
         return cables != null && cables.areMixedUp();
@@ -105,10 +118,11 @@ public final class DriveWheelOdometry implements Odometry {
 
     /** The last reading was good. */
     private void believe() {
-        if (cables != null && powers != null) {
-            for (int i = 0; i < 4; i++) rolled[i] = wheels.rolled(i, step[i] == 0 ? should[i] : step[i]) * wheels.ahead;
-            cables.add(rolled, powers);
+        for (int i = 0; i < 4; i++) {
+            likely[i] = wheels.rolled(i, step[i] == 0 ? should[i] : step[i]) * wheels.ahead;
+            rolled[i] = step[i] == 0 && !failed[i] ? 0 : likely[i];
         }
+        if (cables != null && powers != null) cables.add(likely, powers);
         for (int i = 0; i < 4; i++) {
             madeUp[i] += COMES_BACK * owed[i];
             owed[i] -= COMES_BACK * owed[i];
@@ -181,7 +195,7 @@ public final class DriveWheelOdometry implements Odometry {
 
     @Override
     public double driftPerInch() {
-        return 0.12;
+        return DRIFTS;
     }
 
     @Override

@@ -21,6 +21,9 @@ public final class MecanumSim implements Drivetrain, Clock {
     private static final double[] FRONT = {1, 1, -1, -1};
     private static final double[] ROLLER = {-1, 1, 1, -1}; // sideways part of the roller's push
 
+    /** How hard something under the robot rubs on its belly, compared with the weight that rests on it. */
+    private static final double BELLY = 0.4;
+
     /**
      * Walls give way a little: they push with so many newtons per meter, and so many more for each m/s. They hold back what slides
      * along them with this share of that, and touch the robot this high above the floor, in meters.
@@ -155,7 +158,7 @@ public final class MecanumSim implements Drivetrain, Clock {
         double bx = vx * cos + vy * sin + rockVx, by = -vx * sin + vy * cos + rockVy;
         double fx = 0, fy = 0, torque = 0, current = 0;
         double volts = c.batteryVolts - sag;
-        double weight = c.mass * GRAVITY;
+        double weight = c.mass * GRAVITY * c.onWheels;
         double front = pitch.step(ax, c.comHeight, c.halfWheelbase, c.comForward);
         double left = roll.step(ay, c.comHeight, c.halfTrack, c.comLeft);
         // A twisted frame stands on two wheels more than on the others, until one of those carries nothing at all.
@@ -198,6 +201,13 @@ public final class MecanumSim implements Drivetrain, Clock {
             turned[i] += wheel[i] * STEP;
         }
         sag += ((Math.max(0, current) + others) * c.batteryResistance - sag) * STEP / 0.004;
+        if (c.onWheels < 1) {
+            // The rest of its weight rubs on whatever it has driven onto.
+            double rubs = BELLY * (1 - c.onWheels) * c.mass * GRAVITY, speed = Math.hypot(bx, by), holds = rubs / Math.max(0.03, speed);
+            fx -= holds * bx;
+            fy -= holds * by;
+            torque -= rubs * c.halfTrack / 2 * Math.tanh(omega / 0.1);
+        }
 
         touchWalls(cos, sin);
         // The wheels push at the floor, so the robot leans. A wall pushes higher up, and takes most of that back.

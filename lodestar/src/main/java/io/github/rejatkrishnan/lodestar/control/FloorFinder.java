@@ -95,6 +95,10 @@ final class FloorFinder {
      */
     private double grip = 1;
 
+    /** What {@link #likely} and {@link #grip} were when somebody wanted to {@link #remember} them. */
+    private final double[] knewLikely = new double[FLOORS];
+    private double knewGrip = 1;
+
     /**
      * @param loads what each wheel carries
      * @param holds {@link DriveModel#holds}
@@ -121,6 +125,18 @@ final class FloorFinder {
             robots[0][i][0] = vx;
             robots[1][i][0] = vy;
         }
+    }
+
+    /** Keeps in mind what it knows now, because what it learns from here on may be wrong. */
+    void remember() {
+        System.arraycopy(likely, 0, knewLikely, 0, FLOORS);
+        knewGrip = grip;
+    }
+
+    /** Forgets what it has learned since then. */
+    void forgetNews() {
+        System.arraycopy(knewLikely, 0, likely, 0, FLOORS);
+        loads.floor = grip = knewGrip;
     }
 
     /**

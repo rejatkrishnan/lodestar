@@ -73,7 +73,7 @@ final class PedroDriver {
 
         @Override
         public MotionState state() {
-            return world.pinpointIsLost ? MotionState.zero() : position.state();
+            return world.inTrouble ? MotionState.zero() : position.state();
         }
 
         @Override

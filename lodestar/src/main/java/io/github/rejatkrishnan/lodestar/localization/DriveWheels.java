@@ -22,7 +22,7 @@ public final class DriveWheels {
     public final double turning;
 
     /** Which way each wheel rolls when the robot slides to the left, and when it turns to the left. */
-    private static final double[] LEFT = {-1, 1, 1, -1}, TURN = {-1, 1, -1, 1};
+    static final double[] LEFT = {-1, 1, 1, -1}, TURN = {-1, 1, -1, 1};
 
     public DriveWheels(boolean[] reversed, double ahead, double sideways, double turning) {
         this.reversed = reversed.clone();
@@ -68,6 +68,11 @@ public final class DriveWheels {
     double counts(int wheel, double forward, double left, double turned) {
         double rolls = forward / ahead + LEFT[wheel] * left / sideways + TURN[wheel] * turned * turning;
         return reversed[wheel] ? -rolls : rolls;
+    }
+
+    /** How many inches a wheel rolls forward while the robot moves this far, in inches and radians. */
+    double rolls(int wheel, double forward, double left, double turned) {
+        return forward + (LEFT[wheel] * left / sideways + TURN[wheel] * turned * turning) * ahead;
     }
 
     /** How far its left side has rolled, in inches. That also changes when the robot turns on the spot. */

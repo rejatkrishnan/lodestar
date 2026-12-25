@@ -21,16 +21,23 @@ final class World {
         TALL_ROBOT
     }
 
+    /** What can happen to the odometry on the way. It stays like that. */
+    enum Trouble {
+        NONE,
+        /** The Pinpoint stops answering. */
+        PINPOINT_DIES,
+        FORWARD_WHEEL_JAMS,
+        STRAFE_WHEEL_JAMS
+    }
+
     final SimConfig config = new SimConfig();
     final SimHardware hardware;
     /** Which way something shoves the robot on its way: 1 to the left, -1 to the right, and 0 if nothing does. */
     final int shove;
 
-    /** The Pinpoint stops answering half way along each path, and does not come back. */
-    boolean losesPinpoint;
-
-    /** Whether that has happened. */
-    boolean pinpointIsLost;
+    /** What happens half way along each path, and whether it has happened yet. */
+    Trouble trouble = Trouble.NONE;
+    boolean inTrouble;
 
     private final Random random;
     private double loop = 0.010, jitter = 0;
@@ -87,6 +94,13 @@ final class World {
     /** Lets one loop's worth of time pass. */
     void advance() {
         hardware.advance(loop * (1 + jitter * (random.nextDouble() - 0.5)));
+    }
+
+    void startTrouble() {
+        inTrouble = true;
+        if (trouble == Trouble.PINPOINT_DIES) hardware.loseOdometry(1000);
+        if (trouble == Trouble.FORWARD_WHEEL_JAMS) hardware.pods.forwardRolls = 0;
+        if (trouble == Trouble.STRAFE_WHEEL_JAMS) hardware.pods.strafeRolls = 0;
     }
 
     double seconds() {

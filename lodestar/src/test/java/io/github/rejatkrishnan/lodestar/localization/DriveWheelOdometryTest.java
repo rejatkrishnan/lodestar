@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.localization;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -20,6 +21,7 @@ public class DriveWheelOdometryTest {
         final double[] rolled = {500, 500, 500, 500};
         final boolean[] unplugged = new boolean[4];
         final double[] ticks = new double[4];
+        final DriveWheelOdometry counted;
         final Odometry odometry;
         final StandIn standIn; // beside an odometry that is never wrong
         double now, heading, creeps, crept;
@@ -33,7 +35,7 @@ public class DriveWheelOdometryTest {
             }
             roll(0, 0, 0);
             PodCalibration pods = PodCalibration.none().with(wheels);
-            DriveWheelOdometry counted = new DriveWheelOdometry(encoders, () -> heading + crept, pods, () -> now);
+            counted = new DriveWheelOdometry(encoders, () -> heading + crept, pods, () -> now);
             odometry = new SteadyGyro(new SafeOdometry(counted, () -> now), pods, () -> now);
             odometry.update();
             standIn = new StandIn(new Odometry() {
@@ -158,6 +160,22 @@ public class DriveWheelOdometryTest {
             assertEquals("encoder " + i, 0, robot.off(), 0.4);
             assertEquals("encoder " + i, 0, robot.headingOff(), 0.1);
         }
+    }
+
+    /** The back wheels may spin while the front ones stand. So only a wheel whose encoder has failed counts as much as its partner. */
+    @Test
+    public void saysWhatEachWheelDoes() {
+        Rolling robot = new Rolling();
+        double inches = 30 * LOOP;
+        robot.drive(30, 0, 0, 0.5);
+        robot.unplugged[0] = true;
+        robot.drive(30, 0, 0, 0.05);
+        assertTrue(robot.counted.allCount());
+        assertEquals(0, robot.counted.rolled()[0], 0);
+        assertEquals(inches, robot.counted.rolled()[3], 0.03);
+        robot.drive(30, 0, 0, 0.1);
+        assertFalse(robot.counted.allCount());
+        assertEquals(inches, robot.counted.rolled()[0], 0.03);
     }
 
     /** When it stands still, or two wheels do while it drives diagonally, nothing is wrong with its encoders. */

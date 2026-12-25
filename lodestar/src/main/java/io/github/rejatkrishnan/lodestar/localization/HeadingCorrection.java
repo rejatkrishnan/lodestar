@@ -109,6 +109,11 @@ public final class HeadingCorrection implements Odometry {
     }
 
     @Override
+    public void doubtWheels(boolean doubtful) {
+        sensor.doubtWheels(doubtful);
+    }
+
+    @Override
     public void calibrate(PodCalibration calibration) {
         sensor.calibrate(calibration);
         sensed = pose = sensor.pose();

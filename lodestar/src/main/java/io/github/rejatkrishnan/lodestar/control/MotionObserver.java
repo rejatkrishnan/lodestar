@@ -17,13 +17,8 @@ import io.github.rejatkrishnan.lodestar.geometry.Twist;
  * describes. What goes in and comes out is about the point that counts as the robot's position.
  */
 public final class MotionObserver {
-    private static final int HISTORY = 128;
-
     private final DriveModel model;
-    private final double[] times = new double[HISTORY];
-    private final double[] volts = new double[HISTORY];
-    private final double[][] powers = new double[HISTORY][4];
-    private int count;
+    private final Commands commands = new Commands();
 
     private double vx, vy, w; // of the point the robot turns around
     private double dx, dy, dw;
@@ -40,8 +35,6 @@ public final class MotionObserver {
 
     private double lastTime = Double.NaN;
     private final double[] accel = new double[3];
-
-    private static final double[] ZERO = new double[4];
 
     /** No command reaches the wheels in less than so many seconds. */
     private static final double SOONEST = 0.004;
@@ -131,29 +124,24 @@ public final class MotionObserver {
     }
 
     public void reset() {
-        count = 0;
+        commands.forget();
         dx = dy = dw = 0;
         lastTime = Double.NaN;
     }
 
     /** Records motor powers sent at {@code time}. */
     public void sent(double time, double[] wheelPowers, double batteryVolts) {
-        int slot = count % HISTORY;
-        times[slot] = time;
-        volts[slot] = batteryVolts;
-        System.arraycopy(wheelPowers, 0, powers[slot], 0, 4);
-        count++;
+        commands.add(time, wheelPowers, batteryVolts);
     }
 
-    /** The newest command that has reached the wheels by {@code time}, or -1. They are counted from the first one ever sent. */
+    /** The newest command that has reached the wheels by {@code time}, or -1. */
     private int active(double time) {
-        for (int i = count - 1; i >= 0 && i > count - HISTORY; i--) if (arrives(i) <= time) return i;
-        return -1;
+        return commands.active(time, latency());
     }
 
     /** When a command reaches the wheels. */
     private double arrives(int command) {
-        return times[command % HISTORY] + latency();
+        return commands.arrives(command, latency());
     }
 
     /** How many seconds a command takes to reach the wheels, as far as the robot has noticed by now. See {@link DriveModel#latency}. */
@@ -163,8 +151,7 @@ public final class MotionObserver {
 
     /** Works out what the motors do to the wheels after this command. */
     private void push(int command, double vx, double vy, double w, WheelLoads.Push out) {
-        int slot = command % HISTORY;
-        WheelSolver.push(model, command < 0 ? ZERO : powers[slot], command < 0 ? 12 : volts[slot], vx, vy, w, out);
+        WheelSolver.push(model, commands.powers(command), commands.volts(command), vx, vy, w, out);
     }
 
     /**
@@ -290,6 +277,19 @@ public final class MotionObserver {
         fy.push += heldY - y;
     }
 
+    /** Keeps in mind what the robot has learned about itself and the floor, because its speeds may be wrong from now on. */
+    void remember() {
+        floors.remember();
+        loadFinder.remember();
+    }
+
+    /** They were wrong. So it forgets what it has learned since then, and goes on from the next speed. */
+    void forgetNews() {
+        floors.forgetNews();
+        loadFinder.forgetNews();
+        lastTime = Double.NaN;
+    }
+
     /** Says that something may be in the way now, so that what the robot does for the next moment says nothing about the floor. */
     void blocked() {
         doubtful = BLOCKED;
@@ -403,9 +403,10 @@ public final class MotionObserver {
                 next = Double.NaN;
             }
             // The motors do the same until the next command reaches them.
-            while (command + 1 < count && arrives(command + 1) < t + 1e-4) command++;
+            while (command + 1 < commands.count() && arrives(command + 1) < t + 1e-4) command++;
             double until = next < to ? next : to;
-            double left = (command + 1 < count ? Math.min(until, arrives(command + 1)) : until) - t, dt = left / Math.ceil(left / STEP);
+            double left = (command + 1 < commands.count() ? Math.min(until, arrives(command + 1)) : until) - t;
+            double dt = left / Math.ceil(left / STEP);
             if (t > pushedUntil) dx = dy = dw = 0;
             push(command, pvx, pvy, pw, later);
             loads.act(later, leanX, leanY, loads.uneven, accel);

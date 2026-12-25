@@ -73,6 +73,12 @@ public interface Odometry {
      */
     default void pushed(double[] powers) {}
 
+    /**
+     * Says whether an odometry wheel may have stopped rolling along with the robot. As long as that is so, the robot may move although
+     * these wheels stand still.
+     */
+    default void doubtWheels(boolean doubtful) {}
+
     /** Uses new wheel positions and directions straight away. */
     default void calibrate(PodCalibration calibration) {}
 

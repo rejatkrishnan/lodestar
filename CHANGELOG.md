@@ -3,6 +3,22 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.15.0, December 24, 2026
+
+- **An odometry wheel that jams no longer sends the robot into a wall.** A string gets caught in it, its spring breaks, or the robot drives
+  onto something and the wheel hangs in the air. Nothing reports that, so the robot thought that it stood still, and pushed harder. Now it
+  compares the odometry with its drive wheels, and with what its motors should do. Mostly within a tenth of a second and a few inches it
+  knows which wheel has stopped. Then the drive wheels count in its place, and it makes up for what it has missed. The Driver Station says
+  which wheel to check. [How it tells that from a wall](docs/how-it-works.md#where-am-i)
+- **To get this,** plug in the encoder cables of all four drive motors. If you have not run Auto Tune since 0.12.0, run it once more.
+- **Tested in simulation:** we let a wheel jam on the way in 1,920 random programs, and half of the robots knew their place to within 0.8
+  inches at the end. In 53 hours in which simulated drivers rammed walls, slipped and got shoved, it blamed one wheel that did nothing
+  wrong. We also put 658 jams into the recordings of a real robot, and it noticed 656. If you want to see it on your robot, tie one
+  odometry wheel up and drive around: [how](docs/first-test.md#10-let-something-break-if-you-like).
+- **The same for an OTOS** that counts too little without knowing it, because it hangs too high above the floor.
+- **The [comparison with Pedro Pathing](docs/comparison.md#when-the-pinpoint-fails)** has drives with a jammed wheel, too.
+- Everything else drives as before.
+
 ## 0.14.0, December 24, 2026
 
 - **It reads a SparkFun OTOS.** This sensor looks at the floor like a computer mouse, so a robot with one needs no odometry wheels. Write

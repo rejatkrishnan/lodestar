@@ -33,6 +33,7 @@ public final class PathFollower {
     private final DriveModel model;
     private final Tuning tuning;
     private final MotionObserver observer;
+    private FreeRobot free; // null as long as nobody wants to know
     private final WheelSolver solver;
     final WallFinder wall;
     private final PathSample at = new PathSample();
@@ -371,7 +372,15 @@ public final class PathFollower {
      */
     public void sent(double when, double[] powers, double volts) {
         if (when >= lastTime && when - lastTime < 0.05) takes += 0.1 * (when - lastTime - takes);
-        observer.sent(when, powers, battery.under(observer.load(powers, volts)));
+        double under = battery.under(observer.load(powers, volts));
+        observer.sent(when, powers, under);
+        if (free != null) free.sent(when, powers, under);
+    }
+
+    /** A robot that gets the same commands as this one from now on, and that nothing can hold. */
+    public FreeRobot freeRobot() {
+        if (free == null) free = new FreeRobot(model, observer);
+        return free;
     }
 
     /**

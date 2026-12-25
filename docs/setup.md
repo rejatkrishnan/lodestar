@@ -34,7 +34,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.14.0'                              // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.15.0'                              // and this
    }
    ```
 
@@ -105,9 +105,9 @@ port. If nothing else is plugged into the port, add a motor with that name to th
 I2C port, and choose "goBILDA Pinpoint Odometry Computer" in the configuration.
 
 **With a Pinpoint, also plug in the encoder cables of all four drive motors,** each in the encoder port with the same number as its motor.
-If the Pinpoint fails in a match, for example because its plug comes off, the drive wheels then stand in for it, and the robot finishes
-its autonomous. Without them it stops. Auto Tune says at the end whether that works. A Pinpoint leaves those ports free, so this costs
-nothing. [What that is worth](comparison.md#when-the-pinpoint-fails)
+If the Pinpoint fails in a match, for example because its plug comes off, or if one of its wheels jams, the drive wheels then stand in, and
+the robot finishes its autonomous. Without them it stops, or it runs into a wall. Auto Tune says at the end whether that works. A Pinpoint
+leaves those ports free, so this costs nothing. [What that is worth](comparison.md#when-the-pinpoint-fails)
 
 The Control Hub may be mounted any way you like. There is nothing to tell Lodestar about it. Just leave its gyro alone: your
 own code should not call `resetYaw()`.

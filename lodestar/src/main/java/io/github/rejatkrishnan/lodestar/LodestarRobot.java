@@ -302,6 +302,7 @@ public abstract class LodestarRobot {
         standIn = new StandIn(heading, from.driveTicks(motorNames), from.gyro(), placed.pods, model.pivotForward, model.pivotLeft, clock);
         drive = new Drive(from.drivetrain(motorNames, placed.motorReversed),
                 standIn, from.gyro(), cameras, map, placed, tuning, clock);
+        standIn.compareWith(drive.follower().freeRobot());
         notReady = whyNotReady();
         drive.trusted = notReady == null;
         if (notReady == null && calibration.outdated && !from.isSimulated()) {
@@ -514,7 +515,7 @@ public abstract class LodestarRobot {
     public final boolean loopBeforeStart(boolean mayMove) {
         waiting = true;
         loop();
-        readyCheck = readyCheck.of(standIn.isNeeded() ? standIn.driveWheels() : gyro);
+        readyCheck = readyCheck.of(standIn.driveWheels() != null ? standIn.driveWheels() : gyro);
         ready = readyCheck.update(lastLoop, mayMove);
         beingPlaced = mayMove && !ready;
         if (log != null) log.waits(ready);

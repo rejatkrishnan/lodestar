@@ -7,7 +7,8 @@ import java.util.stream.IntStream;
 import org.firstinspires.ftc.teamcode.race.Route;
 
 /**
- * The Pinpoint stops answering half way along each route and does not come back, as when its plug comes off. Where does the robot end up?
+ * The Pinpoint stops answering half way along each route and does not come back, as when its plug comes off. Or one of its two odometry
+ * wheels jams there. Where does the robot end up?
  *
  * <p>Run it with {@code ./gradlew -p benchmarks lostPinpoint}.
  */
@@ -22,19 +23,30 @@ public final class LostPinpoint {
         LodestarDriver lodestar = new LodestarDriver(World.workshop(false));
         PedroDriver pedro = new PedroDriver(World.workshop(false), lodestar.calibration);
         pedro.settings.maxBrakingPower = pedro.settings.brakeAggression = 0.7; // the best that Benchmark has found
-        System.out.printf("%nInches from the end of the path where the robot ends up. Its Pinpoint died half way.%n");
-        System.out.printf("%-52s %8s %8s %8s %8s%n", "", "drives", "average", "worst", "degrees");
-        look("Lodestar", lodestar::drive);
-        look("Pedro Pathing, Pinpoint with firmware 1 or 2", pedro::drive);
+        title("Its Pinpoint died half way.");
+        look("Lodestar", World.Trouble.PINPOINT_DIES, lodestar::drive);
+        look("Pedro Pathing, Pinpoint with firmware 1 or 2", World.Trouble.PINPOINT_DIES, pedro::drive);
         pedro.zerosWhenLost = true;
-        look("Pedro Pathing, Pinpoint with newer firmware", pedro::drive);
+        look("Pedro Pathing, Pinpoint with newer firmware", World.Trouble.PINPOINT_DIES, pedro::drive);
+        pedro.zerosWhenLost = false;
+        title("Its forward odometry wheel jammed half way.");
+        look("Lodestar", World.Trouble.FORWARD_WHEEL_JAMS, lodestar::drive);
+        look("Pedro Pathing", World.Trouble.FORWARD_WHEEL_JAMS, pedro::drive);
+        title("Its strafe odometry wheel jammed half way.");
+        look("Lodestar", World.Trouble.STRAFE_WHEEL_JAMS, lodestar::drive);
+        look("Pedro Pathing", World.Trouble.STRAFE_WHEEL_JAMS, pedro::drive);
     }
 
-    private static void look(String name, BiFunction<Route, World, Run> driver) {
+    private static void title(String what) {
+        System.out.printf("%nInches from the end of the path where the robot ends up. %s%n", what);
+        System.out.printf("%-52s %8s %8s %8s %8s%n", "", "drives", "average", "worst", "degrees");
+    }
+
+    private static void look(String name, World.Trouble trouble, BiFunction<Route, World, Run> driver) {
         Run[] runs = Routes.all().stream().flatMap(route -> IntStream.range(0, DAYS).mapToObj(day -> {
             World world = new World(World.Kind.MATCH_DAY, 100 + day);
             world.hardware.sim.walls(WALLS, ROBOT, ROBOT);
-            world.losesPinpoint = true;
+            world.trouble = trouble;
             return driver.apply(route, world);
         })).toArray(Run[]::new);
         System.out.printf("%-52s %8d %8.1f %8.1f %8.1f%n", name, runs.length,

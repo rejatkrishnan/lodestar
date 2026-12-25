@@ -45,6 +45,9 @@ public class SimConfig {
     /** Grip of the rollers on the foam tiles. */
     public double grip = 0.85;
 
+    /** How much of the robot's weight rests on its wheels. That is less than 1 while it hangs on something that it has driven onto. */
+    public double onWheels = 1;
+
     /**
      * How far the robot slides to the side while its wheels turn as far as for driving an inch ahead, in inches. The rollers of real
      * wheels give way, so there it is less than 1.

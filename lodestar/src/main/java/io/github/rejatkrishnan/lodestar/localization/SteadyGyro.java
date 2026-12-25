@@ -70,6 +70,7 @@ public final class SteadyGyro implements Odometry {
     private double readAt, turn;
     private double forwardWas, strafeWas; // at the last reading
     private boolean resting;
+    private boolean doubtful; // whether the wheels show that the robot moves
     private double pushedAt = Double.NaN; // when the motors pushed last. As long as nobody says that, they may push all the time
 
     /** What the gyro counts too much, in radians per second, and how far off that may be. */
@@ -157,7 +158,7 @@ public final class SteadyGyro implements Odometry {
         Pose next = sensor.pose();
         turn = next.heading - sensed.heading;
         // While its wheels stand still, the robot does not turn, whatever the gyro says.
-        boolean rolled = on && rolled(), drives = on && (drivesOn() || Math.abs(turn) > FASTEST * dt + TREMBLES);
+        boolean rolled = on && rolled(), drives = on && (doubtful || drivesOn() || Math.abs(turn) > FASTEST * dt + TREMBLES);
         if (drives) startWatching();
         boolean stands = on && (resting ? !rolled : !drives);
         double extra = stands ? turn : creeps() ? error * dt : 0;
@@ -430,6 +431,11 @@ public final class SteadyGyro implements Odometry {
         for (double p : powers) any |= p != 0;
         if (any || Double.isNaN(pushedAt)) pushedAt = clock.seconds();
         sensor.pushed(powers);
+    }
+
+    @Override
+    public void doubtWheels(boolean doubtful) {
+        this.doubtful = doubtful;
     }
 
     @Override

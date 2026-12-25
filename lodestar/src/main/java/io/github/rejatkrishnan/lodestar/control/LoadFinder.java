@@ -52,6 +52,11 @@ final class LoadFinder {
     private final double[] accel = new double[3], other = new double[3];
     private double late;
 
+    /** What {@link WheelLoads#uneven}, {@link #late} and {@link #unsure} were when somebody wanted to {@link #remember} them. */
+    private final double[] knewUneven = new double[3];
+    private final double[][] knewUnsure = new double[ALL][ALL];
+    private double knewLate;
+
     private double shouldX, shouldY, didX, didY, lastX, lastY; // how the speed should have changed lately, and how it did
 
     LoadFinder(WheelLoads loads) {
@@ -78,6 +83,20 @@ final class LoadFinder {
         shouldX = shouldY = didX = didY = 0;
         lastX = vx;
         lastY = vy;
+    }
+
+    /** Keeps in mind what it knows now, because what it learns from here on may be wrong. */
+    void remember() {
+        System.arraycopy(loads.uneven, 0, knewUneven, 0, 3);
+        for (int i = 0; i < ALL; i++) System.arraycopy(unsure[i], 0, knewUnsure[i], 0, ALL);
+        knewLate = late;
+    }
+
+    /** Forgets what it has learned since then. */
+    void forgetNews() {
+        System.arraycopy(knewUneven, 0, loads.uneven, 0, 3);
+        for (int i = 0; i < ALL; i++) System.arraycopy(knewUnsure[i], 0, unsure[i], 0, ALL);
+        late = knewLate;
     }
 
     /**

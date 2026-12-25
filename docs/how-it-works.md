@@ -66,6 +66,28 @@ end the same way:
 - **An OTOS says that it cannot see the floor** for a fifth of a second. It goes by its own accelerometer then, and that is only good for
   a moment.
 
+**An odometry wheel that jams,** or that no longer touches the floor, is worse than a dead Pinpoint, because nothing reports a failure. The
+robot thinks that it has stopped, pushes harder, and only a wall stops it. But it looks the same when there really is a wall: the robot
+does not move, and its drive wheels may spin. To tell the two apart, Lodestar lets a second robot drive along that only exists in numbers.
+It gets the same commands, and nothing is ever in its way. Once the odometry says that the real robot moves in another way than this one,
+Lodestar also looks at the encoders of the drive motors. An odometry wheel gets the blame when three things come together:
+
+- All four drive wheels turn faster than it says.
+- They turn as fast as those of the robot that nothing can hold.
+- They push no harder than that takes. Wheels that spin on the floor push hard, and still do not get any faster.
+
+From then on the drive wheels count in its place, and Lodestar makes up for what the robot has missed until then. Once the odometry wheel
+has rolled along properly for 6 inches, it counts again.
+
+We put 658 jams into the recordings of a real robot. Lodestar noticed 656 of them, half within 0.13 seconds and 3 inches. The rest is
+simulation. In 1,920 random programs with a jam on the way, half of the robots knew their place to within 0.8 inches at the end, and 19 of 20
+to within 4 inches. In 53 hours in which simulated drivers rammed walls, slipped and got shoved, it blamed one wheel that did nothing
+wrong. The hardest case is a robot that gets stuck on top of something, with less weight on its wheels. There it was wrong 8 times out of
+800.
+
+This works for a Pinpoint, for two or three wheels plugged into the hub, and for an OTOS that counts too little. It needs the encoder cables
+of all four drive motors, like everything that the drive wheels stand in for.
+
 **A Pinpoint that comes back.** When its plug only loosens for a moment, a Pinpoint forgets which way its wheels count and where they sit.
 It starts again from zero, and it calibrates its gyro while the robot is still moving. Lodestar notices that its settings are gone, and
 sets it up again. The drive wheels finish the path. Once the robot has stood still for half a second, the Pinpoint's gyro has calibrated
@@ -358,6 +380,7 @@ a point replaces those few characters and nothing else. The times come from the 
 | `localization/WheelOdometry.java`, `HeadingFilter.java` | Two or three wheels, and one of them failing |
 | `localization/DriveWheelOdometry.java`, `CableCheck.java` | Robots without odometry wheels, and encoder cables that come off or are mixed up |
 | `localization/StandIn.java` | The drive wheels stand in when the Pinpoint fails |
+| `localization/RollCheck.java`, `control/FreeRobot.java` | An odometry wheel that jams or leaves the floor |
 | `localization/SafeOdometry.java`, `JumpCheck.java` | Failed readings |
 | `localization/ReadyCheck.java`, `SteadyGyro.java` | A gyro that creeps |
 | `ftc/PinpointOdometry.java`, `localization/OtosOdometry.java` | The Pinpoint and the OTOS, and what happens when they lose their power |

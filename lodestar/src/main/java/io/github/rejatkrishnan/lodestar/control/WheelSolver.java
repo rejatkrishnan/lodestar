@@ -374,7 +374,7 @@ public final class WheelSolver {
      * @param most how much it can do, and {@code speed} how fast that moves, both in volts
      * @param push what pushes it
      */
-    private static double friction(double most, double speed, double push) {
+    static double friction(double most, double speed, double push) {
         double moves = smoothSign(speed / STICKS), slow = 1 - Math.abs(moves);
         return most * moves * (1 - slow) + Math.max(-most, Math.min(most, push)) * slow;
     }
