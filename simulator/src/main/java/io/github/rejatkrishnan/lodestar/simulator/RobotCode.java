@@ -1,24 +1,32 @@
 package io.github.rejatkrishnan.lodestar.simulator;
 
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarOpMode;
 import io.github.rejatkrishnan.lodestar.hardware.CodeFolder;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.reflect.Modifier;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.FileObject;
@@ -41,7 +49,8 @@ final class RobotCode extends CodeFolder {
     private Map<String, String> compiled = Collections.emptyMap(); // the files that were compiled, each with its time and length
     private boolean loaded;
 
-    private volatile Map<String, Class<? extends LodestarOpMode>> opModes = Collections.emptyMap();
+    private volatile Classes classes = new Classes(); // those in use
+    private volatile Map<String, Class<? extends OpMode>> opModes = Collections.emptyMap();
     private volatile Map<String, String> leftOut = Collections.emptyMap();
     private volatile List<String> mistakes = Collections.emptyList();
 
@@ -50,9 +59,14 @@ final class RobotCode extends CodeFolder {
         super(folder);
     }
 
-    /** Every OpMode made with Lodestar, by its name. Those that are disabled on the robot are in here too. */
-    Map<String, Class<? extends LodestarOpMode>> opModes() {
+    /** Every OpMode that drives a Lodestar robot, by its name. Those that are disabled on the robot are in here too. */
+    Map<String, Class<? extends OpMode>> opModes() {
         return opModes;
+    }
+
+    /** The robot of an OpMode that a team has written in its own way, or null if it has none. */
+    Class<? extends LodestarRobot> robotOf(Class<?> opMode) {
+        return classes.robotOf(opMode.getName());
     }
 
     /** The files that are not in the simulator, each with the reason, such as "Lights.java, line 3: package x does not exist". */
@@ -102,6 +116,7 @@ final class RobotCode extends CodeFolder {
             rest.removeAll(wrong.keySet());
             classes = new Classes();
         }
+        this.classes = classes;
         opModes = classes.opModes();
         leftOut = without;
         mistakes = Collections.emptyList();
@@ -185,21 +200,43 @@ final class RobotCode extends CodeFolder {
             return defineClass(name, bytes.toByteArray(), 0, bytes.size());
         }
 
-        Map<String, Class<? extends LodestarOpMode>> opModes() {
-            Map<String, Class<? extends LodestarOpMode>> all = new TreeMap<>();
+        Map<String, Class<? extends OpMode>> opModes() {
+            Map<String, Class<? extends OpMode>> all = new TreeMap<>();
             for (String name : made.keySet()) {
                 try {
                     Class<?> c = loadClass(name);
                     Autonomous auto = c.getAnnotation(Autonomous.class);
                     TeleOp teleOp = c.getAnnotation(TeleOp.class);
-                    if (!LodestarOpMode.class.isAssignableFrom(c) || auto == null && teleOp == null) continue;
+                    if (!OpMode.class.isAssignableFrom(c) || auto == null && teleOp == null) continue;
+                    if (!LodestarOpMode.class.isAssignableFrom(c) && robotOf(name) == null) continue;
                     String shown = auto != null ? auto.name() : teleOp.name();
-                    all.put(shown.isEmpty() ? c.getSimpleName() : shown, c.asSubclass(LodestarOpMode.class));
+                    all.put(shown.isEmpty() ? c.getSimpleName() : shown, c.asSubclass(OpMode.class));
                 } catch (ClassNotFoundException | LinkageError e) {
                     // It needs something only a robot has.
                 }
             }
             return all;
+        }
+
+        /** Looks in the class itself first, then in all classes whose names are in it, then in those whose names are in them, and so on. */
+        Class<? extends LodestarRobot> robotOf(String opMode) {
+            Set<String> seen = new HashSet<>();
+            Deque<String> next = new ArrayDeque<>();
+            for (String name = opMode; name != null; name = next.poll()) {
+                if (!seen.add(name)) continue;
+                try {
+                    Class<?> c = loadClass(name);
+                    boolean isRobot = LodestarRobot.class.isAssignableFrom(c) && !Modifier.isAbstract(c.getModifiers());
+                    if (isRobot) return c.asSubclass(LodestarRobot.class);
+                } catch (ClassNotFoundException | LinkageError e) {
+                    continue;
+                }
+                String text = new String(made.get(name).toByteArray(), StandardCharsets.ISO_8859_1);
+                for (String other : made.keySet()) {
+                    if (Pattern.compile(Pattern.quote(other.replace('.', '/')) + "(?![\\w$])").matcher(text).find()) next.add(other);
+                }
+            }
+            return null;
         }
     }
 }

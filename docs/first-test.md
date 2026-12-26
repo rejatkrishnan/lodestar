@@ -133,7 +133,8 @@ This number is the robot's own opinion, so the tape matters most. Write both dow
 - [ ] With a camera, the Driver Station now shows tags in view. If something is wrong with the camera, it
       [says what](cameras.md#if-it-says-that-something-is-wrong).
 - [ ] Press START.
-- [ ] Fill in the lines marked TODO with your own mechanisms.
+- [ ] Fill in the lines marked TODO with your own mechanisms. Or put Lodestar into a program that you already have, [with two
+      calls](own-opmodes.md).
 
 ## 10. Let something break, if you like
 

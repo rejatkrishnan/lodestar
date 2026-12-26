@@ -21,6 +21,11 @@ public final class Twist {
         return Math.hypot(vx, vy);
     }
 
+    /** False if one of its numbers is none, such as after a division by zero. */
+    public boolean isFinite() {
+        return !(Double.isNaN(vx + vy + omega) || Double.isInfinite(vx + vy + omega));
+    }
+
     /** Turns a robot-frame velocity (forward, left) into a field-frame one, or back with -heading. */
     public Twist rotate(double radians) {
         double c = Math.cos(radians), s = Math.sin(radians);

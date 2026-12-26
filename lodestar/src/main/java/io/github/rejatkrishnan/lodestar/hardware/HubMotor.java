@@ -39,34 +39,42 @@ public final class HubMotor implements MotorIO {
 
     @Override
     public void setReversed(boolean reversed) {
-        motor.setReversed(reversed);
-        told.forget();
+        synchronized (hub) {
+            motor.setReversed(reversed);
+            told.forget();
+        }
     }
 
     @Override
     public void setBrake(boolean brake) {
-        brakes = brake;
-        if (hub.isSilent()) return;
-        double now = hub.seconds();
-        motor.setBrake(brake);
-        hub.heard(now);
+        synchronized (hub) {
+            brakes = brake;
+            if (hub.isSilent()) return;
+            double now = hub.seconds();
+            motor.setBrake(brake);
+            hub.heard(now);
+        }
     }
 
     @Override
     public double ticks() {
-        if (hub.read()) {
-            if (restarts != hub.restarts()) before = counted;
-            restarts = hub.restarts();
-            counted = before + hub.count(port);
-            readAt = hub.readAt();
+        synchronized (hub) {
+            if (hub.read()) {
+                if (restarts != hub.restarts()) before = counted;
+                restarts = hub.restarts();
+                counted = before + hub.count(port);
+                readAt = hub.readAt();
+            }
+            return motor.countsDown() ? -counted : counted;
         }
-        return motor.countsDown() ? -counted : counted;
     }
 
     @Override
     public double hubTicks() {
-        double all = ticks();
-        return motor.countsDown() ? all + before : all - before;
+        synchronized (hub) {
+            double all = ticks();
+            return motor.countsDown() ? all + before : all - before;
+        }
     }
 
     @Override
@@ -81,15 +89,19 @@ public final class HubMotor implements MotorIO {
 
     @Override
     public double ticksPerSecond() {
-        if (!hub.read()) return 0;
-        return motor.countsDown() ? -hub.speed(port) : hub.speed(port);
+        synchronized (hub) {
+            if (!hub.read()) return 0;
+            return motor.countsDown() ? -hub.speed(port) : hub.speed(port);
+        }
     }
 
     @Override
     public double amps() {
-        if (hub.isSilent()) return Double.NaN;
-        double now = hub.seconds(), amps = motor.amps();
-        return hub.heard(now) ? amps : Double.NaN;
+        synchronized (hub) {
+            if (hub.isSilent()) return Double.NaN;
+            double now = hub.seconds(), amps = motor.amps();
+            return hub.heard(now) ? amps : Double.NaN;
+        }
     }
 
     @Override

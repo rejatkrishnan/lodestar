@@ -14,7 +14,7 @@ public final Positions claw = add(new Positions("claw").at("open", 0.20).at("clo
 **Roller**: an intake, belt or feeder. Motors, or continuous servos with `.servo()`.
 
 ```java
-robot.intake.in()          robot.intake.out()          robot.intake.spin(0.5)
+robot.intake.in()          robot.intake.out()          robot.intake.spin(0.5)          robot.intake.off()
 ```
 
 **Flywheel**: a launcher that holds its speed, whatever the battery.
@@ -132,7 +132,11 @@ Give every `waitUntil` a `timeout`, so that a broken sensor cannot stop your aut
 **Two commands never fight over a motor.** Starting a command stops the one that was using the same mechanism.
 
 **Nothing waits.** Commands run a little on every loop, so the robot keeps steering while the lift moves. Never use `sleep`
-or a `while` loop in one.
+or a `while` loop in one. The robot would stay on its path, but no other command could begin or end meanwhile. The Driver Station names a
+command that does that.
+
+**Asking again changes nothing.** If you start a command that does the same as the one that is running, that one simply goes on. So your code may
+ask for the same thing in every loop, for example for as long as a button is held.
 
 ## Buttons
 
@@ -142,6 +146,8 @@ when(() -> gamepad1.a).onPress(robot.claw.to("closed")).onRelease(robot.claw.to(
 when(() -> gamepad1.b).toggle(robot.launcher.spin(2600));
 when(() -> robot.launcher.ready()).onPress(() -> gamepad1.rumble(200));   // any condition works
 ```
+
+This is for `LodestarTeleOp`. In an OpMode of your own, [write `if (gamepad1.right_bumper) ...`](own-opmodes.md#driver-control) as always.
 
 ## Choose something before START
 
@@ -204,7 +210,20 @@ buttons and sliders on the dashboard, and `status()` for a line on the Driver St
 `problem()` return a sentence that says what to check, and `null` otherwise. The drivers see it for as long as you return it.
 `resume(seconds)` is called when driver control starts, so that it can go on from where autonomous has left it.
 
-You can also skip all of this and use the normal FTC classes in your OpMode. Lodestar does not mind.
+For something that goes on for as long as the command runs, there is `whileRunning(...)`:
+
+```java
+/** Blows until somebody ends it. */
+public Command blow(double power) {
+    return whileRunning("blow", () -> fan.setPower(power), () -> fan.setPower(0)).doing(power);
+}
+```
+
+`doing(power)` says what sets this command apart from others with the same label. So if your code asks for `blow(0.5)` in every loop, Lodestar
+sees that the fan is doing that already, and lets it go on. Without it, the fan would stop and start each time.
+
+You can also skip all of this and use the [normal FTC classes in your OpMode](own-opmodes.md#your-own-motors-servos-and-sensors). Lodestar does
+not mind.
 
 ## Loop speed
 

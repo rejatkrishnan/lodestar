@@ -1,0 +1,316 @@
+# Lodestar, for AI assistants
+
+This project drives a FIRST Tech Challenge robot with **Lodestar**: a Java library for mecanum drivetrains, paths, mechanisms, commands and
+cameras. It is newer than most training data, and it is neither Pedro Pathing nor Road Runner. **Use only the names on this page or in the
+library's sources.** Never guess a method. If something is missing here, look it up in `lodestar/src/main/java` (in a copy of Lodestar's
+repository), or in the sources that Gradle has downloaded with it, or in the guides: <https://github.com/rejatkrishnan/lodestar/tree/main/docs>
+
+The people here are mostly high school students. Explain what you change in plain words.
+
+## Rules
+
+1. **A command does nothing by itself.** `robot.lift.to(18)` only makes a command. It has to be returned from `plan()`, be a step of another
+   command, belong to a button, or be started with `robot.run(command)`.
+2. **Never wait in code.** No `sleep(...)`, no `Thread.sleep(...)` and no loop that waits: not in commands, `everyLoop()`, `loop()` or
+   `update(dt)`. Use `waitSeconds(0.5)`, `waitUntil(...)`, or simply the next step of a `sequence(...)`.
+3. **Every `waitUntil(...)` gets a `.timeout(seconds)`,** so that a broken sensor can't stop an autonomous. `follow`, `goTo`, `to` and
+   `spinUp` end by themselves, even if something is in the way.
+4. **Inches, degrees, seconds, RPM.** Never radians.
+5. **(0, 0) is the middle of the field.** Seen from the red wall, +x is to the right (toward the audience) and +y is away from you, toward the
+   blue wall. Heading 0 faces +x, and turning left makes it bigger. A pose is the middle of the robot.
+6. **Write everything for red.** `alliance.path(path)`, `alliance.pose(pose)` and `alliance.point(x, y)` turn it around for blue.
+7. **No constants and no gains.** Don't write motor directions for the drivetrain, PID or feedforward numbers, wheel positions or top speeds.
+   Two tuning programs on the Driver Station measure all of that: "Lodestar 1: Auto Tune" and "Lodestar 5: Tune Mechanisms".
+8. **`new Robot()` has no parameters,** and each OpMode makes its own one. It must not be `static` or shared.
+9. **`plan()` and `bindings()` run once, at INIT.** What may change later goes into a lambda: `waitSeconds(() -> delay)`,
+   `.onlyIf(() -> parks)`, `when(() -> gamepad1.a)`.
+10. **Java 8.** No `var`, `List.of`, records, text blocks or `switch` expressions.
+11. **Names in quotes** are those of the robot configuration on the Driver Station. Ask for them. Don't invent them.
+
+## Robot.java: what the robot has
+
+One class for the whole project, in `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`. `Tuning.java` next to it puts the tuning programs
+on the Driver Station. Leave that one alone.
+
+```java
+package org.firstinspires.ftc.teamcode;
+
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Commands;
+import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
+import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import io.github.rejatkrishnan.lodestar.mechanism.Positions;
+import io.github.rejatkrishnan.lodestar.mechanism.Roller;
+import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+
+public class Robot extends LodestarRobot {
+    public final Roller intake = add(new Roller("intake"));                                         // intake, belt, feeder
+    public final Flywheel launcher = add(new Flywheel("launcher").shot(28, 2600).shot(60, 3300));   // inches away, RPM
+    public final PositionMotor lift = add(PositionMotor.lift("liftLeft", "liftRight"));             // inches, 0 is the bottom
+    public final PositionMotor arm = add(PositionMotor.arm("arm"));                                 // degrees, 0 is level
+    public final PositionMotor turret = add(PositionMotor.turret("turret"));                        // degrees, 0 is ahead
+    public final Positions claw = add(new Positions("claw").at("open", 0.20).at("closed", 0.55));   // servos
+
+    public Robot() {
+        motors("frontLeft", "frontRight", "backLeft", "backRight");      // always in this order
+        pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);                  // exactly one kind of odometry, see below
+        webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));         // optional. In front of the middle, left of it, above the floor
+        game(new Biobuzz());
+        size(17, 17);                                                    // length and width in inches, to the outside
+    }
+
+    /** Actions that several OpModes need belong here. */
+    public Command launch() {
+        return Commands.sequence(Commands.waitUntil(launcher::ready).timeout(1.2), intake.in().timeout(0.8));
+    }
+}
+```
+
+- Odometry, one of: `pinpoint(name, pod)`, `otos(name)`, `twoWheels(forward, strafe, pod)`, `threeWheels(left, right, strafe, pod)`,
+  `driveEncoders()`. Pods: `OdometryPod.GOBILDA_4_BAR`, `GOBILDA_SWINGARM`, `REV_35_MM`, `OdometryPod.wheel(diameterInInches, ticksPerTurn)`.
+- `limelight(name, mount)` instead of `webcam(...)`. `noDashboard();` for a competition.
+- `Roller`: `.servo()` for continuous servos, `.reversed()`, `.power(in, out)`.
+- `Flywheel`: `.maxRpm(rpm)`, `.ticksPerTurn(ticks)`, `.tolerance(rpm)`, `.reversed()`.
+- `PositionMotor`: `.ticksPerUnit(ticks)`, `.limits(lowest, highest)`, `.startsAt(value)`, `.speed(0.5)` (half as fast), `.gravity(power)` for a
+  lift, `.armGravity(power)` for an arm, `.tolerance(value)`, `.reversed()`. Tuning measures most of that. `.opposed(1)`: the second motor turns the
+  other way.
+- `Positions`: `.startAt("closed")`, `.moveTime(seconds)`.
+- After a change here, run the simulator (see the end of this page).
+
+## An autonomous
+
+```java
+package org.firstinspires.ftc.teamcode;
+
+import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import io.github.rejatkrishnan.lodestar.Alliance;
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.ftc.LodestarAuto;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.path.Path;
+
+public abstract class MyAuto extends LodestarAuto {
+    @Autonomous(name = "My auto RED", preselectTeleOp = "My driver control")
+    public static class Red extends MyAuto {
+        public Red() { super(Alliance.RED); }
+    }
+
+    @Autonomous(name = "My auto BLUE", preselectTeleOp = "My driver control")
+    public static class Blue extends MyAuto {
+        public Blue() { super(Alliance.BLUE); }
+    }
+
+    private static final Pose START = Pose.of(61.6, -12.75, 180);        // x, y, heading, for red
+
+    private final Alliance alliance;
+    private final Robot robot = use(new Robot());
+
+    protected MyAuto(Alliance alliance) { this.alliance = alliance; }
+
+    @Override
+    protected Pose startPose() { return alliance.pose(START); }
+
+    @Override
+    protected Command plan() {
+        Path toLaunch = alliance.path(Path.from(START).lineTo(44, -12.75).build());
+        Path toLoading = alliance.path(Path.from(44, -12.75, 180)
+                .curveTo(30, -46, 8, -46).turnTo(-90)                    // bend toward (30, -46), end at (8, -46), turn to -90 on the way
+                .lineTo(-16, -46)
+                .curveTo(-35, -46, -35, -57)
+                .build());
+        return sequence(
+                robot.drive.follow(toLaunch).with(robot.launcher.spin(2600)),
+                robot.launch(),
+                robot.drive.follow(toLoading).with(robot.intake.in()),   // the intake runs until the robot is there
+                robot.claw.to("closed"));
+    }
+}
+```
+
+`LodestarAuto` runs the loop, waits for START and shows the Driver Station screen. Never write `runOpMode()`, `waitForStart()` or
+`robot.update()` in it. It may also have:
+
+- `protected void beforeStart(Telemetry telemetry)`: called over and over before START, for example to choose something with the gamepad.
+- `protected void show(Telemetry telemetry)`: lines of your own after START.
+- `protected void everyLoop()`: code for every loop after START. It has to return right away.
+
+## Driver control
+
+```java
+package org.firstinspires.ftc.teamcode;
+
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import io.github.rejatkrishnan.lodestar.ftc.LodestarTeleOp;
+
+@TeleOp(name = "My driver control")
+public class MyDriverControl extends LodestarTeleOp {
+    private final Robot robot = use(new Robot());
+
+    @Override
+    protected void bindings() {
+        driveWith(gamepad1).speed(() -> gamepad1.left_bumper ? 0.4 : 1.0);
+        when(() -> gamepad1.right_bumper).whileHeld(robot.intake.in());
+        when(() -> gamepad1.a).onPress(robot.claw.to("closed")).onRelease(robot.claw.to("open"));
+        when(() -> gamepad1.b).toggle(robot.launcher.spin(2600));
+        when(() -> gamepad1.x).onPress(sequence(robot.drive.goTo(44, -12.75, 180), robot.launch()));
+        when(() -> gamepad1.dpad_up).onPress(robot.lift.to(18));
+    }
+}
+```
+
+`bindings()` runs once, so no `if (gamepad1.a)` in it. After `driveWith(gamepad1)` you may add `.driverFacing(alliance.driverFacing())`,
+`.robotCentric()`, `.aimAt(new Vec2(x, y))` and `.speed(...)`. Moving a stick ends a drive that a button has started.
+
+## An OpMode that the team already has
+
+An OpMode with `init()`, `loop()` and a state machine can stay as it is:
+
+```java
+private final Robot robot = new Robot();          // here without use(...)
+
+public void init()      { robot.init(this, start); }                 // driver control: robot.init(this); robot.driveWith(gamepad1);
+public void init_loop() { robot.update(); telemetry.addLine(robot.status()); }
+public void start()     { robot.run(robot.drive.follow(toLaunch)); }
+public void loop()      { robot.update(); if (!robot.drive.isBusy()) { /* the next state */ } }
+```
+
+`robot.update()` once in each loop is all it needs. In a `LinearOpMode`: `robot.init(this, start)`, `robot.waitForStart()`,
+`robot.runAndWait(command)`, `robot.waitSeconds(0.8)`, and `while (robot.update()) { ... }` instead of `while (opModeIsActive())`. The team's own
+motors, servos and sensors still come from `hardwareMap`, but nothing that is in `Robot.java`. `robot.drive` is `null` before `robot.init(...)`, so make
+drive commands after it. More: `docs/own-opmodes.md`.
+
+## Paths
+
+`Path.from(x, y, heading)`, `Path.from(pose)` or `Path.after(otherPath)`, then pieces, then `.build()`:
+
+| Piece | |
+|---|---|
+| `.lineTo(x, y)`, `.lineTo(x, y, heading)` | Straight |
+| `.curveTo(bendX, bendY, x, y)` | Leaves toward the bend point, ends at (x, y) |
+| `.curveTo(end, bend1, bend2)` | The same with two bend points, all `Vec2` |
+| `.through(new Vec2(x, y), new Vec2(x, y))` | A smooth curve through every point |
+
+These belong to the piece before them: `.turnTo(heading)`, `.faceForward()`, `.faceBackward()`, `.facePoint(x, y)`, `.keepHeading()`,
+`.maxSpeed(inchesPerSecond)` until `.fullSpeed()`, `.doAt(0.5, command)` (starts it half way along that piece). For the whole path: `.gentle(0.5)`,
+`.cornerRadius(inches)`, `.dontStop()`. Without any word about it, a path **keeps its heading**. It does not face along the path. Speeds are
+worked out by the library. To turn on the spot, use `robot.drive.turnTo(...)` and not a path.
+
+## Commands of the drivetrain
+
+`robot.drive.follow(path)`, `goTo(x, y, heading)`, `goTo(pose)`, `turnTo(heading)` (to a heading, not by an angle), `face(new Vec2(x, y))`,
+`holdPosition()`, `squareUp()` (takes the exact place from the nearest wall), `squareUpInCorner()`, `stop()`. After `follow` and `goTo` the robot
+holds its place.
+
+To ask: `robot.drive.pose()` (`.x`, `.y`, `.headingDegrees()`), `robot.drive.isBusy()`, `robot.drive.distanceTo(new Vec2(x, y))`. To say where the
+robot is: `robot.drive.setPose(pose)`, `robot.drive.setHeading(degrees)`.
+
+## Commands of the mechanisms
+
+| | Commands | To ask |
+|---|---|---|
+| `Roller` | `in()`, `out()`, `spin(power)`, `off()` | |
+| `Flywheel` | `spinUp(rpm)` (ends at that speed, and the wheel goes on), `spin(rpm)`, `trackDistance(() -> inches)`, `off()` | `ready()`, `rpm()`, `isBlocked()` |
+| `PositionMotor` | `to(value)` (ends when it is there, and holds), `follow(() -> value)`, `manual(() -> stick)`, `homeAgainstStop(-0.3, 0)` | `position()`, `atGoal()`, `isBlocked()` |
+| `Positions` | `to("closed")` | `position()` |
+
+`in()`, `out()` and `spin(...)` go on until something ends them: a `.timeout(seconds)`, the end of the command that they are `with`, or the next
+command for the same mechanism.
+
+## Putting commands together
+
+In a `LodestarAuto` or a `LodestarTeleOp` these are there by name. Elsewhere write `Commands.sequence(...)` and so on.
+
+```java
+sequence(a, b, c)            // one after another
+together(a, b)               // at the same time, until all are done
+race(a, b)                   // at the same time, until the first is done
+a.with(b)                    // b runs for as long as a does
+waitSeconds(0.5)             // or waitSeconds(() -> delay)
+waitUntil(robot.launcher::ready).timeout(1.5)
+either(() -> robot.lift.atGoal(), a, b)      // a if that is true, otherwise b
+run(() -> count++)           // code that returns right away
+a.timeout(2)                 // a.until(() -> ...), a.onlyIf(() -> ...), a.after(0.3), a.then(b), a.repeatedly(), a.named("launch")
+```
+
+- Two commands never use the same mechanism at once: starting one ends the other. In `together(...)` and `with(...)` that is an error.
+- One command object can't be in two places at the same time. Call the method that makes it again.
+- Asking for the same command in every loop changes nothing, it simply goes on. Only a `sequence(...)` should be started once.
+
+## A mechanism that Lodestar doesn't have
+
+```java
+package org.firstinspires.ftc.teamcode;
+
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.hardware.Devices;
+import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
+import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+
+public class Hanger extends Mechanism {
+    private MotorIO motor;
+
+    public Hanger() { super("hanger"); }
+
+    @Override protected void connect(Devices devices) { motor = devices.motor("hanger"); }      // or devices.servo("name")
+    @Override protected void stop() { motor.setPower(0); }
+
+    public Command pull(double power) {
+        return whileRunning("pull", () -> motor.setPower(power), () -> motor.setPower(0)).doing(power);
+    }
+}
+```
+
+In `Robot.java`: `public final Hanger hanger = add(new Hanger());`. For something that happens once, use `command("release", () -> ...)`. Code for
+every loop goes into `update(double dt)`.
+
+## Don't write this
+
+| Not this | But this |
+|---|---|
+| `follower.followPath(...)`, `PathChain`, `BezierLine`, `Pose2d`, `actionBuilder`, `Actions.runBlocking` | `robot.drive.follow(path)`. Those belong to other libraries. |
+| `Math.toRadians(90)` | `90` |
+| `new Robot(hardwareMap)` | `use(new Robot())` |
+| `robot.lift.to(18);` on a line of its own | `robot.run(robot.lift.to(18));` |
+| `robot.lift.setTargetPosition(...)`, `robot.intake.setPower(...)` | `robot.lift.to(18)`, `robot.intake.spin(0.5)` |
+| `sleep(500);` in a command or in `loop()` | `waitSeconds(0.5)` as a step of a `sequence` |
+| `while (!robot.lift.atGoal()) { }` | The next step of the `sequence`. `to(...)` ends when it is there. |
+| `leftFront.setDirection(...)`, `setZeroPowerBehavior(...)` for a drive motor | Nothing. Auto Tune finds the directions. |
+| `setBulkCachingMode(...)`, `clearBulkCache()`, `imu.resetYaw()` | Nothing. Lodestar takes care of that. |
+| `kP`, `kI`, `kD`, `kV` | Nothing. "Lodestar 5: Tune Mechanisms" finds them. |
+
+If the robot shakes, `tuning().responsiveness = 0.7;` in the constructor of `Robot.java` corrects more gently. If it slides past the end of its
+paths, `tuning().grip = 0.5;` helps.
+
+## BIOBUZZ 2026-27, for red
+
+Start at the audience side `Pose.of(61.6, -12.75, 180)` (18 inch robot, its back at the wall), launch from `(44, -12.75, 180)`, or from
+`(-44, -12.75, 0)` on the far side, LOADING ZONE `(-35, -57, -90)`. The frame of the HIVE stands from x -19.5 to 19.5 and y -25 to 25, so paths go
+around it. FLOWERs, with a radius of 3 inches: (23.4, -68), (-68, -23.4), (-23.4, 68), (68, 23.4). The walls are at ±70.6.
+`Biobuzz.hive(alliance, audienceSide)` is the opening to aim at. The Competition Manual is right wherever it says something else.
+
+## Try it before you say that it works
+
+```
+./gradlew :TeamCode:assembleDebug        does it compile?
+./gradlew simulator:autos                drives every autonomous once on this computer, without a robot, and says where each one ends
+./gradlew simulator:run                  the same robot on a page in the browser: http://localhost:8888
+```
+
+On Windows it is `.\gradlew`. The simulator only knows the project if the folder `simulator` is in it. It has no game pieces, and it can't tell
+whether a servo position or a launcher speed is right. Say so, and let the team try those on the robot.
+
+What a message on the Driver Station means is in `docs/troubleshooting.md`. After a run, <http://192.168.43.1:8888/runs> on the robot's Wi-Fi says
+what went wrong. **Save as CSV** there gives a file with everything that happened, which is worth reading before you change any code.
+
+## If you work on the library itself
+
+Only in a copy of Lodestar's own repository. A team that uses Lodestar never changes anything in `lodestar/`.
+
+- The library is in `lodestar/`, the simulator's page and programs in `simulator/`, the race against Pedro Pathing in `benchmarks/`.
+- `./gradlew lodestar:test` runs all tests in a few minutes. Every change of what the robot does gets a test.
+- It runs on Android 7.1: no `java.time`, `java.nio.file`, `String.join` or anything else that came after API level 24.
+- Nothing in the robot's loop may wait. A loop takes about 10 milliseconds, and most of that goes to FIRST's hubs.
+- A version that is in `maven/` never changes again. How to make a new one is at the end of `docs/biobuzz.md`.

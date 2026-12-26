@@ -109,6 +109,14 @@ public final class SimHardware implements RobotHardware {
         otos.replaced();
     }
 
+    /**
+     * The same robot for several threads. Every call waits until the others are done with theirs. Whoever moves the world meanwhile, or looks
+     * at it, has to hold this one: {@code synchronized (hardware) { hardware.advance(0.010); }}.
+     */
+    public RobotHardware shared() {
+        return Shared.of(this);
+    }
+
     /** Moves the world forward. Call this once per loop with how long the loop took. */
     public void advance(double seconds) {
         double left = seconds - ahead;
@@ -296,7 +304,7 @@ public final class SimHardware implements RobotHardware {
 
         void set(double power) {
             int wheel = motorNames[motor];
-            turns[wheel] = reversed == motorsBackward[wheel] ? power : -power;
+            turns[wheel] = Double.isNaN(power) ? 0 : reversed == motorsBackward[wheel] ? power : -power;
             letGo[motor] = false;
         }
 
@@ -348,8 +356,13 @@ public final class SimHardware implements RobotHardware {
 
     @Override
     public Odometry driveEncoders(String[] names, RobotCalibration c) {
+        return driveEncoders(names, c, this);
+    }
+
+    /** @param from what to read, which is this or what stands in for it */
+    Odometry driveEncoders(String[] names, RobotCalibration c, RobotHardware from) {
         for (String name : names) expansionHub.ofOdometry(name);
-        DriveWheelOdometry next = new DriveWheelOdometry(driveTicks(names), pods::gyro, c.pods, sim).after(movedMeanwhile());
+        DriveWheelOdometry next = new DriveWheelOdometry(from.driveTicks(names), from.gyro(), c.pods, from.clock()).after(movedMeanwhile());
         wheels = next::movedSince;
         return next;
     }

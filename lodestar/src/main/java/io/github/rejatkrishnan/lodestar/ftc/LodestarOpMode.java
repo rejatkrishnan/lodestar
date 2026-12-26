@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar.ftc;
 
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import io.github.rejatkrishnan.lodestar.Lodestar;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
@@ -123,10 +124,15 @@ public abstract class LodestarOpMode extends LinearOpMode {
 
     /** Its name on the Driver Station. */
     String title() {
-        Autonomous auto = getClass().getAnnotation(Autonomous.class);
-        TeleOp teleOp = getClass().getAnnotation(TeleOp.class);
+        return title(this);
+    }
+
+    static String title(OpMode opMode) {
+        Class<?> type = opMode.getClass();
+        Autonomous auto = type.getAnnotation(Autonomous.class);
+        TeleOp teleOp = type.getAnnotation(TeleOp.class);
         String name = auto != null ? auto.name() : teleOp != null ? teleOp.name() : "";
-        return name.isEmpty() ? getClass().getSimpleName() : name;
+        return name.isEmpty() ? type.getSimpleName() : name;
     }
 
     /** Sets up commands before the match. */
@@ -205,12 +211,12 @@ public abstract class LodestarOpMode extends LinearOpMode {
             telemetry.setMsTransmissionInterval(100);
             prepare();
             WarmUp.begin();
+            Guard.watch(r, this);
             while (opModeInInit()) {
-                boolean go = tickBeforeStart();
+                tickBeforeStart();
                 hubs.practise();
                 if (telemetryDue()) {
-                    telemetry.addLine(r.notReady() != null ? r.notReady() : go ? "READY. Press START."
-                            : "WAIT. Hands off the robot, so that its gyro can calibrate.");
+                    telemetry.addLine(r.status());
                     if (r.odometryProblem() != null) telemetry.addLine(r.odometryProblem());
                     write(telemetry);
                     describe(r);
@@ -229,6 +235,9 @@ public abstract class LodestarOpMode extends LinearOpMode {
                     telemetry.update();
                 }
             }
+        } catch (RuntimeException | Error e) {
+            r.crashed(e);
+            throw e;
         } finally {
             WarmUp.end();
             r.close();
@@ -246,7 +255,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
         Pose p = r.pose();
         PoseEstimator e = r.drive.localization();
         String how = r.odometryProblem() == null ? "" : r.drive.isBlind() ? ", not measured any more" : ", by the drive wheels";
-        if (r.drive.isLost()) telemetry.addData("Position", "not known until the camera sees tags");
+        if (r.drive.isLost()) telemetry.addData("Position", "not known" + (r.drive.cameras().isEmpty() ? "" : " until the camera sees tags"));
         else telemetry.addData("Position" + (e.isGuess() ? ", counted from INIT" : "") + how, "x %.1f  y %.1f  heading %.1f", p.x, p.y,
                     p.headingDegrees());
         if (!r.drive.cameras().isEmpty()) {

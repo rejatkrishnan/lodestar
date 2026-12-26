@@ -249,6 +249,23 @@ public class RunCheckTest {
         assertEquals(report.drives.get(0).command.to, report.drives.get(1).command.from);
     }
 
+    /** The team's code may find out on the way that there is nothing to drive to. The next step has nothing to do with that. */
+    @Test
+    public void aProgramMayHaveNowhereToGo() {
+        Path first = Path.from(START).lineTo(48, -30).build();
+        RunReport report = new RunReport(new RunTable(new Run() {
+            @Override
+            Command program() {
+                return sequence(robot.drive.follow(first), robot.drive.goTo(() -> null), robot.drive.turnTo(90), waitSeconds(1));
+            }
+        }.log(5)), GAME);
+        says(report);
+        List<String> ends = new ArrayList<>();
+        for (RunReport.Span s : report.spans) if (s.lane.equals("drive")) ends.add(s.what.split(" [P(]")[0] + ": " + s.how);
+        assertEquals(Arrays.asList("follow: done", "go to: nowhere to go", "turn to 90.0: done"), ends);
+        assertEquals(2, report.drives.size());
+    }
+
     @Test
     public void aDriverMayDoWhatNoProgramShould() {
         Run run = new Run() {

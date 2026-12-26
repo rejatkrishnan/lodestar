@@ -271,7 +271,7 @@ function buildParts() {
 
 // ---- Numbers --------------------------------------------------------------------
 function warn(problems) {
-  problems = [...((info && info.mistakes) || []).map(m => m + '. The simulator still uses the code from before.'), ...problems];
+  problems = [...((info && info.mistakes) || []).map(m => m + '. The simulator still uses the code from before.'), ...((info && info.troubles) || []), ...problems];
   const box = $('problems'), text = problems.join('|');
   if ((box.dataset.text || '') === text) return;
   box.dataset.text = text; box.hidden = !text;

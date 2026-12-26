@@ -1,10 +1,12 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Newest;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.MotorDriver;
 import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
+import io.github.rejatkrishnan.lodestar.hardware.DeviceSearch;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.sim.SimMotor;
@@ -89,6 +91,7 @@ public final class PositionMotor extends Mechanism {
     private final MotionPlan plan = new MotionPlan(), ahead = new MotionPlan();
     private double goal, speedAhead;
     private double manual;
+    private boolean follows; // something that moves
     private boolean holding, begins, byHand;
     private boolean feels; // its first push is going on, see feel
     private double brakes; // harder than usual, as long as it is too fast because of that push
@@ -98,6 +101,7 @@ public final class PositionMotor extends Mechanism {
     private final ShakeWatch shaking = new ShakeWatch();
     private double heldAt, heldSince, heldLast; // where it stands, since when, and when it was still exactly there
     private double triesSince, triedLast; // to get away from there
+    private double sentAt = -1; // when a command has sent it somewhere last
     private double usualLoad; // what motion.unknown has been on its way, without the last moments
     private double extra; // volts learned at rest, for friction or weight that the measurements missed
     private GravityFinder pulls; // what it has learned about its weight and its friction, for the moment when its hub is without power
@@ -306,10 +310,9 @@ public final class PositionMotor extends Mechanism {
     @Override
     protected void connect(Devices from) {
         devices = from;
-        motors = new MotorIO[names.length];
+        motors = DeviceSearch.all(names, from::motor).toArray(new MotorIO[0]);
         restarts = new int[names.length];
         for (int i = 0; i < names.length; i++) {
-            motors[i] = from.motor(names[i]);
             motors[i].setReversed(reversed != opposed[i]);
             motors[i].setBrake(true);
             restarts[i] = motors[i].restarts();
@@ -435,7 +438,7 @@ public final class PositionMotor extends Mechanism {
                     : "Write ticksPerUnit(" + -turned + ") in Robot.java.");
         }
         String weak = powerCheck == null ? null : powerCheck.problem(name());
-        return weak != null ? weak : misplaced;
+        return weak != null ? weak : misplaced != null ? misplaced : super.problem();
     }
 
     /** The encoder counts the other way than everyone thought. */
@@ -729,12 +732,13 @@ public final class PositionMotor extends Mechanism {
 
     /** Moves to a position and finishes when it gets there. It keeps holding afterward. */
     public Command to(double value) {
-        return to(() -> value, false).named(name() + " to " + value);
+        return to(() -> value, false).named(name() + " to " + value).doing(value);
     }
 
     /** Keeps following a changing position, such as a turret aiming at a goal, until stopped. */
     public Command follow(DoubleSupplier value) {
-        return to(value, true).named(name() + " follow");
+        Newest<DoubleSupplier> newest = new Newest<>(value);
+        return to(() -> newest.get().getAsDouble(), true).named(name() + " follow").doing(newest);
     }
 
     private Command to(DoubleSupplier value, boolean forever) {
@@ -743,16 +747,20 @@ public final class PositionMotor extends Mechanism {
 
             @Override
             protected void start() {
-                double now = value.getAsDouble();
-                moving.begin(now, devices.clock().seconds());
+                double now = known(value.getAsDouble());
+                scheduler().takeTurn();
+                double seconds = devices.clock().seconds();
+                moving.begin(now, seconds);
                 aim(now);
-                triesAgain();
+                if (seconds - sentAt > 0.1) triesAgain(); // or the program sends it a little further in every loop
+                sentAt = seconds;
             }
 
             @Override
             protected void run() {
                 if (!forever) return;
-                double now = value.getAsDouble();
+                double now = known(value.getAsDouble());
+                scheduler().takeTurn();
                 moving.isAt(now, devices.clock().seconds(), 3 * tolerance);
                 aim(now, moving.speed);
             }
@@ -760,6 +768,12 @@ public final class PositionMotor extends Mechanism {
             @Override
             protected boolean isDone() {
                 return !forever && (atGoal() || isBlocked());
+            }
+
+            /** Unless somebody has sent it to another place meanwhile. A driver who moves it by hand has it. */
+            @Override
+            protected boolean isStillDone() {
+                return byHand || goal == inside(value.getAsDouble());
             }
 
             @Override
@@ -771,18 +785,22 @@ public final class PositionMotor extends Mechanism {
 
     /** Drives it by hand from -1 to 1, such as from a joystick. It holds where you let go. */
     public Command manual(DoubleSupplier power) {
+        Newest<DoubleSupplier> newest = new Newest<>(power);
         return new Command() {
             @Override
             protected void run() {
+                double now = newest.get().getAsDouble();
+                scheduler().takeTurn();
                 byHand = true;
-                manual = power.getAsDouble();
+                manual = isNumber(now, "power") ? now : 0;
             }
 
             @Override
             protected void end(boolean interrupted) {
+                scheduler().takeTurn();
                 aim(isSetUp() ? plan.restingPlace() : position);
             }
-        }.needs(this).named(name() + " manual");
+        }.needs(this).named(name() + " manual").doing(newest);
     }
 
     /**
@@ -801,8 +819,9 @@ public final class PositionMotor extends Mechanism {
 
             @Override
             protected void run() {
+                scheduler().takeTurn();
                 byHand = true;
-                manual = power;
+                manual = isNumber(power, "power") ? power : 0;
                 if (elapsed() < 0.25 || Math.abs(speed) > topSpeed * 0.02) still = elapsed();
             }
 
@@ -813,24 +832,32 @@ public final class PositionMotor extends Mechanism {
 
             @Override
             protected void end(boolean interrupted) {
+                scheduler().takeTurn();
                 homing = false;
-                if (!interrupted && !silent) standsAt(value);
+                if (!interrupted && !silent && isNumber(value, "place at the stop")) standsAt(value);
                 aim(position);
             }
-        }.needs(this).named(name() + " home");
+        }.needs(this).named(name() + " home").doing(power, value);
     }
 
     /** Sets where to go, without a command. */
     public void aim(double value) {
-        aim(value, 0);
+        lock.lock();
+        try {
+            aim(value, 0);
+        } finally {
+            lock.unlock();
+        }
     }
 
+    /** Call this only from the robot's loop, or from commands that have taken their turn. Anything else has to hold the lock. */
     private void aim(double value, double itsSpeed) {
         takeOver();
         double last = goal;
-        goal = Math.max(min, Math.min(max, value));
+        goal = inside(value);
         if (Math.abs(goal - last) > tolerance) triesAgain();
         double moves = goal == value ? Math.max(-topSpeed, Math.min(topSpeed, itsSpeed)) : 0;
+        follows = moves != 0;
         // The plan is for the moment when this loop's power reaches the motor. Until then it still goes on from the last loop.
         double early = moves == 0 ? 0 : devices.clock().seconds() - time - motor.delay;
         plan.goTo(goal - moves * early, moves);
@@ -839,6 +866,17 @@ public final class PositionMotor extends Mechanism {
         double end = goal - min <= tolerance ? min : max;
         searches = moves == 0 && unsure() > 0 && Math.abs(goal - end) <= tolerance && restsAt(end);
         if (searches) plan.goTo(end + (end == min ? -1 : 1) * past(end), 0);
+    }
+
+    private double inside(double value) {
+        return Math.max(min, Math.min(max, known(value)));
+    }
+
+    /** After a division by zero, the team's code may ask for something that is no place. Then it keeps its last goal. */
+    private double known(double value) {
+        if (value == Double.POSITIVE_INFINITY && max < Double.MAX_VALUE) return max; // as high as it can go is a place, too
+        if (value == Double.NEGATIVE_INFINITY && min > -Double.MAX_VALUE) return min;
+        return isNumber(value, "goal") ? value : goal;
     }
 
     /** From now on it follows the plan. That begins with what the mechanism does at the moment. */
@@ -1122,7 +1160,7 @@ public final class PositionMotor extends Mechanism {
 
     private void send(double volts, double batteryNow) {
         battery = batteryNow;
-        double p = Math.max(-1, Math.min(1, volts / battery));
+        double p = Double.isNaN(volts) ? 0 : Math.max(-1, Math.min(1, volts / battery));
         power = p;
         if (isSetUp() && !away) motion.sent(time, p * battery, kG * gravityShape() + extra);
         for (int i = 0; i < motors.length; i++) {
@@ -1362,6 +1400,13 @@ public final class PositionMotor extends Mechanism {
     protected void stop() {
         holding = byHand = false;
         send(0, 12);
+    }
+
+    /** It holds where it is. If it was following something, that has come to rest as well. */
+    @Override
+    protected void letGo() {
+        if (byHand && !homing) manual = 0;
+        if (follows) aim(isSetUp() ? plan.restingPlace() : goal, 0);
     }
 
     @Override

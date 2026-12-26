@@ -43,7 +43,7 @@ somewhere else. So also look at the robot itself. In the simulator, a gray line 
 | It lost track of where it is | A plug of the odometry is loose, an odometry wheel jammed or counts backward, encoder cables are mixed up, somebody touched the robot while its gyro calibrated, or a wall showed that it was a few inches off |
 | It did not drive as it should | Another robot hit it, a wall was in its way, a path began somewhere else than where the robot was, the floor is slippery, a drive motor did nothing, the cables of the drive motors are mixed up, one drive wheel pushes less than the others, two of them carry too little weight, the motors react later than in Auto Tune, or the robot shakes |
 | A mechanism did not do its job | The launcher never got to its speed, the arm is blocked, an encoder does not count, or a lift shakes |
-| The program was held up | A wait ended only because its time was up, the 30 seconds were over too early, or some code takes so long that the robot cannot steer meanwhile |
+| The program was held up | A wait ended only because its time was up, the 30 seconds were over too early, or some code of yours takes so long that no command can begin or end meanwhile |
 | The battery is weak | It dropped below 9 volts |
 
 We broke simulated robots in about 30 ways to test this. After a good run it says "Nothing went wrong".

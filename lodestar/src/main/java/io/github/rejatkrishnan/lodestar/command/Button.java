@@ -44,7 +44,7 @@ public final class Button {
     }
 
     void poll() {
-        boolean is = condition.getAsBoolean();
+        boolean is = scheduler.ask(condition);
         if (is && !was) {
             restart(press);
             restart(held);
@@ -61,7 +61,7 @@ public final class Button {
 
     private void restart(Command command) {
         if (command == null) return;
-        if (scheduler.isRunning(command)) scheduler.cancel(command);
+        scheduler.cancel(command);
         scheduler.start(command);
     }
 }

@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.ftc;
 
+import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -18,13 +19,14 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
  * <p>The interface for telemetry gets longer with new versions of the FTC SDK. So this stands in for it while the program
  * runs, and does not implement it.
  */
-final class Screen {
+public final class Screen {
     /** What the SDK puts between a caption and its value, and between the values in one line. */
     private static final String AFTER_CAPTION = " : ", BETWEEN = " | ";
 
     private static final class Entry {
         String caption;
         Object[] value; // just as it was given, or null for a line
+        boolean stays;
         final List<Entry> rest = new ArrayList<>(); // what else is in the line
 
         Entry(Object caption, Object[] value) {
@@ -67,8 +69,20 @@ final class Screen {
         return (Telemetry) standIn(Telemetry.class, new Handler(real, entries, null, null));
     }
 
+    /**
+     * For an OpMode in the simulator that writes on the Driver Station by itself. {@code telemetry.update()} brings its lines to the page, and
+     * whatever it writes next begins an empty screen, just as on a robot.
+     */
+    public static Telemetry onThePage() {
+        return (Telemetry) standIn(Telemetry.class, new Page());
+    }
+
     /** What is on it, as the Driver Station shows it. */
     List<String> lines() {
+        return texts(entries);
+    }
+
+    private static List<String> texts(List<Entry> entries) {
         List<String> all = new ArrayList<>();
         for (Entry e : entries) all.add(e.text());
         return all;
@@ -79,9 +93,9 @@ final class Screen {
     }
 
     /** Stands in for the telemetry itself, or for one line or value in it. */
-    private static final class Handler implements InvocationHandler {
+    private static class Handler implements InvocationHandler {
         private final Object real;
-        private final List<Entry> list; // where new entries go
+        final List<Entry> list; // where new entries go
         private final Entry entry;
         private final List<Entry> home; // where the entry itself is
 
@@ -109,6 +123,9 @@ final class Screen {
                 case "setValue":
                     entry.value = args;
                     break;
+                case "setRetained":
+                    entry.stays = Boolean.TRUE.equals(args[0]);
+                    break;
                 case "removeItem":
                 case "removeLine":
                     Handler of = (Handler) Proxy.getInvocationHandler(args[0]);
@@ -116,6 +133,8 @@ final class Screen {
                     args = new Object[] {of.real};
                     break;
                 case "clear":
+                    list.removeIf(each -> !each.stays);
+                    break;
                 case "clearAll":
                     list.clear();
                     break;
@@ -140,6 +159,31 @@ final class Screen {
             } catch (InvocationTargetException e) {
                 throw e.getCause();
             }
+        }
+    }
+
+    /** Stands in for the telemetry of an OpMode that has no Driver Station. */
+    private static final class Page extends Handler {
+        private boolean clears = true, isShown;
+
+        Page() {
+            super(null, new ArrayList<>(), null, null);
+        }
+
+        @Override
+        public Object invoke(Object self, Method method, Object[] args) throws Throwable {
+            String what = method.getName();
+            if (what.equals("setAutoClear")) clears = (Boolean) args[0];
+            if (what.equals("isAutoClear")) return clears;
+            if (what.equals("update")) {
+                Dashboard.showLines(texts(list));
+                return isShown = true;
+            }
+            if (isShown && what.startsWith("add")) {
+                isShown = false;
+                if (clears) list.removeIf(each -> !each.stays);
+            }
+            return super.invoke(self, method, args);
         }
     }
 }

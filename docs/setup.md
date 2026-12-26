@@ -37,7 +37,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.23.0'                              // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.24.0'                              // and this
    }
    ```
 
@@ -52,8 +52,24 @@ If you want the [simulator](dashboard.md#the-simulator) too, copy the `simulator
 **To update later**, change the version number in that line and press **Sync Now**. [What is new](../CHANGELOG.md) lists the
 versions.
 
+**Your programs can stay.** [Two calls](own-opmodes.md) put Lodestar into an OpMode that you already have.
+
 Lodestar brings in no other libraries. It can sit next to Pedro Pathing or Road Runner while you try it.
 [Switching](switching.md) shows what your old code becomes.
+
+## If you write code with an AI assistant
+
+Gemini, Copilot, ChatGPT and the others have hardly ever seen a program with Lodestar. So they mix it up with other libraries, and make up methods
+that don't exist. [`AGENTS.md`](../AGENTS.md) tells them on one page what there is, with complete programs to copy from.
+
+| Assistant | What to do |
+|---|---|
+| Gemini in Android Studio | Nothing, if you have cloned this repository. Otherwise copy the file into the top folder of your project. From Android Studio Narwhal 4 Feature Drop on, Gemini [reads it by itself](https://developer.android.com/studio/gemini/agent-files). |
+| GitHub Copilot in Android Studio | Copy it to `.github/copilot-instructions.md` in your project. [That is the name](https://docs.github.com/en/copilot/reference/custom-instructions-support) under which its chat looks for it. |
+| ChatGPT, Claude, Gemini and others in the browser | Attach the file to your question, or paste its text. Attach your `Robot.java`, too. |
+
+Try whatever it writes in the [simulator](dashboard.md#the-simulator) before it gets on the robot, and check every position yourself: an assistant
+has never seen your field or your robot.
 
 ## Describe your robot
 

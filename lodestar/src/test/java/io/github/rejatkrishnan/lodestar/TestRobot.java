@@ -40,7 +40,7 @@ public class TestRobot extends LodestarRobot {
     }
 
     /** The simulated robot, posing as a real one. What Robot.java says about the real robot's shape then counts. */
-    static RobotHardware notSimulated(SimHardware hardware) {
+    public static RobotHardware notSimulated(SimHardware hardware) {
         return (RobotHardware) Proxy.newProxyInstance(TestRobot.class.getClassLoader(),
                 new Class<?>[] {RobotHardware.class},
                 (proxy, method, args) -> method.getName().equals("isSimulated") ? false : method.invoke(hardware, args));

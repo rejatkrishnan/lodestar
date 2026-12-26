@@ -4,6 +4,7 @@ import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
+import io.github.rejatkrishnan.lodestar.hardware.DeviceSearch;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import java.util.LinkedHashMap;
@@ -23,7 +24,7 @@ public final class Roller extends Mechanism {
     private double inPower = 1, outPower = 0.8;
     private MotorIO[] motors = new MotorIO[0];
     private CrServoIO[] servos = new CrServoIO[0];
-    private double power;
+    private double power, told; // the one that it should have, and the one that its motors have heard
 
     /** @param deviceNames names from the robot configuration */
     public Roller(String... deviceNames) {
@@ -90,36 +91,58 @@ public final class Roller extends Mechanism {
     @Override
     protected void connect(Devices devices) {
         if (servo) {
-            servos = new CrServoIO[names.length];
-            for (int i = 0; i < names.length; i++) servos[i] = devices.crServo(names[i]);
+            servos = DeviceSearch.all(names, devices::crServo).toArray(new CrServoIO[0]);
         } else {
-            motors = new MotorIO[names.length];
-            for (int i = 0; i < names.length; i++) {
-                motors[i] = devices.motor(names[i]);
-                motors[i].setBrake(true);
-            }
+            motors = DeviceSearch.all(names, devices::motor).toArray(new MotorIO[0]);
+            for (MotorIO each : motors) each.setBrake(true);
         }
     }
 
     /** Spins in until stopped. */
     public Command in() {
-        return whileRunning("in", () -> set(inPower), () -> set(0));
+        return whileRunning("in", () -> power = inPower, () -> power = 0).doing();
     }
 
     /** Spins out until stopped. */
     public Command out() {
-        return whileRunning("out", () -> set(-outPower), () -> set(0));
+        return whileRunning("out", () -> power = -outPower, () -> power = 0).doing();
     }
 
     /** Spins at any power from -1 to 1 until stopped. */
     public Command spin(double atPower) {
-        return whileRunning("spin", () -> set(atPower), () -> set(0));
+        return whileRunning("spin", () -> power = atPower, () -> power = 0).doing(atPower);
+    }
+
+    /** Switches it off. */
+    public Command off() {
+        return new Command() {
+            @Override
+            protected void start() {
+                power = 0;
+            }
+
+            @Override
+            protected boolean isDone() {
+                return true;
+            }
+
+            @Override
+            protected boolean isStillDone() {
+                return power == 0;
+            }
+        }.needs(this).named(name() + " off").doing();
+    }
+
+    /** Its motors only hear what is left of all commands at the end of a loop. So one may take over from another without a break. */
+    @Override
+    protected void update(double dt) {
+        if (power != told) set(power);
     }
 
     /** Sets the power directly, without a command. */
     public void set(double newPower) {
-        power = newPower;
-        double p = reversed ? -newPower : newPower;
+        power = told = isNumber(newPower, "power") ? newPower : 0;
+        double p = reversed ? -power : power;
         for (MotorIO m : motors) m.setPower(p);
         for (CrServoIO s : servos) s.setPower(p);
     }
@@ -131,10 +154,14 @@ public final class Roller extends Mechanism {
 
     @Override
     protected void panel(Panel panel) {
-        panel.number("In power", 0, 1, () -> inPower, v -> inPower = v)
-                .number("Out power", 0, 1, () -> outPower, v -> outPower = v)
-                .button("In", this::in).button("Out", this::out)
-                .button("Stop", () -> command("stop", () -> set(0)));
+        panel.number("In power", 0, 1, () -> inPower, v -> {
+            if (power == inPower) power = v; // so that it changes while it spins
+            inPower = v;
+        }).number("Out power", 0, 1, () -> outPower, v -> {
+            if (power == -outPower) power = -v;
+            outPower = v;
+        }).button("In", this::in).button("Out", this::out)
+                .button("Stop", this::off);
     }
 
     @Override

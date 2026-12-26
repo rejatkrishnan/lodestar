@@ -13,4 +13,14 @@ public final class PathEvent {
         this.distance = distance;
         this.command = command;
     }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof PathEvent && ((PathEvent) other).distance == distance && ((PathEvent) other).command.doesTheSameAs(command);
+    }
+
+    @Override
+    public int hashCode() {
+        return Double.valueOf(distance).hashCode();
+    }
 }

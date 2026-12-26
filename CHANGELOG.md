@@ -3,6 +3,41 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead. With OnBot Java, [upload the new file](docs/onbot-java.md#update-to-a-newer-version).
 
+## 0.24.0, December 26, 2026
+
+- **Lodestar fits into the OpModes you already have.** Two calls, `robot.init(this, start)` and `robot.update()`, and it drives. Your state
+  machine, your buttons, and your own motors, servos and sensors stay as they are. In a `LinearOpMode`, `robot.runAndWait(...)` drives and then
+  goes on with your next line. [The same autonomous before and after](docs/own-opmodes.md)
+- **It works together with SolversLib and NextFTC,** if your code is written with one of them. [How](docs/own-opmodes.md#with-solverslib-or-nextftc)
+- **Your code may take its time.** When a program sleeps, or waits for a slow sensor, a second thread now runs the robot's loops: the robot stays on
+  its path, and lifts and launchers go on. Only commands have to wait. In driver control, the robot stops after 0.3 seconds. Until now, the
+  motors kept the power that they had just then, with nobody steering. That goes for `LodestarAuto` and `LodestarTeleOp`, too, and the Driver
+  Station names the code that took so long. [How it works](docs/how-it-works.md#what-if-your-code-takes-its-time)
+- **You may ask for the same thing in every loop,** as in `if (gamepad1.right_bumper) robot.run(robot.intake.in());`. Until now, each time was a new
+  beginning: the intake stuttered, a launcher was never ready, a blocked lift pushed with all of its power for good, and a path with stops never
+  ended. Now Lodestar sees that it is doing that already.
+- **A wrong name in `Robot.java`** now gives one message with all names that the robot configuration doesn't have, and with those it has instead.
+  For a mechanism, the Driver Station only said "NullPointerException" before.
+- **The driver always gets the robot back.** Moving a stick ends a drive, even while a button is still held that asks for it.
+- **The [simulator](docs/dashboard.md#the-simulator) runs all OpModes** that use your `Robot.java`, no longer only those that extend `LodestarAuto`
+  or `LodestarTeleOp`. If you have copied its folder into your project, copy it again.
+- **A number that is none does no harm any more.** Java says `NaN`, "not a number", for zero divided by zero. If a calculation of yours sent a
+  lift or a launcher there, nothing on the robot moved until the next INIT. Now the lift stays where you sent it last, and the Driver Station
+  says which number it was. A path to such a place ends the program at once and says why.
+- **`robot.drive.goTo(() -> place)`** ends if your code says `null`, because there is nowhere to go. That ended the whole program before.
+- **`robot.intake.off()`** turns a roller off. It does that by itself when its command ends, but in an OpMode of your own this reads better.
+- **What may be different in your code:**
+  - A command that you keep in a variable and start in every loop now runs once, and no longer again and again. If you want that, write
+    `launch.repeatedly()`.
+  - `robot.launcher.ready()` is false as soon as you have asked for another speed. `spinUp(...)` ends at once if the wheel has that speed
+    already.
+  - Your own `Robot`, commands and mechanisms can't have methods called `init`, `update`, `status`, `doing` or `letGo` with other meanings any
+    more. If Android Studio marks one of them, give it another name.
+- **Tested in simulation:** 240 random autonomous programs that sleep twice a second stay as close to their paths as those that never do. 1,200
+  random commands do the same to the last digit, whether a program asks for them once or in every loop. 36 programs with `loop()` or line by line
+  ran with FIRST's own OpMode and hub software on a computer, with hubs that lose their power, swapped cables, errors, and STOP while they sleep.
+- Everything else drives as before. You don't have to tune again.
+
 ## 0.23.0, December 26, 2026
 
 - **Robots without odometry wheels find out which cables are mixed up, too.** Somebody repairs the robot, and afterwards two drive motors have

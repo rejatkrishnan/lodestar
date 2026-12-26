@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.localization.PoseEstimator;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Queue;
 
 /**
@@ -127,12 +128,14 @@ final class SquareUp extends Command {
         }
         needs(drive);
         named(corner ? "square up in the corner" : "square up");
+        doing(Arrays.toString(sides));
     }
 
     // ---- Where to go ---------------------------------------------------------------------------
 
     @Override
     protected void start() {
+        scheduler().takeTurn();
         done = false;
         failed = null;
         pushesSince = Double.NaN;
@@ -285,6 +288,7 @@ final class SquareUp extends Command {
 
     @Override
     protected void run() {
+        scheduler().takeTurn();
         if (done) return;
         if (drive.isBlind()) {
             fail("gave up");
@@ -459,6 +463,7 @@ final class SquareUp extends Command {
 
     @Override
     protected void end(boolean interrupted) {
+        scheduler().takeTurn();
         letGo();
         if (interrupted) drive.follower().idle();
     }

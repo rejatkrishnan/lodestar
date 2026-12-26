@@ -232,6 +232,9 @@ final class RunCheck {
 
     private static final String ONLY_STICKS = "the robot only follows the sticks";
 
+    /** What it says when a mistake in the team's code ended the program. */
+    private static final String CRASHED = "The program ended with an error";
+
     /** What the robot found out about its cables is among the {@link #warnings()}. It also explains other things that are in the log. */
     private void cables() {
         for (RunReport.Span s : run.spans) if (s.lane.equals("cables")) tests.add(new int[] {s.from, s.to});
@@ -1057,7 +1060,8 @@ final class RunCheck {
             int row = Math.min(e.row, last), point = e.what.indexOf(". ");
             String first = point < 0 ? e.what : e.what.substring(0, point);
             if (first.endsWith(".")) first = first.substring(0, first.length() - 1);
-            add(e.what.contains(ONLY_STICKS) ? Kind.BAD : Kind.LOOK, row, row, first, point < 0 ? "" : e.what.substring(point + 2));
+            boolean bad = e.what.contains(ONLY_STICKS) || e.what.startsWith(CRASHED);
+            add(bad ? Kind.BAD : Kind.LOOK, row, row, first, point < 0 ? "" : e.what.substring(point + 2));
         }
     }
 

@@ -1,14 +1,17 @@
 package io.github.rejatkrishnan.lodestar.simulator;
 
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.dashboard.LastRun;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarAuto;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarOpMode;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarTeleOp;
+import io.github.rejatkrishnan.lodestar.ftc.OwnOpMode;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
@@ -19,14 +22,18 @@ import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
@@ -36,8 +43,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 public final class Simulator implements Dashboard.Runner {
     private static final double LOOP = 0.010;
 
-    /** How long an autonomous may take, in seconds. */
-    private static final double AUTONOMOUS = 30;
+    /** How long an autonomous may take, and how long a robot may take to get ready for it, in seconds. */
+    private static final double AUTONOMOUS = 30, GETS_READY = 15;
 
     /** So many files that did not compile are listed. */
     private static final int MOST_SHOWN = 12;
@@ -58,14 +65,25 @@ public final class Simulator implements Dashboard.Runner {
     private final ConcurrentLinkedQueue<Runnable> todo = new ConcurrentLinkedQueue<>();
     private final MemoryLogs logs = new MemoryLogs(RUNS);
 
-    private LodestarOpMode opMode;
-    private SimHardware hardware;
+    private LodestarOpMode opMode; // the one that runs, or null
+    private volatile OwnProgram own; // or this one, if a team has written it in its own way
+    private volatile SimHardware hardware; // of the latest one
     private boolean started, redTipped, withPage = true;
-    private double startedAt;
+    private double running; // seconds since START
+    private long nextStep = System.nanoTime();
     private volatile String keys = "";
+    private volatile List<String> troubles = Collections.emptyList();
 
     private Simulator(File folder) {
         code = new RobotCode(folder);
+        OwnOpMode.elsewhere = (it, robot, opMode) -> {
+            SimHardware world = worldFor(robot); // the first time, this takes a while
+            OwnProgram program = own;
+            if (program == null || !program.belongsTo(opMode)) throw new CancellationException("Somebody has pressed STOP.");
+            program.enter(it, world);
+            hardware = world;
+            return program;
+        };
     }
 
     /** @param args TeamCode's src/main/java, and "autos" in front to only try every autonomous once */
@@ -77,7 +95,7 @@ public final class Simulator implements Dashboard.Runner {
         System.out.println();
         s.sayWhatIsMissing();
         if (s.opModes().isEmpty()) {
-            System.err.println("No OpMode that extends LodestarAuto or LodestarTeleOp was found in " + folder);
+            System.err.println("No OpMode that uses a Lodestar robot was found in " + folder);
             System.exit(1);
         }
         if (onlyAutos) System.exit(s.tryAutos() ? 0 : 1);
@@ -153,10 +171,11 @@ public final class Simulator implements Dashboard.Runner {
     @Override
     public void start() {
         todo.add(() -> {
-            if (opMode == null || started) return;
+            if (opMode == null && own == null || started) return;
             started = true;
-            startedAt = hardware.sim.seconds();
-            opMode.startPressed();
+            running = 0;
+            if (own != null) own.start();
+            else opMode.startPressed();
         });
     }
 
@@ -173,13 +192,16 @@ public final class Simulator implements Dashboard.Runner {
     @Override
     public void trick(String name) {
         todo.add(() -> {
-            if (hardware == null) return;
-            if (name.startsWith("Push")) {
-                double way = Math.random() * 2 * Math.PI;
-                hardware.sim.bump(45 * Math.cos(way), 45 * Math.sin(way), 2 * Math.random() - 1);
-            } else if (hardware.field != null) {
-                redTipped = !redTipped;
-                Biobuzz.lean(hardware.field, redTipped, false);
+            SimHardware world = hardware;
+            if (world == null) return;
+            synchronized (world) {
+                if (name.startsWith("Push")) {
+                    double way = Math.random() * 2 * Math.PI;
+                    world.sim.bump(45 * Math.cos(way), 45 * Math.sin(way), 2 * Math.random() - 1);
+                } else if (world.field != null) {
+                    redTipped = !redTipped;
+                    Biobuzz.lean(world.field, redTipped, false);
+                }
             }
         });
     }
@@ -187,6 +209,35 @@ public final class Simulator implements Dashboard.Runner {
     @Override
     public void keys(String held) {
         keys = held;
+    }
+
+    @Override
+    public List<String> troubles() {
+        return troubles;
+    }
+
+    /** Tells people about something that is wrong with the program, here and on the page. Any thread may call this. */
+    void say(String trouble) {
+        System.out.println(trouble);
+        show(trouble);
+    }
+
+    /** The same for an error in the team's code. */
+    void sayWhy(String program, Throwable e) {
+        e.printStackTrace();
+        String advice = "";
+        if (e instanceof LinkageError || "Stub!".equals(e.getMessage())) {
+            advice = " This needs a real robot. Leave it out in the simulator:  if (!robot.hardware().isSimulated()) { ... }";
+            System.err.println(advice.trim());
+        }
+        show(program + " has ended with an error. " + LodestarRobot.whatHappened(e) + advice);
+    }
+
+    private synchronized void show(String trouble) {
+        List<String> all = new ArrayList<>(troubles);
+        all.add(trouble);
+        troubles = all;
+        if (withPage) todo.add(() -> Dashboard.serveSimulator(this));
     }
 
     // ---- The path maker. It asks on another thread, too. ---------------------------------------------------
@@ -220,11 +271,11 @@ public final class Simulator implements Dashboard.Runner {
         Map<Class<?>, Integer> uses = new HashMap<>();
         LodestarRobot best = null;
         int most = 0;
-        for (Class<? extends LodestarOpMode> type : code.opModes().values()) {
+        for (Class<? extends OpMode> type : code.opModes().values()) {
             LodestarRobot its = robots.get(type);
             if (its == null) {
                 try {
-                    its = type.getDeclaredConstructor().newInstance().robot();
+                    its = LodestarOpMode.class.isAssignableFrom(type) ? ((LodestarOpMode) make(type)).robot() : make(code.robotOf(type));
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
                     continue; // pressing Init shows what is wrong with it
                 }
@@ -252,7 +303,7 @@ public final class Simulator implements Dashboard.Runner {
     public RobotCalibration calibration(LodestarRobot robot) {
         try {
             return calibrationFor(robot);
-        } catch (ReflectiveOperationException | RuntimeException e) {
+        } catch (RuntimeException e) {
             return null;
         }
     }
@@ -261,22 +312,26 @@ public final class Simulator implements Dashboard.Runner {
 
     /** Whether it ends after 30 seconds on the Driver Station. A LodestarAuto can also be a TeleOp there, which does not end. */
     private static boolean isAutonomous(Class<?> type) {
-        return LodestarAuto.class.isAssignableFrom(type) && type.isAnnotationPresent(Autonomous.class);
+        return type.isAnnotationPresent(Autonomous.class) && !LodestarTeleOp.class.isAssignableFrom(type);
     }
 
-    /** Runs them without the page, as quickly as this computer can. Returns false if one of them did not finish. */
-    private boolean tryAutos() {
+    /**
+     * Runs them without the page. Those that extend LodestarAuto run as quickly as this computer can, the others in real time. Returns false
+     * if one of them did not finish.
+     */
+    private boolean tryAutos() throws InterruptedException {
         withPage = false;
         boolean fine = true;
         List<String> results = new ArrayList<>();
         for (String name : opModes()) {
-            if (!isAutonomous(code.opModes().get(name))) continue;
+            Class<?> type = code.opModes().get(name);
+            if (!isAutonomous(type)) continue;
             List<String> before = logs.names();
-            String problem = tryOnce(name);
+            String problem = LodestarAuto.class.isAssignableFrom(type) ? tryOnce(name) : tryOwn(name);
             Pose p = problem == null ? hardware.truePose() : null;
+            String how = running < AUTONOMOUS ? "finished after %4.1f s at" : "stood after the %.0f s at"; // loop() goes on until STOP
             results.add(String.format(Locale.US, "  %-28s ", name) + (problem != null ? problem : String.format(Locale.US,
-                    "finished after %4.1f s at x %.1f, y %.1f, heading %.1f", hardware.sim.seconds() - startedAt, p.x, p.y,
-                    p.headingDegrees())));
+                    how + " x %.1f, y %.1f, heading %.1f", running, p.x, p.y, p.headingDegrees())));
             fine &= problem == null;
             end();
             String trouble = logs.names().equals(before) ? null : LastRun.trouble();
@@ -287,27 +342,46 @@ public final class Simulator implements Dashboard.Runner {
         return fine;
     }
 
+    private static final String DID_NOT_START = "DID NOT START. The reason is above.", HAS_FAILED = "STOPPED WITH AN ERROR. It is above.",
+            NOT_FINISHED = "NOT FINISHED after 30 seconds. Still running: ";
+
     /** Returns what went wrong, or null. */
     private String tryOnce(String name) {
         begin(name);
-        if (opMode == null) return "DID NOT START. The reason is above.";
+        if (opMode == null) return DID_NOT_START;
         LodestarAuto auto = (LodestarAuto) opMode;
         try {
             for (int i = 0; i < 1000 && !auto.tickBeforeStart(); i++) hardware.advance(LOOP);
             auto.startPressed();
-            startedAt = hardware.sim.seconds();
+            double startedAt = hardware.sim.seconds();
             do {
                 auto.tick();
                 hardware.advance(LOOP);
-                if (hardware.sim.seconds() - startedAt > AUTONOMOUS) {
-                    return "NOT FINISHED after 30 seconds. Still running: " + auto.robot().scheduler().running();
-                }
+                running = hardware.sim.seconds() - startedAt;
+                if (running > AUTONOMOUS) return NOT_FINISHED + auto.robot().scheduler().running();
             } while (!auto.isFinished());
             return null;
-        } catch (RuntimeException e) {
-            e.printStackTrace();
-            return "STOPPED WITH AN ERROR. It is above.";
+        } catch (RuntimeException | LinkageError | StackOverflowError | AssertionError e) {
+            sayWhy(name, e);
+            return HAS_FAILED;
         }
+    }
+
+    /** The same for one that a team has written in its own way. */
+    private String tryOwn(String name) throws InterruptedException {
+        System.out.println("Running " + name + " in real time...");
+        begin(name);
+        OwnProgram program = own;
+        if (program == null) return DID_NOT_START;
+        for (double waited = 0; waited < GETS_READY && !program.isReady() && !program.isDone(); waited += LOOP) step();
+        started = true;
+        program.start();
+        while (running < AUTONOMOUS && !program.isDone()) step();
+        if (program.hasFailed()) return HAS_FAILED;
+        if (hardware == null) return "HAS NOT CALLED robot.init(this, start), so nothing drives.";
+        if (program.isDone() || !program.canFinish()) return null;
+        List<Command> stillRuns = program.running(); // many programs go on until STOP although they have nothing more to do
+        return stillRuns.isEmpty() ? null : NOT_FINISHED + stillRuns;
     }
 
     // ---- Running -------------------------------------------------------------------------------------------
@@ -315,48 +389,94 @@ public final class Simulator implements Dashboard.Runner {
     private void begin(String name) {
         end();
         refresh();
-        Class<? extends LodestarOpMode> type = code.opModes().get(name);
+        Class<? extends OpMode> type = code.opModes().get(name);
         if (type == null) return;
+        started = false;
+        running = 0;
+        hardware = null;
+        if (!troubles.isEmpty()) {
+            troubles = Collections.emptyList();
+            if (withPage) Dashboard.serveSimulator(this);
+        }
         try {
-            opMode = type.getDeclaredConstructor().newInstance();
-            opMode.gamepad1 = new Gamepad();
-            opMode.gamepad2 = new Gamepad();
-            LodestarRobot robot = opMode.robot();
-            hardware = new SimHardware(new SimConfig(), 1);
-            hardware.sim.walls(70.5, robot.length(), robot.width());
-            hardware.logs = logs;
-            hardware.saveCalibration(calibrationFor(robot));
-            robot.showLive(opMode);
-            Dashboard.showOpMode(name);
-            if (!withPage) robot.hideDashboard();
-            robot.connect(hardware);
-            for (Mechanism m : robot.mechanisms()) {
-                if (m instanceof PositionMotor) ((PositionMotor) m).guessNumbers();
+            OpMode next = make(type);
+            next.gamepad1 = new Gamepad();
+            next.gamepad2 = new Gamepad();
+            if (next instanceof LodestarOpMode) {
+                opMode = (LodestarOpMode) next;
+                begin(opMode, name);
+            } else {
+                own = new OwnProgram(this, next, name);
+                own.init();
             }
-            hardware.matchMechanisms(robot);
-            if (opMode instanceof LodestarTeleOp) hardware.leaveMechanismsWhereTheyWere(robot);
-            redTipped = false;
-            if (hardware.field != null && robot.game() instanceof Biobuzz) Biobuzz.lean(hardware.field, false, false);
-            opMode.prepare();
-            Pose p = robot.pose();
-            double side = p.heading < 0 ? -1 : 1;
-            // A robot that has to find out where it is may stand anywhere, for example in front of its driver.
-            hardware.place(robot.drive.isLost() ? new Pose(48 * side, -36 * side, p.heading) : p);
-            started = false;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            e.printStackTrace();
+        } catch (InvocationTargetException e) {
+            sayWhy(name, e.getCause()); // from its constructor
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            sayWhy(name, e);
             opMode = null;
         }
     }
 
+    private void begin(LodestarOpMode opMode, String name) {
+        LodestarRobot robot = opMode.robot();
+        hardware = worldFor(robot);
+        robot.showLive(opMode);
+        Dashboard.showOpMode(name);
+        robot.connect(hardware);
+        setUp(hardware, robot, opMode instanceof LodestarTeleOp);
+        opMode.prepare();
+        place(hardware, robot);
+    }
+
+    /** Makes a new world for a robot. */
+    private SimHardware worldFor(LodestarRobot robot) {
+        SimHardware world = new SimHardware(new SimConfig(), 1);
+        world.sim.walls(70.5, robot.length(), robot.width());
+        world.logs = logs;
+        world.saveCalibration(calibrationFor(robot));
+        if (!withPage) robot.hideDashboard();
+        return world;
+    }
+
+    /** Gives a robot that has found its hardware mechanisms that fit it. */
+    void setUp(SimHardware world, LodestarRobot robot, boolean driverControl) {
+        for (Mechanism m : robot.mechanisms()) {
+            if (m instanceof PositionMotor) ((PositionMotor) m).guessNumbers();
+        }
+        world.matchMechanisms(robot);
+        if (driverControl) world.leaveMechanismsWhereTheyWere(robot);
+        redTipped = false;
+        if (world.field != null && robot.game() instanceof Biobuzz) Biobuzz.lean(world.field, false, false);
+    }
+
+    /** Puts a robot where its program begins. */
+    void place(SimHardware world, LodestarRobot robot) {
+        Pose p = robot.pose();
+        double side = p.heading < 0 ? -1 : 1;
+        // A robot that has to find out where it is may stand anywhere, for example in front of its driver.
+        world.place(robot.drive.isLost() ? new Pose(48 * side, -36 * side, p.heading) : p);
+    }
+
+    private static <T> T make(Class<T> type) throws ReflectiveOperationException {
+        Constructor<T> c = type.getDeclaredConstructor();
+        c.setAccessible(true); // FIRST's app would refuse an OpMode that is not public, but a robot need not be
+        return c.newInstance();
+    }
+
     /** Tunes the simulated robot the first time, exactly as a real one is tuned. */
-    private synchronized RobotCalibration calibrationFor(LodestarRobot robot) throws ReflectiveOperationException {
+    private synchronized RobotCalibration calibrationFor(LodestarRobot robot) {
         RobotCalibration known = tuned.get(robot.getClass());
         if (known != null) return known;
         boolean first = told.add(robot.getClass().getName()); // after a change in the code it is the same again
         if (first) System.out.println("Tuning the simulated " + robot.getClass().getSimpleName() + "...");
         SimHardware workshop = new SimHardware(new SimConfig(), 1);
-        LodestarRobot subject = robot.getClass().getDeclaredConstructor().newInstance();
+        LodestarRobot subject;
+        try {
+            subject = make(robot.getClass());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("The simulator has to make a robot of its own to tune it, with new "
+                    + robot.getClass().getSimpleName() + "().", e);
+        }
         subject.hideDashboard();
         subject.connect(workshop);
         AutoTuner tuner = new AutoTuner(subject);
@@ -370,7 +490,14 @@ public final class Simulator implements Dashboard.Runner {
 
     private void end() {
         if (opMode != null) opMode.robot().close();
+        if (own != null) own.stop();
         opMode = null;
+        own = null;
+    }
+
+    void readGamepads(OpMode of) {
+        readKeys(of.gamepad1, 0);
+        readKeys(of.gamepad2, KEYS);
     }
 
     /**
@@ -408,27 +535,37 @@ public final class Simulator implements Dashboard.Runner {
     }
 
     private void runForever() throws InterruptedException {
-        long next = System.nanoTime();
         while (true) {
             Runnable r;
             while ((r = todo.poll()) != null) r.run();
-            if (opMode != null) {
-                try {
-                    readKeys(opMode.gamepad1, 0);
-                    readKeys(opMode.gamepad2, KEYS);
-                    if (started) opMode.tick();
-                    else opMode.tickBeforeStart();
-                    hardware.advance(LOOP);
-                    if (started && isAutonomous(opMode.getClass()) && hardware.sim.seconds() - startedAt > AUTONOMOUS) end();
-                } catch (RuntimeException e) {
-                    e.printStackTrace();
-                    end();
-                }
-            }
-            next += (long) (LOOP * 1e9);
-            long wait = next - System.nanoTime();
-            if (wait > 0) Thread.sleep(wait / 1000000, (int) (wait % 1000000));
-            else next = System.nanoTime();
+            boolean isOver = step();
+            if (started && running > AUTONOMOUS && isAutonomous(own != null ? own.type() : opMode.getClass())) isOver = true;
+            if (isOver) end();
         }
+    }
+
+    /** One loop, in real time. Returns true if the program has ended. */
+    private boolean step() throws InterruptedException {
+        boolean isOver = false;
+        if (own != null) {
+            own.step(LOOP);
+            isOver = own.isDone();
+        } else if (opMode != null) {
+            try {
+                readGamepads(opMode);
+                if (started) opMode.tick();
+                else opMode.tickBeforeStart();
+                hardware.advance(LOOP);
+            } catch (RuntimeException | LinkageError | StackOverflowError | AssertionError e) {
+                sayWhy(Dashboard.opMode(), e);
+                isOver = true;
+            }
+        }
+        if (started) running += LOOP;
+        nextStep += (long) (LOOP * 1e9);
+        long wait = nextStep - System.nanoTime();
+        if (wait > 0) Thread.sleep(wait / 1000000, (int) (wait % 1000000));
+        else nextStep = System.nanoTime();
+        return isOver;
     }
 }

@@ -23,12 +23,14 @@ import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.CodeFiles;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
+import io.github.rejatkrishnan.lodestar.hardware.DeviceSearch;
 import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.HubEncoder;
 import io.github.rejatkrishnan.lodestar.hardware.HubMotor;
 import io.github.rejatkrishnan.lodestar.hardware.HubServo;
 import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
+import io.github.rejatkrishnan.lodestar.hardware.MissingDevices;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.OtosIO;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
@@ -146,12 +148,16 @@ public final class FtcHardware implements RobotHardware {
     /** Finds a device, or explains what is wrong in words a team can act on. */
     private <T extends HardwareDevice> T find(Class<T> type, String kind, String name) {
         T device = map.tryGet(type, name);
-        if (device == null) {
-            throw new IllegalArgumentException("There is no " + kind + " called \"" + name
-                    + "\" in the robot configuration. It has: " + map.getAllNames(type)
-                    + ". Fix the name in Robot.java, or in Configure Robot on the Driver Station.");
-        }
+        if (device == null) throw new MissingDevices(kind, name, map.getAllNames(type), typeOf(name));
         return device;
+    }
+
+    /** What the robot configuration has under a name, such as "Servo", or null. */
+    private String typeOf(String name) {
+        for (HardwareDevice each : map.unsafeIterable()) { // unlike all other ways, this one doesn't start each sensor
+            if (map.getNamesOf(each).contains(name.trim())) return each.getDeviceName();
+        }
+        return null;
     }
 
     // ---- Motors and servos -----------------------------------------------------------------------------
@@ -211,9 +217,8 @@ public final class FtcHardware implements RobotHardware {
 
     @Override
     public Drivetrain drivetrain(String[] names, boolean[] reversed) {
-        HubMotor[] motors = new HubMotor[4];
+        HubMotor[] motors = DeviceSearch.all(names, this::motor).toArray(new HubMotor[0]);
         for (int i = 0; i < 4; i++) {
-            motors[i] = motor(names[i]);
             motors[i].setReversed(reversed[i]);
             motors[i].setBrake(true);
         }
@@ -268,8 +273,9 @@ public final class FtcHardware implements RobotHardware {
     @Override
     public Odometry twoWheels(String forward, String strafe, OdometryPod pod, RobotCalibration calibration) {
         Pose moved = movedMeanwhile(); // before the gyro starts over
-        WheelOdometry wheels = WheelOdometry.twoWheels(
-                encoder(forward, pod), encoder(strafe, pod), gyroNeeded(), calibration.pods, Clock.SYSTEM).after(moved);
+        List<HubEncoder> each = encoders(pod, forward, strafe);
+        WheelOdometry wheels =
+                WheelOdometry.twoWheels(each.get(0), each.get(1), gyroNeeded(), calibration.pods, Clock.SYSTEM).after(moved);
         lastWheels = wheels::movedSince;
         return wheels;
     }
@@ -278,7 +284,8 @@ public final class FtcHardware implements RobotHardware {
     public Odometry threeWheels(
             String left, String right, String strafe, OdometryPod pod, RobotCalibration calibration) {
         Pose moved = movedMeanwhile();
-        WheelOdometry wheels = WheelOdometry.threeWheels(encoder(left, pod), encoder(right, pod), encoder(strafe, pod),
+        List<HubEncoder> each = encoders(pod, left, right, strafe);
+        WheelOdometry wheels = WheelOdometry.threeWheels(each.get(0), each.get(1), each.get(2),
                 gyroNeeded(), calibration.pods, Clock.SYSTEM).after(moved);
         lastWheels = wheels::movedSince;
         return wheels;
@@ -299,9 +306,7 @@ public final class FtcHardware implements RobotHardware {
     }
 
     private DoubleSupplier[] driveTicks(String[] motors, boolean areOdometry) {
-        DoubleSupplier[] encoders = new DoubleSupplier[4];
-        for (int i = 0; i < 4; i++) encoders[i] = encoder(motors[i], 1, areOdometry);
-        return encoders;
+        return DeviceSearch.all(motors, name -> encoder("motor", name, 1, areOdometry)).toArray(new DoubleSupplier[0]);
     }
 
     /** How far the robot has moved since the last OpMode, or null. */
@@ -313,14 +318,14 @@ public final class FtcHardware implements RobotHardware {
         }
     }
 
-    /** Inches rolled by an odometry wheel. */
-    private HubEncoder encoder(String name, OdometryPod pod) {
-        return encoder(name, pod.ticksPerInch, true);
+    /** Inches rolled by odometry wheels. */
+    private List<HubEncoder> encoders(OdometryPod pod, String... names) {
+        return DeviceSearch.all(names, name -> encoder("motor port", name, pod.ticksPerInch, true));
     }
 
     /** What the hub counts at the port with this name. */
-    private HubEncoder encoder(String name, double ticks, boolean isOdometry) {
-        DcMotorEx motor = find(DcMotorEx.class, "motor port", name);
+    private HubEncoder encoder(String kind, String name, double ticks, boolean isOdometry) {
+        DcMotorEx motor = find(DcMotorEx.class, kind, name);
         Hub hub = hubOf(motor.getController());
         if (isOdometry) hub.hasOdometry();
         return new HubEncoder(hub, motor.getPortNumber(), ticks);

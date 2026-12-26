@@ -67,6 +67,9 @@ Your tuning stays on the robot. [What is new](../CHANGELOG.md) says when it is w
 - **A copy of your code.** It is only on the robot. So download it from time to time: in OnBot Java, click the top folder with the right
   mouse button, then **Download**.
 
+**Do you write code with an AI assistant?** It doesn't know Lodestar yet. [This file](../AGENTS.md) tells it everything, so
+[attach it to your question](setup.md#if-you-write-code-with-an-ai-assistant).
+
 You can move to Android Studio at any time. Your files stay the same, so copy them into
 [a project with Lodestar in it](setup.md).
 

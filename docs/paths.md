@@ -101,6 +101,9 @@ robot.drive.pose()                  // where the robot is now
 robot.drive.wheelPowers(() -> mine) // a controller of your own: front left, front right, back left, back right
 ```
 
+You only know the place once the robot is on its way, for example from a camera? Then let your code work it out when the drive begins:
+`robot.drive.goTo(() -> ballSeen ? placeOfTheBall : null)`. With `null` there is nowhere to go, and the command ends.
+
 Each of these is a [command](mechanisms.md#commands), so they can be put together:
 
 ```java
@@ -173,7 +176,8 @@ the field for blue. That fits BIOBUZZ, whose field looks the same from both side
   go of both sticks the motors switch off, so that nobody has to fight the robot to move it by hand.
 - `robotCentric()` makes "up" mean the robot's own front.
 - `aimAt(point)` keeps the front aimed at a point while the driver moves around, and turns with the point as the robot drives past it.
-  When it has to turn a lot first, that takes up to half of its power, so it drives more slowly for a moment.
+  When it has to turn a lot first, that takes up to half of its power, so it drives more slowly for a moment. The point may move:
+  `aimAt(() -> goal, 0)`. While your code says `null`, the driver turns the robot.
 - Driver control starts where the robot stands after autonomous, even if autonomous was cut off in the middle of a drive.
 - Without an autonomous before it, put the robot down facing away from you. The way it faces at INIT then counts as away from
   the driver, and its position counts from there. With a [camera](cameras.md#in-driver-control) it finds out where it really is.

@@ -14,13 +14,20 @@ public final class SafeOdometry implements Odometry {
     private final JumpCheck check = new JumpCheck();
     private Pose sensed; // what the sensor said last
     private Pose pose; // the same movements, joined up
+    private Twist speed = Twist.ZERO; // the last one that was a number
     private double readAt;
     private boolean failed, restarted;
+    private boolean nonsense; // it has said NaN, which is not a number. Only a sensor of the team's own does that
 
     public SafeOdometry(Odometry sensor, Clock clock) {
         this.sensor = sensor;
         this.clock = clock;
+        begin();
+    }
+
+    private void begin() {
         sensed = pose = sensor.pose();
+        if (!pose.isFinite()) pose = Pose.ZERO;
         readAt = clock.seconds();
     }
 
@@ -36,8 +43,13 @@ public final class SafeOdometry implements Odometry {
             return;
         }
         Pose next = sensor.pose();
+        if (!next.isFinite() || !sensor.velocity().isFinite()) {
+            failed = nonsense = true;
+            check.nothing();
+            return;
+        }
         restarted = sensor.restarted();
-        if (calibrating || restarted) {
+        if (calibrating || restarted || !sensed.isFinite()) {
             // The robot stands still while its gyro calibrates, whatever the sensor says when it is done.
             check.nothing();
             sensed = next;
@@ -68,7 +80,8 @@ public final class SafeOdometry implements Odometry {
 
     @Override
     public String problem() {
-        return sensor.problem();
+        String its = sensor.problem();
+        return its != null || !nonsense ? its : "The odometry says something that is not a number (NaN). Look for a division by zero in its code.";
     }
 
     @Override
@@ -113,7 +126,9 @@ public final class SafeOdometry implements Odometry {
 
     @Override
     public Twist velocity() {
-        return sensor.velocity();
+        Twist now = sensor.velocity();
+        if (now.isFinite()) speed = now;
+        return speed;
     }
 
     @Override
@@ -154,7 +169,6 @@ public final class SafeOdometry implements Odometry {
     @Override
     public void calibrate(PodCalibration calibration) {
         sensor.calibrate(calibration);
-        sensed = pose = sensor.pose();
-        readAt = clock.seconds();
+        begin();
     }
 }

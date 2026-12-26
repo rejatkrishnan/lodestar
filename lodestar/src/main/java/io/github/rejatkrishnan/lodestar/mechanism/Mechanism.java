@@ -1,11 +1,14 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
+import io.github.rejatkrishnan.lodestar.Lodestar;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * A part of the robot other than the drivetrain. Lodestar comes with {@link Flywheel} for launchers,
@@ -36,7 +39,11 @@ import java.util.Map;
  */
 public abstract class Mechanism {
     private final String name;
+    /** Whoever runs {@link #update} holds this meanwhile. That may be another thread than the one of the commands. */
+    final ReentrantLock lock = new ReentrantLock();
     private Devices devices;
+    private boolean connected;
+    private String misled; // which of the team's numbers was none, in words, or null
 
     protected Mechanism(String name) {
         this.name = name;
@@ -50,7 +57,7 @@ public abstract class Mechanism {
     protected abstract void connect(Devices devices);
 
     /**
-     * Called every loop after the commands have run.
+     * Called every loop after the commands have run. It must return right away.
      *
      * @param dt seconds since the last loop
      */
@@ -58,6 +65,12 @@ public abstract class Mechanism {
 
     /** Turns everything off. Called when the OpMode ends. */
     protected void stop() {}
+
+    /**
+     * While your program is busy with something else, for example because it sleeps, {@link #update} goes on, but no command does. So nobody
+     * looks at the gamepads. After 0.3 seconds of that, this is called before each {@link #update}. Stop what a driver moves by hand.
+     */
+    protected void letGo() {}
 
     /**
      * Driver control calls this right after {@link #connect}. The robot may still stand there as the last program has left it, so whatever
@@ -83,7 +96,17 @@ public abstract class Mechanism {
 
     /** What is wrong with it, in words for the drivers, or null when all is well. */
     public String problem() {
-        return null;
+        return misled;
+    }
+
+    /**
+     * Whether the team's code has given a number that something can be done with. After a division by zero it may not be. Then this returns
+     * false, and {@link #problem} says from now on that {@code what} was none.
+     */
+    final boolean isNumber(double value, String what) {
+        if (Math.abs(value) < Double.MAX_VALUE) return true;
+        if (misled == null) misled = Lodestar.notANumber(name + "'s " + what, value);
+        return false;
     }
 
     /**
@@ -100,7 +123,11 @@ public abstract class Mechanism {
         return Commands.run(action).needs(this).named(name + " " + label);
     }
 
-    /** A command for this mechanism that runs code when it starts and other code when it stops. */
+    /**
+     * A command for this mechanism that runs code when it starts and other code when it stops. If a program starts it in every loop, for
+     * example for as long as a button is held, it stops and starts each time. Add {@code .doing(power)}, with all that sets it apart from
+     * others of the same label, and it simply goes on.
+     */
     protected final Command whileRunning(String label, Runnable onStart, Runnable onStop) {
         return new Command() {
             @Override
@@ -134,7 +161,9 @@ public abstract class Mechanism {
     public final void doConnect(Devices devices, Map<String, Double> tuned) {
         this.devices = devices;
         if (tuned != null && !tuned.isEmpty()) useTuning(tuned);
+        connected = false;
         connect(devices);
+        connected = true;
     }
 
     /** For internal use. */
@@ -154,7 +183,27 @@ public abstract class Mechanism {
 
     /** For internal use. */
     public final void doUpdate(double dt) {
-        update(dt);
+        lock.lock();
+        try {
+            update(dt);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * For internal use: the same while the program is busy with something else. If that is this very mechanism, it is left alone.
+     *
+     * @param forLong true if nobody has looked at the gamepads for a while
+     */
+    public final void doUpdateAlone(double dt, boolean forLong) {
+        if (lock.isHeldByCurrentThread() || !lock.tryLock()) return; // the first one only happens in tests, which have one thread for both
+        try {
+            if (forLong) letGo();
+            update(dt);
+        } finally {
+            lock.unlock();
+        }
     }
 
     /** For internal use. */
@@ -169,7 +218,18 @@ public abstract class Mechanism {
 
     /** For internal use. */
     public final void doStop() {
-        stop();
+        if (!connected) return; // without its motors, there is nothing that it could turn off
+        boolean free = lock.tryLock();
+        try {
+            if (!free) free = lock.tryLock(50, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        try {
+            stop(); // also if its own code still waits for something
+        } finally {
+            if (free) lock.unlock();
+        }
     }
 
     @Override

@@ -32,7 +32,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
  */
 public abstract class LodestarAuto extends LodestarOpMode {
     /** Inches a camera may move the robot at once. Hits that the odometry misses are hardly ever worse. */
-    private static final double FARTHEST_MOVE = 12;
+    static final double FARTHEST_MOVE = 12;
 
     private Command plan;
 
@@ -47,8 +47,13 @@ public abstract class LodestarAuto extends LodestarOpMode {
 
     @Override
     public final void prepare() {
-        robot().drive.setPose(startPose());
+        Pose start = startPose();
+        if (start == null || !start.isFinite()) {
+            throw new IllegalStateException("startPose() returned " + start + ". It has to return a place, such as Pose.of(60, -12, 180).");
+        }
+        robot().drive.setPose(start);
         robot().drive.localization().farthestMove(FARTHEST_MOVE);
+        robot().scheduler().holdBack(robot().drive);
         Command all = plan();
         if (all == null) throw new IllegalStateException("plan() returned null. It has to return a command, such as sequence(...).");
         plan = Commands.sequence(all).named("plan"); // so the log says when it is done
@@ -66,6 +71,7 @@ public abstract class LodestarAuto extends LodestarOpMode {
 
     @Override
     public final void begin() {
+        robot().scheduler().holdBack(null);
         // Without the right numbers the robot could drive anywhere. The screen says what to do.
         if (robot().notReady() == null) robot().run(plan);
     }

@@ -30,6 +30,11 @@ public final class Vec2 {
         return new Vec2(x * k, y * k);
     }
 
+    /** False if one of its numbers is none, such as after a division by zero. */
+    public boolean isFinite() {
+        return !(Double.isNaN(x + y) || Double.isInfinite(x + y));
+    }
+
     public double dot(Vec2 o) {
         return x * o.x + y * o.y;
     }

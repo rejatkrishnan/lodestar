@@ -12,6 +12,9 @@ import java.util.function.Supplier;
 public final class Commands {
     private Commands() {}
 
+    /** What a piece of code is called until the team gives it a name. */
+    static final String RUN = "run";
+
     /** Runs commands one after another. */
     public static Command sequence(Command... commands) {
         return new Groups.Sequence(commands);
@@ -39,7 +42,7 @@ public final class Commands {
             protected boolean isDone() {
                 return true;
             }
-        }.named("run");
+        }.named(RUN);
     }
 
     /** Runs some code on every loop until something stops it. */
@@ -57,29 +60,31 @@ public final class Commands {
         return new Command() {
             @Override
             protected boolean isDone() {
-                return elapsed() >= seconds;
+                return !(elapsed() < seconds); // NaN would be forever
             }
-        }.named("wait " + seconds + " s");
+        }.named("wait " + seconds + " s").doing(seconds);
     }
 
     /** The same, for a time that is only known later, such as one that the drivers choose before START. */
     public static Command waitSeconds(DoubleSupplier seconds) {
+        Newest<DoubleSupplier> newest = new Newest<>(seconds);
         return new Command() {
             @Override
             protected boolean isDone() {
-                return elapsed() >= seconds.getAsDouble();
+                return !(elapsed() < newest.get().getAsDouble());
             }
-        }.named("wait");
+        }.named("wait").doing(newest);
     }
 
     /** Waits until a condition is true. Add {@code .timeout(seconds)} so it can never wait forever. */
     public static Command waitUntil(BooleanSupplier condition) {
+        Newest<BooleanSupplier> newest = new Newest<>(condition);
         return new Command() {
             @Override
             protected boolean isDone() {
-                return condition.getAsBoolean();
+                return newest.get().getAsBoolean();
             }
-        }.named("wait until");
+        }.named("wait until").doing(newest);
     }
 
     /** Picks one of two commands when its turn comes. */
@@ -97,6 +102,6 @@ public final class Commands {
 
     /** Does nothing and finishes at once. */
     public static Command nothing() {
-        return run(() -> {}).named("nothing");
+        return run(() -> {}).named("nothing").doing();
     }
 }

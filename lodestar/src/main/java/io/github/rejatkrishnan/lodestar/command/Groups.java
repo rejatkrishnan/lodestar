@@ -29,8 +29,18 @@ final class Groups {
     /** What is going on in a group right now, such as "follow path and intake in". */
     private static String inside(Command group, Command... all) {
         StringBuilder b = new StringBuilder();
-        for (Command c : all) if (c.isRunning()) b.append(b.length() == 0 ? "" : " and ").append(c);
+        for (Command c : all) if (c.hasBegun()) b.append(b.length() == 0 ? "" : " and ").append(c);
         return b.length() == 0 ? group.name() : group.titled(b.toString());
+    }
+
+    private static boolean allOnlyLast(Command... all) {
+        for (Command c : all) if (!c.onlyLasts()) return false;
+        return true;
+    }
+
+    private static boolean anyHasMore(Command... all) {
+        for (Command c : all) if (c.hasBegun() && c.hasMore()) return true;
+        return false;
     }
 
     static final class Sequence extends Command {
@@ -40,6 +50,7 @@ final class Groups {
         Sequence(Command... steps) {
             this.steps = steps.clone();
             for (Command c : steps) needs(c.needs().toArray());
+            doing((Object[]) this.steps);
             groupNamed("sequence");
         }
 
@@ -71,13 +82,23 @@ final class Groups {
         }
 
         @Override
-        boolean isEndless() {
-            return index < steps.length && steps[index].isEndless();
+        protected boolean hasMore() {
+            return index + 1 < steps.length || index < steps.length && steps[index].hasMore();
+        }
+
+        @Override
+        boolean isEndless(boolean withoutLimits) {
+            return index < steps.length && steps[index].isEndless(withoutLimits);
+        }
+
+        @Override
+        boolean onlyLasts() {
+            return false;
         }
 
         @Override
         public String toString() {
-            if (index >= steps.length || !isRunning()) return name();
+            if (index >= steps.length || !hasBegun()) return name();
             if (steps.length == 1) return steps[0].toString();
             return titled("step " + (index + 1) + " of " + steps.length + ": " + steps[index]);
         }
@@ -89,6 +110,7 @@ final class Groups {
         Repeat(Command inner) {
             this.inner = inner;
             needs(inner.needs().toArray());
+            doing(inner);
             groupNamed(inner.name() + ", again and again");
         }
 
@@ -108,7 +130,12 @@ final class Groups {
         }
 
         @Override
-        boolean isEndless() {
+        protected boolean hasMore() {
+            return true;
+        }
+
+        @Override
+        boolean isEndless(boolean withoutLimits) {
             return true;
         }
 
@@ -131,6 +158,7 @@ final class Groups {
             noShared("together", all);
             this.all = all.clone();
             for (Command c : all) needs(c.needs().toArray());
+            doing((Object[]) this.all);
             groupNamed("together");
         }
 
@@ -143,7 +171,7 @@ final class Groups {
         @Override
         protected void run() {
             for (Command c : all) {
-                if (c.isRunning() && c.step()) {
+                if (c.hasBegun() && c.step()) {
                     c.finish(false);
                     left--;
                 }
@@ -156,9 +184,20 @@ final class Groups {
         }
 
         @Override
-        boolean isEndless() {
-            for (Command c : all) if (c.isRunning() && !c.isEndless()) return false;
+        protected boolean hasMore() {
+            return anyHasMore(all);
+        }
+
+        @Override
+        boolean isEndless(boolean withoutLimits) {
+            // Those that are done no longer count. Before it begins, that is none of them.
+            for (Command c : all) if ((c.hasBegun() || !hasBegun()) && !c.isEndless(withoutLimits)) return false;
             return true;
+        }
+
+        @Override
+        boolean onlyLasts() {
+            return allOnlyLast(all);
         }
 
         @Override
@@ -180,6 +219,7 @@ final class Groups {
             noShared("race", all);
             this.all = all.clone();
             for (Command c : all) needs(c.needs().toArray());
+            doing((Object[]) this.all);
             groupNamed("race");
         }
 
@@ -206,9 +246,19 @@ final class Groups {
         }
 
         @Override
-        boolean isEndless() {
-            for (Command c : all) if (!c.isEndless()) return false;
+        protected boolean hasMore() {
+            return anyHasMore(all);
+        }
+
+        @Override
+        boolean isEndless(boolean withoutLimits) {
+            for (Command c : all) if (!c.isEndless(withoutLimits)) return false;
             return true;
+        }
+
+        @Override
+        boolean onlyLasts() {
+            return allOnlyLast(all);
         }
 
         @Override
@@ -235,6 +285,7 @@ final class Groups {
             this.main = main;
             this.others = others.clone();
             for (Command c : all) needs(c.needs().toArray());
+            doing((Object[]) all);
             groupNamed(main.name());
         }
 
@@ -248,7 +299,7 @@ final class Groups {
         @Override
         protected void run() {
             for (Command c : others) {
-                if (c.isRunning() && c.step()) c.finish(false);
+                if (c.hasBegun() && c.step()) c.finish(false);
             }
             if (main.step()) {
                 main.finish(false);
@@ -262,8 +313,23 @@ final class Groups {
         }
 
         @Override
-        boolean isEndless() {
-            return main.isEndless();
+        protected boolean hasMore() {
+            return main.hasMore() || anyHasMore(others);
+        }
+
+        @Override
+        boolean isEndless(boolean withoutLimits) {
+            return main.isEndless(withoutLimits);
+        }
+
+        @Override
+        boolean onlyLasts() {
+            return main.onlyLasts();
+        }
+
+        @Override
+        void isAskedForAgain() {
+            main.isAskedForAgain();
         }
 
         @Override
@@ -283,11 +349,27 @@ final class Groups {
 
     static final class Until extends Command {
         private final Command inner;
-        private final BooleanSupplier condition;
-        private final DoubleSupplier seconds;
+        private final Newest<BooleanSupplier> condition; // or null if there is a time limit
+        private final Newest<DoubleSupplier> seconds;
+        private double since;
         private boolean done, innerDone;
 
-        Until(Command inner, BooleanSupplier condition, DoubleSupplier seconds) {
+        Until(Command inner, BooleanSupplier condition) {
+            this(inner, new Newest<>(condition), null);
+            doing(inner, this.condition);
+        }
+
+        Until(Command inner, DoubleSupplier seconds) {
+            this(inner, null, new Newest<>(seconds));
+            doing(inner, this.seconds);
+        }
+
+        Until(Command inner, double seconds) {
+            this(inner, null, new Newest<>(() -> seconds));
+            doing(inner, seconds);
+        }
+
+        private Until(Command inner, Newest<BooleanSupplier> condition, Newest<DoubleSupplier> seconds) {
             this.inner = inner;
             this.condition = condition;
             this.seconds = seconds;
@@ -298,6 +380,7 @@ final class Groups {
         @Override
         protected void start() {
             done = innerDone = false;
+            since = scheduler().time();
             inner.begin(scheduler());
         }
 
@@ -308,8 +391,25 @@ final class Groups {
                 innerDone = done = true;
                 return;
             }
-            done = condition != null ? condition.getAsBoolean() : elapsed() >= seconds.getAsDouble();
+            done = condition != null ? condition.get().getAsBoolean() : isOver(seconds.get().getAsDouble());
             late |= done && condition == null;
+        }
+
+        /** Something that is not a number is no limit. But what would then go on forever ends at once. */
+        private boolean isOver(double limit) {
+            return Double.isNaN(limit) ? inner.isEndless(false) : scheduler().time() - since >= limit;
+        }
+
+        /** An intake that is to run for half a second goes on for as long as somebody asks for it, and half a second longer. */
+        @Override
+        void isAskedForAgain() {
+            inner.isAskedForAgain();
+            if (condition == null && inner.onlyLasts()) since = scheduler().time();
+        }
+
+        @Override
+        protected boolean isStillDone() {
+            return innerDone ? inner.isStillDone() : condition != null ? condition.get().getAsBoolean() : !inner.onlyLasts();
         }
 
         @Override
@@ -318,8 +418,18 @@ final class Groups {
         }
 
         @Override
-        boolean isEndless() {
-            return condition == null && inner.isEndless();
+        protected boolean hasMore() {
+            return inner.hasMore();
+        }
+
+        @Override
+        boolean isEndless(boolean withoutLimits) {
+            return condition == null && withoutLimits && inner.isEndless(true);
+        }
+
+        @Override
+        boolean onlyLasts() {
+            return condition == null && inner.onlyLasts();
         }
 
         @Override
@@ -370,8 +480,18 @@ final class Groups {
         }
 
         @Override
-        boolean isEndless() {
-            return chosen.isEndless();
+        protected boolean hasMore() {
+            return chosen != null && chosen.hasMore();
+        }
+
+        @Override
+        boolean isEndless(boolean withoutLimits) {
+            return chosen != null && chosen.isEndless(withoutLimits);
+        }
+
+        @Override
+        boolean onlyLasts() {
+            return chosen != null && chosen.onlyLasts();
         }
 
         @Override
@@ -422,8 +542,18 @@ final class Groups {
         }
 
         @Override
-        boolean isEndless() {
-            return inner != null && inner.isEndless();
+        protected boolean hasMore() {
+            return inner != null && inner.hasMore();
+        }
+
+        @Override
+        boolean isEndless(boolean withoutLimits) {
+            return inner != null && inner.isEndless(withoutLimits);
+        }
+
+        @Override
+        boolean onlyLasts() {
+            return inner != null && inner.onlyLasts();
         }
 
         @Override

@@ -100,6 +100,26 @@ public class LauncherTest {
         }
     }
 
+    /** The team's code tells it to spin up, and then sleeps. */
+    @Test
+    public void getsToItsSpeedWhileTheCodeSleeps() {
+        for (double slowness : new double[] {0.25, 0.6, 1.3}) {
+            build(slowness);
+            robot.started(true);
+            robot.launcher.set(3000);
+            loopOnce();
+            double most = 0;
+            for (int i = 0; i < 400; i++) {
+                world.advance(0.010);
+                robot.goOnAlone(true);
+                most = Math.max(most, rpm());
+            }
+            assertTrue("slowness " + slowness + ": " + most + " RPM", most < 3150);
+            holds(3000, 60);
+            assertEquals(null, robot.launcher.problem());
+        }
+    }
+
     /** At this speed the wheel turns more than one tick in every millisecond that the hub keeps it waiting. */
     @Test
     public void staysReadyWhileItWaits() {

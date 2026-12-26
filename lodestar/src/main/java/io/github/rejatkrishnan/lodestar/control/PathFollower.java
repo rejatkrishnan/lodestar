@@ -7,7 +7,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.path.PathSample;
 import java.util.Collections;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -155,6 +155,7 @@ public final class PathFollower {
     private boolean silent; // the odometry has not said anything new
 
     private boolean steered, onField; // what the driver wants in the next loop
+    private boolean steers; // there was a driver in the last one
     private double stickX, stickY, stickTurn, faces, aimOffset;
     private Vec2 aim;
 
@@ -175,9 +176,10 @@ public final class PathFollower {
         int dead;
     }
 
-    private final Map<Path, Plans> prepared = new IdentityHashMap<>();
+    private final Map<Path, Plans> prepared = new HashMap<>();
 
-    private Plans prepare(Path newPath, double volts) {
+    /** Two threads may ask for that: the one with the team's code, and the one that drives while that is busy. */
+    private synchronized Plans prepare(Path newPath, double volts) {
         Plans p = prepared.get(newPath);
         double plan = planningVolts(volts);
         // A small change in battery voltage changes the plan very little.
@@ -276,6 +278,11 @@ public final class PathFollower {
         aim = null;
     }
 
+    /** Goes on the same way for another loop. That does nothing unless the last loop went the way that a driver wants. */
+    public void steerAsBefore() {
+        steered = steers;
+    }
+
     /** Keeps this heading while the driver drives. */
     public void face(double heading) {
         faces = heading;
@@ -291,8 +298,8 @@ public final class PathFollower {
      * Works out the speeds for a path ahead of time. It takes a few milliseconds on a Control Hub, so it is
      * best done before the match starts. {@code drive.follow(path)} does this when it is called.
      */
-    public void getReady(Path newPath, double volts) {
-        prepare(newPath, volts);
+    public synchronized void getReady(Path newPath, double volts) {
+        if (!prepared.containsKey(newPath)) prepare(newPath, volts); // a program may ask for the same path in every loop
     }
 
     /** The battery sags under load, so plan with a little less than it reads. */
@@ -350,6 +357,7 @@ public final class PathFollower {
         if (now - sensed <= BLIND_AFTER) blindSince = Double.NaN;
         boolean byHand = steered && mode == Mode.IDLE;
         steered = false;
+        steers = byHand;
         if (mode == Mode.IDLE && !byHand) {
             out[0] = out[1] = out[2] = out[3] = 0;
             return out;
@@ -1271,7 +1279,7 @@ public final class PathFollower {
 
     /** Limits speed from now on, in inches per second. Use {@code Double.MAX_VALUE} for no limit. */
     public void limitSpeed(double inchesPerSecond) {
-        pathSpeedCap = Math.max(1, inchesPerSecond);
+        if (!Double.isNaN(inchesPerSecond)) pathSpeedCap = Math.max(1, inchesPerSecond);
     }
 
     /**

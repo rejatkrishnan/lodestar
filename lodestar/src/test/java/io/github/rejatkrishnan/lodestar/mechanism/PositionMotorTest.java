@@ -153,6 +153,53 @@ public class PositionMotorTest {
         }
     }
 
+    /** Time passes, and the team's code does something else meanwhile. */
+    private void sleep(double seconds) {
+        for (int i = 0; i < Math.round(seconds / 0.010); i++) {
+            hardware.advance(0.010);
+            robot.goOnAlone(true);
+        }
+    }
+
+    @Test
+    public void goOnWhileTheCodeSleeps() {
+        for (int before = 3; before < 90; before += 6) {
+            build();
+            robot.started(true);
+            robot.run(robot.lift.to(20));
+            robot.run(robot.arm.to(60));
+            robot.run(robot.turret.to(-120));
+            loops(before);
+            sleep(2.5);
+            String when = "slept after " + before + " loops";
+            assertEquals(when, 20, height(), 0.5);
+            assertEquals(when, 60, angle(), 2);
+            assertEquals(when, -120, turret.truePosition() / DEGREE, 1.5);
+            assertTrue(when + ": " + robot.problems(), robot.problems().isEmpty());
+        }
+    }
+
+    /** Then nobody looks at the stick. It may say anything by now. */
+    @Test
+    public void stopWhenTheCodeSleepsWhileADriverMovesThem() {
+        build();
+        robot.started(true);
+        robot.run(robot.lift.manual(() -> 0.3));
+        double[] angle = {0};
+        robot.run(robot.arm.follow(() -> angle[0] += 0.5));
+        loops(40);
+        sleep(0.8);
+        double lift = height(), arm = angle();
+        assertTrue(lift + " in", lift > 3 && lift < 25);
+        assertTrue(arm + " degrees, " + angle[0] + " wanted", arm > 10 && arm < 60);
+        sleep(1);
+        assertEquals(lift, height(), 0.3);
+        assertEquals(arm, angle(), 2);
+        loops(50);
+        assertTrue(lift + " in, then " + height(), height() > lift + 2); // the stick is still out
+        assertEquals(angle[0], angle(), 5);
+    }
+
     /** In one program the stick always moves them, in the other only while a button is held. */
     @Test
     public void stayWhereTheyStopWhenTheStickIsLetGo() {

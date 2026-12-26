@@ -6,12 +6,13 @@ the old library can stay, as long as each OpMode uses only one of them. Then go 
 1. Write your motor names into `Robot.java`. They are in your old `Constants.java` or `MecanumDrive.java`. If you already have
    a class called `Robot`, give this one another name, here and in `Tuning.java`.
 2. Run Auto Tune, Test Drive and Test Path, as in [your first robot test](first-test.md).
-3. Rewrite your shortest autonomous with the tables below. Try it in the [simulator](dashboard.md#the-simulator), then compare the
-   two on your field.
+3. Take your shortest autonomous. Either put Lodestar [into the OpMode as it is](own-opmodes.md), so that only the lines about driving change.
+   Or rewrite it with the tables below, which makes it a good deal shorter. Try it in the [simulator](dashboard.md#the-simulator), then
+   compare the two on your field.
 
 **What you no longer write:** constants. Directions of motors and odometry wheels, where the wheels sit, top speed, feedforward,
-gains, braking: Auto Tune measures it or Lodestar works it out. There is no `follower.update()` or `updatePoseEstimate()` to call
-either. Lodestar runs the loop.
+gains, braking: Auto Tune measures it or Lodestar works it out. In a `LodestarAuto`, there is no `follower.update()` or
+`updatePoseEstimate()` to call either. Lodestar runs the loop.
 
 Both libraries have a `Path` and a `Pose`. When Android Studio asks which one to import, take the one from
 `io.github.rejatkrishnan.lodestar`.
@@ -120,7 +121,7 @@ does, write 72 instead of 70.75. Drive to one old pose to be sure.
 | `waitUntil(() -> follower.completion() > 0.5)` | `.addParametricCallback(0.5, ...)` | `.doAt(0.5, command)` |
 | `follow(follower, path)` | `follower.followPath(path)` | `robot.drive.follow(path)` |
 | `hold(follower, pose)` | `follower.holdPoint(pose)` | `robot.drive.goTo(pose)` |
-| `follower.isBusy()` | `follower.isBusy()` | `command.isRunning()` |
+| `follower.isBusy()` | `follower.isBusy()` | `robot.drive.isBusy()`, or `command.isRunning()` for one of your commands |
 | `follower.pose()` | `follower.getPose()` | `robot.drive.pose()` |
 | `follower.manual(...)` | `follower.setTeleOpDrive(...)` | [`driveWith(gamepad1)`](paths.md#driver-control) |
 
@@ -166,7 +167,7 @@ are. Headings change from radians to degrees.
 | `.stopAndAdd(action)`, `new SequentialAction(a, b)` | `sequence(a, b)` |
 | `new ParallelAction(a, b)` | `together(a, b)` |
 | `new InstantAction(() -> ...)` | `run(() -> ...)` |
-| `Actions.runBlocking(...)` | Return it from `plan()` |
+| `Actions.runBlocking(...)` | Return it from `plan()`, or `robot.runAndWait(...)` in [your own `LinearOpMode`](own-opmodes.md#one-line-after-another) |
 | `drive.setDrivePowers(...)` | [`driveWith(gamepad1)`](paths.md#driver-control) |
 
 **Where to put the bend.** A Road Runner spline is told its direction at the end, a Lodestar curve the point it bends toward. Put
@@ -186,20 +187,6 @@ If the directions do not cross in front of the robot, use two bends, `curveTo(en
 `everyLoop()`. [Lodestar's mechanisms](mechanisms.md) tune themselves, though, and never fight over a motor.
 
 **A state machine.** Every state that only waits for a drive or a timer becomes one line of a `sequence`. If you would rather keep
-your state machine, it goes into `everyLoop()`:
+your state machine, [keep the whole OpMode](own-opmodes.md#an-autonomous-with-a-state-machine), and only change the lines about driving.
 
-```java
-@Override protected Command plan() {
-    toLaunch = robot.drive.follow(launchPath);
-    toLoading = robot.drive.follow(loadingPath);
-    return toLaunch;                          // begins at START
-}
-
-@Override protected void everyLoop() {
-    if (state == State.TO_LAUNCH && !toLaunch.isRunning()) {
-        launcher.fire();
-        robot.run(toLoading);
-        state = State.TO_LOADING;
-    }
-}
-```
+**Commands of SolversLib or NextFTC.** They can stay, too. [How the two work together](own-opmodes.md#with-solverslib-or-nextftc)

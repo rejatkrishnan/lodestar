@@ -106,7 +106,7 @@ public final class SimMotor implements MotorIO, SimHub.Device {
     @Override
     public void setPower(double newPower) {
         off = false;
-        double p = Math.max(-1, Math.min(1, newPower)) * sign();
+        double p = Double.isNaN(newPower) ? 0 : Math.max(-1, Math.min(1, newPower)) * sign();
         if (p == asked) return;
         asked = p;
         sentPower[newest % 64] = p;

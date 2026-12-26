@@ -62,6 +62,11 @@ public final class Dashboard {
         default RobotCalibration calibration(LodestarRobot robot) {
             return null;
         }
+
+        /** What is wrong with the program that runs, or with the one that ran last. */
+        default List<String> troubles() {
+            return Collections.emptyList();
+        }
     }
 
     private static final double INTERVAL = 0.05;
@@ -71,7 +76,7 @@ public final class Dashboard {
     private static Server server;
     private static volatile Runner runner;
     private static volatile String opMode = "";
-    private static List<String> lines = Collections.emptyList(); // what the OpMode shows on the Driver Station
+    private static volatile List<String> lines = Collections.emptyList(); // what the OpMode shows on the Driver Station
     private static volatile Logs logs;
     private static volatile CodeFiles code; // the team's code, if it is on the robot
     private static volatile boolean over; // the robot being shown has done its work
@@ -396,6 +401,8 @@ public final class Dashboard {
             for (String s : runner.tricks()) j.text(s);
             j.closeList().key("mistakes").openList();
             for (String s : runner.mistakes()) j.text(s);
+            j.closeList().key("troubles").openList();
+            for (String s : runner.troubles()) j.text(s);
             j.closeList();
         }
         if (r != null) {

@@ -1,13 +1,18 @@
 package io.github.rejatkrishnan.lodestar;
 
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.hardware.Gamepad;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Scheduler;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
+import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
+import io.github.rejatkrishnan.lodestar.ftc.OwnOpMode;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
+import io.github.rejatkrishnan.lodestar.hardware.DeviceSearch;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
@@ -36,6 +41,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Pattern;
 
 /**
  * Describes one robot. Make a class called {@code Robot} that extends this one, and say what the robot
@@ -103,9 +112,10 @@ public abstract class LodestarRobot {
     private String notReady;
     private RunLog log;
     private final List<Object> liveOwners = new ArrayList<>();
-    private final List<String> warnings = new ArrayList<>();
+    private final List<String> warnings = new CopyOnWriteArrayList<>();
     private final Map<String, String> said = new HashMap<>(); // each problem, and how the drivers were told
     private String saidOfCables; // the last thing that they heard about cables that are mixed up
+    private boolean saidOfDrive; // that a number for it was none
     private List<Hub> hubs = Collections.emptyList();
     private final Map<Hub, String> saidOfHubs = new HashMap<>(); // the last thing that they heard about each of them
     private final Map<Mechanism, String> saidOfMechanisms = new HashMap<>();
@@ -113,12 +123,38 @@ public abstract class LodestarRobot {
     boolean practices; // it only warms up for the real robot, which must not hear about it, see WarmUp
     private double odometryWorkedAt;
     private boolean started, waiting, ready, beingPlaced;
+    private double startedAt;
+    private Throwable crash; // that has ended the program
+    private OwnOpMode own; // what runs the robot in an OpMode of the team's own, or null
+    private Object driver; // the gamepad with the sticks, see driveWith. On a laptop there may be no class for that.
+    private Drive.StickDrive sticks;
+    private String statusLine;
+    private double statusAt = Double.NEGATIVE_INFINITY;
+
+    /** When the team's code is busy with something else for so many seconds, nobody asks the sticks any more. Then a driver has let go. */
+    private static final double LETS_GO = 0.3;
+
+    /** Drivers hear about code that keeps the robot waiting for longer than this. And after so long, it may well never look after the robot. */
+    private static final double TOO_LONG = 0.25, FORGOTTEN = 3;
+
+    private final Object working = new Object(); // whoever reads the robot's sensors or moves it holds this meanwhile
+    private final Relay relay = new Relay(working);
+    private volatile boolean open; // between connect and close
+    private volatile double aloneFor; // so many seconds have passed since the program, or START, was there. 0 while the program is there
+    private volatile boolean withoutProgram; // a loop is going on right now, and the program knows nothing about it
+    private volatile Mechanism updating; // the one whose turn it is right now
+    private String busyWith; // the command that the program does not come back from, or null if it is other code
+    private Mechanism busyIn; // the mechanism in whose update() that is, or null
+    private final Queue<Command> askedFor = new ConcurrentLinkedQueue<>(); // by a mechanism, in a loop without the program
+    private boolean senseAgain, saidThatItWaited, saidThatItNeverEnds;
+    private Throwable failure; // of a loop without the program, and the program has not heard about it yet
+    private boolean halted; // everything is off, and the program will hear about it
 
     private RobotHardware hardware;
     private RobotCalibration calibration;
     private Scheduler scheduler;
     private Clock clock;
-    private double lastLoop, loopSeconds = 0.01, slowest, allWorkedAt; // the last one: when no drive motor was dead
+    private double lastLoop, sinceLastLoop, loopSeconds = 0.01, slowest, allWorkedAt; // the last one: when no drive motor was dead
     private int loops;
 
     // ---- Describing the robot ------------------------------------------------------------------------
@@ -307,9 +343,142 @@ public abstract class LodestarRobot {
         dashboardOn = false;
     }
 
+    // ---- In an OpMode of your own ---------------------------------------------------------------------
+
+    /**
+     * Gets the robot ready in an OpMode that you have written in your own way, for driver control. The robot goes on from where the last
+     * OpMode has ended. After this, call {@link #update} over and over.
+     *
+     * <pre>{@code
+     * public class MyDriverControl extends OpMode {
+     *     private final Robot robot = new Robot();
+     *
+     *     public void init() {
+     *         robot.init(this);
+     *         robot.driveWith(gamepad1);
+     *     }
+     *
+     *     public void init_loop() {
+     *         robot.update();
+     *     }
+     *
+     *     public void loop() {
+     *         robot.update();
+     *         // your own code
+     *     }
+     * }
+     * }</pre>
+     *
+     * <p>{@code LodestarAuto} and {@code LodestarTeleOp} do this by themselves.
+     */
+    public final void init(OpMode opMode) {
+        init(opMode, null);
+    }
+
+    /**
+     * The same for an autonomous.
+     *
+     * @param start where the middle of the robot is, and where it faces, when the match starts. Until START you may move the robot. Once
+     *     nobody touches it any more, it takes this as its position
+     */
+    public final void init(OpMode opMode, Pose start) {
+        if (scheduler != null) {
+            throw new IllegalStateException("This " + getClass().getSimpleName() + " has been in use before. Each OpMode needs a new one: "
+                    + "private final " + getClass().getSimpleName() + " robot = new " + getClass().getSimpleName() + "();");
+        }
+        own = new OwnOpMode(this, opMode, start);
+        if (notReady != null) show(notReady); // nobody knows what the team's own screen says
+    }
+
+    private OwnOpMode own(String method) {
+        if (own != null) return own;
+        throw new IllegalStateException("Call robot.init(this) before robot." + method + ". In a LodestarAuto or a LodestarTeleOp, you need"
+                + " neither of them.");
+    }
+
+    /**
+     * Reads the sensors, runs the commands and moves the robot. In an {@code OpMode}, call it once in {@code init_loop()} and once in
+     * {@code loop()}. In a {@code LinearOpMode}, call it in every loop that you write.
+     *
+     * <p>If your code does something else for a while, for example because it sleeps, the robot goes on by itself: it stays on its path,
+     * and its lifts and launchers do what they were told. But no command begins or ends until the next update, and after 0.3 seconds the
+     * robot stops following the sticks.
+     *
+     * @return false when the OpMode has to end, so a {@code LinearOpMode} may say {@code while (robot.update()) { ... }}
+     */
+    public final boolean update() {
+        return own("update()").update();
+    }
+
+    /**
+     * For a {@code LinearOpMode}: waits for START as {@code waitForStart()} does. Meanwhile the robot gets ready, and says so on the Driver
+     * Station.
+     */
+    public final void waitForStart() {
+        own("waitForStart()").waitForStart();
+    }
+
+    /**
+     * For a {@code LinearOpMode}: starts a command, and comes back when it has ended.
+     *
+     * <pre>{@code
+     * robot.runAndWait(robot.drive.follow(toHive));
+     * robot.runAndWait(robot.launcher.spinUp(2600));
+     * }</pre>
+     */
+    public final void runAndWait(Command command) {
+        own("runAndWait(...)").runAndWait(command);
+    }
+
+    /** For a {@code LinearOpMode}: use this instead of {@code sleep}. The robot goes on with everything else, such as holding its place. */
+    public final void waitSeconds(double seconds) {
+        own("waitSeconds(...)").waitSeconds(seconds);
+    }
+
+    /**
+     * One line for the Driver Station. Before START it says whether the robot is ready, and after that where it is.
+     *
+     * <pre>{@code telemetry.addLine(robot.status());}</pre>
+     */
+    public final String status() {
+        if (notReady != null) return notReady;
+        if (!started) return ready ? "READY. Press START." : "WAIT. Hands off the robot, so that its gyro can calibrate.";
+        if (drive.isLost()) return "The robot does not know where it is" + (drive.cameras().isEmpty() ? "." : " until its camera sees tags.");
+        double now = clock.seconds();
+        if (now - statusAt > 0.1) { // putting a line together takes a hub a while, and nobody reads more of them
+            Pose p = pose();
+            statusLine = String.format(Locale.US, "x %.1f  y %.1f  heading %.1f, %.0f loops per second", p.x, p.y, p.headingDegrees(), loopRate());
+            statusAt = now;
+        }
+        return statusLine;
+    }
+
+    /**
+     * Drives with a gamepad: left stick moves, right stick turns. It goes back to the driver whenever no other drive command is running.
+     * Moving a stick also cancels a drive command that is running, even if your program asks for it in every loop. Call this once during INIT.
+     *
+     * <p>Up on the stick is away from the red driver, unless you change it with {@code driverFacing}.
+     */
+    public final Drive.StickDrive driveWith(Gamepad gamepad) {
+        if (gamepad == driver) return sticks; // somebody calls this in every loop
+        driver = gamepad;
+        sticks = drive.sticks(() -> -gamepad.left_stick_y, () -> -gamepad.left_stick_x, () -> -gamepad.right_stick_x).driverFacing(90);
+        scheduler.whenIdle(drive, sticks);
+        scheduler.when(() -> Math.abs(gamepad.left_stick_x) > 0.25 || Math.abs(gamepad.left_stick_y) > 0.25
+                || Math.abs(gamepad.right_stick_x) > 0.25)
+                .onPress(() -> {
+                    Command busy = scheduler.using(drive);
+                    if (busy != null && !(busy instanceof Drive.StickDrive)) scheduler.takeOverFrom(busy);
+                });
+        // The driver feels it when the odometry fails. The Driver Station says what to do.
+        scheduler.when(() -> odometryProblem() != null).onPress(() -> gamepad.rumbleBlips(3));
+        scheduler.when(drive::hasRefused).onPress(() -> gamepad.rumbleBlips(1));
+        return sticks;
+    }
+
     // ---- Running -------------------------------------------------------------------------------------
 
-    /** Finds every device and gets ready. {@code LodestarAuto} and {@code LodestarTeleOp} call this. */
+    /** Finds every device and gets ready. {@code LodestarAuto}, {@code LodestarTeleOp} and {@link #init} call this. */
     public final void connect(RobotHardware from) {
         if (motorNames == null) {
             throw new IllegalStateException("Call motors(...) in the constructor of your Robot class.");
@@ -327,11 +496,14 @@ public abstract class LodestarRobot {
         tuning.staysDownUpTo(calibration.hardestPush);
         scheduler = new Scheduler(clock);
         Devices devices = forMechanisms(from);
-        for (Mechanism m : mechanisms) m.doConnect(devices, calibration.mechanisms.get(m.name()));
+        DeviceSearch search = new DeviceSearch();
+        for (Mechanism m : mechanisms) search.in(() -> m.doConnect(devices, calibration.mechanisms.get(m.name())));
         placed = aroundTheMiddle(from);
         List<TagCamera> cameras = new ArrayList<>();
-        for (CameraMaker c : cameraMakers) cameras.add(c.make(from, placed, map));
-        itself = odometryMaker.make(from, placed);
+        for (CameraMaker c : cameraMakers) search.in(() -> cameras.add(c.make(from, placed, map)));
+        itself = search.find(() -> odometryMaker.make(from, placed));
+        Drivetrain wheels = search.find(() -> from.drivetrain(motorNames, placed.motorReversed));
+        search.end();
         Odometry sensor = OwnWheels.of(itself, from.gyro(), placed.pods, clock);
         gyro = new SteadyGyro(new SafeOdometry(sensor, clock), placed.pods, clock);
         readyCheck = new ReadyCheck(gyro);
@@ -342,9 +514,9 @@ public abstract class LodestarRobot {
         boolean byWheels = itself instanceof DriveWheelOdometry && placed.pods.driveWheels != null;
         DriveWheelOdometry encoders = byWheels ? (DriveWheelOdometry) itself : null;
         int knownWheels = !checksCables ? -1 : byWheels ? 0 : odometryWheels;
-        drive = new Drive(from.drivetrain(motorNames, placed.motorReversed),
-                standIn, knownWheels, encoders, spare, cameras, map, placed, tuning, clock, !practices);
+        drive = new Drive(wheels, standIn, knownWheels, encoders, spare, cameras, map, placed, tuning, clock, !practices);
         standIn.compareWith(drive.follower().freeRobot());
+        drive.scheduler = scheduler;
         hubs = from.hubs();
         if (measured) {
             drive.length = length;
@@ -359,9 +531,28 @@ public abstract class LodestarRobot {
         lastLoop = clock.seconds();
         loops = 0;
         slowest = 0;
+        aloneFor = 0;
+        senseAgain = saidThatItWaited = saidThatItNeverEnds = halted = false;
+        updating = null;
+        failure = crash = null;
+        askedFor.clear();
+        scheduler.tellTurns(new Scheduler.Turns() {
+            @Override
+            public boolean take() {
+                return takeTurn();
+            }
+
+            @Override
+            public void giveBack(boolean toOurs) {
+                giveBackTurn(toOurs);
+            }
+        });
+        drive.lock = working;
+        open = true;
         started = waiting = ready = beingPlaced = false;
         said.clear();
         saidOfCables = null;
+        saidOfDrive = false;
         saidOfHubs.clear();
         saidOfMechanisms.clear();
         log = from.logs() == null ? null : new RunLog(Dashboard.opMode(), this);
@@ -466,13 +657,62 @@ public abstract class LodestarRobot {
 
     /** Reads the sensors, runs the commands and moves the robot. Called over and over. */
     public final void loop() {
+        boolean ours = takeTurn();
+        try {
+            runsLoop();
+        } finally {
+            giveBackTurn(ours);
+        }
+    }
+
+    private void runsLoop() {
+        senseAgain = false;
+        synchronized (working) {
+            drive.loopsAgain();
+            if (!readSensors()) return;
+        }
+        // Whatever the team has written runs without the lock. So if it takes its time, the robot can go on meanwhile.
+        if (dashboardOn) Dashboard.beforeCommands(this);
+        while (!askedFor.isEmpty()) scheduler.start(askedFor.poll());
+        scheduler.update();
+        if (!saidThatItNeverEnds && scheduler.neverEnds() != null) sayThatItNeverEnds();
+        if (!isUpToDate()) return;
+        partEnds();
+        for (int i = 0; i < mechanisms.size(); i++) {
+            updating = mechanisms.get(i);
+            giveBackTurn(false);
+            updating.doUpdate(sinceLastLoop);
+            if (!isUpToDate()) return;
+        }
+        updating = null;
+        synchronized (working) {
+            drives();
+        }
+    }
+
+    /**
+     * Comes back once nobody else runs a loop. If somebody did until now, everything has moved on, so this reads the sensors again.
+     *
+     * @return false if the program has to stop
+     */
+    private boolean isUpToDate() {
+        takeTurn();
+        if (!senseAgain) return true;
+        senseAgain = false;
+        synchronized (working) {
+            return readSensors();
+        }
+    }
+
+    /** @return false if the program has to stop */
+    private boolean readSensors() {
         if (log != null) log.loopBegins(clock.seconds());
         hardware.beginLoop();
         drive.sense();
         tuning.spareWheels(standIn.sparesWheels());
         // The SDK interrupts this thread when the program has to stop. After that it hands over zeros instead of
         // readings, so nothing may act on them.
-        if (Thread.currentThread().isInterrupted()) return;
+        if (Thread.currentThread().isInterrupted()) return false;
         sayWhatIsWrong();
         double now = clock.seconds();
         double dt = now - lastLoop;
@@ -482,21 +722,157 @@ public abstract class LodestarRobot {
             slowest = Math.max(slowest * 0.995, dt);
         }
         partEnds();
-        if (dashboardOn) Dashboard.beforeCommands(this);
-        scheduler.update();
+        sinceLastLoop = dt;
+        return true;
+    }
+
+    /** The last part of a loop, after the mechanisms. */
+    private void drives() {
         partEnds();
         double load = 0;
         for (int i = 0; i < mechanisms.size(); i++) {
-            mechanisms.get(i).doUpdate(dt);
-            load += mechanisms.get(i).load();
+            double its = mechanisms.get(i).load();
+            if (Double.isFinite(its)) load += its; // a mistake in one mechanism must not stop the wheels
         }
-        partEnds();
         drive.act(load);
         partEnds();
         // While the odometry calibrates its gyro, the robot stands still. That is no failure.
         int read = itself.isCalibrating() ? 1 : standIn.readFailed() ? 0 : standIn.isNeeded() ? 2 : 1;
-        if (log != null) log.add(now, read, gyro.errorDegrees(), waiting);
+        if (log != null) log.add(lastLoop, read, gyro.errorDegrees(), waiting);
         if (dashboardOn) Dashboard.afterLoop(this);
+    }
+
+    // ---- While the team's code is busy with something else ----------------------------------------------
+
+    /**
+     * Runs a loop if the team's code keeps the robot waiting, for example because it sleeps. The robot stays on its path then, and its
+     * mechanisms go on. But commands are the team's code, so none of them begins or ends meanwhile. Another thread calls this over and over.
+     *
+     * @param mayMove false once somebody has pressed STOP. If the program takes its time to end, this switches everything off
+     * @return false once the robot is closed, so nobody has to look after it any more
+     */
+    public final boolean goOnAlone(boolean mayMove) {
+        double gone = relay.goneFor(clock.seconds());
+        if (gone == 0 || !open || own == null && !started) return open;
+        synchronized (working) {
+            if (!open || halted || !relay.takesOver()) return open;
+            if (aloneFor == 0) {
+                busyWith = scheduler.working();
+                busyIn = updating;
+            }
+            aloneFor = started ? Math.min(gone, clock.seconds() - startedAt) : gone;
+            withoutProgram = true;
+            try {
+                if (mayMove) loopAlone();
+                else halt();
+            } catch (RuntimeException | Error e) { // the program will hear about it, see takeTurn
+                failure = e;
+                halt();
+            } finally {
+                withoutProgram = false;
+            }
+        }
+        return open;
+    }
+
+    private void loopAlone() {
+        if (own == null) {
+            loop(true);
+            return;
+        }
+        own.loop(true);
+        if (aloneFor < FORGOTTEN || !started || saidThatItWaited) return;
+        String advice = own.waitsForUpdate();
+        if (advice == null) return;
+        warn("robot.update() has not been called for " + Math.round(FORGOTTEN) + " seconds, so no command can begin or end. " + advice);
+        saidThatItWaited = true;
+    }
+
+    /** Switches everything off, although the program goes on. */
+    private void halt() {
+        halted = true;
+        drive.off();
+        stopMechanisms();
+    }
+
+    /** For so many seconds, the robot has gone on without the team's code. 0 while that runs. */
+    public final double isAloneFor() {
+        return aloneFor;
+    }
+
+    /** For internal use: one loop. {@code alone} means that the team's code is busy with something else. */
+    public final void loop(boolean alone) {
+        if (!alone) {
+            loop();
+        } else if (readSensors()) {
+            boolean forLong = aloneFor > LETS_GO;
+            drive.goesOnAlone(forLong);
+            partEnds();
+            for (int i = 0; i < mechanisms.size(); i++) mechanisms.get(i).doUpdateAlone(sinceLastLoop, forLong);
+            drives();
+        }
+    }
+
+    /** True for a mechanism that asks for something in a loop that the program knows nothing about. */
+    private boolean isInLoopAlone() {
+        return withoutProgram && Thread.holdsLock(working);
+    }
+
+    /**
+     * For internal use: the program's own thread calls this before Lodestar does something with the robot. It comes back once nobody else runs
+     * a loop any more.
+     *
+     * @return what {@link #giveBackTurn} needs after that
+     */
+    public final boolean takeTurn() {
+        boolean ours = relay.isInOurs();
+        if (!isInLoopAlone() && relay.comesBack()) isBack();
+        return ours;
+    }
+
+    /** For internal use: from here on, the program goes on with Lodestar's own code if this is true, or else with that of the team. */
+    public final void giveBackTurn(boolean toOurs) {
+        if (!isInLoopAlone()) relay.goesOn(toOurs);
+    }
+
+    /** The program is back, and the robot has gone on without it until now. */
+    private void isBack() {
+        senseAgain = true;
+        halted = false;
+        double missed = aloneFor;
+        aloneFor = 0;
+        Throwable e = failure;
+        failure = null;
+        if (e instanceof Error) throw (Error) e;
+        if (e != null) throw (RuntimeException) e;
+        if (missed > TOO_LONG && started && !saidThatItWaited) sayThatItWaited(missed);
+    }
+
+    private void sayThatItNeverEnds() {
+        warn("\"" + scheduler.neverEnds() + "\" is started again in every loop, so it never gets any further. Start a sequence only once, for"
+                + " example with gamepad1.aWasPressed(), or when your program goes on to its next state.");
+        saidThatItNeverEnds = true;
+    }
+
+    private void sayThatItWaited(double missed) {
+        if (Hub.fault(hubs) != null) return; // whoever asks a hub that does not answer has to wait
+        String seconds = String.format(Locale.US, "%.1f seconds", missed);
+        if (busyIn != null) {
+            warn("update() of \"" + busyIn.name() + "\" took " + seconds + ". It runs in every loop, so it has to return right away. Take"
+                    + " sleep(...) and loops that wait out of it.");
+        } else if (busyWith != null) {
+            warn("The command \"" + busyWith + "\" took " + seconds + " for one step. No other command could begin or end meanwhile. Commands must"
+                    + " not wait. Take sleep(...) out, and put waitSeconds(...) into a sequence instead.");
+        } else if (drive.letGo) {
+            warn("Nobody has looked at the sticks for " + seconds + ", so the robot has stopped. Don't use sleep(...) or loops that wait in"
+                    + (own != null ? " driver control." : " everyLoop() and show()."));
+        } else if (own == null) {
+            warn(seconds + " passed between two loops. No command could begin or end meanwhile. Don't use sleep(...) or loops that wait in"
+                    + " everyLoop() and show().");
+        } else {
+            return; // a program that goes one line after another may do that
+        }
+        saidThatItWaited = true;
     }
 
     /** Tells the drivers once about each thing that has failed. */
@@ -531,6 +907,10 @@ public abstract class LodestarRobot {
         if (drive.headingLost) {
             problem = "Lodestar no longer knows which way the robot faces. \"Forward\" on the stick is now the robot's own front.";
             sayOnce(problem, problem);
+        }
+        if (drive.misled != null && !saidOfDrive) {
+            saidOfDrive = true;
+            warn(drive.misled);
         }
         for (int i = 0; started && i < mechanisms.size(); i++) sayWhatIsWrongWith(mechanisms.get(i));
     }
@@ -609,9 +989,10 @@ public abstract class LodestarRobot {
     /** Everything that is wrong right now, in words. */
     public final List<String> problems() {
         List<String> all = new ArrayList<>(warnings);
-        if (notReady != null) all.add(notReady);
+        if (notReady != null && !all.contains(notReady)) all.add(notReady);
         String camera = cameraProblem();
         if (camera != null) all.add(camera);
+        if (drive.misled != null && !saidOfDrive) all.add(drive.misled);
         for (Mechanism m : mechanisms) if (m.problem() != null && !all.contains(m.problem())) all.add(m.problem());
         return all;
     }
@@ -633,20 +1014,37 @@ public abstract class LodestarRobot {
      * @return true when the robot is ready for START
      */
     public final boolean loopBeforeStart(boolean mayMove) {
-        waiting = true;
-        loop();
-        readyCheck = readyCheck.of(standIn.driveWheels() != null ? standIn.driveWheels() : gyro);
-        ready = readyCheck.update(lastLoop, mayMove);
-        beingPlaced = mayMove && !ready;
-        if (log != null) log.waits(ready);
-        return ready;
+        return loopBeforeStart(mayMove, false);
+    }
+
+    /** For internal use: the same. {@code alone} means that the team's code is busy with something else. */
+    public final boolean loopBeforeStart(boolean mayMove, boolean alone) {
+        waiting = !started;
+        loop(alone);
+        synchronized (working) {
+            if (started) return ready; // somebody has pressed START while the program was busy in the middle of this loop
+            readyCheck = readyCheck.of(standIn.driveWheels() != null ? standIn.driveWheels() : gyro);
+            ready = readyCheck.update(lastLoop, mayMove);
+            beingPlaced = mayMove && !ready;
+            if (log != null) log.waits(ready);
+            return ready;
+        }
     }
 
     /** Stops everything. */
     public final void close() {
-        if (scheduler != null) scheduler.cancelAll();
-        for (Mechanism m : mechanisms) m.doStop();
-        if (drive != null) drive.close();
+        synchronized (working) {
+            open = false;
+            if (failure != null) warn("The program has ended after an error. " + whatHappened(failure)); // and it has never come back to hear that
+            failure = null;
+            end();
+        }
+    }
+
+    private void end() {
+        if (scheduler != null) ends("the commands", scheduler::cancelAll);
+        stopMechanisms();
+        if (drive != null) ends("the drive", drive::close);
         if (log != null && log.rows() > 100) {
             // The encoders may well have the motors' other cables, too. That has been said.
             boolean silent = !started || drive.cables.hasOtherCables() || standIn.encoderProblem() == null;
@@ -657,6 +1055,42 @@ public abstract class LodestarRobot {
         if (dashboardOn) Dashboard.detach(this);
     }
 
+    private void stopMechanisms() {
+        for (Mechanism m : mechanisms) ends("\"" + m.name() + "\"", m::doStop);
+    }
+
+    /** Ends one part of the robot. A mistake in somebody's own code for that must not keep the rest from ending. */
+    private void ends(String what, Runnable how) {
+        try {
+            how.run();
+        } catch (RuntimeException e) {
+            warn("An error came up when " + what + " had to stop. " + whatHappened(e));
+        }
+    }
+
+    /** For internal use: a mistake in somebody's code ends the program. The Driver Station shows that anyway, and now the log has it, too. */
+    public final void crashed(Throwable why) {
+        synchronized (working) {
+            if (log != null && why != crash) log.note("warning", "The program ended with an error. " + whatHappened(why));
+            crash = why;
+        }
+    }
+
+    /** What the names of classes begin with that no team has written. */
+    private static final Pattern NOT_THEIRS = Pattern.compile("(java|javax|jdk|sun|libcore|dalvik|android|kotlin|com\\.qualcomm"
+            + "|org\\.firstinspires\\.ftc\\.(robotcore|ftccommon)|io\\.github\\.rejatkrishnan\\.lodestar)\\.");
+
+    /** For internal use: what went wrong, and where in the team's own code. */
+    public static String whatHappened(Throwable why) {
+        StringBuilder all = new StringBuilder(why.getClass().getSimpleName());
+        for (StackTraceElement each : why.getStackTrace()) {
+            if (each.getFileName() == null || NOT_THEIRS.matcher(each.getClassName()).lookingAt()) continue;
+            all.append(" in ").append(each.getFileName()).append(", line ").append(each.getLineNumber());
+            break;
+        }
+        return why.getMessage() == null ? all.toString() : all + ": " + why.getMessage();
+    }
+
     /**
      * Says that START has been pressed, so the dashboard may move things.
      *
@@ -664,13 +1098,17 @@ public abstract class LodestarRobot {
      *     is false before anything moves.
      */
     public final void started(boolean exact) {
-        started = true;
-        waiting = beingPlaced = false;
-        if (log != null) {
-            log.note("START", "");
-            if (WarmUp.share() > 0) log.note("warmed up to " + Math.round(100 * WarmUp.share()) + "%", "");
+        synchronized (working) {
+            started = true;
+            startedAt = clock.seconds();
+            aloneFor = 0; // before START, the program may take its time
+            waiting = beingPlaced = false;
+            if (log != null) {
+                log.note("START", "");
+                if (WarmUp.share() > 0) log.note("warmed up to " + Math.round(100 * WarmUp.share()) + "%", "");
+            }
+            readyCheck.started(exact);
         }
-        readyCheck.started(exact);
     }
 
     /** True while the gyro calibrates, which takes a third of a second. The robot must stand still. */
@@ -698,9 +1136,22 @@ public abstract class LodestarRobot {
         return liveOwners;
     }
 
-    /** Starts a command. */
+    /** Starts a command. In an OpMode of your own, one that drives waits for START. */
     public final void run(Command command) {
-        scheduler.start(command);
+        if (scheduler == null) {
+            throw new IllegalStateException("The robot is not connected yet. In an OpMode of your own, call robot.init(this) first.");
+        }
+        if (isInLoopAlone()) {
+            askedFor.add(command);
+            return;
+        }
+        boolean ours = takeTurn();
+        try {
+            if (own != null) own.startsCommand();
+            scheduler.start(command);
+        } finally {
+            giveBackTurn(ours);
+        }
     }
 
     // ---- Looking at the robot --------------------------------------------------------------------------

@@ -10,11 +10,11 @@ public final class HubServo implements ServoIO, CrServoIO {
 
     @Override
     public void setPosition(double position) {
-        told.tell(position);
+        if (!Double.isNaN(position)) told.tell(position); // or the SDK ends the program
     }
 
     @Override
     public void setPower(double power) {
-        told.tell(power);
+        told.tell(Double.isNaN(power) ? 0 : power);
     }
 }

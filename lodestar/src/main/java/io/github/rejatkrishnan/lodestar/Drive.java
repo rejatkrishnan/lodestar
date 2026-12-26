@@ -1,6 +1,8 @@
 package io.github.rejatkrishnan.lodestar;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Newest;
+import io.github.rejatkrishnan.lodestar.command.Scheduler;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
@@ -29,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
@@ -95,8 +98,9 @@ public final class Drive {
     final WiringCheck cables;
     private final double[] ports = new double[4]; // what the motors got, in the order of their names
 
-    private double sensedAt, volts, voltsNow; // the battery's last reading, and what it is by now
-    private final List<Path> planned = new ArrayList<>();
+    private double lookedAt, sensedAt; // when the odometry was asked last, and when it has answered last
+    private double volts, voltsNow; // the battery's last reading, and what it is by now
+    private final List<Path> planned = new CopyOnWriteArrayList<>(); // the dashboard may look at them from another thread
     private final List<TagSighting> recentSightings = new ArrayList<>();
     private int inView;
     private double inViewAt = -1;
@@ -108,10 +112,24 @@ public final class Drive {
     /** How often somebody has said where the robot is or which way it faces. */
     int placings;
 
-    private boolean looping; // false until the first loop, while the OpMode still says what it wants
+    /** Runs the commands that drive. The robot sets it. */
+    Scheduler scheduler;
+
+    /** Whoever changes something here holds this meanwhile. The robot holds it, too, while it runs a loop. */
+    Object lock = new Object();
+
+    /** The robot has stopped although the driver has a stick pushed, because nobody has asked the sticks for a while. */
+    boolean letGo;
+
+    private boolean looping; // false until the program's first loop, while it still says what it wants
+    private boolean isLeft; // nobody has asked the sticks for a while, see goesOnAlone
+    private Pose placeSaid; // or null if nobody has called setPose
+
     private boolean told; // somebody has said where the robot is or which way it faces
     private boolean assumed; // nobody has, so it is taken to face the same way as the driver
     private double refusedAt = Double.NEGATIVE_INFINITY;
+    private boolean nowhere; // somebody has said that the robot is at a place that is none
+    String misled; // which of the team's numbers was none, in words, or null
 
     private Supplier<double[]> own; // where the wheels' powers come from while the team's code makes them
     private boolean byHand;
@@ -169,7 +187,7 @@ public final class Drive {
         else if (encoders != null) encoders.leavesCablesToOthers();
         volts = voltsNow = wheels.voltage();
         odometry.update();
-        sensedAt = clock.seconds();
+        lookedAt = sensedAt = clock.seconds();
         estimator = new PoseEstimator();
         estimator.reset(Pose.ZERO, odometry.pose(), sensedAt);
         estimator.guess();
@@ -195,19 +213,44 @@ public final class Drive {
         return follower.velocity();
     }
 
-    /** Says where the robot is. Use it once at the start of a match. */
+    /** Says where the robot is. Use it once at the start of a match. Null changes nothing. */
     public void setPose(Pose pose) {
-        estimator.reset(pose, odometry.pose(), clock.seconds());
-        placed();
+        if (pose == null || !isPlace(pose, "The place in setPose(...)")) {
+            isNowhere(pose == null);
+            return;
+        }
+        synchronized (lock) {
+            estimator.reset(pose, odometry.pose(), clock.seconds());
+            placeSaid = pose;
+            placed();
+        }
+    }
+
+    /** Somebody has said that the robot is at a place that is none. If nobody has said anything better, it must not drive anywhere. */
+    private void isNowhere(boolean isNull) {
+        if (placeSaid != null) return;
+        nowhere = true;
+        synchronized (lock) {
+            if (!isNull) estimator.guess(); // where the last OpMode ended is not where this one was meant to begin
+            else if (estimator.isGuess() && misled == null) misled = "setPose(...) got null, so nobody has said where the robot is.";
+        }
+    }
+
+    /** Where {@link #setPose} has put the robot in this OpMode, or null if nobody has called that. */
+    public Pose placeSaid() {
+        return placeSaid;
     }
 
     /** Says which way the robot faces, in degrees. Where it is stays as it was, only less sure, so a camera may correct it. */
     public void setHeading(double degrees) {
-        Pose p = pose();
-        boolean guessed = estimator.isGuess();
-        estimator.reset(Pose.of(p.x, p.y, degrees), odometry.pose(), clock.seconds(), 12, Math.toRadians(6));
-        if (guessed) estimator.guess();
-        placed();
+        if (!isNumber(degrees, "The heading in setHeading(...)")) return;
+        synchronized (lock) {
+            Pose p = pose();
+            boolean guessed = estimator.isGuess();
+            estimator.reset(Pose.of(p.x, p.y, degrees), odometry.pose(), clock.seconds(), 12, Math.toRadians(6));
+            if (guessed) estimator.guess();
+            placed();
+        }
     }
 
     private void placed() {
@@ -231,11 +274,11 @@ public final class Drive {
 
     /**
      * True while nobody knows where the robot is: no {@link #setPose}, no OpMode just before this one, and no tags seen yet.
-     * {@link #pose} then counts from (0, 0). Driving by hand works, but commands that drive to a place do nothing. Always false
-     * for a robot without a camera, which could not find out.
+     * {@link #pose} then counts from (0, 0). Driving by hand works, but commands that drive to a place do nothing. A robot without a
+     * camera could not find out, so for that one this is only true if {@link #setPose} got no place.
      */
     public boolean isLost() {
-        return estimator.isGuess() && useCameras && !cameras.isEmpty();
+        return estimator.isGuess() && (nowhere || useCameras && !cameras.isEmpty());
     }
 
     /** False if the robot would drive to the wrong place: its tuning does not fit, or nobody knows where it is. */
@@ -243,6 +286,18 @@ public final class Drive {
         if (trusted && !isLost()) return true;
         refuses();
         return false;
+    }
+
+    /** Whether the team's code has given a number that something can be done with. After a division by zero it may not be. */
+    private boolean isNumber(double value, String what) {
+        if (Math.abs(value) < Double.MAX_VALUE) return true;
+        if (misled == null) misled = Lodestar.notANumber(what, value);
+        return false;
+    }
+
+    /** The same for a place on the field. */
+    private boolean isPlace(Pose p, String what) {
+        return isNumber(p.x + p.y + p.heading, what);
     }
 
     /** A command does not do what it is for. The driver feels that, see {@link #hasRefused}. */
@@ -293,9 +348,17 @@ public final class Drive {
      * when the path ends.
      */
     public Command follow(Path path) {
-        if (planned.size() < 60) planned.add(path);
+        if (planned.size() < 60 && !planned.contains(path)) planned.add(path);
         follower.getReady(path, voltage()); // so that nothing slow is left to do when the match starts
-        return new FollowCommand(() -> path, path.events()).named("follow " + path);
+        return new FollowCommand(path).named("follow " + path);
+    }
+
+    /**
+     * True while a command takes the robot somewhere: from {@code robot.run(robot.drive.follow(path))} until it has arrived, or until
+     * something else stops it. Not while it only holds its place, and not while a driver has the sticks.
+     */
+    public boolean isBusy() {
+        return scheduler.isBusy(this);
     }
 
     /** Goes to a spot: x and y in inches, heading in degrees. */
@@ -309,17 +372,44 @@ public final class Drive {
      * driver moves a stick.
      */
     public Command goTo(Pose target) {
-        return goTo(() -> target).named("go to " + target);
+        return goTo(() -> target).named("go to " + target).doing(target.x, target.y, target.heading);
     }
 
-    /** Goes to a pose that is worked out when the command starts. */
+    /** Goes to a pose that is worked out when the command starts. If that turns out to be null, there is nowhere to go, and the command ends. */
     public Command goTo(Supplier<Pose> target) {
         return new DriveCommand() {
+            private boolean nowhere;
+
+            /** Where to go, or null. */
+            private Pose place() {
+                Pose there = target.get();
+                return there != null && isPlace(there, "The place to drive to") ? there : null;
+            }
+
             @Override
             protected void start() {
-                if (!canFindPlaces()) return;
+                nowhere = false;
+                if (!canGo()) return;
+                Pose there = place();
+                scheduler().takeTurn();
+                nowhere = there == null;
+                if (nowhere) {
+                    refuses();
+                    return;
+                }
                 byHand = false;
-                follower.hold(target.get(), clock.seconds());
+                follower.hold(there, clock.seconds());
+            }
+
+            /** If there was nowhere to go, there may be somewhere by now. */
+            @Override
+            protected boolean isStillDone() {
+                return nowhere ? place() == null : super.isStillDone();
+            }
+
+            @Override
+            protected String failure() {
+                return nowhere ? "nowhere to go" : super.failure();
             }
         }.named("go to");
     }
@@ -329,7 +419,7 @@ public final class Drive {
      * Robot.java says with {@code size(...)} how large it is, it moves away from the wall as far as they need.
      */
     public Command turnTo(double headingDegrees) {
-        return goTo(() -> turned(Math.toRadians(headingDegrees))).named("turn to " + headingDegrees);
+        return goTo(() -> turned(Math.toRadians(headingDegrees))).named("turn to " + headingDegrees).doing(headingDegrees);
     }
 
     /** Turns on the spot to face a point on the field. At a wall it makes room for its corners, as {@link #turnTo} does. */
@@ -338,7 +428,7 @@ public final class Drive {
             Pose p = pose();
             for (int i = 0; i < 3; i++) p = turned(p.angleTo(point)); // from the place where it turns
             return p;
-        }).named("face " + point);
+        }).named("face " + point).doing(point.x, point.y);
     }
 
     /** The robot turned to this heading where it stands, or a few inches further from a wall that its corners would touch. */
@@ -364,6 +454,7 @@ public final class Drive {
         return new Command() {
             @Override
             protected void start() {
+                scheduler().takeTurn();
                 if (!trusted) return;
                 byHand = false;
                 staying = true;
@@ -374,7 +465,7 @@ public final class Drive {
             protected void end(boolean interrupted) {
                 staying = false;
             }
-        }.needs(this).named("hold position");
+        }.needs(this).named("hold position").doing();
     }
 
     /**
@@ -407,6 +498,7 @@ public final class Drive {
         return new Command() {
             @Override
             protected void start() {
+                scheduler().takeTurn();
                 release();
             }
 
@@ -414,7 +506,12 @@ public final class Drive {
             protected boolean isDone() {
                 return true;
             }
-        }.needs(this).named("stop");
+
+            @Override
+            protected boolean isStillDone() {
+                return false; // whoever keeps a button for this pressed wants the wheels to stay off
+            }
+        }.needs(this).named("stop").doing();
     }
 
     /**
@@ -433,11 +530,13 @@ public final class Drive {
      * <pre>{@code robot.drive.wheelPowers(() -> mine.powersFor(robot.pose(), robot.drive.velocity()))}</pre>
      */
     public Command wheelPowers(Supplier<double[]> powers) {
+        Newest<Supplier<double[]>> newest = new Newest<>(powers);
         return new Command() {
             @Override
             protected void start() {
+                scheduler().takeTurn();
                 release();
-                if (trusted) own = powers;
+                if (trusted) own = () -> newest.get().get();
                 else refusedAt = clock.seconds();
             }
 
@@ -445,12 +544,13 @@ public final class Drive {
             protected void end(boolean interrupted) {
                 own = null;
             }
-        }.needs(this).named("wheel powers");
+        }.needs(this).named("wheel powers").doing(newest);
     }
 
     /** Limits path speed from now on, in inches per second. */
     public void limitSpeed(double inchesPerSecond) {
-        follower.limitSpeed(inchesPerSecond);
+        if (Double.isNaN(inchesPerSecond)) isNumber(inchesPerSecond, "The speed in limitSpeed(...)");
+        else follower.limitSpeed(inchesPerSecond);
     }
 
     private void release() {
@@ -514,8 +614,21 @@ public final class Drive {
     }
 
     private abstract class DriveCommand extends Command {
+        private boolean refused;
+
         DriveCommand() {
             needs(Drive.this);
+        }
+
+        boolean canGo() {
+            refused = !canFindPlaces();
+            return !refused;
+        }
+
+        /** It went there once, and that is all that somebody wants who still asks for it. By now a driver may have the sticks. */
+        @Override
+        protected boolean isStillDone() {
+            return !refused || !canFindPlaces();
         }
 
         @Override
@@ -525,40 +638,52 @@ public final class Drive {
 
         @Override
         protected void end(boolean interrupted) {
-            if (interrupted) release();
+            if (!interrupted) return;
+            scheduler().takeTurn();
+            release();
         }
 
+        /** A robot that could go somewhere may also lose its place on the way. */
         @Override
         protected String failure() {
-            return hasRefused() ? "refused" : follower.gaveUp() ? "gave up" : null;
+            boolean lost = hasRefused() && (!trusted || isLost());
+            return refused || lost ? "refused" : follower.gaveUp() ? "gave up" : null;
         }
     }
 
     private final class FollowCommand extends DriveCommand {
-        private final Supplier<Path> source;
+        private final Path path;
         private final List<PathEvent> events;
         private int next;
         private final List<Command> going = new ArrayList<>();
         private double reached;
 
-        FollowCommand(Supplier<Path> source, List<PathEvent> events) {
-            this.source = source;
-            this.events = events;
-            for (PathEvent e : events) needs(e.command.needs().toArray());
+        FollowCommand(Path path) {
+            this.path = path;
+            events = path.events();
+            List<Object> all = new ArrayList<>();
+            all.add(path);
+            for (PathEvent e : events) {
+                needs(e.command.needs().toArray());
+                all.add(e.command);
+            }
+            doing(all.toArray());
         }
 
         @Override
         protected void start() {
+            scheduler().takeTurn();
             byHand = false;
             next = 0;
             reached = 0;
             going.clear();
-            if (canFindPlaces()) follower.follow(source.get(), clock.seconds(), volts);
+            if (canGo()) follower.follow(path, clock.seconds(), volts);
             else next = events.size();
         }
 
         @Override
         protected void run() {
+            scheduler().takeTurn();
             boolean arrived = follower.isDone() || follower.mode() != PathFollower.Mode.PATH;
             reached = arrived ? Double.MAX_VALUE : Math.max(reached, follower.distanceAlongPath());
             while (next < events.size() && events.get(next).distance <= reached) {
@@ -581,6 +706,11 @@ public final class Drive {
         }
 
         @Override
+        protected boolean hasMore() {
+            return next < events.size();
+        }
+
+        @Override
         protected void end(boolean interrupted) {
             super.end(interrupted);
             for (Command c : going) endChild(c, true);
@@ -590,21 +720,29 @@ public final class Drive {
 
     /** Drives with joysticks. Get one from {@link Drive#sticks}. */
     public final class StickDrive extends Command {
-        private final DoubleSupplier forward, left, turn;
+        private final Newest<DoubleSupplier> forward, left, turn;
         private double driverHeading = Math.PI / 2;
         private boolean fieldCentric = true;
         private boolean keepHeading = true;
-        private Supplier<Vec2> aim;
+        private Newest<Supplier<Vec2>> aim;
         private double aimOffset;
-        private DoubleSupplier slow = () -> 1;
+        private Newest<DoubleSupplier> slow = new Newest<>(() -> 1);
+        private double share = 1; // what that has said last
         private boolean waiting;
 
         private StickDrive(DoubleSupplier forward, DoubleSupplier left, DoubleSupplier turn) {
-            this.forward = forward;
-            this.left = left;
-            this.turn = turn;
+            this.forward = new Newest<>(forward);
+            this.left = new Newest<>(left);
+            this.turn = new Newest<>(turn);
             needs(Drive.this);
             named("sticks");
+            isSet();
+        }
+
+        /** Two of these do the same if somebody has made them in the same way. */
+        private StickDrive isSet() {
+            doing(forward, left, turn, driverHeading, fieldCentric, keepHeading, aim, aimOffset, slow);
+            return this;
         }
 
         /**
@@ -620,19 +758,19 @@ public final class Drive {
                 told = false; // it is only a guess, and the next call may know better
                 assumed = true;
             }
-            return this;
+            return isSet();
         }
 
         /** "Forward" on the stick means the robot's own front instead. */
         public StickDrive robotCentric() {
             fieldCentric = false;
-            return this;
+            return isSet();
         }
 
         /** Lets the robot's heading drift freely when the turn stick is centered. */
         public StickDrive freeHeading() {
             keepHeading = false;
-            return this;
+            return isSet();
         }
 
         /** Keeps the front of the robot aimed at a point while the driver moves around. */
@@ -641,24 +779,25 @@ public final class Drive {
         }
 
         /**
-         * Keeps part of the robot aimed at a point that may change.
+         * Keeps part of the robot aimed at a point that may change. While that is null, the driver turns the robot.
          *
          * @param offsetDegrees 0 aims the front, 180 the back, 90 the left side
          */
         public StickDrive aimAt(Supplier<Vec2> point, double offsetDegrees) {
-            aim = point;
+            aim = new Newest<>(point);
             aimOffset = Math.toRadians(offsetDegrees);
-            return this;
+            return isSet();
         }
 
         /** Multiplies the driver's speed, such as {@code () -> gamepad1.left_bumper ? 0.4 : 1}. */
         public StickDrive speed(DoubleSupplier multiplier) {
-            slow = multiplier;
-            return this;
+            slow = new Newest<>(multiplier);
+            return isSet();
         }
 
         @Override
         protected void start() {
+            scheduler().takeTurn();
             // After goTo, for example, the robot keeps holding its place until the driver moves a stick.
             waiting = follower.mode() == PathFollower.Mode.HOLD && aim == null;
             if (!waiting) takeOver();
@@ -674,12 +813,18 @@ public final class Drive {
 
         @Override
         protected void run() {
-            double k = slow.getAsDouble();
-            double f = forward.getAsDouble(), l = left.getAsDouble(), far = Math.hypot(f, l);
+            // First everything that the team's code has to say, because that may take its time.
+            double k = slow.get().getAsDouble(), f = out(forward), l = out(left), t = shape(out(turn));
+            Vec2 point = aim == null ? null : aim.get().get();
+            scheduler().takeTurn();
+            if (isNumber(k, "The number in speed(...)")) share = k;
+            k = share;
+            t *= k;
+            if (point != null && !isNumber(point.x + point.y, "The point in aimAt(...)")) point = null;
+            double far = Math.hypot(f, l);
             double fast = far > 0 ? k * shape(far) / far : 0; // how far the stick is out makes the speed, whichever way it points
             f *= fast;
             l *= fast;
-            double t = shape(turn.getAsDouble()) * k;
             if (waiting) {
                 if (f == 0 && l == 0 && t == 0) return;
                 takeOver();
@@ -695,7 +840,7 @@ public final class Drive {
             handTurn = t;
             double now = clock.seconds();
             if (f != 0 || l != 0 || t != 0) stickMovedAt = now;
-            boolean aims = aim != null && !isLost();
+            boolean aims = point != null && !isLost();
             if (!trusted || blind || aims) {
                 lockedHeading = Double.NaN;
             } else if (now - stickMovedAt > 0.5) {
@@ -717,13 +862,20 @@ public final class Drive {
             } else {
                 follower.steer(f * fastest, l * fastest, false, turning);
             }
-            if (aims) follower.aimAt(aim.get(), aimOffset);
+            if (aims) follower.aimAt(point, aimOffset);
             else if (!Double.isNaN(lockedHeading)) follower.face(lockedHeading);
         }
 
         @Override
         protected void end(boolean interrupted) {
+            scheduler().takeTurn();
             byHand = headingLost = false;
+        }
+
+        /** How far the driver pushes this stick. */
+        private double out(Newest<DoubleSupplier> stick) {
+            double far = stick.get().getAsDouble();
+            return isNumber(far, "What a stick says") ? far : 0;
         }
 
         private double shape(double v) {
@@ -736,9 +888,29 @@ public final class Drive {
 
     // ---- Every loop ------------------------------------------------------------------------------
 
+    /** The program is about to run a loop itself. */
+    void loopsAgain() {
+        looping = true;
+        isLeft = letGo = false;
+    }
+
+    /**
+     * The next {@link #act} comes without the team's code, because that is busy with something else. Paths go on. A driver gets what the
+     * sticks said last, but not for long.
+     */
+    void goesOnAlone(boolean forLong) {
+        isLeft = forLong;
+        if (!byHand) return;
+        if (!forLong) {
+            follower.steerAsBefore();
+            return;
+        }
+        letGo |= handForward != 0 || handLeft != 0 || handTurn != 0;
+        handForward = handLeft = handTurn = 0;
+    }
+
     /** Reads the sensors and updates the pose. The robot calls this at the start of each loop. */
     void sense() {
-        looping = true;
         asked = follower.motorToAsk(clock.seconds());
         if (asked >= 0) {
             int port = cables.port(asked);
@@ -747,7 +919,7 @@ public final class Drive {
         odometry.pushed(sent);
         askHubs(clock.seconds()); // when the odometry answers again, it matters what the motors did meanwhile
         odometry.update();
-        double now = clock.seconds();
+        double now = lookedAt = clock.seconds();
         askHubs(now);
         if (!odometry.readFailed()) {
             double before = sensedAt;
@@ -881,7 +1053,7 @@ public final class Drive {
 
     /** True when the odometry has not said anything for a while. The robot then only follows the driver's sticks. */
     public boolean isBlind() {
-        return clock.seconds() - sensedAt > PathFollower.BLIND_AFTER;
+        return lookedAt - sensedAt > PathFollower.BLIND_AFTER;
     }
 
     /**
@@ -938,8 +1110,12 @@ public final class Drive {
     }
 
     private void ownPowers(double[] p) {
+        if (isLeft && own != pushing) {
+            Arrays.fill(p, 0);
+            return;
+        }
         double[] theirs = own.get();
-        for (int i = 0; i < 4; i++) p[i] = Double.isNaN(theirs[i]) ? 0 : Math.max(-1, Math.min(1, theirs[i]));
+        for (int i = 0; i < 4; i++) p[i] = isNumber(theirs[i], "A power in wheelPowers(...)") ? Math.max(-1, Math.min(1, theirs[i])) : 0;
     }
 
     /**
@@ -965,6 +1141,12 @@ public final class Drive {
         p[2] = drivers[2].power(p[2] + f + l, bx + by - bw, battery);
         p[3] = drivers[3].power(p[3] + f - l, bx - by + bw, battery);
         for (int i = 0; i < 4; i++) p[i] = Math.max(-1, Math.min(1, p[i]));
+    }
+
+    /** Switches the wheels off. */
+    void off() {
+        wheels.setPowers(0, 0, 0, 0);
+        Arrays.fill(sent, 0);
     }
 
     /** Stops the wheels and cameras. Called when the OpMode ends. */

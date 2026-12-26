@@ -133,7 +133,7 @@ You can rule this out with both libraries: **plug your odometry into the Control
 
 ## Why Lodestar follows more closely
 
-| | Lodestar 0.23.0 | Pedro Pathing 3.0.2 |
+| | Lodestar 0.24.0 | Pedro Pathing 3.0.2 |
 |---|---|---|
 | In a bend | Calculates the sideways push the bend needs and gives it to the wheels first | Corrects once the robot is already off the line |
 | Speed in a bend | Slows down exactly as much as the tires need | Full power, unless you set a limit |
@@ -146,6 +146,7 @@ You can rule this out with both libraries: **plug your odometry into the Control
 | A drive motor that does nothing | Finds out which one it is, and drives with the other three | Drives as if all four worked, and corrects the error |
 | Drive motors with each other's cables | Finds out which motor turns which wheel, and goes by that | Its tuner asks you about each motor. After that, it drives as if nothing had changed |
 | An Expansion Hub that loses its power for a moment | Works out where the robot is by then, and tells its motors everything again | Goes on from what the hub counts, which begins at zero |
+| Your code sleeps while the robot drives | [Goes on along the path](how-it-works.md#what-if-your-code-takes-its-time) | The motors keep the power that they have just then, until your code calls `follower.update()` again |
 | Camera | Webcam and Limelight built in. It learns how the camera really sits, how late its pictures are and where each tag really hangs, and throws out bad sightings. | A filter that blends in positions you supply. Reading the camera and sorting out bad sightings is up to you. |
 | No odometry wheels | Counts how far the drive motors turn, which is [less exact](setup.md#no-odometry-wheels) | Version 3.0.2 has nothing for that |
 | Tuning | One program, 54 seconds of driving | One guided tuner, 91 seconds of driving in the same simulator |
@@ -257,7 +258,7 @@ On Windows, write `.\gradlew` instead. It takes about a minute and needs Java 17
 `./gradlew -p benchmarks lostPinpoint` repeats the drives in which the Pinpoint, one of its wheels or a drive motor fails, two motors have
 each other's cables, or a hub has no power for a moment. That takes about a minute, too.
 
-The numbers here were measured with version 0.13.0, and 0.23.0 gives the same ones to within a hundredth. Version 0.9.0 strays a little
+The numbers here were measured with version 0.13.0, and 0.24.0 gives the same ones to within a hundredth. Version 0.9.0 strays a little
 further in the same simulator: 0.13 inches on a match day instead of 0.12, 0.18 on a rough day instead of 0.14, and 0.15 with the tall robot
 instead of 0.13.
 

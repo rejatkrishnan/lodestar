@@ -33,7 +33,8 @@ private Command launch() {
 ```
 
 [`ExampleAuto.java`](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/examples/ExampleAuto.java) is a finished one for
-a made-up robot. Watch it in the [simulator](dashboard.md#the-simulator).
+a made-up robot. Watch it in the [simulator](dashboard.md#the-simulator). Would you rather have `init()`, `loop()` and a state machine? Then begin
+with [`ExampleOwnAuto.java`](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/examples/ExampleOwnAuto.java). [How that works](own-opmodes.md)
 
 ### Before every match
 

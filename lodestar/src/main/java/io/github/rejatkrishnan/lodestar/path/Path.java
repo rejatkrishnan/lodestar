@@ -4,6 +4,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.UnaryOperator;
@@ -268,6 +269,22 @@ public final class Path {
         Vec2[] out = new Vec2[count];
         for (int i = 0; i < count; i++) out[i] = poseAt(i / (double) (count - 1)).position();
         return out;
+    }
+
+    /** Two paths are equal if the robot does the same on both of them. A program may well build the same path twice. */
+    @Override
+    public boolean equals(Object other) {
+        if (other == this) return true;
+        if (!(other instanceof Path)) return false;
+        Path p = (Path) other;
+        return p.length == length && p.stopAtEnd == stopAtEnd && p.grip == grip && p.legs.size() == legs.size() && Arrays.equals(p.x, x)
+                && Arrays.equals(p.y, y) && Arrays.equals(p.heading, heading) && Arrays.equals(p.speedLimit, speedLimit)
+                && p.events.equals(events) && (legs.size() == 1 || p.legs.equals(legs));
+    }
+
+    @Override
+    public int hashCode() {
+        return Arrays.hashCode(new double[] {length, start.x, start.y, start.heading, end.x, end.y, end.heading});
     }
 
     @Override

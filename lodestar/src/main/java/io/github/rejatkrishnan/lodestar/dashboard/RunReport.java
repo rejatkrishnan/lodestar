@@ -197,6 +197,7 @@ final class RunReport {
     private Drive drive(Span s) {
         if (!s.lane.equals("drive")) return null;
         if (s.what.equals("sticks") || s.what.equals("hold position") || s.what.equals("stop") || squaresUp(s)) return null;
+        if (s.how.equals("nowhere to go")) return null;
         float[] mode = table.column("mode"), off = table.column("positionError", 0), left = table.column("distanceLeft", 0);
         float[] planned = table.column("pathSeconds");
         Drive d = new Drive(s);

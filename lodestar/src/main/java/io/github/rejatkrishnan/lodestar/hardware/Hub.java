@@ -12,6 +12,9 @@ import java.util.Locale;
  * <p>What a hub is told while its cable is off never gets there. And one that was without power has forgotten everything: its motors are
  * off, its servos are limp, and its encoders count from zero. So once it answers again, all of its motors and servos are told once more what
  * they should do.
+ *
+ * <p>Whoever tells it something or reads it holds its lock meanwhile, because the team's own code may do that while another thread runs the
+ * robot's loops.
  */
 public final class Hub {
     /** What the FTC SDK, or the simulator, can do with a hub. */
@@ -171,7 +174,7 @@ public final class Hub {
     }
 
     /** The next reading comes from the hub again. */
-    public void beginLoop() {
+    public synchronized void beginLoop() {
         old = true;
         double now = clock.seconds();
         if (!link.answers()) silent = true; // somebody else has noticed that
@@ -200,7 +203,7 @@ public final class Hub {
     }
 
     /** Has the hub read all of its encoders, unless that has been done in this loop. False if it does not answer. */
-    public boolean read() {
+    public synchronized boolean read() {
         if (old && !silent) look();
         return !silent;
     }
@@ -407,7 +410,7 @@ public final class Hub {
     }
 
     /** Call this after each command, and after each reading of a sensor, with the time before it. Returns whether the hub has answered. */
-    public boolean heard(double sentAt) {
+    public synchronized boolean heard(double sentAt) {
         double now = clock.seconds();
         boolean answers = link.answers();
         if ((!answers || now - sentAt > SLOW) && Double.isNaN(troubleSince)) troubleSince = sentAt;

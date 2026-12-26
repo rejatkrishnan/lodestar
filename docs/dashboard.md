@@ -79,8 +79,8 @@ Click **Paths** at the top to [draw your paths](paths.md#draw-it-in-your-browser
 Mechanisms you have not tuned yet move with made-up numbers. The simulator is good for checking routes, order and timing. It
 does not know your robot's weight, and it has no game pieces or other robots.
 
-Only OpModes that extend `LodestarAuto` or `LodestarTeleOp` are listed. If one is missing, the terminal says which files the simulator
-had to leave out, and why. The rest runs without them.
+It lists every OpMode that uses your `Robot.java`, [also those that you have written in your own way](own-opmodes.md#try-it-in-the-simulator). If
+one is missing, the terminal says which files the simulator had to leave out, and why. The rest runs without them.
 
 **After a change, try every autonomous at once:**
 
@@ -90,7 +90,7 @@ had to leave out, and why. The rest runs without them.
 ```
 
 This drives each of them once, without the page. In a few seconds you see how long each one takes, where it ends, and what went
-wrong on the way:
+wrong on the way. Only those that don't extend `LodestarAuto` take as long as on a robot.
 
 ```
   RED audience side            finished after  9.7 s at x -34.9, y -56.7, heading -90.1

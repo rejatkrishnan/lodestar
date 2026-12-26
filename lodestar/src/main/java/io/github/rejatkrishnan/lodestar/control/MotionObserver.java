@@ -181,7 +181,7 @@ public final class MotionObserver {
         for (double since = arrives(command); since > from; ) {
             double before = --command < 0 ? from : Math.max(from, arrives(command));
             push(command, vx, vy, w, later);
-            out.mix(later, (since - before) / (to - before));
+            if (since > before) out.mix(later, (since - before) / (to - before)); // not if two of them came at the same time
             since = before;
         }
         return true;

@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.mechanism;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
+import io.github.rejatkrishnan.lodestar.hardware.DeviceSearch;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
 import java.util.ArrayList;
@@ -90,8 +91,7 @@ public final class Positions extends Mechanism {
 
     @Override
     protected void connect(Devices devices) {
-        servos = new ServoIO[names.length];
-        for (int i = 0; i < names.length; i++) servos[i] = devices.servo(names[i]);
+        servos = DeviceSearch.all(names, devices::servo).toArray(new ServoIO[0]);
         if (startAt != null) set(startAt);
     }
 
@@ -108,7 +108,12 @@ public final class Positions extends Mechanism {
             protected boolean isDone() {
                 return elapsed() >= moveTime;
             }
-        }.needs(this).named(name() + " " + positionName);
+
+            @Override
+            protected boolean isStillDone() {
+                return current.equals(positionName);
+            }
+        }.needs(this).named(name() + " " + positionName).doing(positionName);
     }
 
     /** Moves right away, without a command. */

@@ -1,9 +1,11 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Newest;
 import io.github.rejatkrishnan.lodestar.control.MotorDriver;
 import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
+import io.github.rejatkrishnan.lodestar.hardware.DeviceSearch;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.sim.SimMotor;
@@ -185,9 +187,8 @@ public final class Flywheel extends Mechanism {
     @Override
     protected void connect(Devices from) {
         devices = from;
-        motors = new MotorIO[names.length];
+        motors = DeviceSearch.all(names, from::motor).toArray(new MotorIO[0]);
         for (int i = 0; i < names.length; i++) {
-            motors[i] = from.motor(names[i]);
             motors[i].setReversed(reversed != opposed[i]);
             motors[i].setBrake(false);
         }
@@ -248,7 +249,26 @@ public final class Flywheel extends Mechanism {
 
     /** Sets the speed and finishes at once. The wheel keeps spinning. */
     public Command spin(double atRpm) {
-        return command("spin", () -> target = atRpm);
+        return aimsFor("spin", atRpm);
+    }
+
+    private Command aimsFor(String label, double atRpm) {
+        return new Command() {
+            @Override
+            protected void start() {
+                set(atRpm);
+            }
+
+            @Override
+            protected boolean isDone() {
+                return true;
+            }
+
+            @Override
+            protected boolean isStillDone() {
+                return isSetTo(atRpm);
+            }
+        }.needs(this).named(name() + " " + label).doing(atRpm);
     }
 
     /**
@@ -263,9 +283,7 @@ public final class Flywheel extends Mechanism {
 
             @Override
             protected void start() {
-                target = atRpm;
-                ready = false;
-                closeSince = -1;
+                set(atRpm);
                 closest = Double.MAX_VALUE;
                 closerAt = time;
             }
@@ -289,7 +307,12 @@ public final class Flywheel extends Mechanism {
             protected String failure() {
                 return ready() ? null : "gave up";
             }
-        }.needs(this).named(name() + " spin up");
+
+            @Override
+            protected boolean isStillDone() {
+                return isSetTo(atRpm);
+            }
+        }.needs(this).named(name() + " spin up").doing(atRpm);
     }
 
     /** Keeps the wheel at the right speed for a changing distance, using the {@link #shot} table. */
@@ -297,17 +320,19 @@ public final class Flywheel extends Mechanism {
         if (shots.isEmpty()) {
             throw new IllegalStateException("Add at least one .shot(inches, rpm) to \"" + name() + "\" first");
         }
+        Newest<DoubleSupplier> newest = new Newest<>(inches);
         return new Command() {
             @Override
             protected void run() {
-                target = rpmFor(inches.getAsDouble());
+                double distance = newest.get().getAsDouble();
+                if (isNumber(distance, "distance")) target = rpmFor(distance);
             }
-        }.needs(this).named(name() + " track distance");
+        }.needs(this).named(name() + " track distance").doing(newest);
     }
 
     /** Switches the wheel off and lets it coast. */
     public Command off() {
-        return command("off", () -> target = 0);
+        return aimsFor("off", 0);
     }
 
     /** The speed from the {@link #shot} table for a distance. */
@@ -322,12 +347,16 @@ public final class Flywheel extends Mechanism {
 
     /** Sets the speed directly, without a command. */
     public void set(double atRpm) {
-        target = atRpm;
+        if (isNumber(atRpm, "speed")) target = atRpm;
+    }
+
+    private boolean isSetTo(double atRpm) {
+        return target == atRpm || !isNumber(atRpm, "speed");
     }
 
     /** True when the wheel has been at its target speed for a moment. */
     public boolean ready() {
-        return ready;
+        return ready && Math.abs(target - lastTarget) <= tolerance; // somebody may have asked for another speed just now
     }
 
     public double rpm() {
@@ -389,7 +418,8 @@ public final class Flywheel extends Mechanism {
         }
         // Volts for each RPM: so many bring it to its target within one loop, and so many without a hurry.
         double quick = motor.kV * stays / (1 - stays), calm = motor.kV * (stays - Math.exp(-CALM * loopTime)) / (1 - stays);
-        double doubt = 2 * wheel.doubt(), sure = wrong * wrong / (wrong * wrong + doubt * doubt);
+        double doubt = 2 * wheel.doubt(), all = wrong * wrong + doubt * doubt;
+        double sure = all > 0 && all < Double.MAX_VALUE ? wrong * wrong / all : 1;
         double volts = motor.kS + wheel.load + motor.kV * target + (calm + (quick - calm) * sure) * wrong;
         if (isBlocked()) volts = Math.min(volts, LEANS);
         send(Math.max(1e-3, volts / battery));
@@ -547,12 +577,13 @@ public final class Flywheel extends Mechanism {
         }
         if (wasSilent) return name() + "'s encoder did not count for a moment. Check its cable.";
         if (hadNoPower) return name() + "'s motor got no power for a moment. Check its cable.";
-        return powerCheck == null ? null : powerCheck.problem(name());
+        String weak = powerCheck == null ? null : powerCheck.problem(name());
+        return weak != null ? weak : super.problem();
     }
 
     private void send(double newPower) {
         double before = power;
-        power = Math.max(-1, Math.min(1, newPower));
+        power = Double.isNaN(newPower) ? 0 : Math.max(-1, Math.min(1, newPower));
         if (Math.abs(power - before) > 0.1) steadySince = time;
         wheel.sent(time, power * battery);
         for (int i = 0; i < motors.length; i++) {

@@ -3,7 +3,6 @@ package io.github.rejatkrishnan.lodestar.ftc;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import io.github.rejatkrishnan.lodestar.Drive;
 import io.github.rejatkrishnan.lodestar.command.Button;
-import io.github.rejatkrishnan.lodestar.command.Command;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -35,20 +34,7 @@ public abstract class LodestarTeleOp extends LodestarOpMode {
      * <p>Up on the stick is away from the red driver, unless you change it with {@code driverFacing}.
      */
     protected final Drive.StickDrive driveWith(Gamepad gamepad) {
-        Drive drive = robot().drive;
-        Drive.StickDrive sticks = drive.sticks(
-                () -> -gamepad.left_stick_y, () -> -gamepad.left_stick_x, () -> -gamepad.right_stick_x).driverFacing(90);
-        robot().scheduler().whenIdle(drive, sticks);
-        when(() -> Math.abs(gamepad.left_stick_x) > 0.25 || Math.abs(gamepad.left_stick_y) > 0.25
-                || Math.abs(gamepad.right_stick_x) > 0.25)
-                .onPress(() -> {
-                    Command busy = robot().scheduler().using(drive);
-                    if (busy != null && !(busy instanceof Drive.StickDrive)) robot().scheduler().cancel(busy);
-                });
-        // The driver feels it when the odometry fails. The Driver Station says what to do.
-        when(() -> robot().odometryProblem() != null).onPress(() -> gamepad.rumbleBlips(3));
-        when(drive::hasRefused).onPress(() -> gamepad.rumbleBlips(1));
-        return sticks;
+        return robot().driveWith(gamepad);
     }
 
     /** Watches a button or any other condition. */
@@ -60,11 +46,13 @@ public abstract class LodestarTeleOp extends LodestarOpMode {
     public final void prepare() {
         robot().resume(180); // from where autonomous ended
         robot().scheduler().pauseButtons(true);
+        robot().scheduler().holdBack(robot().drive);
         bindings();
     }
 
     @Override
     public final void begin() {
         robot().scheduler().pauseButtons(false);
+        robot().scheduler().holdBack(null);
     }
 }

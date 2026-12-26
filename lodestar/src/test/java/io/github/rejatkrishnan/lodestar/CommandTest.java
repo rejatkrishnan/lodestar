@@ -13,6 +13,7 @@ import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 import org.junit.Test;
 
 public class CommandTest {
@@ -193,5 +194,82 @@ public class CommandTest {
         isTold(say("x").named("each").repeatedly().timeout(0.015), "x", "x", "x", "each STOPPED");
         isTold(never("ball").timeout(0.015).repeatedly().named("cycles").timeout(0.045), "ball OUT_OF_TIME", "ball OUT_OF_TIME",
                 "ball STOPPED", "cycles* DONE");
+    }
+
+    /** Commands of all kinds inside of each other. */
+    private Command any(Random random, int deep) {
+        if (deep == 0) {
+            int kind = random.nextInt(5);
+            double seconds = 0.01 * random.nextInt(8);
+            return kind == 0 ? say("a") : kind == 1 ? Commands.waitSeconds(seconds) : kind == 2 ? Commands.waitUntil(() -> time > 0.2)
+                    : kind == 3 ? Commands.nothing() : Commands.repeat(() -> {});
+        }
+        Command one = any(random, deep - 1), other = any(random, deep - 1);
+        boolean yes = random.nextBoolean();
+        switch (random.nextInt(11)) {
+            case 0: return Commands.either(() -> yes, one, other);
+            case 1: return one.onlyIf(() -> yes);
+            case 2: return Commands.defer(() -> one);
+            case 3: return one.then(other);
+            case 4: return Commands.together(one, other);
+            case 5: return Commands.race(one, other);
+            case 6: return one.with(other);
+            case 7: return one.until(() -> time > 0.1);
+            case 8: return one.timeout(0.05);
+            case 9: return one.after(0.02);
+            default: return one.repeatedly();
+        }
+    }
+
+    private void askAbout(Command command, String when) {
+        try {
+            scheduler.isRunning(command);
+            scheduler.using("drive");
+            scheduler.hasMore();
+            scheduler.neverEnds();
+            command.isRunning();
+            command.toString();
+        } catch (RuntimeException e) {
+            throw new AssertionError(when, e);
+        }
+    }
+
+    /**
+     * Programs ask whether the drive is busy in init_loop(), too, although the command that is to drive has not begun by then. They wait for
+     * that, so whatever gets done at some time has to say so from the beginning.
+     */
+    @Test
+    public void answersAtAnyTime() {
+        Random random = new Random(5);
+        int endless = 0;
+        for (int day = 0; day < 3000; day++) {
+            Command command = any(random, 1 + random.nextInt(3)).needs("drive");
+            time = 0;
+            askAbout(command, "made on day " + day);
+            scheduler.holdBack("drive");
+            scheduler.start(command);
+            askAbout(command, "waits on day " + day);
+            boolean busy = scheduler.isBusy("drive");
+            loops(1);
+            assertEquals("still waits on day " + day, busy, scheduler.isBusy("drive"));
+            scheduler.holdBack(null);
+            boolean cancels = random.nextInt(5) == 0;
+            for (int i = 0; i < 70 && scheduler.isRunning(command); i++) {
+                busy &= scheduler.isBusy("drive");
+                loops(1);
+                askAbout(command, "runs on day " + day);
+                if (cancels && random.nextInt(20) == 0) scheduler.cancel(command);
+            }
+            if (scheduler.isRunning(command)) { // by now everything is over that gets done by itself
+                endless++;
+                assertFalse("day " + day + ": " + command, scheduler.isBusy("drive"));
+            } else if (!cancels) {
+                assertTrue("on day " + day + ", nobody would have waited until it was done", busy);
+            }
+            scheduler.cancelAll();
+            askAbout(command, "was stopped on day " + day);
+            assertFalse(scheduler.isBusy("drive"));
+        }
+        assertTrue(endless + " of them go on forever", endless > 300 && endless < 1500);
     }
 }

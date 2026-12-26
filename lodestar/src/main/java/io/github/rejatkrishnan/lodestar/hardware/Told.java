@@ -30,13 +30,15 @@ class Told {
 
     /** From now on it should get this power, or go to this position. */
     final void tell(double value) {
-        double last = wanted;
-        wanted = value;
-        boolean stops = value == 0 && sent != 0, full = Math.abs(value) == 1 && sent != value;
-        if (value == sent || !stops && !full && Math.abs(value - sent) < smallestChange) return;
-        // It hears that as soon as the hub answers again. Only a zero goes out anyway, because the program may end before that.
-        if (hub.isSilent() && (value != 0 || last == 0)) return;
-        send(value);
+        synchronized (hub) {
+            double last = wanted;
+            wanted = value;
+            boolean stops = value == 0 && sent != 0, full = Math.abs(value) == 1 && sent != value;
+            if (value == sent || !stops && !full && Math.abs(value - sent) < smallestChange) return;
+            // It hears that as soon as the hub answers again. Only a zero goes out anyway, because the program may end before that.
+            if (hub.isSilent() && (value != 0 || last == 0)) return;
+            send(value);
+        }
     }
 
     private void send(double value) {
@@ -53,9 +55,11 @@ class Told {
      * twice, but it takes minus zero for something new.
      */
     final void stayOff() {
-        if (wanted != 0 || sent != 0 || hub.isSilent()) return;
-        minus ^= true;
-        send(minus ? -0.0 : 0.0);
+        synchronized (hub) {
+            if (wanted != 0 || sent != 0 || hub.isSilent()) return;
+            minus ^= true;
+            send(minus ? -0.0 : 0.0);
+        }
     }
 
     /** What it was told may be gone. */

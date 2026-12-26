@@ -497,6 +497,25 @@ second, everything besides waiting for the hubs took 1.4 milliseconds in each lo
 launcher it was 1.8 and 1.3. A Control Hub is several times slower, so it should save several times as much there. Nobody has measured that on
 a robot yet. If you press START early, the practice goes on at the next INIT.
 
+## What if your code takes its time?
+
+A robot at full speed is 2 feet further after half a second. So when nobody steers it for so long, for example because a program sleeps, it
+leaves its path or hits something.
+
+With Lodestar, a second thread watches the first. When the program has not run a loop for 0.02 seconds, this thread runs the robot's loops: it
+reads the sensors, follows the path and moves the mechanisms. The program can sleep anywhere for that, in an OpMode of your own, in a command
+or in a mechanism.
+
+- **The two never work at the same time.** When your code goes on, it first waits for the end of the loop that is running, a few milliseconds
+  at most. Then it reads the sensors again, because everything has moved on.
+- **No command begins or ends meanwhile.** Commands are your code, and that may be in the middle of something. So the robot stays on its path and
+  holds the end of it, but the next step has to wait.
+- **A driver's robot stops after 0.3 seconds,** because the sticks were looked at that long ago.
+- **STOP and errors switch everything off,** even while your code still sleeps.
+
+In the simulator, 240 random autonomous programs slept twice a second, for up to a second each time. Their robots stayed as close to their paths
+as those of programs that never sleep.
+
 ## How does it know what went wrong?
 
 The robot writes down more than 40 numbers on every loop. After the run, the [page of the runs](runs.md) looks for things that a healthy
@@ -550,6 +569,9 @@ is lost if somebody turns the robot off right then. The page saves nothing if th
 | `tuning/AutoTuner.java` | The tuning procedure |
 | `tuning/Recording.java`, `EncoderFit.java`, `OtosFit.java` | How its test runs become numbers, how the encoders of the drive motors count, and how an OTOS sits on the robot |
 | `ftc/HubLevel.java` | How far the robot leans |
+| `command/Scheduler.java`, `Command.java`, `Groups.java` | Commands: what runs, what waits, and what the program asks for once more |
+| `ftc/OwnOpMode.java` | Lodestar in an OpMode that you have written in your own way |
+| `Relay.java`, `ftc/Guard.java` | Goes on while your code takes its time |
 | `mechanism/PositionMotorTuner.java`, `FlywheelTuner.java`, `MotorFit.java` | Mechanism tuning |
 | `mechanism/MotorModel.java` | How a motor moves a mechanism |
 | `mechanism/PositionMotor.java`, `MotionPlan.java` | Lifts, arms and turrets, and the plan they follow |

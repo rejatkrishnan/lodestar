@@ -14,12 +14,12 @@ public final class SimServo implements ServoIO, CrServoIO, SimHub.Device {
 
     @Override
     public void setPosition(double position) {
-        signal = position;
+        if (!Double.isNaN(position)) signal = position;
     }
 
     @Override
     public void setPower(double power) {
-        signal = power;
+        signal = Double.isNaN(power) ? 0 : power;
     }
 
     @Override

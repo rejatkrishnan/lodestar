@@ -18,7 +18,7 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 |---|---|
 | WAIT. Hands off the robot, so that its gyro can calibrate | Let go of the robot. After about a second and a half without a touch it says READY. You can load it and move it before that, as often as you like. |
 | It never says READY | Something shakes the robot, such as a servo that hums, a wobbly table, or people walking on a soft floor. You can press START anyway: an autonomous then calibrates for a third of a second first. |
-| There is no motor called "..." | The name in `Robot.java` is not in the robot configuration. The message lists the names that are. |
+| There is no motor called "...", no servo called "..." | These names in `Robot.java` are not in the robot configuration. The message says which names are there instead. Capital letters and spaces count. If it says that something else has the name, such as "claw" is a Motor, then its type is wrong in Configure Robot. |
 | This robot has not been tuned, or was tuned with other odometry | Run **Lodestar 1: Auto Tune**. Until then only the sticks move the robot. |
 | The Pinpoint cannot see the odometry wheel on its X (or Y) port | Check that cable. |
 | The Pinpoint, or the OTOS, does not answer | Check its cable, and that it is on the right I2C port in the robot configuration. It may be plugged in now: a moment later, the message is gone. If you have to play without it, press START anyway. The robot goes by its [drive wheels](setup.md#odometry-wheels). |
@@ -91,6 +91,26 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | is off by the same amount after every `squareUp()` | Measure the robot again for `size(length, width)`, to the outside of what touches the wall. If its drive wheels are not centered in the frame, [say so](setup.md#if-the-drive-wheels-are-not-centered-in-the-frame). |
 | gives up a turn at a wall | It has no room for its corners. Check `size(length, width)` in `Robot.java`. Then it moves away from the wall as far as they need. |
 
+## Your own code
+
+| It says | Do this |
+|---|---|
+| The command "..." took 1.2 seconds for one step. No other command could begin or end meanwhile | A command has to return right away, because nothing else gets its turn before that. Take `sleep(...)` and loops that wait out of it, and put `waitSeconds(...)` or `waitUntil(...)` into a [sequence](mechanisms.md#commands) instead. |
+| update() of "..." took 1.2 seconds | The same in [a mechanism of your own](mechanisms.md#a-mechanism-of-your-own). |
+| Nobody has looked at the sticks for 1.2 seconds, so the robot has stopped | Something in your driver control waits. Take `sleep(...)` and loops that wait out of it. A command with a `waitSeconds(...)` in it does the same without keeping the driver waiting. |
+| 1.2 seconds passed between two loops | The same in `everyLoop()` or `show()`. If there is no such thing in your code, the Control Hub was busy with something else. Close other pages on its Wi-Fi. |
+| robot.update() has not been called for 3 seconds | It belongs into every `loop()`, or into every loop that you write in a `LinearOpMode`. [How your code should look](own-opmodes.md) |
+| "..." is started again in every loop, so it never gets any further | Start a sequence only once, for example with `gamepad1.aWasPressed()`, or when your state machine goes on to its next state. [Everything else you may ask for in every loop.](own-opmodes.md#driver-control) |
+| Call robot.init(this) before robot.update() | `robot.init(this)` belongs into `init()`, or at the beginning of `runOpMode()`. In a `LodestarAuto` or a `LodestarTeleOp`, leave out both. They do that by themselves. |
+| Call robot.init(this) at the beginning of init() or runOpMode() | It stands next to your fields, or in the constructor. FIRST's app hands over the hardware only after that. |
+| This Robot has been in use before | Two OpModes share one `Robot`, for example because it is `static`. Write `private final Robot robot = new Robot();` into each of them. |
+| robot.waitForStart(), runAndWait(...) or waitSeconds(...) is only for a LinearOpMode | `init()` and `loop()` have to return right away. [What to write there instead](own-opmodes.md#an-autonomous-with-a-state-machine) |
+| A command has called robot.update(), and that was running the command | `robot.update()`, `robot.runAndWait(...)` and `robot.waitSeconds(...)` belong into the OpMode, never into a command. |
+| lift's goal is not a number (NaN), so Lodestar ignores it | Java says `NaN` for zero divided by zero, for the square root of a number below zero, and for `Math.asin(...)` or `Math.acos(...)` of a number above 1. The lift stays where you sent it last. The message can also name a launcher's speed, a stick, or the place to drive to. Show the numbers that this one is worked out from with `telemetry.addData(...)`, and see which one is wrong. |
+| The place in setPose(...) is not a number, or setPose(...) got null | The same, at the start. As long as nobody has said where the robot is, it drives nowhere by itself. Only the sticks move it. |
+| lineTo(...) got something that is not a number, or a place that is on no field | The same in a path. The program ends there, because a path is made before it is driven. **Logcat** in Android Studio names the file and the line. |
+| User code threw an uncaught exception: NullPointerException | Your code uses something that is not there yet, for example `robot.drive` before `robot.init(...)`, or a motor of your own that nobody has got from `hardwareMap`. **Logcat** in Android Studio names the file and the line. |
+
 ## Mechanisms
 
 | You see | Do this |
@@ -128,7 +148,9 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 
 | You see | Do this |
 |---|---|
-| It starts, but an OpMode is not in the list | The terminal says which files were left out, and why. A mistake in `Robot.java` takes every OpMode with it. Only OpModes that extend `LodestarAuto` or `LodestarTeleOp` are listed. |
+| It starts, but an OpMode is not in the list | The terminal says which files were left out, and why. A mistake in `Robot.java` takes every OpMode with it. Only OpModes that use your `Robot.java` are listed. |
+| "The simulator has no ... called ..." | Your code uses something that the simulator can't pretend. [Leave it out there](own-opmodes.md#try-it-in-the-simulator). |
+| "... has not called robot.init(...) yet" | Your OpMode doesn't get as far as that line. Something before it waits, or the line is missing. |
 | "Check this:" with a file and a line | Your code has a mistake there. Until it is gone and the file is saved, the simulator goes on with the code from before. |
 | "Is the simulator already running in another window?" | Stop the other one first. |
 

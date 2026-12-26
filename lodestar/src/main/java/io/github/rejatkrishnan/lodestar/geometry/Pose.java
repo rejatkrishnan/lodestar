@@ -106,6 +106,7 @@ public final class Pose {
         return new Pose(x, -y, Angles.wrap(-heading));
     }
 
+    /** False if one of its numbers is none, such as after a division by zero. */
     public boolean isFinite() {
         return !(Double.isNaN(x + y + heading) || Double.isInfinite(x + y + heading));
     }

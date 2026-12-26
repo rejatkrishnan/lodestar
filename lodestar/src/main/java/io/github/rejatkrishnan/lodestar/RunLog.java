@@ -185,9 +185,9 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     @Override
     public void began(Command command, boolean group) {
         String lane = lane(command, group), name = command.name();
-        Note before = notes.peekLast();
-        if (before != null && before.row == rows && before.verb.equals("stopped") && before.isAbout(lane, name)) {
-            notes.removeLast(); // the same command took the place of itself, so it goes on
+        Note before = recent(lane, name, "stopped", 0);
+        if (before != null) {
+            notes.removeLastOccurrence(before); // the same command took the place of itself, so it goes on
             room++;
         } else if (hasRoom()) {
             add(new Note(rows, "begin", lane, name));

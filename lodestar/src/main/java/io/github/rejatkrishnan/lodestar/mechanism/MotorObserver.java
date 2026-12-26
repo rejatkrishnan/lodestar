@@ -290,7 +290,7 @@ final class MotorObserver {
             jumpedFrom = measured;
             jumpedAt = time;
         }
-        double fast = jumps > 1 ? (measured - jumpedFrom) / (time - jumpedAt) : 0;
+        double fast = time > jumpedAt ? (measured - jumpedFrom) / (time - jumpedAt) : 0;
         isHere(time, measured);
         unseenSpeed = 0;
         if (jumps < 4 || weight == null || Math.abs(fast) * model.kV < FASTEST) return;

@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.command;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 
@@ -47,6 +48,28 @@ public abstract class Command {
     /** True if nobody wrote when this command is done. */
     boolean endless;
 
+    /** True from the moment in which somebody has started it until it may begin. */
+    boolean waits;
+
+    /** When somebody has asked for it last, and in which loop of the scheduler that was. */
+    double askedAt;
+    long askedIn;
+
+    /** Since when the program has started one like this anew in every loop. */
+    double anewSince;
+
+    /** True after a driver has taken over with the sticks. Then it is over, although somebody may still ask for it in every loop. */
+    boolean over;
+
+    /** What it does, in a form that can be compared, or null if only the code in it knows. */
+    private Object[] what;
+
+    /** Another command that does the same, and that was running already when somebody started this one. It goes on in place of this one. */
+    private Command doer;
+
+    /** The other way round: the command that somebody has started last, if this one does its work. */
+    private Command voice;
+
     /** Called once when the command begins. */
     protected void start() {}
 
@@ -59,9 +82,19 @@ public abstract class Command {
         return false;
     }
 
-    /** True if it would go on forever from here. Then a time limit is not too short for it, but how it is meant to end. */
-    boolean isEndless() {
+    /**
+     * True if it would go on forever from here, as far as anybody can tell.
+     *
+     * @param withoutLimits true if time limits don't count. One for a command that goes on forever is not too short for it, but how it is
+     *     meant to end
+     */
+    boolean isEndless(boolean withoutLimits) {
         return endless;
+    }
+
+    /** True if it only goes on for as long as somebody wants it to, and never gets any further. An intake that spins is like that. */
+    boolean onlyLasts() {
+        return isEndless(true);
     }
 
     /**
@@ -78,6 +111,17 @@ public abstract class Command {
     protected String failure() {
         return null;
     }
+
+    /**
+     * For a command that has got done and says what it is {@link #doing}, while the program goes on asking for the same thing in every loop.
+     * Return false if it has to begin once more, for example because something else has moved the mechanism since then.
+     */
+    protected boolean isStillDone() {
+        return true;
+    }
+
+    /** The program goes on asking for this very thing, which is still going on. */
+    void isAskedForAgain() {}
 
     // ---- Settings ------------------------------------------------------------------------------
 
@@ -100,6 +144,47 @@ public abstract class Command {
     /** The same list without a wrapper, so the scheduler creates no garbage. */
     final List<Object> needList() {
         return needs;
+    }
+
+    /**
+     * Says what sets this command apart from others of the same name, such as {@code doing(power)}. Two commands with the same name, the
+     * same mechanisms and the same numbers here do the same. So if a program starts such a command in every loop, for example for as long as
+     * a button is held, the first one simply goes on. All commands of the drivetrain and of Lodestar's mechanisms say this. Without it, a
+     * new command always begins from the start.
+     */
+    public final Command doing(Object... numbers) {
+        what = numbers.clone();
+        return this;
+    }
+
+    /** Whether somebody has said what it does. */
+    final boolean isComparable() {
+        return what != null;
+    }
+
+    /** Whether both do the same, as far as anybody can tell, see {@link #doing}. */
+    public final boolean doesTheSameAs(Command other) {
+        if (other == this) return true;
+        if (what == null || other.what == null || what.length != other.what.length) return false;
+        if (getClass() != other.getClass() || !name().equals(other.name()) || !needs.equals(other.needs)) return false;
+        for (int i = 0; i < what.length; i++) {
+            Object mine = what[i], its = other.what[i];
+            if (mine instanceof Command && its instanceof Command) {
+                if (!((Command) mine).doesTheSameAs((Command) its)) return false;
+            } else if (!Objects.equals(mine, its)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Takes over the code of another command that does the same. Somebody has made that one later, so its code may know better. */
+    final void takeCodeOf(Command newer) {
+        if (newer == this || what == null) return;
+        for (int i = 0; i < what.length; i++) {
+            if (what[i] instanceof Command) ((Command) what[i]).takeCodeOf((Command) newer.what[i]);
+            else if (what[i] instanceof Newest) ((Newest<?>) what[i]).take((Newest<?>) newer.what[i]);
+        }
     }
 
     /** Gives the command a name for telemetry and for the log. */
@@ -149,17 +234,17 @@ public abstract class Command {
 
     /** Stops the command early when the condition becomes true. */
     public final Command until(BooleanSupplier condition) {
-        return new Groups.Until(this, condition, null);
+        return new Groups.Until(this, condition);
     }
 
     /** Stops the command if it is still going after this many seconds. */
     public final Command timeout(double seconds) {
-        return new Groups.Until(this, null, () -> seconds);
+        return new Groups.Until(this, seconds);
     }
 
     /** The same, for a time that can change, such as a {@code @Live} number. */
     public final Command timeout(DoubleSupplier seconds) {
-        return new Groups.Until(this, null, seconds);
+        return new Groups.Until(this, seconds);
     }
 
     /** Runs the command only if the condition is true when its turn comes. */
@@ -186,24 +271,38 @@ public abstract class Command {
         }
         scheduler = owner;
         startTime = owner.time();
+        doer = voice = null;
+        over = false;
         running = true;
         late = false;
         if (!nameless && !quiet) owner.tellBegan(this, group);
+        boolean ours = owner.beginsCode(this);
         start();
+        owner.endsCode(ours);
+    }
+
+    /** True between start and end. */
+    final boolean hasBegun() {
+        return running;
     }
 
     /** Runs one loop. Returns true when finished. */
     final boolean step() {
+        boolean ours = scheduler.beginsCode(this);
         run();
-        return isDone();
+        boolean done = isDone();
+        scheduler.endsCode(ours);
+        return done;
     }
 
     final void finish(boolean interrupted) {
         if (!running) return;
-        running = false;
-        Scheduler.Ending how = late && !isEndless() ? Scheduler.Ending.OUT_OF_TIME
+        Scheduler.Ending how = late && !isEndless(true) ? Scheduler.Ending.OUT_OF_TIME
                 : late || !interrupted ? Scheduler.Ending.DONE : Scheduler.Ending.STOPPED;
+        running = false;
+        boolean ours = scheduler.beginsCode(this);
         end(interrupted);
+        scheduler.endsCode(ours);
         if (!nameless && !quiet) scheduler.tellEnded(this, group, how);
     }
 
@@ -213,9 +312,29 @@ public abstract class Command {
         child.finish(true);
     }
 
-    /** True between start and end. */
+    /** From now on this one, which is running, does the work of the other one. Whoever has started an earlier one has lost it. */
+    final void goesOnFor(Command other) {
+        takeCodeOf(other);
+        voice = other == this ? null : other;
+        other.doer = other == this ? null : this;
+        isAskedForAgain();
+    }
+
+    /** The command that does the work of this one, mostly itself. Null if this one works for somebody else now. */
+    final Command doer() {
+        if (doer != null && doer.voice == this) return doer;
+        return voice == null ? this : null;
+    }
+
+    /** The command that somebody has started to get this done, mostly this one itself. */
+    final Command voice() {
+        return voice == null ? this : voice;
+    }
+
+    /** True from the moment in which it is started, for example with {@code robot.run(command)}, until it ends. */
     public final boolean isRunning() {
-        return running;
+        Command it = doer();
+        return waits || it != null && it.running;
     }
 
     /** Seconds since the command started. */
@@ -238,6 +357,11 @@ public abstract class Command {
     /** Runs one loop of a command started with {@link #startChild}. Returns true when it is finished. */
     protected static boolean stepChild(Command child) {
         return child.step();
+    }
+
+    /** True if one of the commands inside of this has to begin yet. That can't happen while your program does something else. */
+    protected boolean hasMore() {
+        return false;
     }
 
     /** Ends a command started with {@link #startChild}. Always call this once for each one started. */

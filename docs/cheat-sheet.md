@@ -132,7 +132,7 @@ robot.drive.distanceTo(new Vec2(0, 0))
 ## [Mechanisms](mechanisms.md)
 
 ```java
-robot.intake.in()                         // out(), spin(0.5)
+robot.intake.in()                         // out(), spin(0.5), off()
 robot.launcher.spinUp(2600)               // finishes at that speed. spin(2600) goes on, off() ends it
 robot.launcher.trackDistance(() -> robot.drive.distanceTo(new Vec2(0, 0)))
 robot.launcher.ready()
@@ -157,7 +157,24 @@ run(() -> count++)                        // any code that returns right away
 a.timeout(2)                              // until(condition), onlyIf(condition), after(0.3), repeatedly()
 ```
 
-Never use `sleep` or a `while` loop in a command or a button. The robot cannot steer meanwhile.
+Never use `sleep` or a `while` loop in a command or a button. No other command can begin or end meanwhile.
+
+## [In an OpMode of your own](own-opmodes.md)
+
+Without `LodestarAuto` and `LodestarTeleOp`, for example because you have a state machine already:
+
+```java
+robot.init(this, start);                  // in init(). For driver control robot.init(this), then robot.driveWith(gamepad1)
+robot.update();                           // once in every init_loop() and loop()
+robot.run(robot.drive.follow(path));      // starts a command
+robot.drive.isBusy()                      // still driving?
+telemetry.addLine(robot.status());        // WAIT or READY before START, then where the robot is
+
+robot.waitForStart();                     // in a LinearOpMode, instead of waitForStart()
+robot.runAndWait(robot.drive.follow(path));   // your next line runs when the robot is there
+robot.waitSeconds(0.8);                   // instead of sleep(800)
+while (robot.update()) { }                // instead of while (opModeIsActive())
+```
 
 ## [Numbers you may want to change](tuning.md#if-you-want-to-change-how-it-drives)
 

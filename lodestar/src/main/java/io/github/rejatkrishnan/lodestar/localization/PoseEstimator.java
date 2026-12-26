@@ -499,7 +499,7 @@ public final class PoseEstimator {
     /** Uses a tag sighting. Returns true if it was believed. */
     public boolean see(TagSighting t) {
         double seen = Math.sqrt(t.ahead * t.ahead + t.left * t.left + t.up * t.up);
-        if (!(t.ahead > 0 && seen < ACROSS_THE_FIELD)) return false; // nor if they are not numbers
+        if (!(t.ahead > 0 && seen < ACROSS_THE_FIELD && t.focalPixels > 0)) return false; // nor if they are not numbers
         Camera camera = camera(t.mount, t.time);
         CameraMount mount = camera.mount;
         int cam = camera.at;

@@ -61,6 +61,9 @@ public final class PathBuilder {
     /** A turn of more than this right next to a stop is no longer driven. The robot does it while it stands there. */
     private static final double TIGHT = Math.toRadians(60);
 
+    /** A path that goes this far, in inches, would need more memory than a robot has. */
+    private static final double FAR = 1e4;
+
     private final Pose start;
     private final List<Piece> pieces = new ArrayList<>();
     private final List<Event> events = new ArrayList<>();
@@ -74,19 +77,37 @@ public final class PathBuilder {
     private boolean empty;
 
     PathBuilder(Pose start) {
+        checkPlace("from(...)", start.x, start.y);
+        check("from(...)", start.heading);
         this.start = start;
         this.cursor = start.position();
+    }
+
+    /** Whoever makes a path that goes nowhere should hear about it right away, and not when the robot is to drive it. */
+    private static void check(String method, double number) {
+        if (Math.abs(number) < Double.MAX_VALUE) return;
+        throw new IllegalArgumentException(
+                method + " got something that is not a number (" + number + "). Look for a division by zero in your code.");
+    }
+
+    private static void checkPlace(String method, double x, double y) {
+        check(method, x);
+        check(method, y);
+        if (Math.abs(x) < FAR && Math.abs(y) < FAR) return;
+        throw new IllegalArgumentException(method + " got a place that is on no field: x " + x + ", y " + y + ". They are in inches.");
     }
 
     // ---- Where to drive ------------------------------------------------------------------------
 
     /** Drives in a straight line to (x, y). */
     public PathBuilder lineTo(double x, double y) {
+        checkPlace("lineTo(...)", x, y);
         return add(new Curve.Line(cursor, new Vec2(x, y)), new Vec2(x, y));
     }
 
     /** Drives in a straight line to (x, y), turning smoothly to arrive at a heading in degrees. */
     public PathBuilder lineTo(double x, double y, double headingDegrees) {
+        check("lineTo(...)", headingDegrees);
         return lineTo(x, y).turnTo(headingDegrees);
     }
 
@@ -105,11 +126,14 @@ public final class PathBuilder {
 
     /** Drives along a curve that ends at a pose, bending toward one or more control points. */
     public PathBuilder curveTo(Pose end, Vec2... controls) {
+        check("curveTo(...)", end.heading);
         return curveTo(end.position(), controls).turnTo(end.headingDegrees());
     }
 
     /** Drives along a curve that ends at a point, bending toward one or more control points. */
     public PathBuilder curveTo(Vec2 end, Vec2... controls) {
+        checkPlace("curveTo(...)", end.x, end.y);
+        for (Vec2 each : controls) checkPlace("curveTo(...)", each.x, each.y);
         Vec2[] all = new Vec2[controls.length + 2];
         all[0] = cursor;
         System.arraycopy(controls, 0, all, 1, controls.length);
@@ -120,6 +144,7 @@ public final class PathBuilder {
     /** Drives a smooth curve that passes through every point in order. */
     public PathBuilder through(Vec2... points) {
         if (points.length == 0) throw new IllegalArgumentException("through() needs at least one point");
+        for (Vec2 each : points) checkPlace("through(...)", each.x, each.y);
         Vec2[] p = new Vec2[points.length + 1];
         p[0] = cursor;
         System.arraycopy(points, 0, p, 1, points.length);
@@ -272,6 +297,7 @@ public final class PathBuilder {
 
     /** Turns smoothly along the last piece, so the robot arrives facing this many degrees. */
     public PathBuilder turnTo(double headingDegrees) {
+        check("turnTo(...)", headingDegrees);
         Piece last = last("turnTo");
         last.facing = Facing.TURN;
         last.turnTo = Math.toRadians(headingDegrees);
@@ -290,6 +316,7 @@ public final class PathBuilder {
 
     /** Keeps the front of the robot aimed at a point, on the last piece and every one after it. */
     public PathBuilder facePoint(double x, double y) {
+        checkPlace("facePoint(...)", x, y);
         return face(Facing.POINT, new Vec2(x, y));
     }
 
@@ -342,6 +369,7 @@ public final class PathBuilder {
      * 5. With 0 the robot stops at each corner and hits it exactly.
      */
     public PathBuilder cornerRadius(double inches) {
+        check("cornerRadius(...)", inches);
         cornerRadius = Math.max(0, inches);
         return this;
     }
@@ -359,6 +387,7 @@ public final class PathBuilder {
 
     /** Starts a command part of the way along the last piece: 0 is its start and 1 is its end. */
     public PathBuilder doAt(double fraction, Command command) {
+        check("doAt(...)", fraction);
         Event event = new Event();
         last("doAt");
         event.piece = pieces.size() - 1;
