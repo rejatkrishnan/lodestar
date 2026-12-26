@@ -24,6 +24,11 @@ public interface Logs {
      */
     void save(String kind, String opMode, Table table);
 
+    /** The last so many loops of a run are in its table. The default is enough for a whole match of driver control. */
+    default int rows() {
+        return 16000;
+    }
+
     /** What was kept, the newest first, such as "2026-12-23-10-28-11-RED-far-side-run". */
     List<String> names();
 

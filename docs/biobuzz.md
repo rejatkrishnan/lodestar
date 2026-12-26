@@ -37,7 +37,8 @@ a made-up robot. Watch it in the [simulator](dashboard.md#the-simulator).
 
 ### Before every match
 
-1. Press INIT.
+1. Press INIT, as soon as the robot stands on the field. It uses the time until START to
+   [practice](how-it-works.md#why-is-it-quick-from-the-first-loop).
 2. Load the robot and put it exactly in its starting place. You can take your time.
 3. Let go. After about a second and a half the screen says **READY**: the gyro has calibrated, and the robot takes this place as
    its `startPose()`. If someone touches it again, it says WAIT until everything is quiet.

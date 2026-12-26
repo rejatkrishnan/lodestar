@@ -32,6 +32,11 @@ public final class HubMotor implements MotorIO {
         told.tell(Double.isNaN(power) ? 0 : Math.max(-1, Math.min(1, power)));
     }
 
+    /** If it is off, tells it once more to be off. Without need, this only costs time. */
+    public void stayOff() {
+        told.stayOff();
+    }
+
     @Override
     public void setReversed(boolean reversed) {
         motor.setReversed(reversed);

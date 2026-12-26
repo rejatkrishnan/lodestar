@@ -19,6 +19,7 @@ class Told {
 
     private final double smallestChange;
     private double wanted = Double.NaN, sent = Double.NaN;
+    private boolean minus;
 
     Told(Hub hub, Hub.Output output, double smallestChange) {
         this.hub = hub;
@@ -35,12 +36,26 @@ class Told {
         if (value == sent || !stops && !full && Math.abs(value - sent) < smallestChange) return;
         // It hears that as soon as the hub answers again. Only a zero goes out anyway, because the program may end before that.
         if (hub.isSilent() && (value != 0 || last == 0)) return;
+        send(value);
+    }
+
+    private void send(double value) {
         at = hub.seconds();
         seenOn = false;
         output.tell(value);
         boolean heard = hub.heard(at);
         isOn |= heard;
         sent = heard ? value : Double.NaN; // it may get there even if no answer comes back
+    }
+
+    /**
+     * If it is off, tells it to stay off. That goes the same way as any new power, although nothing comes of it: the FTC SDK sends nothing
+     * twice, but it takes minus zero for something new.
+     */
+    final void stayOff() {
+        if (wanted != 0 || sent != 0 || hub.isSilent()) return;
+        minus ^= true;
+        send(minus ? -0.0 : 0.0);
     }
 
     /** What it was told may be gone. */

@@ -4,9 +4,9 @@
 your browser. It runs on the robot, so there is nothing to install, and a Chromebook is enough. Lodestar works there, too: tuning,
 paths, mechanisms, cameras, the dashboard, and the path maker, which changes your code right on the robot.
 
-> **New in 0.21.0.** Nobody has tried it on a real Control Hub yet. FIRST's own OnBot Java and the Android version of the Control Hub ran on
-> a computer instead, with Lodestar uploaded and a simulated robot. If something is different on your robot,
-> [tell us](https://github.com/rejatkrishnan/lodestar/issues).
+> **New in 0.21.0.** Nobody has tried it on a real Control Hub yet. Instead, FIRST's own Robot Controller app ran on a computer, in Google's
+> emulator with the Android version of a Control Hub. Everything on this page worked there, with a simulated robot. If something is
+> different on your robot, [tell us](https://github.com/rejatkrishnan/lodestar/issues).
 
 ## Set it up
 
@@ -17,8 +17,10 @@ You need a Control Hub, or a robot phone with Android 7 or newer. Its Robot Cont
    Then connect to the robot's Wi-Fi.
 2. **Open OnBot Java.** Go to <http://192.168.43.1:8080>, and click **OnBotJava** at the top.
 3. **Upload the library.** Click **Upload** and choose the file `lodestar-….jar`. The robot has to translate it, which can take a few
-   minutes. Wait until the **Close** button appears. The folder `ExternalLibraries` on the left now has the file in it.
-4. **Upload your files.** Click **Upload** again, open the folder `team files`, and choose all five files in it.
+   minutes. Wait until the **Close** button appears. The folder `ExternalLibraries` on the left now has it, with a slightly different name:
+   `lodestar_….jar`.
+4. **Upload your files.** Click **Upload** again, open the folder `team files`, and choose all five files in it. They appear on the left
+   without another word.
 5. **Describe your robot** in `Robot.java`. The names in quotes are the ones in your robot configuration.
    [What each line means](setup.md#describe-your-robot)
 6. **Build Everything.** That is the button with the wrench. It says **Build SUCCESSFUL!** at the end.
@@ -51,7 +53,7 @@ The other two pages are there as well: the [dashboard](dashboard.md) at <http://
 
 ## Update to a newer version
 
-1. In OnBot Java, click the old `lodestar-….jar` in the folder `ExternalLibraries`, then click **Delete**.
+1. In OnBot Java, click the old `lodestar_….jar` in the folder `ExternalLibraries`, then click **Delete**.
 2. Upload the `.jar` from the [newest download](https://github.com/rejatkrishnan/lodestar/raw/main/onbotjava/lodestar-onbotjava.zip).
    **Leave out the `team files`**, or they replace yours.
 3. Click **Build Everything**.

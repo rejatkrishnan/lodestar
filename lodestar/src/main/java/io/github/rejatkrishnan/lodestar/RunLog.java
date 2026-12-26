@@ -32,8 +32,8 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     private static final String CAMERAS = ",tagsInView,tagsUsed,sureToInches";
     private static final String TRUTH = ",realX,realY,realHeading";
 
-    /** Enough for a whole match of driver control, and so many events at most. */
-    private static final int ROWS = 16000, NOTES = 4000;
+    /** So many events at most. */
+    private static final int NOTES = 4000;
 
     /** Before START nothing moves, so a row now and then is enough. In seconds. */
     private static final double WHILE_WAITING = 0.05;
@@ -52,6 +52,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     private final int columns;
     private final boolean cameras, simulated;
     private final float[] data;
+    private final int most; // rows that there is room for
     private int rows;
     private double began = Double.NaN, last = Double.NaN;
 
@@ -112,7 +113,8 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         // What happened comes last. The columns after that are empty: their titles say what wrote this.
         header = names.append(",event,Lodestar ").append(Lodestar.VERSION).append(',').append(simple(opMode).replace(',', ' '))
                 .append(String.format(Locale.US, ",%.2f x %.2f in", robot.length(), robot.width())).append(sorts).append('\n').toString();
-        data = new float[columns * ROWS];
+        most = hardware.logs().rows();
+        data = new float[columns * most];
     }
 
     /** True for what a motor moves to a goal: a wheel at a speed, or an arm to an angle. */
@@ -275,7 +277,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         Pose p = drive.pose(), to = f.target();
         Twist v = drive.odometry().velocity();
         double[] power = drive.lastPowers();
-        int i = rows++ % ROWS * columns;
+        int i = rows++ % most * columns;
         data[i++] = (float) (seconds - began);
         data[i++] = (float) p.x;
         data[i++] = (float) p.y;
@@ -333,7 +335,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
 
     @Override
     public void writeTo(Appendable out) throws IOException {
-        int first = Math.max(0, rows - ROWS);
+        int first = Math.max(0, rows - most);
         List<Note> begun = new ArrayList<>(); // before the first row that is still there
         ArrayDeque<Note> left = new ArrayDeque<>(notes);
         while (!left.isEmpty() && left.peekFirst().row < first) follow(begun, left.removeFirst());
@@ -341,7 +343,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         StringBuilder line = new StringBuilder(8 * columns + 200), events = new StringBuilder();
         for (int r = first; r < rows; r++) {
             line.setLength(0);
-            int i = r % ROWS * columns;
+            int i = r % most * columns;
             for (int c = 0; c < columns; c++) {
                 Csv.number(line, data[i + c]);
                 line.append(',');

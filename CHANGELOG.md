@@ -3,6 +3,20 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead. With OnBot Java, [upload the new file](docs/onbot-java.md#update-to-a-newer-version).
 
+## 0.22.0, December 26, 2026
+
+- **Quick from the first loop.** A robot is switched on right before its match, and Android is slow at first with code that it has never run.
+  So the first seconds of an autonomous had the slowest loops of all. Now the robot practices between INIT and START: a simulated robot
+  drives 200 very short programs in the background, and the real one tells its drive motors over and over to stay off. In the first half
+  second after START, Lodestar's and FIRST's own work took 0.9 milliseconds in each loop instead of 1.4, and with a lift and a launcher 1.3
+  instead of 1.8. That was on a computer with the Android version of a Control Hub. The Control Hub itself is several times slower, so it
+  should save several times as much there. You don't have to do anything for it.
+  [How it works](docs/how-it-works.md#why-is-it-quick-from-the-first-loop)
+- **The [page after a run](docs/runs.md)** no longer says "No runs yet" while it is still reading one.
+- **The [guide for OnBot Java](docs/onbot-java.md)** has now been tried from start to end in FIRST's own Robot Controller app, in an emulator
+  with the Android version of a Control Hub. The library has a slightly different name after the upload, and the guide now says so.
+- The robot drives as before. You don't have to tune again.
+
 ## 0.21.0, December 26, 2026
 
 - **Lodestar works with OnBot Java.** Teams that write their code in the browser, without Android Studio, upload one file and have everything:

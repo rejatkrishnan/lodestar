@@ -110,6 +110,7 @@ public abstract class LodestarRobot {
     private final Map<Hub, String> saidOfHubs = new HashMap<>(); // the last thing that they heard about each of them
     private final Map<Mechanism, String> saidOfMechanisms = new HashMap<>();
     private Odometry itself; // the odometry, without anything that stands in for it
+    boolean practices; // it only warms up for the real robot, which must not hear about it, see WarmUp
     private double odometryWorkedAt;
     private boolean started, waiting, ready, beingPlaced;
 
@@ -339,7 +340,7 @@ public abstract class LodestarRobot {
         SpareGyro spare = new SpareGyro(from.gyro());
         standIn = new StandIn(heading, from.driveTicks(motorNames), spare, placed.pods, model.pivotForward, model.pivotLeft, clock);
         drive = new Drive(from.drivetrain(motorNames, placed.motorReversed),
-                standIn, checksCables ? odometryWheels : -1, spare, cameras, map, placed, tuning, clock);
+                standIn, checksCables ? odometryWheels : -1, spare, cameras, map, placed, tuning, clock, !practices);
         standIn.compareWith(drive.follower().freeRobot());
         hubs = from.hubs();
         if (measured) {
@@ -393,6 +394,11 @@ public abstract class LodestarRobot {
             @Override
             public void readVoltageOften(boolean often) {
                 from.readVoltageOften(often);
+            }
+
+            @Override
+            public boolean remembers() {
+                return !practices;
             }
 
             @Override
@@ -659,6 +665,7 @@ public abstract class LodestarRobot {
         waiting = beingPlaced = false;
         if (log != null) {
             log.note("START", "");
+            if (WarmUp.share() > 0) log.note("warmed up to " + Math.round(100 * WarmUp.share()) + "%", "");
         }
         readyCheck.started(exact);
     }

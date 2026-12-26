@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import io.github.rejatkrishnan.lodestar.Lodestar;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.WarmUp;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
@@ -199,11 +200,14 @@ public abstract class LodestarOpMode extends LinearOpMode {
             telemetry.update();
             r.showLive(this);
             Dashboard.showOpMode(title());
-            r.connect(new FtcHardware(hardwareMap));
+            FtcHardware hubs = new FtcHardware(hardwareMap);
+            r.connect(hubs);
             telemetry.setMsTransmissionInterval(100);
             prepare();
+            WarmUp.begin();
             while (opModeInInit()) {
                 boolean go = tickBeforeStart();
+                hubs.practise();
                 if (telemetryDue()) {
                     telemetry.addLine(r.notReady() != null ? r.notReady() : go ? "READY. Press START."
                             : "WAIT. Hands off the robot, so that its gyro can calibrate.");
@@ -213,6 +217,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
                     telemetry.update();
                 }
             }
+            WarmUp.end();
             if (isStopRequested()) return;
             startPressed();
             while (opModeIsActive()) {
@@ -225,6 +230,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
                 }
             }
         } finally {
+            WarmUp.end();
             r.close();
         }
     }

@@ -16,6 +16,7 @@ import com.qualcomm.robotcore.hardware.ServoControllerEx;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.RobotLog;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.WarmUp;
 import io.github.rejatkrishnan.lodestar.control.BatteryModel;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
@@ -28,7 +29,6 @@ import io.github.rejatkrishnan.lodestar.hardware.HubMotor;
 import io.github.rejatkrishnan.lodestar.hardware.HubServo;
 import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
-import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.OtosIO;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
@@ -83,12 +83,20 @@ public final class FtcHardware implements RobotHardware {
     /** What read the OTOS in the last OpMode, or null. The sensor counts on, too. */
     private static OtosOdometry lastOtos;
 
+    /**
+     * After so many loops of practice, nothing gets any quicker. Android translates whatever has run 10,000 times, and each loop has four
+     * motors. And how many there were since the app has started.
+     */
+    private static final int ENOUGH = 3000;
+    private static int practised;
+
     private final HardwareMap map;
     private final List<FtcHub> hubs = new ArrayList<>();
     private final VoltageSensor battery;
     private IMU imu;
     private double volts = 12, readAt = -1;
     private double voltageInterval = BatteryModel.EVERY;
+    private HubMotor[] wheels; // or null if nobody has asked for them
 
     public FtcHardware(HardwareMap map) {
         this.map = map;
@@ -105,6 +113,18 @@ public final class FtcHardware implements RobotHardware {
     @Override
     public void beginLoop() {
         for (int i = 0; i < hubs.size(); i++) hubs.get(i).beginLoop();
+    }
+
+    /**
+     * Tells the drive motors to stay off, over and over. Call this in each loop before START.
+     *
+     * <p>Android runs new code slowly until it has run thousands of times, see {@link WarmUp}. That is also true for the FTC SDK. Its part
+     * in reading the hubs gets quick by itself between INIT and START, but without this nothing would tell the motors anything then.
+     */
+    void practise() {
+        if (wheels == null || practised >= ENOUGH) return;
+        practised++;
+        for (HubMotor each : wheels) each.stayOff();
     }
 
     @Override
@@ -137,7 +157,7 @@ public final class FtcHardware implements RobotHardware {
     // ---- Motors and servos -----------------------------------------------------------------------------
 
     @Override
-    public MotorIO motor(String name) {
+    public HubMotor motor(String name) {
         DcMotorEx motor = find(DcMotorEx.class, "motor", name);
         return new HubMotor(hubOf(motor.getController()), motor.getPortNumber(), new FtcMotor(motor));
     }
@@ -191,12 +211,13 @@ public final class FtcHardware implements RobotHardware {
 
     @Override
     public Drivetrain drivetrain(String[] names, boolean[] reversed) {
-        MotorIO[] motors = new MotorIO[4];
+        HubMotor[] motors = new HubMotor[4];
         for (int i = 0; i < 4; i++) {
             motors[i] = motor(names[i]);
             motors[i].setReversed(reversed[i]);
             motors[i].setBrake(true);
         }
+        wheels = motors;
         return new Drivetrain() {
             @Override
             public void setPowers(double frontLeft, double frontRight, double backLeft, double backRight) {

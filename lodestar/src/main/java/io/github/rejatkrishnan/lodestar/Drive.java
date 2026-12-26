@@ -58,6 +58,7 @@ public final class Drive {
     private final DriveModel model;
     private final boolean[] currentUnknown;
     private final Tuning tuning;
+    private final boolean remembers; // the next program may know what this one has learned
     private final PathFollower follower;
     private PoseEstimator estimator;
     private final List<TagSighting> sightings = new ArrayList<>();
@@ -143,9 +144,10 @@ public final class Drive {
     /**
      * @param spare a second gyro for when the odometry fails
      * @param odometryWheels how many there are, 0 for a sensor that looks at the floor, or -1 if nobody knows what the odometry goes by
+     * @param remembers true if the next program may know what this one has learned
      */
     Drive(Drivetrain wheels, Odometry odometry, int odometryWheels, SpareGyro spare, List<TagCamera> cameras, TagMap map,
-            RobotCalibration calibration, Tuning tuning, Clock clock) {
+            RobotCalibration calibration, Tuning tuning, Clock clock, boolean remembers) {
         this.wheels = wheels;
         this.odometry = odometry;
         this.spare = spare;
@@ -155,10 +157,11 @@ public final class Drive {
         currentUnknown = calibration.currentUnknown;
         this.tuning = tuning;
         this.clock = clock;
+        this.remembers = remembers;
         this.follower = new PathFollower(model, tuning);
         this.byStick = new WheelSolver(model);
         cables = new WiringCheck(model, tuning, calibration.motorReversed, Math.max(0, odometryWheels), calibration.pods, spare.gyro());
-        remember(calibration);
+        if (remembers) remember(calibration);
         if (odometryWheels < 0 || !calibration.tuned) cables.switchOff();
         volts = voltsNow = wheels.voltage();
         odometry.update();
@@ -780,6 +783,7 @@ public final class Drive {
         }
         volts = wheels.voltage();
         voltsNow = follower.voltage(clock.seconds(), volts);
+        if (!remembers) return;
         // An OpMode in which nobody says anything about it has nothing to pass on.
         remembered = told || assumed || !estimator.isGuess() ? estimator : null;
         rememberedAt = Clock.SYSTEM.seconds();

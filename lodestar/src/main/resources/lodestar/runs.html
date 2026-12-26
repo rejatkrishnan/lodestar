@@ -142,7 +142,7 @@ body.over::after { content: "Drop the file of a run here"; position: fixed; inse
   <span class="grow"></span>
   <button id="theme" title="Light or dark">Theme</button>
 </header>
-<div id="none"><section>
+<div id="none" hidden><section>
   <h2>No runs yet</h2>
   <p id="how"></p>
   <p class="note">You can also drop the file of a run on this page. They are on the robot in <code>/sdcard/FIRST/lodestar/logs</code>.</p>
@@ -217,19 +217,26 @@ async function ask(what, name, log) {
   if (!answer.ok) throw new Error(text);
   return text;
 }
+let reading = 0;
 /** Says that it is busy if something takes long, such as a long run on a robot. */
 async function patiently(work) {
   const busy = setTimeout(() => { say('Reading the run\u2026'); clearTimeout(sayTimer); }, 400);
-  try { return await work; } finally { clearTimeout(busy); if ($('say').textContent.startsWith('Reading')) $('say').classList.remove('show'); }
+  reading++;
+  try { return await work; } finally { clearTimeout(busy); if (!--reading && $('say').textContent.startsWith('Reading')) $('say').classList.remove('show'); }
 }
 let names = [], opening = '';
+/** Says what to do when there is no run to show. While one is being read, there is nothing to do. */
+function idle() {
+  $('none').hidden = !!(run || opening);
+  $('none').querySelector('h2').textContent = names.length ? 'No run is open' : 'No runs yet';
+}
 /** Looks for new runs. A run that has just ended opens by itself, unless somebody looks at an older one. */
 async function refresh() {
   let list;
-  try { list = JSON.parse(await ask('list')); } catch (e) { return; }
+  try { list = JSON.parse(await ask('list')); } catch (e) { idle(); return; }
   const newest = list[0], before = names[0], first = !names.length;
   if (list.join() !== names.join()) { names = list; choices(); }
-  if (!newest || newest === before || opening) return;
+  if (!newest || newest === before || opening) { idle(); return; }
   const wanted = first && names.find(n => '#' + n === decodeURIComponent(location.hash));
   if (wanted) open(wanted);
   else if (!run || run.name === before) { open(newest); if (!first) say('This is the run that just ended.'); }
@@ -237,11 +244,13 @@ async function refresh() {
 }
 async function open(name) {
   opening = name;
+  idle();
   try {
     const [look, log] = await patiently(Promise.all([ask('look', name), ask('read', name)]));
     if (opening === name) show(name, log, JSON.parse(look));
   } catch (e) { say(e.message); choices(); }
-  opening = '';
+  if (opening === name) opening = ''; // else somebody has chosen another one meanwhile
+  idle();
 }
 async function openFile(file) {
   try {

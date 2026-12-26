@@ -462,6 +462,25 @@ the slower the lift comes close to its ends. Once it rests at the lower one, it 
 In 240 random programs with a power cut of up to 5 seconds, half of the tuned lifts knew their place to within 0.2% of their range, and
 nine of ten to within 1.1%. For arms it was 0.9% and 2.7%.
 
+## Why is it quick from the first loop?
+
+Android translates code for the robot's processor only after it has run thousands of times. Until then, the same code takes two to three
+times as long. And a robot is switched on right before its match, so everything that its autonomous does is new to Android.
+
+That is why Lodestar practices between INIT and START.
+
+- **A simulated robot drives in the background,** with the same code as the real one: 200 programs of about a second each, with paths,
+  turns, a driver's sticks, a lift and a launcher. They are so short because most of the new things happen right after START. This robot has
+  a world of its own, so it never touches a real motor, and nothing that it does is kept. It only gets the time that nothing else needs,
+  and it stops when you press START.
+- **The real robot tells its drive motors to stay off,** on every loop. They are off already, so nothing moves. But the way from your code to
+  a motor leads through a lot of FIRST's code, and that has to get quicker, too.
+
+On a computer with the Android version of a Control Hub, a whole autonomous ran with FIRST's own code and make-believe hubs. In its first half
+second, everything besides waiting for the hubs took 1.4 milliseconds in each loop, and 0.9 with 20 seconds of practice. With a lift and a
+launcher it was 1.8 and 1.3. A Control Hub is several times slower, so it should save several times as much there. Nobody has measured that on
+a robot yet. If you press START early, the practice goes on at the next INIT.
+
 ## How does it know what went wrong?
 
 The robot writes down more than 40 numbers on every loop. After the run, the [page of the runs](runs.md) looks for things that a healthy
@@ -527,4 +546,5 @@ is lost if somebody turns the robot off right then. The page saves nothing if th
 | `dashboard/PathCode.java`, `PathMaker.java` | How the path maker reads your code, and its times and warnings |
 | `hardware/CodeFolder.java`, `ftc/OnBotJava.java` | How it saves your code, and how the robot builds it |
 | `RunLog.java` | What is written down on every loop |
+| `WarmUp.java` | The practice before START |
 | `dashboard/RunReport.java`, `RunCheck.java`, `WheelCheck.java` | What the robot did in a run, and what went wrong |

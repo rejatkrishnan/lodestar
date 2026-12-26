@@ -85,7 +85,9 @@ public class HubTest {
         }
 
         @Override
-        public void forget() {}
+        public void forget() {
+            motor.told = servo.told = null;
+        }
 
         @Override
         public void mark(int port) {
@@ -104,9 +106,14 @@ public class HubTest {
     private final class Thing implements Hub.Motor {
         double does = Double.NaN;
         boolean brakes;
+        Double told; // the last value, because the FTC SDK sends nothing twice
+        int sent;
 
         @Override
         public void tell(double value) {
+            if (Double.valueOf(value).equals(told)) return;
+            told = value;
+            sent++;
             send();
             if (arrives) does = value;
         }
@@ -400,6 +407,52 @@ public class HubTest {
         for (int i = 0; i < 70; i++) turns(wheel);
         assertEquals(0, hub.restarts());
         assertTrue(hub.problem(), hub.problem().contains("did not answer for"));
+    }
+
+    /** Before START, the drive motors hear in each loop that they should stay off, so that Android knows the way there by heart. */
+    @Test
+    public void tellsAMotorToStayOff() {
+        lift.stayOff();
+        assertEquals("nobody has said yet that it should be off", 0, motor.sent);
+        lift.setPower(0);
+        for (int i = 0; i < 6; i++) {
+            lift.stayOff();
+            assertEquals("each one really goes out", i + 2, motor.sent);
+            assertEquals(0.0, Math.abs(motor.does), 0);
+        }
+        lift.setPower(0);
+        assertEquals("only that does", 7, motor.sent);
+        lift.setPower(0.5);
+        lift.stayOff();
+        assertEquals("it is not off", 0.5, motor.does, 0);
+        lift.setPower(0);
+        lift.stayOff();
+        assertEquals(0.0, Math.abs(motor.does), 0);
+    }
+
+    @Test
+    public void noticesMeanwhileThatItHadNoPower() {
+        practise(1);
+        assertEquals(0, hub.restarts());
+        losesPower();
+        practise(0.5);
+        assertTrue(hub.isSilent());
+        connected = true;
+        practise(1);
+        assertFalse(hub.isSilent());
+        assertEquals(1, hub.restarts());
+        assertTrue(motor.brakes);
+        assertEquals(0.0, Math.abs(motor.does), 0);
+        assertEquals(0.2, servo.does, 0);
+        loops(0.1, 0.5, 0.2);
+        assertEquals(0.5, motor.does, 0);
+    }
+
+    private void practise(double seconds) {
+        for (double end = now + seconds; now < end;) {
+            loop(0, 0.2);
+            lift.stayOff();
+        }
     }
 
     private void turns(HubEncoder wheel) {

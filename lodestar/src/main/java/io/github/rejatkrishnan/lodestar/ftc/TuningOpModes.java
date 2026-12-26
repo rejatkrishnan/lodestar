@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpModeManager;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.WarmUp;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
@@ -69,6 +70,16 @@ public final class TuningOpModes {
         return maker.get();
     }
 
+    /** Waits for START, and warms up meanwhile. */
+    private static void waitForStart(LinearOpMode program) {
+        WarmUp.begin();
+        try {
+            program.waitForStart();
+        } finally {
+            WarmUp.end();
+        }
+    }
+
     /** Tells which buttons somebody has just pressed. */
     private static final class Buttons {
         private boolean yes, no, up, down, left, right;
@@ -123,7 +134,7 @@ public final class TuningOpModes {
                         robot.drive.voltage() < 12.3 ? "  (charge it first for the best result)" : "");
                 telemetry.addLine("Press START when everyone is clear.");
                 telemetry.update();
-                waitForStart();
+                TuningOpModes.waitForStart(this);
                 if (isStopRequested()) return;
 
                 AutoTuner tuner = new AutoTuner(robot);
@@ -370,7 +381,7 @@ public final class TuningOpModes {
                 telemetry.addLine("Put the robot on blocks or hold it, so that a moving arm cannot tip it over.");
                 telemetry.addLine("Press START, then choose what to tune.");
                 telemetry.update();
-                waitForStart();
+                TuningOpModes.waitForStart(this);
                 Screen screen = new Screen(robot);
                 int chosen = 0;
                 while (opModeIsActive()) {

@@ -18,6 +18,11 @@ public interface Devices {
     /** Reads the battery on every loop instead of now and then. That takes 2 or 3 ms each time, but tuning gets more exact. */
     default void readVoltageOften(boolean often) {}
 
+    /** True if a mechanism may keep what it has learned for the next program. */
+    default boolean remembers() {
+        return true;
+    }
+
     /** The hubs that everything is plugged into. Simulated robots only know those that can fail. */
     default List<Hub> hubs() {
         return Collections.emptyList();

@@ -315,7 +315,7 @@ public final class PositionMotor extends Mechanism {
             restarts[i] = motors[i].restarts();
         }
         time = from.clock().seconds();
-        before = LAST.get(name());
+        before = from.remembers() ? LAST.get(name()) : null;
         seen = null;
         encoder = new EncoderWatch(motors);
         powerCheck = new PowerCheck(motors, names);
@@ -398,7 +398,8 @@ public final class PositionMotor extends Mechanism {
     private void remember() {
         if (seen == null) {
             if (!holding) return;
-            LAST.put(name(), seen = new Seen());
+            seen = new Seen();
+            if (devices.remembers()) LAST.put(name(), seen);
         }
         seen.position = position;
         seen.ticks = rawTicks();
@@ -467,8 +468,7 @@ public final class PositionMotor extends Mechanism {
         } else if (encoder.isSilent() && tuned) {
             goBlind();
         } else if (encoder.isSilent() || encoder.isBackward()) {
-            silent = true;
-            LAST.remove(name());
+            loseSight();
         }
     }
 
@@ -481,10 +481,15 @@ public final class PositionMotor extends Mechanism {
         return encoder.movesUnseen(motion.leastBetween(since - 0.012, since + 0.012), battery, own, missing, fastest, time);
     }
 
+    /** From now on nobody knows where it is, nor does the next program. */
+    private void loseSight() {
+        silent = true;
+        if (devices.remembers()) LAST.remove(name());
+    }
+
     private void goBlind() {
         if (motion.isAnyonesGuess()) { // it could go anywhere, and nobody would notice
-            silent = true;
-            LAST.remove(name());
+            loseSight();
             return;
         }
         blind = wasBlind = true;
