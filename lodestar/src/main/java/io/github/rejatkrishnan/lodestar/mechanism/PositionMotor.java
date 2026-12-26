@@ -1384,7 +1384,7 @@ public final class PositionMotor extends Mechanism {
         }
     }
 
-    /** Sets up simulated motors that match the numbers written in the code. */
+    /** Sets up simulated motors that suit it. Once it is tuned, they are as fast and have as much to carry as the real ones. */
     public void match(SimMotor[] sim) {
         SimMotor first = sim[0];
         first.mountedBackward = reversed;
@@ -1395,7 +1395,8 @@ public final class PositionMotor extends Mechanism {
         first.highestTicks = (Math.min(max, "lift".equals(shape()) ? 30 : 200) - start) * size;
         first.pull = tuned ? kG / 12 : gravity != 0 ? gravity : "turret".equals(shape()) ? 0 : 0.08;
         first.friction = 0.03;
-        if (gravityTurns) first.turnsLikeAnArm(size, start);
+        if (gravityTurns) first.turnsLikeAnArm(size, start + tilt);
+        if (tuned) motor.match(sim, size);
     }
 
     /** Moves the first of these motors to where the last program has left the mechanism. */

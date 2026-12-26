@@ -307,6 +307,10 @@ public final class MecanumSim implements Drivetrain, Clock {
         return turned[wheelNumber] / (2 * Math.PI);
     }
 
+    double inchesPerTurn() {
+        return 2 * Math.PI * config.wheelRadius / INCH;
+    }
+
     double turnsPerSecond(int wheelNumber) {
         return wheel[wheelNumber] / (2 * Math.PI);
     }

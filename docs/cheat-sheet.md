@@ -194,5 +194,9 @@ They go into the constructor in `Robot.java`. Everything else is measured.
 | [Draw paths](paths.md#draw-it-in-your-browser) | <http://192.168.43.1:8888/paths> | <http://localhost:8888/paths> |
 | [What the robot did, and what went wrong](runs.md) | <http://192.168.43.1:8888/runs> | <http://localhost:8888/runs> |
 
+**Dry run** on the robot's dashboard: [your program drives a simulated robot](dashboard.md#dry-run) there, and the real one stands still.
+
 `./gradlew simulator:run` starts the simulator, and `./gradlew simulator:autos` tries every autonomous once. On Windows, write
-`.\gradlew` instead. At a competition, put `noDashboard();` into `Robot.java`.
+`.\gradlew` instead.
+
+**At a competition**, run **Lodestar 6: Web Pages On or Off** on the Driver Station once. [FIRST's rules want them off](dashboard.md#open-the-dashboard).

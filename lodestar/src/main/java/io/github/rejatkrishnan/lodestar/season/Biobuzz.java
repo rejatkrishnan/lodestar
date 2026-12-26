@@ -85,6 +85,11 @@ public final class Biobuzz implements Game {
         return OPENING_Z;
     }
 
+    @Override
+    public void begin(SimField field) {
+        lean(field, false, false);
+    }
+
     /**
      * Sets which way the HIVEs lean in the simulator. A match starts with neither tipped: red's audience
      * opening is up, and blue's far one.

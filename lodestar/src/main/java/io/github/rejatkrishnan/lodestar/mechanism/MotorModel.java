@@ -1,5 +1,7 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
+import io.github.rejatkrishnan.lodestar.sim.SimMotor;
+
 /**
  * How a motor moves a mechanism. A turning motor makes volts by itself (kV·speed), against the ones it gets. What is left pushes. The
  * gears lose a share of the push, gravity and friction take theirs, and the rest changes the speed (kA·acceleration).
@@ -87,6 +89,20 @@ final class MotorModel {
         position += lasting * seconds + (speed - lasting) * settling * (1 - faded);
         speed = lasting + (speed - lasting) * faded;
         return 0;
+    }
+
+    /**
+     * Makes simulated motors move like this.
+     *
+     * @param all the motors on one shaft, first the one with the encoder
+     * @param size how many ticks one unit has
+     */
+    void match(SimMotor[] all, double size) {
+        all[0].freeSpeed = 12 / kV * size;
+        all[0].timeConstant = Math.max(0.005, kA / kV);
+        all[0].friction = kS / 12;
+        all[0].gearLoss = loss;
+        for (SimMotor each : all) each.delay = delay;
     }
 
     /** The volts for a push that has to come out of the gears this strong while it moves at this speed. */

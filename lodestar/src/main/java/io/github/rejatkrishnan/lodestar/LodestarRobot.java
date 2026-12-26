@@ -20,6 +20,7 @@ import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
+import io.github.rejatkrishnan.lodestar.hardware.Storage;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
 import io.github.rejatkrishnan.lodestar.localization.HeadingCorrection;
@@ -101,7 +102,8 @@ public abstract class LodestarRobot {
     private Game game;
     private double length = 18, width = 18;
     private boolean measured; // somebody has said how large the robot is
-    private boolean dashboardOn = true;
+    private boolean hasPages = true; // the team wants to have the dashboard and the other web pages
+    private boolean hidden; // the dashboard never hears of this robot, and numbers that somebody has saved there are not for it
     private RobotCalibration written;
     private double[] wheelsAt; // forward wheel left, strafe wheel in front, right-hand forward wheel left
     private String wheelsLine; // the line in Robot.java that says so
@@ -326,9 +328,12 @@ public abstract class LodestarRobot {
         return written;
     }
 
-    /** Switches the laptop dashboard off, for example at a competition. */
+    /**
+     * Keeps Lodestar's web pages closed. The rules of a competition want that, but "Lodestar 6: Web Pages On or Off" on the Driver Station does
+     * without any change in the code. Numbers that somebody has saved on the dashboard count with either of them.
+     */
     protected final void noDashboard() {
-        dashboardOn = false;
+        hasPages = false;
     }
 
     /**
@@ -339,9 +344,14 @@ public abstract class LodestarRobot {
         checksCables = false;
     }
 
-    /** Runs without the dashboard, whatever the robot's own class says. For tests and the simulator. */
+    /** Runs without the dashboard and what somebody has saved there, whatever the robot's own class says. For tests and the simulator. */
     public final void hideDashboard() {
-        dashboardOn = false;
+        hidden = true;
+    }
+
+    /** False if the team has switched the web pages off in its code. */
+    public final boolean hasDashboard() {
+        return hasPages && !hidden;
     }
 
     // ---- In an OpMode of your own ---------------------------------------------------------------------
@@ -495,9 +505,7 @@ public abstract class LodestarRobot {
         hardware = from;
         warnings.clear();
         clock = from.clock();
-        calibration = from.loadCalibration();
-        if (calibration == null) calibration = written != null ? written : RobotCalibration.untuned();
-        tuning.staysDownUpTo(calibration.hardestPush);
+        load(from);
         scheduler = new Scheduler(clock);
         Devices devices = forMechanisms(from);
         DeviceSearch search = new DeviceSearch();
@@ -518,7 +526,7 @@ public abstract class LodestarRobot {
         boolean byWheels = itself instanceof DriveWheelOdometry && placed.pods.driveWheels != null;
         DriveWheelOdometry encoders = byWheels ? (DriveWheelOdometry) itself : null;
         int knownWheels = !checksCables ? -1 : byWheels ? 0 : odometryWheels;
-        drive = new Drive(wheels, standIn, knownWheels, encoders, spare, cameras, map, placed, tuning, clock, !practices);
+        drive = new Drive(wheels, standIn, knownWheels, encoders, spare, cameras, map, placed, tuning, clock, from.remembers());
         standIn.compareWith(drive.follower().freeRobot());
         drive.scheduler = scheduler;
         hubs = from.hubs();
@@ -527,7 +535,7 @@ public abstract class LodestarRobot {
             drive.width = width;
         }
         if (game != null) drive.obstacles = game.obstacles();
-        notReady = whyNotReady();
+        notReady = from.isSimulated() ? null : whyNotReady(calibration);
         drive.trusted = notReady == null;
         if (notReady == null && calibration.outdated && !from.isSimulated()) {
             warn("Auto Tune measures more exactly than it did when it tuned this robot. Run it again.");
@@ -567,7 +575,14 @@ public abstract class LodestarRobot {
         scheduler.watch(log);
         for (String problem : problems()) if (log != null) log.note("warning", problem);
         if (liveOwners.isEmpty()) liveOwners.add(this);
-        if (dashboardOn) Dashboard.attach(this);
+        if (!hidden) Dashboard.attach(this);
+    }
+
+    /** Looks up how the robot is tuned. {@link #connect} does that, too, but whoever only draws paths needs no more than this. */
+    public final void load(Storage from) {
+        calibration = from.loadCalibration();
+        if (calibration == null) calibration = written != null ? written : RobotCalibration.untuned();
+        tuning.staysDownUpTo(calibration.hardestPush);
     }
 
     /** The same devices, with the battery's voltage at every moment. The wheels change it long before it is read again. */
@@ -600,7 +615,7 @@ public abstract class LodestarRobot {
 
             @Override
             public boolean remembers() {
-                return !practices;
+                return from.remembers();
             }
 
             @Override
@@ -615,17 +630,17 @@ public abstract class LodestarRobot {
         };
     }
 
-    private String whyNotReady() {
-        if (hardware.isSimulated()) return null;
-        if (!calibration.tuned) return "This robot has not been tuned. Run \"Lodestar 1: Auto Tune\" first.";
-        String before = calibration.odometry;
+    /** Why this robot must not drive by itself with that calibration, in words, or null if they fit together. */
+    public final String whyNotReady(RobotCalibration its) {
+        if (!its.tuned) return "This robot has not been tuned. Run \"Lodestar 1: Auto Tune\" first.";
+        String before = its.odometry;
         if (before != null && !before.equals(odometryKind)) {
             return "The robot was tuned with " + before + " odometry, and " + Words.robot() + " now says " + odometryKind
                     + ". Run \"Lodestar 1: Auto Tune\" again.";
         }
         // Older files do not say what the odometry was, but two of three wheels are never in one place.
         if (before == null && odometryKind.equals("three wheels")
-                && Math.abs(calibration.pods.forwardLeft - calibration.pods.forwardRightLeft) < 3) {
+                && Math.abs(its.pods.forwardLeft - its.pods.forwardRightLeft) < 3) {
             return "The robot was not tuned with three odometry wheels. Run \"Lodestar 1: Auto Tune\" again.";
         }
         return null;
@@ -660,6 +675,7 @@ public abstract class LodestarRobot {
      * arms and turrets know where they are. {@code LodestarTeleOp} calls this.
      */
     public final void resume(double seconds) {
+        if (!hardware.remembers()) return; // this one stands in for the robot that has run the last program
         drive.resume(seconds);
         for (Mechanism m : mechanisms) m.doResume(seconds);
     }
@@ -681,7 +697,7 @@ public abstract class LodestarRobot {
             if (!readSensors()) return;
         }
         // Whatever the team has written runs without the lock. So if it takes its time, the robot can go on meanwhile.
-        if (dashboardOn) Dashboard.beforeCommands(this);
+        if (!hidden) Dashboard.beforeCommands(this);
         while (!askedFor.isEmpty()) scheduler.start(askedFor.poll());
         scheduler.update();
         if (!saidThatItNeverEnds && scheduler.neverEnds() != null) sayThatItNeverEnds();
@@ -748,7 +764,7 @@ public abstract class LodestarRobot {
         // While the odometry calibrates its gyro, the robot stands still. That is no failure.
         int read = itself.isCalibrating() ? 1 : standIn.readFailed() ? 0 : standIn.isNeeded() ? 2 : 1;
         if (log != null) log.add(lastLoop, read, gyro.errorDegrees(), waiting);
-        if (dashboardOn) Dashboard.afterLoop(this);
+        if (!hidden) Dashboard.afterLoop(this);
     }
 
     // ---- While the team's code is busy with something else ----------------------------------------------
@@ -1061,7 +1077,7 @@ public abstract class LodestarRobot {
             hardware.logs().save("run", log.opMode(), log);
         }
         log = null;
-        if (dashboardOn) Dashboard.detach(this);
+        if (!hidden) Dashboard.detach(this);
     }
 
     /** Somebody has stopped the program before START, and all was well. */
@@ -1096,10 +1112,15 @@ public abstract class LodestarRobot {
     private static final Pattern NOT_THEIRS = Pattern.compile("(java|javax|jdk|sun|libcore|dalvik|android|kotlin|com\\.qualcomm"
             + "|org\\.firstinspires\\.ftc\\.(robotcore|ftccommon)|io\\.github\\.rejatkrishnan\\.lodestar)\\.");
 
+    /** FIRST's app says which block it was, in words for people who don't write any Java. */
+    private static final String BLOCKS = "com.google.blocks.";
+
     /** For internal use: what went wrong, and where in the team's own code. */
     public static String whatHappened(Throwable why) {
+        StackTraceElement[] stack = why.getStackTrace();
+        if (stack.length > 0 && stack[0].getClassName().startsWith(BLOCKS) && why.getMessage() != null) return why.getMessage();
         StringBuilder all = new StringBuilder(why.getClass().getSimpleName());
-        for (StackTraceElement each : why.getStackTrace()) {
+        for (StackTraceElement each : stack) {
             if (each.getFileName() == null || NOT_THEIRS.matcher(each.getClassName()).lookingAt()) continue;
             all.append(" in ").append(each.getFileName()).append(", line ").append(each.getLineNumber());
             break;

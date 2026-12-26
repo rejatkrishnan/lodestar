@@ -11,6 +11,7 @@ import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.hardware.Storage;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
@@ -44,9 +45,11 @@ import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
  * }</pre>
  */
 public final class TuningOpModes {
-    static final String AUTO_TUNE = "Lodestar 1: Auto Tune", TUNE_MECHANISMS = "Lodestar 5: Tune Mechanisms";
+    static final String AUTO_TUNE = "Lodestar 1: Auto Tune", CALIBRATE_CAMERA = "Lodestar 4: Calibrate Camera",
+            TUNE_MECHANISMS = "Lodestar 5: Tune Mechanisms", WEB_PAGES = "Lodestar 6: Web Pages On or Off";
 
-    private static Supplier<? extends LodestarRobot> maker;
+    /** Makes the team's robot, or null if no Robot.java has said how. */
+    static Supplier<? extends LodestarRobot> maker;
 
     private TuningOpModes() {}
 
@@ -54,14 +57,16 @@ public final class TuningOpModes {
     public static void register(OpModeManager manager, Supplier<? extends LodestarRobot> robot) {
         maker = robot;
         addAll(manager);
+        FirstApp.opens(robot);
     }
 
     static void addAll(OpModeManager manager) {
         manager.register(meta(AUTO_TUNE), AutoTune.class);
         manager.register(meta("Lodestar 2: Test Drive"), TestDrive.class);
         manager.register(meta("Lodestar 3: Test Path"), TestPath.class);
-        manager.register(meta("Lodestar 4: Calibrate Camera"), CalibrateCamera.class);
+        manager.register(meta(CALIBRATE_CAMERA), CalibrateCamera.class);
         manager.register(meta(TUNE_MECHANISMS), TuneMechanisms.class);
+        manager.register(meta(WEB_PAGES), WebPages.class);
     }
 
     private static OpModeMeta meta(String name) {
@@ -439,6 +444,54 @@ public final class TuningOpModes {
             } catch (TuningConsole.Problem e) {
                 screen.waitForYes("STOPPED", "", e.getMessage(), "", "A: go back");
             }
+        }
+    }
+
+    /**
+     * Switches the web pages off, and on again. The rules of a competition allow none on a robot's Wi-Fi, and nobody should have to change code
+     * there.
+     */
+    public static final class WebPages extends LinearOpMode {
+        @Override
+        public void runOpMode() {
+            LodestarRobot robot = newRobot();
+            Words.robotIsIn(robot instanceof BlocksRobot ? ((BlocksRobot) robot).program() : null);
+            Storage hub = FirstApp.now().storage();
+            boolean on = hub.hasPages();
+            if (!robot.hasDashboard()) {
+                telemetry.addLine("Lodestar's web pages are OFF, because of " + Words.code("noDashboard()", "lodestar.MyRobot.noDashboard") + " in "
+                        + Words.robot() + ". This program can't switch them on.");
+            } else if (on) {
+                telemetry.addLine("Lodestar's web pages are ON.");
+                telemetry.addLine(Dashboard.ADDRESS);
+                telemetry.addLine();
+                telemetry.addLine("The rules of a competition don't allow them on the robot's Wi-Fi.");
+                telemetry.addLine("Press START to switch them OFF.");
+            } else {
+                telemetry.addLine("Lodestar's web pages are OFF, as a competition wants it.");
+                telemetry.addLine();
+                telemetry.addLine("Press START to switch them ON.");
+            }
+            telemetry.update();
+            waitForStart();
+            if (isStopRequested() || !robot.hasDashboard()) return;
+
+            if (on) Dashboard.close(); // first of all, in case the hub can't remember it
+            hub.switchPages(!on);
+            if (on) {
+                telemetry.addLine("DONE. Lodestar's web pages are OFF now, and they stay off, also when you turn the robot off and on.");
+                telemetry.addLine();
+                telemetry.addLine("The numbers that you have saved on the dashboard still count, and the robot still writes down every run.");
+                telemetry.addLine("After the competition, run this program again.");
+            } else {
+                FirstApp.opens(TuningOpModes::newRobot);
+                telemetry.addLine("DONE. Lodestar's web pages are ON now.");
+                telemetry.addLine(Dashboard.ADDRESS);
+                telemetry.addLine();
+                telemetry.addLine("Switch them off again before the next competition.");
+            }
+            telemetry.update();
+            while (opModeIsActive()) idle();
         }
     }
 }

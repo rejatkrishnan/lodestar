@@ -39,7 +39,7 @@ final class Server {
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private static final int MOST_CONNECTIONS = 24;
 
-    /** The name of the thread that waits for browsers. Never change it, see {@link #endOlderOnes}. */
+    /** The name of the thread that waits for browsers. Never change it, see {@link #endAll}. */
     private static final String DOOR = "Lodestar dashboard";
 
     /** What browsers may call this computer, and a robot. */
@@ -65,7 +65,7 @@ final class Server {
         try {
             made = listen(port, thisComputerOnly);
         } catch (BindException e) {
-            if (!endOlderOnes()) throw e;
+            if (!endAll()) throw e; // there was none, so some other program has the port
             made = listen(port, thisComputerOnly);
         }
         socket = made;
@@ -105,12 +105,12 @@ final class Server {
     }
 
     /**
-     * Ends the servers of other copies of this library in the same app. There is one after a team has uploaded a newer version with OnBot
-     * Java: the older one runs on until the app starts anew. The two know nothing of each other's classes, but both know threads.
+     * Ends the server, also if it belongs to another copy of this library in the same app. There is one after a team has uploaded a newer version
+     * with OnBot Java: the older one runs on until the app starts anew. The two know nothing of each other's classes, but both know threads.
      *
      * @return whether there was one
      */
-    private static boolean endOlderOnes() {
+    static boolean endAll() {
         ThreadGroup all = Thread.currentThread().getThreadGroup();
         while (all.getParent() != null) all = all.getParent();
         Thread[] threads = new Thread[2 * all.activeCount() + 20];
@@ -238,6 +238,10 @@ final class Server {
                 out.write(text.toString().getBytes(UTF8));
                 out.flush();
             }
+            text.setLength(0); // whoever has ended the server may have said why
+            hub.newer(seen, text);
+            out.write(text.toString().getBytes(UTF8));
+            out.flush();
         } finally {
             hub.watch(-1);
         }

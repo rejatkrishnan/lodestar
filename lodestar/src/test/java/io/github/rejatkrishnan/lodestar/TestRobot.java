@@ -1,9 +1,13 @@
 package io.github.rejatkrishnan.lodestar;
 
+import static org.junit.Assert.assertTrue;
+
+import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
@@ -60,6 +64,25 @@ public class TestRobot extends LodestarRobot {
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }
+    }
+
+    /** Drives a path to its end. */
+    public static double secondsFor(Path path, LodestarRobot robot, SimHardware hardware) {
+        hardware.place(path.start());
+        robot.connect(hardware);
+        while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
+        robot.drive.setPose(path.start());
+        Command command = robot.drive.follow(path);
+        robot.run(command);
+        double began = hardware.sim.seconds();
+        do {
+            robot.loop();
+            hardware.advance(0.010);
+        } while (robot.scheduler().isRunning(command));
+        double seconds = hardware.sim.seconds() - began, off = hardware.truePose().distanceTo(path.end());
+        robot.close();
+        assertTrue(off + " in from the end of " + path, off < 3);
+        return seconds;
     }
 
     /** Runs the auto-tuner on simulated hardware. */

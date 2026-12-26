@@ -17,7 +17,7 @@ final class LodestarDriver {
             motors("fl", "fr", "bl", "br");
             if (twoWheels) twoWheels(PedroTwoWheels.AHEAD, PedroTwoWheels.ASIDE, OdometryPod.GOBILDA_4_BAR);
             else pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
-            noDashboard();
+            hideDashboard();
         }
     }
 

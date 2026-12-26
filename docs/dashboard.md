@@ -1,13 +1,18 @@
-# Dashboard and simulator
+# Dashboard, dry run and simulator
 
 ## Open the dashboard
 
 1. Connect a laptop to the robot's Wi-Fi.
 2. Open <http://192.168.43.1:8888> in a browser. Nothing needs to be installed.
-3. Press INIT on the Driver Station.
 
-It is a page on the robot itself, so it works without internet, and only for people on the robot's Wi-Fi. It starts with the first INIT
-after the robot was turned on, and stays open from then on.
+It is a page on the robot itself, so it works without internet, and only for people on the robot's Wi-Fi. It is there as soon as the robot
+has started.
+
+> **At a competition, switch it off.** FIRST's rule R704 in the [Competition Manual](https://ftc-resources.firstinspires.org/ftc/game/manual-12)
+> doesn't allow pages like this one, or FTC Dashboard and Panels, on a robot's Wi-Fi. Run **Lodestar 6: Web Pages On or Off** on the Driver Station
+> and press START. All of Lodestar's pages stay off then, also after the robot has been turned off, until you run it again. INIT alone only shows
+> whether they are on, so you can show it to an inspector. Nothing else changes: the numbers that you have saved on the robot still count, and it
+> still writes down [every run](runs.md) for you to look at when you are back home.
 
 | Part | What it shows |
 |---|---|
@@ -29,7 +34,7 @@ When the run is over, click **Runs** at the top. That page shows [what the robot
 Move a slider under **Live values** and the robot uses it at once. A number that differs from your code shows the code's value
 next to it.
 
-- **Save on robot** keeps them for next time.
+- **Save on robot** keeps them for next time, also while the pages are switched off. It works after STOP, too.
 - **Back to code** forgets them.
 - When you have found a good value, write it in your code.
 
@@ -43,12 +48,38 @@ public double feedTime = 0.8;
 It works for `double`, `int` and `boolean` fields in `Robot.java` and in your OpModes. Read the field each time you use it,
 as in `.timeout(() -> feedTime)`.
 
-**At a competition**, write `noDashboard()` in `Robot.java`, unless your Competition Manual clearly allows a laptop on the
-robot's Wi-Fi.
+## Dry run
+
+Any program on the robot can drive a simulated robot on this page, while the real one doesn't move. So you need no field to see what your last
+change does, and nothing can hit a wall. The robot may be on its stand, or still without wheels.
+
+<img src="images/dry-run.png" width="900" alt="A dry run of an autonomous: the blue band at the top, the simulated robot on its path, and its lift and launcher moving">
+
+1. Choose a program at the top of the page, and click **Dry run**. A blue band appears, and the Driver Station says **DRY RUN**.
+2. Click **Start**. For driver control, take the gamepads on the Driver Station, as always.
+3. Click **Stop**, then **Runs**. That page shows [what it did, and what went wrong](runs.md).
+
+It is the program itself, exactly as it would run in a match. You may have written it [for Lodestar](paths.md) or
+[in your own way](own-opmodes.md), in Android Studio, with [OnBot Java](onbot-java.md) or with [FTC Blocks](blocks.md).
+
+- **The simulated robot is made from your tuning.** It is as heavy and as quick as yours, and so are its lifts and launchers. If yours is not tuned
+  yet, a typical robot drives, and the page says so.
+- **The real one can't move meanwhile.** The program gets motors and servos that are only pretended, and on top of that, FIRST's app holds back
+  everything that could move something.
+- **A match never begins like that by mistake.** Only this page can begin a dry run, and only one at a time. INIT on the Driver Station always means the
+  real robot. If you close the page, the dry run ends after a few seconds.
+- **Names are checked, too.** If your code asks for a motor that is not in the robot configuration, the page says so, and the dry run goes on.
+- **Your own sensors are real.** Hold something in front of a color sensor, and your program sees it. Nothing else touches the simulated robot:
+  there are no game pieces and no other robots.
+- **What your code keeps in `static` variables stays,** as after any other run. Does your autonomous leave its last place there for driver control?
+  Then a dry run does that, too. Switch the robot off and on, or run the real autonomous again, before you rely on it.
+
+Auto Tune, Calibrate Camera and Tune Mechanisms are not in the list, because they measure the real robot.
 
 ## The simulator
 
-It runs your real OpModes on your computer, with motors, battery, slipping wheels, cameras and mechanisms simulated.
+It runs your real OpModes on your computer, with motors, battery, slipping wheels, cameras and mechanisms simulated. Unlike a dry run, it needs no
+robot at all. It takes your code as soon as you save it, and your keyboard can be a gamepad.
 
 In Android Studio's **Terminal**:
 
@@ -76,8 +107,11 @@ The solid robot is where it really is, and the outline is where it thinks it is.
 Click **Paths** at the top to [draw your paths](paths.md#draw-it-in-your-browser) on the field, and **Runs** to see
 [what the robot did](runs.md) in the last runs.
 
-Mechanisms you have not tuned yet move with made-up numbers. The simulator is good for checking routes, order and timing. It
-does not know your robot's weight, and it has no game pieces or other robots.
+**Let it drive your own robot.** On the robot's dashboard, click **Copy the line** under **Calibration**, and paste it into `Robot.java`. From then
+on, the robot in the simulator is as heavy and as quick as yours, with your lifts and launchers. Until then it is a typical one, and mechanisms
+that you have not tuned yet move with made-up numbers.
+
+The simulator is good for checking routes, order and timing. It has no game pieces and no other robots.
 
 It lists every OpMode that uses your `Robot.java`, [also those that you have written in your own way](own-opmodes.md#try-it-in-the-simulator). If
 one is missing, the terminal says which files the simulator had to leave out, and why. The rest runs without them.

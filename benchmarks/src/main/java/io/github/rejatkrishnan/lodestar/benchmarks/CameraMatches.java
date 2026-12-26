@@ -52,7 +52,7 @@ public final class CameraMatches {
             if (camera.equals("webcam")) webcam("camera", mount);
             if (camera.equals("Limelight")) limelight("camera", mount);
             game(new Biobuzz());
-            noDashboard();
+            hideDashboard();
         }
     }
 

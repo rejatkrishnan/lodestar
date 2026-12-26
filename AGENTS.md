@@ -72,7 +72,7 @@ public class Robot extends LodestarRobot {
 
 - Odometry, one of: `pinpoint(name, pod)`, `otos(name)`, `twoWheels(forward, strafe, pod)`, `threeWheels(left, right, strafe, pod)`,
   `driveEncoders()`. Pods: `OdometryPod.GOBILDA_4_BAR`, `GOBILDA_SWINGARM`, `REV_35_MM`, `OdometryPod.wheel(diameterInInches, ticksPerTurn)`.
-- `limelight(name, mount)` instead of `webcam(...)`. `noDashboard();` for a competition.
+- `limelight(name, mount)` instead of `webcam(...)`.
 - `Roller`: `.servo()` for continuous servos, `.reversed()`, `.power(in, out)`.
 - `Flywheel`: `.maxRpm(rpm)`, `.ticksPerTurn(ticks)`, `.tolerance(rpm)`, `.reversed()`.
 - `PositionMotor`: `.ticksPerUnit(ticks)`, `.limits(lowest, highest)`, `.startsAt(value)`, `.speed(0.5)` (half as fast), `.gravity(power)` for a
@@ -303,6 +303,13 @@ around it. FLOWERs, with a radius of 3 inches: (23.4, -68), (-68, -23.4), (-23.4
 On Windows it is `.\gradlew`. The simulator only knows the project if the folder `simulator` is in it. It has no game pieces, and it can't tell
 whether a servo position or a launcher speed is right. Say so, and let the team try those on the robot.
 
+There is another way without any project on the computer, also for OnBot Java and FTC Blocks: a **dry run**. On <http://192.168.43.1:8888>, over the
+robot's Wi-Fi, somebody chooses a program and presses **Dry run**. It then runs on the robot and drives a simulated one on that page, while the
+real one stands still. See `docs/dashboard.md`.
+
+At a competition, FIRST's rules don't allow these pages. "Lodestar 6: Web Pages On or Off" on the Driver Station switches them off, so the code
+stays as it is.
+
 What a message on the Driver Station means is in `docs/troubleshooting.md`. After a run, <http://192.168.43.1:8888/runs> on the robot's Wi-Fi says
 what went wrong. **Save as CSV** there gives a file with everything that happened, which is worth reading before you change any code.
 
@@ -312,7 +319,8 @@ Only in a copy of Lodestar's own repository. A team that uses Lodestar never cha
 
 - The library is in `lodestar/`, the simulator's page and programs in `simulator/`, the race against Pedro Pathing in `benchmarks/`.
 - `./gradlew lodestar:test` runs all tests in a few minutes. Every change of what the robot does gets a test.
-- It runs on Android 7.1: no `java.time`, `java.nio.file`, `String.join` or anything else that came after API level 24.
+- It runs on Android 7.1: no `java.time`, `java.nio.file`, `String.join` or anything else that came after API level 24. And no static methods of
+  Java's own interfaces, such as `Comparator.naturalOrder()`, because FIRST's page for uploaded libraries can't translate them.
 - Nothing in the robot's loop may wait. A loop takes about 10 milliseconds, and most of that goes to FIRST's hubs.
 - The classes in the package `lodestar` are the blocks for FTC Blocks. A program on a robot finds its blocks by class, name and types, so these never
   change once they are released. New ones may join them.

@@ -697,7 +697,7 @@ public final class Flywheel extends Mechanism {
         return names.clone();
     }
 
-    /** Sets up simulated motors that match the numbers written in the code. */
+    /** Sets up simulated motors that suit it. Once it is tuned, they get to speed as quickly as the real ones. */
     public void match(SimMotor[] sim) {
         SimMotor first = sim[0];
         first.mountedBackward = reversed;
@@ -706,6 +706,7 @@ public final class Flywheel extends Mechanism {
         first.freeSpeed = maxRpm * Math.abs(ticksPerTurn) / 60;
         first.timeConstant = 0.45;
         first.friction = 0.03;
+        if (modelled) motor.match(sim, Math.abs(ticksPerTurn) / 60);
     }
 
     @Override

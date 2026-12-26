@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar.season;
 
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.sim.SimField;
 import java.util.Collections;
 import java.util.List;
 
@@ -21,6 +22,9 @@ public interface Game {
 
     /** Draws the field for the dashboard. */
     void draw(FieldDrawing field);
+
+    /** Puts everything that can move on a simulated field where it is before a match. */
+    default void begin(SimField field) {}
 
     /** Things on the field that a robot has to drive around, for finding routes. */
     default List<Obstacle> obstacles() {

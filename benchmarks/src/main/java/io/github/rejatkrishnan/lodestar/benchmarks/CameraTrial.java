@@ -32,7 +32,7 @@ final class CameraTrial {
             pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
             if (camera) webcam("camera", CameraMount.at(7, 0, 9).pitchUp(35));
             game(new Biobuzz());
-            noDashboard();
+            hideDashboard();
         }
     }
 

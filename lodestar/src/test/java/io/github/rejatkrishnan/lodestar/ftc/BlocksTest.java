@@ -278,16 +278,14 @@ public class BlocksTest {
 
     /** The web pages of Lodestar are there, unless the team does not want them. */
     @Test
-    public void showsItsPagesUnlessTheTeamSaysNo() throws Exception {
-        Field on = LodestarRobot.class.getDeclaredField("dashboardOn");
-        on.setAccessible(true);
+    public void showsItsPagesUnlessTheTeamSaysNo() {
         for (boolean without : new boolean[] {false, true}) {
             describes(() -> {
                 wheels();
                 if (without) MyRobot.noDashboard(opMode);
                 MyRobot.save(opMode);
             });
-            assertEquals(!without, on.getBoolean(BlocksRobot.saved()));
+            assertEquals(!without, BlocksRobot.saved().hasDashboard());
         }
     }
 

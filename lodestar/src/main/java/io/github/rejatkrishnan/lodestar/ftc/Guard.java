@@ -15,7 +15,8 @@ final class Guard implements Runnable {
     private static final int EVERY = 5, BREAK = 1;
 
     /** What says that an OpMode has to stop, and what error has ended it. FIRST's app keeps that to itself. */
-    private static final Field STOP = inside("stopRequested", boolean.class), ERROR = inside("exception", RuntimeException.class);
+    private static final Field STOP = inside("stopRequested", boolean.class), ERROR = inside("exception", RuntimeException.class),
+            NO_CLASS = inside("noClassDefFoundError", NoClassDefFoundError.class);
 
     /** If nobody can tell whether STOP has been pressed, the robot goes on by itself only for so many seconds. */
     private static final double BLINDLY = 1;
@@ -58,7 +59,8 @@ final class Guard implements Runnable {
     /** The error in the team's code that has ended an OpMode, or null if there was none, or if nobody can tell. */
     static Throwable errorOf(OpMode opMode) {
         try {
-            return ERROR == null ? null : (Throwable) ERROR.get(opMode);
+            Object error = ERROR == null ? null : ERROR.get(opMode);
+            return (Throwable) (error == null && NO_CLASS != null ? NO_CLASS.get(opMode) : error);
         } catch (IllegalAccessException e) {
             return null;
         }

@@ -516,6 +516,25 @@ or in a mechanism.
 In the simulator, 240 random autonomous programs slept twice a second, for up to a second each time. Their robots stayed as close to their paths
 as those of programs that never sleep.
 
+## Why can't the robot move in a dry run?
+
+In a [dry run](dashboard.md#dry-run), a program of the robot drives a simulated one. Two locks keep the real one still, and each would be
+enough alone.
+
+- **The program gets nothing real that could move.** FIRST's app gives every program a list of all devices, `hardwareMap`. Before the program's
+  first line runs, Lodestar puts another list in its place. Its motors, servos and gyro are only pretended.
+- **FIRST's app holds everything back.** It has a switch for the time between two programs. As long as it is on, no command that could move something
+  gets to a hub. Lodestar leaves it on for the whole dry run, in case the program still has a motor from an earlier one. The next INIT turns it off.
+
+And a match must never begin with a simulated robot. So a dry run is for one INIT of one program, and only the page can ask for it. If FIRST's app
+gets to that only much later, somebody may have pressed INIT at the robot meanwhile. Then the program stops right away, and the Driver Station
+says why. Many teams keep their motors in `static` variables, so the next program could still have the pretended ones. That does no harm: once the
+dry run is over, each of them passes everything on to the real one.
+
+The simulated robot is made from the numbers that Auto Tune has measured: how quickly each motor speeds it up, how the battery sags, where its weight
+sits. On 300 paths, such a robot took as long as the one that had been tuned, to within 3% on nine paths out of ten. Both were simulated. Nobody
+has compared a real one yet.
+
 ## How does it know what went wrong?
 
 The robot writes down more than 40 numbers on every loop. After the run, the [page of the runs](runs.md) looks for things that a healthy

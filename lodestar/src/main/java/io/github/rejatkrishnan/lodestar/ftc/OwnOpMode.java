@@ -2,9 +2,7 @@ package io.github.rejatkrishnan.lodestar.ftc;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerNotifier;
-import com.qualcomm.robotcore.util.RobotLog;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.WarmUp;
 import io.github.rejatkrishnan.lodestar.command.Command;
@@ -16,7 +14,6 @@ import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import java.util.ArrayList;
 import java.util.List;
-import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 
 /**
  * Runs a robot inside an OpMode that a team has written in its own way, without {@link LodestarAuto} or {@link LodestarTeleOp}. Teams don't
@@ -269,41 +266,46 @@ public final class OwnOpMode {
         robot.close();
     }
 
-    /** A real robot. FIRST's app tells it when START has been pressed, and when the OpMode has ended. */
+    /** On a robot. FIRST's app tells it when START has been pressed, and when the OpMode has ended. */
     private static final class RealWorld implements World, OpModeManagerNotifier.Notifications {
         private final OwnOpMode it;
         private final OpMode opMode;
-        private final OpModeManagerImpl manager;
-        private final FtcHardware hubs;
+        private final FirstApp app = FirstApp.now();
+        private final Body body;
+        private final RobotHardware hardware;
         private volatile boolean started, over;
 
         RealWorld(OwnOpMode it, OpMode opMode) {
             this.it = it;
             this.opMode = opMode;
-            manager = OpModeManagerImpl.getOpModeManagerOfActivity(AppUtil.getInstance().getActivity());
-            if (manager != null) manager.registerListener(this); // it forgets those that nobody else holds on to
-            hubs = new FtcHardware(opMode.hardwareMap);
+            app.tell(this);
+            body = Body.of(opMode);
+            hardware = body.hardware(it.robot);
         }
 
         @Override
         public RobotHardware hardware() {
-            return hubs;
+            return hardware;
         }
 
         @Override
         public String title() {
-            return manager != null && manager.getActiveOpMode() == opMode ? manager.getActiveOpModeName() : null;
+            return body.title(app.active() == opMode ? app.activeName() : LodestarOpMode.title(opMode));
+        }
+
+        @Override
+        public void connected(LodestarRobot robot) {
+            body.connected(robot);
         }
 
         @Override
         public void begin(LodestarRobot robot) {
-            WarmUp.begin();
-            Guard.watch(robot, opMode);
+            body.begin(robot);
         }
 
         @Override
         public void beforeStart() {
-            hubs.practise();
+            body.beforeStart(it.robot);
         }
 
         @Override
@@ -319,7 +321,9 @@ public final class OwnOpMode {
         }
 
         @Override
-        public void next() {}
+        public void next() {
+            body.next();
+        }
 
         @Override
         public void onOpModePreInit(OpMode which) {}
@@ -335,13 +339,13 @@ public final class OwnOpMode {
         public void onOpModePostStop(OpMode which) {
             if (which != opMode) return;
             over = true;
-            manager.unregisterListener(this);
+            app.forget(this);
             Throwable error = Guard.errorOf(opMode);
             try {
                 if (error != null) it.robot.crashed(error);
                 it.end();
             } catch (RuntimeException | Error e) {
-                RobotLog.ee("Lodestar", e, "The robot could not be closed");
+                app.log(e, "The robot could not be closed");
             }
         }
     }

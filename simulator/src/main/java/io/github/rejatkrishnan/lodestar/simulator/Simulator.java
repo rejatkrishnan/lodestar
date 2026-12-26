@@ -13,9 +13,8 @@ import io.github.rejatkrishnan.lodestar.ftc.LodestarOpMode;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarTeleOp;
 import io.github.rejatkrishnan.lodestar.ftc.OwnOpMode;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
-import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
-import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.sim.LiveWorld;
 import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
@@ -61,13 +60,14 @@ public final class Simulator implements Dashboard.Runner {
     private final RobotCode code;
     private final Map<Class<?>, RobotCalibration> tuned = new HashMap<>();
     private final Map<Class<?>, LodestarRobot> robots = new HashMap<>(); // for planning paths
-    private final Set<String> told = new HashSet<>(); // the robots whose tuning was printed
+    private final Set<String> told = new HashSet<>(); // whatever has to be said only once
     private final ConcurrentLinkedQueue<Runnable> todo = new ConcurrentLinkedQueue<>();
     private final MemoryLogs logs = new MemoryLogs(RUNS);
 
     private LodestarOpMode opMode; // the one that runs, or null
     private volatile OwnProgram own; // or this one, if a team has written it in its own way
     private volatile SimHardware hardware; // of the latest one
+    private volatile SimHardware last; // the same, but it also stays while the next one begins
     private boolean started, redTipped, withPage = true;
     private double running; // seconds since START
     private long nextStep = System.nanoTime();
@@ -80,7 +80,7 @@ public final class Simulator implements Dashboard.Runner {
             SimHardware world = worldFor(robot); // the first time, this takes a while
             OwnProgram program = own;
             if (program == null || !program.belongsTo(opMode)) throw new CancellationException("Somebody has pressed STOP.");
-            program.enter(it, world);
+            program.enter(it, new LiveWorld(world));
             hardware = world;
             return program;
         };
@@ -391,7 +391,7 @@ public final class Simulator implements Dashboard.Runner {
         refresh();
         Class<? extends OpMode> type = code.opModes().get(name);
         if (type == null) return;
-        started = false;
+        started = redTipped = false;
         running = 0;
         hardware = null;
         if (!troubles.isEmpty()) {
@@ -423,38 +423,22 @@ public final class Simulator implements Dashboard.Runner {
         robot.showLive(opMode);
         Dashboard.showOpMode(name);
         robot.connect(hardware);
-        setUp(hardware, robot, opMode instanceof LodestarTeleOp);
+        hardware.setUp(robot, opMode instanceof LodestarTeleOp);
         opMode.prepare();
-        place(hardware, robot);
+        hardware.placeAtItsStart(robot);
     }
 
-    /** Makes a new world for a robot. */
+    /** Makes a new world for a robot. It moves like the team's own one if the code has its tuning. */
     private SimHardware worldFor(LodestarRobot robot) {
-        SimHardware world = new SimHardware(new SimConfig(), 1);
-        world.sim.walls(70.5, robot.length(), robot.width());
+        RobotCalibration its = calibrationFor(robot);
+        SimHardware world = its == robot.calibrationInCode() ? SimHardware.like(its, 1) : new SimHardware(new SimConfig(), 1);
+        world.surround(robot);
         world.logs = logs;
-        world.saveCalibration(calibrationFor(robot));
+        world.saveCalibration(its);
+        if (last != null) world.saveValues(last.loadValues()); // like a real robot, it still has what somebody has saved on the page
+        last = world;
         if (!withPage) robot.hideDashboard();
         return world;
-    }
-
-    /** Gives a robot that has found its hardware mechanisms that fit it. */
-    void setUp(SimHardware world, LodestarRobot robot, boolean driverControl) {
-        for (Mechanism m : robot.mechanisms()) {
-            if (m instanceof PositionMotor) ((PositionMotor) m).guessNumbers();
-        }
-        world.matchMechanisms(robot);
-        if (driverControl) world.leaveMechanismsWhereTheyWere(robot);
-        redTipped = false;
-        if (world.field != null && robot.game() instanceof Biobuzz) Biobuzz.lean(world.field, false, false);
-    }
-
-    /** Puts a robot where its program begins. */
-    void place(SimHardware world, LodestarRobot robot) {
-        Pose p = robot.pose();
-        double side = p.heading < 0 ? -1 : 1;
-        // A robot that has to find out where it is may stand anywhere, for example in front of its driver.
-        world.place(robot.drive.isLost() ? new Pose(48 * side, -36 * side, p.heading) : p);
     }
 
     private static <T> T make(Class<T> type) throws ReflectiveOperationException {
@@ -463,12 +447,19 @@ public final class Simulator implements Dashboard.Runner {
         return c.newInstance();
     }
 
-    /** Tunes the simulated robot the first time, exactly as a real one is tuned. */
+    /** The tuning in the code, if it fits. Without one, a typical robot is tuned the first time, exactly as a real one is tuned. */
     private synchronized RobotCalibration calibrationFor(LodestarRobot robot) {
+        String name = robot.getClass().getSimpleName();
+        RobotCalibration its = robot.calibrationInCode();
+        String problem = its == null ? null : robot.whyNotReady(its);
+        if (its != null && problem == null) {
+            sayOnce("The simulated " + name + " moves like yours, because the code has its tuning.");
+            return its;
+        }
         RobotCalibration known = tuned.get(robot.getClass());
         if (known != null) return known;
-        boolean first = told.add(robot.getClass().getName()); // after a change in the code it is the same again
-        if (first) System.out.println("Tuning the simulated " + robot.getClass().getSimpleName() + "...");
+        if (problem != null) sayOnce("The simulator can't use the tuning in " + name + ", so a typical robot drives. " + problem);
+        boolean first = sayOnce("Tuning the simulated " + name + "..."); // after a change in the code it is the same again
         SimHardware workshop = new SimHardware(new SimConfig(), 1);
         LodestarRobot subject;
         try {
@@ -486,6 +477,12 @@ public final class Simulator implements Dashboard.Runner {
         if (tuner.result() == null) throw new IllegalStateException(tuner.problem());
         tuned.put(robot.getClass(), tuner.result());
         return tuner.result();
+    }
+
+    private boolean sayOnce(String text) {
+        boolean first = told.add(text);
+        if (first) System.out.println(text);
+        return first;
     }
 
     private void end() {

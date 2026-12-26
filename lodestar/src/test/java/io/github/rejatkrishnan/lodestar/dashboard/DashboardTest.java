@@ -1,0 +1,407 @@
+package io.github.rejatkrishnan.lodestar.dashboard;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.TestRobot;
+import io.github.rejatkrishnan.lodestar.hardware.Logs;
+import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.hardware.Storage;
+import io.github.rejatkrishnan.lodestar.mechanism.Positions;
+import io.github.rejatkrishnan.lodestar.mechanism.Roller;
+import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
+import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.Socket;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+/** What the page is told, and what happens when somebody presses its buttons. */
+public class DashboardTest {
+    private final List<String> asked = new ArrayList<>();
+    private String now, says, problem;
+
+    private final Dashboard.DryRuns runs = new Dashboard.DryRuns() {
+        @Override
+        public void look() {
+            asked.add("look");
+        }
+
+        @Override
+        public Map<String, Boolean> programs() {
+            Map<String, Boolean> all = new TreeMap<>();
+            all.put("RED \"audience\"", true);
+            all.put("Driver control", false);
+            return all;
+        }
+
+        @Override
+        public String now() {
+            return now;
+        }
+
+        @Override
+        public boolean isStarted() {
+            return now != null;
+        }
+
+        @Override
+        public String says() {
+            return says;
+        }
+
+        @Override
+        public List<String> troubles() {
+            return Collections.singletonList("Look here");
+        }
+
+        @Override
+        public String init(String program) {
+            asked.add("init " + program);
+            return problem;
+        }
+
+        @Override
+        public String start() {
+            asked.add("start");
+            return problem;
+        }
+
+        @Override
+        public String stop() {
+            asked.add("stop");
+            return problem;
+        }
+
+        @Override
+        public void alive() {
+            asked.add("alive");
+        }
+    };
+
+    private static final class Robot extends LodestarRobot {
+        final Roller intake = add(new Roller("intake"));
+        final Positions claw = add(new Positions("claw").at("open", 0.2).at("closed", 0.6).startAt("open"));
+
+        @Live(min = 0, max = 2)
+        double feedTime = 0.8;
+
+        Robot(boolean pages) {
+            motors("fl", "fr", "bl", "br");
+            pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+            game(new Biobuzz());
+            if (!pages) noDashboard();
+        }
+    }
+
+    @Before
+    public void ownPort() throws IOException {
+        TestPort.take();
+    }
+
+    @After
+    public void nobodyOffersAnything() {
+        Dashboard.offer(null);
+        TestPort.giveBack();
+    }
+
+    @Test
+    public void thePageCanBeginDryRuns() {
+        Dashboard.offer(runs);
+        assertNull(Dashboard.receive("look", "", ""));
+        assertNull(Dashboard.receive("init", "Driver control", ""));
+        assertNull(Dashboard.receive("start", "", ""));
+        assertNull(Dashboard.receive("alive", "", ""));
+        problem = "Not now";
+        assertEquals("Not now", Dashboard.receive("stop", "", ""));
+        assertEquals("[look, init Driver control, start, alive, stop]", asked.toString());
+
+        String programs = "{\"programs\":[{\"name\":\"Driver control\",\"auto\":false},{\"name\":\"RED \\\"audience\\\"\",\"auto\":true}],";
+        assertEquals(programs + "\"now\":\"\",\"started\":false,\"says\":\"\",\"troubles\":[\"Look here\"]}", Dashboard.describe(runs));
+        now = "Driver control";
+        says = "It is over";
+        assertEquals(programs + "\"now\":\"Driver control\",\"started\":true,\"says\":\"It is over\",\"troubles\":[\"Look here\"]}",
+                Dashboard.describe(runs));
+    }
+
+    /** An older app has no lock for motors, and in a project without Lodestar's own programs nobody offers dry runs before the first INIT. */
+    @Test
+    public void withoutDryRunsThePageStillLooks() {
+        assertNull(Dashboard.receive("look", "", ""));
+        assertNull(Dashboard.receive("alive", "", ""));
+        assertEquals("No OpMode is running.", Dashboard.receive("init", "Driver control", ""));
+    }
+
+    /** Somebody opens the page of a robot that has just been switched on. */
+    @Test
+    public void knowsTheRobotBeforeAnyProgramHasRun() throws Server.Refused {
+        Robot its = new Robot(true);
+        RobotCalibration tuning = TestRobot.tunedOnce().withHardestPush(170);
+        MemoryLogs logs = new MemoryLogs(2);
+        logs.save("run", "Yesterday", out -> out.append("seconds\n"));
+        Dashboard.open(its, new Storage() {
+            @Override
+            public RobotCalibration loadCalibration() {
+                return tuning;
+            }
+
+            @Override
+            public void saveCalibration(RobotCalibration calibration) {}
+
+            @Override
+            public Logs logs() {
+                return logs;
+            }
+        });
+        Object info = ReadJson.read(Dashboard.describe());
+        assertEquals(its.length(), PathMakerTest.<Double>get(info, "robot", "length"), 0);
+        assertEquals("BIOBUZZ 2026-27", PathMakerTest.get(info, "game"));
+        assertEquals(true, PathMakerTest.get(info, "robot", "tuned"));
+        assertTrue(PathMakerTest.<List<Object>>get(info, "tags").size() > 3);
+        assertEquals("nothing that anybody could change", "[]", PathMakerTest.get(info, "values").toString());
+
+        Object paths = ReadJson.read(Dashboard.paths("look", Collections.singletonMap("code", "Path p = Path.from(0, -50, 0).lineTo(40, -50).build();")));
+        assertEquals("your robot", PathMakerTest.get(paths, "robot", "whose"));
+        assertEquals(170, its.tuning().hardestPush(), 1e-9);
+        assertEquals("No OpMode is running.", Dashboard.receive("run", "Intake.in", ""));
+    }
+
+    // ---- Numbers that somebody has saved --------------------------------------------------------------------
+
+    /** Runs a robot in the background, as a program does. */
+    private static Thread drives(Robot robot, SimHardware world, AtomicBoolean stop) {
+        Thread program = new Thread(() -> {
+            while (!stop.get()) {
+                robot.loop();
+                world.advance(0.010);
+                Thread.yield();
+            }
+        });
+        program.start();
+        return program;
+    }
+
+    @Test
+    public void savesWhatPeopleHaveChanged() throws InterruptedException {
+        SimHardware hub = SimHardware.like(TestRobot.tunedOnce(), 1);
+        Robot robot = new Robot(true);
+        robot.connect(hub);
+        assertNull(Dashboard.receive("set", "My values.feedTime", "1.5"));
+        assertEquals("nobody has looked at it yet", "Not saved, because the program is busy with something else. Try again.",
+                Dashboard.receive("save", "", ""));
+        assertNull(hub.loadValues());
+
+        AtomicBoolean stop = new AtomicBoolean();
+        Thread program = drives(robot, hub, stop);
+        assertNull(Dashboard.receive("set", "My values.feedTime", "1.25"));
+        assertNull(Dashboard.receive("save", "", ""));
+        assertEquals("{My values.feedTime=1.25}", hub.loadValues().toString());
+        assertEquals("Press START first.", Dashboard.receive("run", "intake.in", ""));
+        stop.set(true);
+        program.join();
+
+        // Most people think of it after STOP. By then, some other program may use the servo.
+        assertNull(Dashboard.receive("set", "claw.open", "0.3"));
+        robot.loop();
+        assertEquals("it follows", 0.3, hub.simServo("claw").signal(), 0);
+        assertNull(Dashboard.receive("set", "My values.feedTime", "0.5"));
+        robot.close();
+        assertNull(Dashboard.receive("set", "claw.open", "0.4"));
+        assertNull(Dashboard.receive("set", "Driving.Grip", "0.7"));
+        assertNull(Dashboard.receive("save", "", ""));
+        assertEquals("nothing moves any more", 0.3, hub.simServo("claw").signal(), 0);
+        assertEquals("0.4", hub.loadValues().getProperty("claw.open"));
+        assertEquals("0.5", hub.loadValues().getProperty("My values.feedTime"));
+        assertEquals("0.7", hub.loadValues().getProperty("Driving.Grip"));
+        assertEquals(3, hub.loadValues().size());
+        assertTrue("the page shows it", Dashboard.describe().contains("\"name\":\"feedTime\",\"note\":\"\",\"low\":0,\"high\":2,\"now\":0.5"));
+        assertEquals("No OpMode is running.", Dashboard.receive("run", "intake.in", ""));
+        assertEquals("No OpMode is running.", Dashboard.receive("move", "intake.Power", "1"));
+
+        // The next program has them
+        Robot next = new Robot(true);
+        next.connect(hub);
+        assertEquals(0.5, next.feedTime, 0);
+        assertEquals(0.7, next.tuning().grip, 0);
+        assertEquals("the servo begins there", 0.4, hub.simServo("claw").signal(), 0);
+        assertEquals(3, Dashboard.changedValues());
+        next.close();
+        assertNull(Dashboard.receive("reset", "", ""));
+        assertNull(Dashboard.receive("save", "", ""));
+        assertEquals("{}", hub.loadValues().toString());
+    }
+
+    /** Each of them has its own numbers, for example an autonomous and the driver control program. */
+    @Test
+    public void onlySavesTheNumbersOfItsOwnProgram() {
+        SimHardware hub = SimHardware.like(TestRobot.tunedOnce(), 1);
+        Object auto = new Object() {
+            @Live(max = 10)
+            double leaveAt = 7;
+        };
+        for (Object program : new Object[] {auto, null}) {
+            Robot robot = new Robot(true);
+            if (program != null) robot.showLive(program);
+            robot.connect(hub);
+            assertNull(Dashboard.receive("set", program == null ? "My values.feedTime" : "My values.leaveAt", "1.5"));
+            robot.close();
+            assertNull(Dashboard.receive("save", "", ""));
+        }
+        assertEquals("1.5", hub.loadValues().getProperty("My values.feedTime"));
+        assertEquals("1.5", hub.loadValues().getProperty("My values.leaveAt"));
+        assertNull(Dashboard.receive("reset", "", ""));
+        assertNull(Dashboard.receive("save", "", ""));
+        assertEquals("{My values.leaveAt=1.5}", hub.loadValues().toString());
+    }
+
+    @Test
+    public void saysWhyNothingWasSaved() {
+        SimHardware hub = SimHardware.like(TestRobot.tunedOnce(), 1);
+        hub.standsInFor = new Storage() {
+            @Override
+            public RobotCalibration loadCalibration() {
+                return null;
+            }
+
+            @Override
+            public void saveCalibration(RobotCalibration calibration) {}
+
+            @Override
+            public void saveValues(Properties values) {
+                throw new IllegalStateException("The hub is full.");
+            }
+        };
+        Robot robot = new Robot(true);
+        robot.connect(hub);
+        robot.close();
+        assertEquals("The hub is full.", Dashboard.receive("save", "", ""));
+    }
+
+    /** At a competition the pages are closed. The robot has to drive exactly as it did in practice. */
+    @Test
+    public void savedNumbersCountWithoutThePages() throws IOException {
+        SimHardware hub = SimHardware.like(TestRobot.tunedOnce(), 1);
+        Properties saved = new Properties();
+        saved.setProperty("My values.feedTime", "1.25");
+        saved.setProperty("Driving.Grip", "0.7");
+        hub.saveValues(saved);
+        AtomicBoolean pages = new AtomicBoolean(true);
+        hub.standsInFor = new Storage() {
+            @Override
+            public RobotCalibration loadCalibration() {
+                return null;
+            }
+
+            @Override
+            public void saveCalibration(RobotCalibration calibration) {}
+
+            @Override
+            public Properties loadValues() {
+                return saved;
+            }
+
+            @Override
+            public boolean hasPages() {
+                return pages.get();
+            }
+        };
+        for (boolean inCode : new boolean[] {true, false}) {
+            for (boolean onTheHub : new boolean[] {true, false}) {
+                pages.set(onTheHub);
+                Robot robot = new Robot(inCode);
+                robot.connect(TestRobot.notSimulated(hub));
+                assertEquals(1.25, robot.feedTime, 0);
+                assertEquals(0.7, robot.tuning().grip, 0);
+                assertEquals(2, Dashboard.changedValues());
+                assertEquals(inCode && onTheHub, TestPort.isOpen());
+                robot.loop();
+                robot.close();
+            }
+        }
+        // The rules say nothing against the simulator on a laptop
+        Robot robot = new Robot(false);
+        robot.connect(SimHardware.like(TestRobot.tunedOnce(), 1));
+        assertTrue(TestPort.isOpen());
+        robot.close();
+    }
+
+    // ---- Switched off and on ----------------------------------------------------------------------------------
+
+    /** What the page hears, until it hears this. */
+    private static String hears(BufferedReader page, String event) throws IOException {
+        StringBuilder all = new StringBuilder();
+        for (String line = page.readLine(); line != null; line = page.readLine()) {
+            if (line.startsWith("event: ")) all.append(line.substring(7)).append(' ');
+            if (line.equals("event: " + event)) return all.toString();
+        }
+        return all + "and then nothing any more";
+    }
+
+    @Test
+    public void thePageHearsThatSomebodyHasSwitchedItOff() throws IOException {
+        Robot its = new Robot(true);
+        Storage hub = SimHardware.like(TestRobot.tunedOnce(), 1);
+        Dashboard.open(its, hub);
+        try (Socket page = TestPort.listen()) {
+            BufferedReader in = new BufferedReader(new InputStreamReader(page.getInputStream()));
+            String first = hears(in, "ended");
+            assertTrue(first, first.startsWith("info "));
+            assertFalse(first, first.contains("off"));
+            long began = System.nanoTime();
+            Dashboard.close();
+            String then = hears(in, "off");
+            assertTrue(then, then.endsWith("off "));
+            assertTrue("and then nothing any more", hears(in, "never").endsWith("nothing any more"));
+            assertTrue("at once", System.nanoTime() - began < 1500000000L);
+        }
+        assertFalse(TestPort.isOpen());
+        Dashboard.open(its, hub);
+        try (Socket page = TestPort.listen()) {
+            String first = hears(new BufferedReader(new InputStreamReader(page.getInputStream())), "ended");
+            assertFalse("it is on again", first.contains("off"));
+        }
+    }
+
+    @Test
+    public void thePageHearsThatAlsoWhileMuchElseIsNew() throws Exception {
+        Robot its = new Robot(true);
+        Storage hub = SimHardware.like(TestRobot.tunedOnce(), 1);
+        Dashboard.offer(runs);
+        AtomicBoolean isOver = new AtomicBoolean();
+        Thread busy = new Thread(() -> {
+            while (!isOver.get()) Dashboard.showDryRuns();
+        });
+        busy.start();
+        try {
+            for (int i = 0; i < 30; i++) {
+                Dashboard.open(its, hub);
+                try (Socket page = TestPort.listen()) {
+                    BufferedReader in = new BufferedReader(new InputStreamReader(page.getInputStream()));
+                    hears(in, "ended");
+                    Dashboard.close();
+                    String then = hears(in, "off");
+                    assertTrue(i + ": " + then.length(), then.endsWith("off "));
+                    assertTrue("and then not much any more", hears(in, "never").endsWith("nothing any more"));
+                }
+            }
+        } finally {
+            isOver.set(true);
+            busy.join();
+        }
+    }
+}

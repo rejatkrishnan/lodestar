@@ -79,7 +79,7 @@ public class DriveEncoderTest {
     @Test
     public void tunesManyDifferentRobotsAndDrivesThem() {
         Path path = Path.from(-36, -24, 0).lineTo(0, -24).curveTo(24, -24, 24, 0).lineTo(24, 24).turnTo(90).build();
-        double sum = 0, worst = 0;
+        double sum = 0, worst = 0, compared = 0;
         int robots = 24;
         for (int i = 0; i < robots; i++) {
             SimHardware h = anyRobot(i);
@@ -100,12 +100,16 @@ public class DriveEncoderTest {
             h.saveCalibration(found);
             double off = drive(h, path);
             assertTrue(who + off + " in off", off < 2.5);
+            double takes = TestRobot.secondsFor(path, new Rookie(false), h);
+            double like = TestRobot.secondsFor(path, new Rookie(false), SimHardware.like(found, i));
+            compared += like / takes;
             sum += off;
             worst = Math.max(worst, off);
         }
         System.out.printf(Locale.US, "%d robots without odometry wheels: %.2f in from the end of a path on average, %.2f in at most%n",
                 robots, sum / robots, worst);
         assertTrue(sum / robots < 0.9);
+        assertEquals("the time of robots that are made from the tuning of these", 1, compared / robots, 0.04);
     }
 
     /** Fast motors struggle with stiff rollers. With 30% of the power such a robot only creeps to the side, and that says little. */

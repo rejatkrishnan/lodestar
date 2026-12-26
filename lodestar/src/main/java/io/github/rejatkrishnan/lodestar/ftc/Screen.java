@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.List;
 import org.firstinspires.ftc.robotcore.external.Func;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.robotcore.internal.opmode.TelemetryInternal;
 
 /**
  * Keeps a copy of what an OpMode writes on the Driver Station, so that the dashboard can show it, too. In the simulator
@@ -74,7 +75,15 @@ public final class Screen {
      * whatever it writes next begins an empty screen, just as on a robot.
      */
     public static Telemetry onThePage() {
-        return (Telemetry) standIn(Telemetry.class, new Page());
+        return onThePageToo(null);
+    }
+
+    /** The same for an OpMode that has a Driver Station. Its lines go to both. */
+    static Telemetry onThePageToo(Telemetry real) {
+        Page page = new Page(real);
+        if (!(real instanceof TelemetryInternal)) return (Telemetry) standIn(Telemetry.class, page);
+        // FIRST's app also looks after the telemetry of each program by itself.
+        return (Telemetry) Proxy.newProxyInstance(Screen.class.getClassLoader(), new Class<?>[] {Telemetry.class, TelemetryInternal.class}, page);
     }
 
     /** What is on it, as the Driver Station shows it. */
@@ -94,7 +103,7 @@ public final class Screen {
 
     /** Stands in for the telemetry itself, or for one line or value in it. */
     private static class Handler implements InvocationHandler {
-        private final Object real;
+        final Object real;
         final List<Entry> list; // where new entries go
         private final Entry entry;
         private final List<Entry> home; // where the entry itself is
@@ -153,7 +162,7 @@ public final class Screen {
             return type == boolean.class ? (Object) false : type == int.class ? (Object) 0 : null;
         }
 
-        private Object pass(Method method, Object[] args) throws Throwable {
+        final Object pass(Method method, Object[] args) throws Throwable {
             try {
                 return method.invoke(real, args);
             } catch (InvocationTargetException e) {
@@ -162,12 +171,13 @@ public final class Screen {
         }
     }
 
-    /** Stands in for the telemetry of an OpMode that has no Driver Station. */
+    /** Stands in for the telemetry of an OpMode, and brings its lines to the page. */
     private static final class Page extends Handler {
         private boolean clears = true, isShown;
 
-        Page() {
-            super(null, new ArrayList<>(), null, null);
+        /** @param real where everything goes as well, or null if there is no Driver Station */
+        Page(Telemetry real) {
+            super(real, new ArrayList<>(), null, null);
         }
 
         @Override
@@ -177,7 +187,12 @@ public final class Screen {
             if (what.equals("isAutoClear")) return clears;
             if (what.equals("update")) {
                 Dashboard.showLines(texts(list));
-                return isShown = true;
+                isShown = true;
+                return real == null || (Boolean) pass(method, args);
+            }
+            if (what.equals("resetTelemetryForOpMode")) {
+                list.clear();
+                clears = true;
             }
             if (isShown && what.startsWith("add")) {
                 isShown = false;

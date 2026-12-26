@@ -7,17 +7,16 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.ftc.OwnOpMode;
+import io.github.rejatkrishnan.lodestar.ftc.PretendHardware;
 import io.github.rejatkrishnan.lodestar.ftc.Screen;
-import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
-import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import io.github.rejatkrishnan.lodestar.sim.LiveWorld;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeServices;
 
 /**
@@ -31,18 +30,14 @@ final class OwnProgram implements OwnOpMode.World {
     /** Seconds until somebody is told that it has not asked for its robot. */
     private static final double ASKS_WITHIN = 3;
 
-    /** Inches and degrees between where the robot is and where it thinks it is. No sensor is off by so much before START. */
-    private static final double ELSEWHERE = 4;
-
     private final Simulator simulator;
     private final OpMode opMode;
     private final String name;
     private final Thread thread;
     private volatile OwnOpMode it;
-    private volatile SimHardware world; // from robot.init(...) on
+    private volatile LiveWorld world; // from robot.init(...) on
     private volatile LodestarRobot robot; // once it is connected
     private volatile boolean started, over, done, failed;
-    private long steps; // that the world has made. Its lock is the world
     private double waited;
 
     OwnProgram(Simulator simulator, OpMode opMode, String name) {
@@ -50,7 +45,7 @@ final class OwnProgram implements OwnOpMode.World {
         this.opMode = opMode;
         this.name = name;
         opMode.telemetry = Screen.onThePage();
-        opMode.hardwareMap = new PretendHardware(this::heading);
+        opMode.hardwareMap = new PretendHardware(this::heading, null);
         inside("internalOpModeServices", Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {OpModeServices.class},
                 (self, method, args) -> {
                     if (method.getName().equals("requestOpModeStop")) done = true;
@@ -81,13 +76,9 @@ final class OwnProgram implements OwnOpMode.World {
     /** Moves the world. Everything else happens on other threads. */
     void step(double seconds) {
         if (opMode instanceof LinearOpMode) readClockAndGamepads();
-        SimHardware its = world;
+        LiveWorld its = world;
         if (its != null) {
-            synchronized (its) {
-                its.advance(seconds);
-                steps++;
-                its.notifyAll();
-            }
+            its.step(seconds);
             return;
         }
         double before = waited;
@@ -101,11 +92,7 @@ final class OwnProgram implements OwnOpMode.World {
     void stop() {
         over = true;
         inside("stopRequested", true);
-        if (world != null) {
-            synchronized (world) {
-                world.notifyAll();
-            }
-        }
+        if (world != null) world.end();
         if (opMode instanceof LinearOpMode) thread.interrupt();
         try {
             thread.join(ENDS_WITHIN);
@@ -196,46 +183,30 @@ final class OwnProgram implements OwnOpMode.World {
     }
 
     /** Gives it a robot in a new world. */
-    void enter(OwnOpMode its, SimHardware newWorld) {
+    void enter(OwnOpMode its, LiveWorld newWorld) {
         it = its;
         world = newWorld;
     }
 
     @Override
     public RobotHardware hardware() {
-        return world.shared();
+        return world.hardware();
     }
 
     @Override
     public void connected(LodestarRobot robot) {
-        synchronized (world) {
-            simulator.setUp(world, robot, opMode.getClass().isAnnotationPresent(TeleOp.class));
-        }
+        world.connected(robot, opMode.getClass().isAnnotationPresent(TeleOp.class));
     }
 
     @Override
     public void begin(LodestarRobot robot) {
         this.robot = robot;
-        synchronized (world) {
-            simulator.place(world, robot);
-        }
-        Thread guard = new Thread(() -> {
-            while (robot.goOnAlone(!over)) next();
-        }, "Lodestar guard");
-        guard.setDaemon(true);
-        guard.start();
+        world.begin(robot);
     }
 
-    /** The program may still say where the robot is, or which way it faces. People would put a real robot there. */
     @Override
     public void beforeStart() {
-        if (robot.drive.isLost()) return;
-        Pose says = robot.pose();
-        synchronized (world) {
-            Pose is = world.truePose();
-            double turned = Math.abs(AngleUnit.normalizeDegrees(says.headingDegrees() - is.headingDegrees()));
-            if (says.distanceTo(is) > ELSEWHERE || turned > ELSEWHERE) simulator.place(world, robot);
-        }
+        world.beforeStart(robot);
     }
 
     @Override
@@ -248,26 +219,14 @@ final class OwnProgram implements OwnOpMode.World {
         return over || done;
     }
 
-    /** Waits until the world has moved. A real loop takes about as long, because it asks the hubs. */
     @Override
     public void next() {
-        synchronized (world) {
-            long before = steps;
-            try {
-                if (over) world.wait(1);
-                while (steps == before && !over) world.wait();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
+        world.next();
     }
 
     private double heading() {
-        SimHardware its = world;
-        if (its == null) return 0;
-        synchronized (its) {
-            return its.truePose().headingDegrees();
-        }
+        LiveWorld its = world;
+        return its == null ? 0 : its.heading();
     }
 
     /** Sets something in an OpMode that only FIRST's app can reach. */

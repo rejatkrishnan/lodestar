@@ -1,7 +1,15 @@
 package io.github.rejatkrishnan.lodestar.sim;
 
+import io.github.rejatkrishnan.lodestar.control.DriveModel;
+import io.github.rejatkrishnan.lodestar.localization.DriveWheels;
+
 /** The physical robot being simulated. SI units unless noted. Change any field before use. */
 public class SimConfig {
+    private static final double INCH = 0.0254, GRAVITY = 9.81;
+
+    /** Kilograms that a robot weighs at least and at most, and how hard it can be to turn compared with that, in square meters. */
+    private static final double LIGHTEST = 3, HEAVIEST = 30, LEAST_WIDE = 0.01, MOST_WIDE = 0.06;
+
     public double mass = 13.6;
     public double inertia = 0.50;
 
@@ -89,4 +97,47 @@ public class SimConfig {
 
     /** A steady push on the robot in the field frame, newtons, such as a tilted floor. */
     public double pushX = 0, pushY = 0;
+
+    /**
+     * Makes a robot that drives like the one that Auto Tune has measured: as fast, as strong and as heavy.
+     *
+     * <p>Auto Tune doesn't measure all of that by itself. For example, gears lose some of the motors' push, so a robot seems to be heavier to
+     * it than it is. The first number in most of these lines makes up for that. Each is the middle of what 240 simulated robots have
+     * shown, and most of them were less than 10% away from it.
+     *
+     * @param wheels how the encoders of its drive motors count, or null if nobody has measured that
+     * @param hardest how hard it can be pushed before its wheels lift, in in/s^2, or infinite if it never lifts them
+     */
+    static SimConfig like(DriveModel m, DriveWheels wheels, double hardest) {
+        SimConfig c = new SimConfig();
+        double resistance = 12 / c.stallCurrent, r = c.wheelRadius;
+        // It has the same motors with other gears. What turns more slowly pushes harder by just as much.
+        double slower = 1.01 * m.kVx * r / INCH * c.freeSpeed / (12 - c.freeCurrent * resistance);
+        c.freeSpeed /= slower;
+        c.stallTorque *= slower;
+        c.wheelInertia = 0.0005 + 0.0026 * slower * slower;
+        double push = 4 * c.stallTorque / 12 / r, spin = 4 * c.wheelInertia / (r * r); // newtons per volt, and kilograms to spin up, too
+        c.mass = within(LIGHTEST, 0.845 * (m.kAx + m.kAy) / 2 / INCH * push - spin, HEAVIEST);
+        double arm = (wheels != null ? 0.983 * wheels.turning * wheels.ahead : 0.99 * m.kVw / m.kVx) * INCH;
+        c.halfWheelbase = c.halfTrack = arm / 2;
+        c.inertia = c.mass * within(LEAST_WIDE, (0.915 * m.kAw * push * arm - spin * arm * arm) / c.mass, MOST_WIDE);
+
+        double rollers = Math.max(0, m.kSy - m.kSx), scrubs = Math.max(0, m.kSw - m.kSx - rollers / 2), weight = c.mass * GRAVITY;
+        c.gearFriction = 0.77 * m.kSx * push * r / 4;
+        c.rollerDrag = 0.43 * rollers * push * Math.sqrt(2) / weight;
+        c.twistDrag = scrubs * push * arm;
+        c.grip = 0.92 * (m.maxBrakeX + m.maxBrakeY) / 2 * INCH * Math.sqrt(2) / GRAVITY;
+        c.slides = wheels != null ? 1.02 * wheels.sideways / wheels.ahead : m.kVx / m.kVy;
+        c.comForward = 2.2 * m.weightAhead * c.halfWheelbase;
+        c.comLeft = 2.9 * m.weightLeft * c.halfTrack;
+        c.twistedFrame = 1.2 * m.twist;
+        if (hardest < Double.POSITIVE_INFINITY) c.comHeight = GRAVITY / (hardest * INCH) * (c.halfWheelbase - Math.abs(c.comForward));
+        c.commandDelay = 0.75 * m.latency;
+        if (m.batterySag > 0) c.batteryResistance = 8.4 * m.batterySag * c.stallCurrent / 12 / 4;
+        return c;
+    }
+
+    private static double within(double low, double value, double high) {
+        return Math.max(low, Math.min(high, value));
+    }
 }

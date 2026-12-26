@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import java.util.Arrays;
 import java.util.Collections;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.robotcore.internal.opmode.TelemetryInternal;
 import org.junit.Test;
 
 /** The dashboard and the simulator show the same lines as the Driver Station. */
@@ -49,6 +50,20 @@ public class ScreenTest {
         write(screen.over(driverStation.over(null)));
         assertEquals(SHOWN, driverStation.lines());
         assertEquals(SHOWN, screen.lines());
+    }
+
+    /** In a dry run, FIRST's app still looks after the telemetry of a program that a team has written in its own way. */
+    @Test
+    public void ownProgramsKeepTheirDriverStation() {
+        PretendApp app = new PretendApp();
+        Telemetry t = Screen.onThePageToo(app.telemetry());
+        assertTrue(t instanceof TelemetryInternal);
+        assertTrue(t.isAutoClear());
+        ((TelemetryInternal) t).resetTelemetryForOpMode();
+        t.addLine("one");
+        t.addData("two", 2);
+        assertTrue("the real one has sent it", t.update());
+        assertEquals("[one, two : 2]", app.said.toString());
     }
 
     @Test

@@ -24,6 +24,8 @@ drives the paths you write.
 - **A dashboard in your browser**: watch the path and every subsystem, and change numbers while the robot runs
 - **It tells you what went wrong**: after each run a page shows what the robot did, moment by moment, and says in words what to
   fix, such as a loose plug, a weak wheel or an arm that is blocked. The Driver Station says it, too, at the next INIT
+- **A dry run**: before anything can hit a wall, the program on your robot drives a simulated one [on the dashboard](docs/dashboard.md#dry-run),
+  and the real robot stands still. The simulated one is as heavy and as quick as yours
 - **A simulator**: run your real autonomous on your laptop, with no robot. Change your code, press Init, and it drives the new one
 - **Android Studio, [OnBot Java](docs/onbot-java.md) or [FTC Blocks](docs/blocks.md)**: with the last two, a browser is all you need, even on
   a Chromebook. With Blocks, you snap your autonomous together from paths that you have drawn, without a line of Java
@@ -35,7 +37,7 @@ drives the paths you write.
   If your code sleeps, the robot stays on its path meanwhile. The Driver Station says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.25.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
+> **Status: 0.26.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
 > has driven complete autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
@@ -123,7 +125,7 @@ it opens there by itself and says [what went wrong](docs/runs.md).
 | [Mechanisms and commands](docs/mechanisms.md) | Intake, launcher, lift, claw, your own mechanisms, buttons |
 | [Cameras](docs/cameras.md) | Mounting and setting up a webcam or Limelight, and what its messages mean |
 | [BIOBUZZ](docs/biobuzz.md) | The base autonomous for each side, field numbers, and updating for next season |
-| [Dashboard and simulator](docs/dashboard.md) | Changing numbers from a laptop, and running without a robot |
+| [Dashboard, dry run and simulator](docs/dashboard.md) | Changing numbers from a laptop, and trying programs without a field or without a robot |
 | [See what the robot did](docs/runs.md) | After a run: what went wrong, where it drove, and what every motor did |
 | [Troubleshooting](docs/troubleshooting.md) | Every message and what to do about it |
 | [For AI assistants](docs/setup.md#if-you-write-code-with-an-ai-assistant) | One file to give to Gemini, Copilot or ChatGPT, so that they write code that works |

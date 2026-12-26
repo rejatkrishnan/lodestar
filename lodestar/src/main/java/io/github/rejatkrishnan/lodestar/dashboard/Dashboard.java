@@ -11,6 +11,8 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.hardware.CodeFiles;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
+import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.hardware.Storage;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
@@ -23,7 +25,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * A web page that shows the robot live and changes its numbers while it runs. Two more pages draw paths and show the last runs.
@@ -35,6 +40,9 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  */
 public final class Dashboard {
     public static final int PORT = 8888;
+
+    /** Where the pages of a robot are, for a laptop on its Wi-Fi. */
+    public static final String ADDRESS = "http://192.168.43.1:" + PORT;
 
     /** Lets the page start and stop OpModes. Only the simulator has one. On a robot that is the Driver Station's job. */
     public interface Runner extends CodeFiles {
@@ -70,47 +78,155 @@ public final class Dashboard {
         }
     }
 
+    /** Lets the page begin programs of a robot that then drive a simulated one, while the robot itself stands still. */
+    public interface DryRuns {
+        /** Looks which programs there are, because somebody has just opened the page. */
+        void look();
+
+        /** The programs that can do that. True stands for an autonomous. */
+        Map<String, Boolean> programs();
+
+        /** The one that does it right now, or null. */
+        String now();
+
+        boolean isStarted();
+
+        /** What people should know about this dry run or the last one, or null. */
+        String says();
+
+        /** What was wrong with it. */
+        List<String> troubles();
+
+        /** Begins one, as INIT does. This and the next two return why that is not possible, or null. */
+        String init(String program);
+
+        String start();
+
+        String stop();
+
+        /** The page is still open. */
+        void alive();
+    }
+
+    /** What somebody has done on the page. */
+    private static final class Message {
+        final String action, name, value;
+        final CountDownLatch done = new CountDownLatch(1);
+
+        // If somebody wants to save the numbers
+        volatile Panel its;
+        volatile Properties changed; // those that differ from the code
+
+        Message(String action, String name, String value) {
+            this.action = action;
+            this.name = name;
+            this.value = value;
+        }
+    }
+
     private static final double INTERVAL = 0.05;
+    private static final int PATIENCE = 2; // seconds until a program should have looked at a message
+    private static final String NOTHING_RUNS = "No OpMode is running.";
     private static final String OTHER_VERSION = "This page is older or newer than the program behind it. Load it again.";
 
     private static final Hub hub = new Hub();
+    static volatile int port = PORT; // tests that run at the same time need different ones
     private static Server server;
     private static volatile Runner runner;
+    private static volatile DryRuns dryRuns;
     private static volatile String opMode = "";
     private static volatile List<String> lines = Collections.emptyList(); // what the OpMode shows on the Driver Station
     private static volatile Logs logs;
     private static volatile CodeFiles code; // the team's code, if it is on the robot
     private static volatile boolean over; // the robot being shown has done its work
 
-    // The robot being shown, and what can be changed on it. Only the robot's own thread touches these.
+    private static volatile LodestarRobot known; // what the robot looks like, also before any program has run
+
+    // The robot being shown, and what can be changed on it. Only the robot's own thread touches these until its work is over, and then whoever
+    // holds the lock of the inbox.
     private static volatile LodestarRobot robot;
     private static Panel panel = Panel.empty();
     private static double nextSend;
     private static Path shownPath;
     private static int shownPlans = -1;
-    private static final ConcurrentLinkedQueue<String[]> inbox = new ConcurrentLinkedQueue<>();
+    private static final ConcurrentLinkedQueue<Message> inbox = new ConcurrentLinkedQueue<>();
 
     private Dashboard() {}
 
     // ---- Called by the robot ---------------------------------------------------------------------------
 
-    /** Starts showing a robot. */
+    /**
+     * Opens the pages of a robot that has just been switched on. No program has run yet, but paths can be drawn, and the last runs are there. If
+     * somebody has switched the pages off, this closes them instead.
+     *
+     * @param its what the robot looks like. It is not connected to anything
+     */
+    public static void open(LodestarRobot its, Storage storage) {
+        if (!its.hasDashboard() || !storage.hasPages()) {
+            close();
+            return;
+        }
+        its.load(storage);
+        synchronized (inbox) {
+            if (robot == null || over) { // otherwise a program was quicker
+                robot = null;
+                panel = Panel.empty(); // the last program may have run with other code
+                known = its;
+                logs = storage.logs();
+                code = storage.code();
+                hub.publishInfo(describe());
+                hub.publish("ended", "{}"); // nothing runs
+            }
+        }
+        startServer(false, storage.uploads());
+    }
+
+    /** Closes the pages. Those that are open in a browser say so. */
+    public static void close() {
+        synchronized (Dashboard.class) {
+            server = null;
+        }
+        hub.publish("off", "{}");
+        Server.endAll();
+        hub.publish("off", "{}"); // wakes up those that wait for something new, so that they end, too
+    }
+
+    /** From now on, the page can begin dry runs. */
+    public static void offer(DryRuns runs) {
+        dryRuns = runs;
+    }
+
+    /** Tells the page what is new about them. */
+    public static void showDryRuns() {
+        DryRuns runs = dryRuns;
+        if (runs != null) hub.publish("dry", describe(runs));
+    }
+
+    /** Starts showing a robot. From now on, it has the numbers that somebody has saved on the dashboard, also while the pages are closed. */
     public static void attach(LodestarRobot shown) {
-        robot = shown;
-        logs = shown.hardware().logs();
-        code = shown.hardware().code();
-        over = false;
-        inbox.clear();
-        shownPath = null;
-        shownPlans = -1;
-        nextSend = 0;
-        lines = Collections.emptyList();
-        panel = Panel.empty();
-        addTuning(shown.tuning());
-        for (Object owner : shown.liveOwners()) addLive(owner);
-        for (Mechanism m : shown.mechanisms()) m.doPanel(panel.in(m.name()));
-        panel.apply(shown.hardware().loadValues());
-        startServer(shown.hardware().isSimulated(), shown.hardware().uploads());
+        RobotHardware hardware = shown.hardware();
+        synchronized (inbox) {
+            robot = known = shown;
+            logs = hardware.logs();
+            code = hardware.code();
+            over = false;
+            inbox.clear();
+            shownPath = null;
+            shownPlans = -1;
+            nextSend = 0;
+            lines = Collections.emptyList();
+            panel = Panel.empty();
+            addTuning(shown.tuning());
+            for (Object owner : shown.liveOwners()) addLive(owner);
+            for (Mechanism m : shown.mechanisms()) m.doPanel(panel.in(m.name()));
+            panel.apply(hardware.loadValues());
+        }
+        // Competitions allow no pages on a robot's Wi-Fi. That says nothing against the simulator on a laptop.
+        if (!hardware.isSimulated() && !(shown.hasDashboard() && hardware.hasPages())) {
+            close();
+            return;
+        }
+        startServer(hardware.isSimulated(), hardware.uploads());
         hub.publishInfo(describe());
         hub.publish("path", "[]");
         hub.publish("plans", "[]");
@@ -119,9 +235,12 @@ public final class Dashboard {
     /** Applies what was changed on the page. */
     public static void beforeCommands(LodestarRobot shown) {
         if (shown != robot || inbox.isEmpty()) return;
-        String[] message;
-        while ((message = inbox.poll()) != null) handle(message);
+        handleAll();
         hub.publishInfo(describe());
+    }
+
+    private static void handleAll() {
+        for (Message each = inbox.poll(); each != null; each = inbox.poll()) handle(each);
     }
 
     /** Sends the page a new picture, if one is due and somebody is watching. */
@@ -150,8 +269,12 @@ public final class Dashboard {
 
     /** The OpMode has ended. */
     public static void detach(LodestarRobot shown) {
-        if (shown != robot) return;
-        over = true;
+        synchronized (inbox) {
+            if (shown != robot || over) return;
+            over = true;
+            panel.end();
+            handleAll();
+        }
         hub.publish("ended", "{}");
     }
 
@@ -185,8 +308,9 @@ public final class Dashboard {
 
     private static synchronized void startServer(boolean thisComputerOnly, File uploads) {
         if (server != null) return;
+        hub.forget("off");
         try {
-            server = new Server(PORT, thisComputerOnly, new Pages(uploads), hub, new Server.Receiver() {
+            server = new Server(port, thisComputerOnly, new Pages(uploads), hub, new Server.Receiver() {
                 @Override
                 public String receive(String action, String name, String value) {
                     return Dashboard.receive(action, name, value);
@@ -211,7 +335,8 @@ public final class Dashboard {
     // ---- Messages from the page ------------------------------------------------------------------------
 
     /** Runs on a server thread. Returns what to tell the page, or null when all is well. */
-    private static String receive(String action, String name, String value) {
+    static String receive(String action, String name, String value) {
+        DryRuns runs = dryRuns;
         if (runner != null) {
             switch (action) {
                 case "init": runner.init(name); return null;
@@ -219,25 +344,64 @@ public final class Dashboard {
                 case "stop": runner.stop(); return null;
                 case "trick": runner.trick(name); return null;
                 case "keys": runner.keys(name); return null;
+                case "look": return null;
+                default: break;
+            }
+        } else if (runs != null) {
+            switch (action) {
+                case "init": return runs.init(name);
+                case "start": return runs.start();
+                case "stop": return runs.stop();
+                case "look": runs.look(); return null;
+                case "alive": runs.alive(); return null;
                 default: break;
             }
         }
-        LodestarRobot r = robot;
-        if (r == null) return "No OpMode is running.";
-        if ((action.equals("run") || action.equals("move")) && !r.isStarted()) return "Press START first.";
-        inbox.add(new String[] {action, name, value});
-        return null;
+        if (action.equals("look") || action.equals("alive")) return null; // the page asks that by itself
+        Message message = new Message(action, name, value);
+        LodestarRobot its;
+        synchronized (inbox) {
+            its = robot;
+            boolean moves = moves(action);
+            if (its == null || over && moves) return NOTHING_RUNS;
+            if (moves && !its.isStarted()) return "Press START first.";
+            if (over) { // people often save their numbers only after STOP
+                handle(message);
+                hub.publishInfo(describe());
+            } else {
+                inbox.add(message);
+            }
+        }
+        return action.equals("save") ? save(message, its.hardware()) : null;
+    }
+
+    private static boolean moves(String action) {
+        return action.equals("run") || action.equals("move");
+    }
+
+    /** The program itself only says which numbers differ from the code. Writing a file would take too long for one of its loops. */
+    private static String save(Message message, Storage storage) {
+        try {
+            if (!message.done.await(PATIENCE, TimeUnit.SECONDS)) return "Not saved, because the program is busy with something else. Try again.";
+            storage.saveValues(message.its.withOthers(message.changed, storage.loadValues()));
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "Not saved.";
+        } catch (RuntimeException e) {
+            return e.getMessage();
+        }
     }
 
     /** Answers the path maker. Runs on a server thread, too. */
-    private static String paths(String what, Map<String, String> form) throws Server.Refused {
+    static String paths(String what, Map<String, String> form) throws Server.Refused {
         Runner r = runner;
         CodeFiles its = r != null ? r : code;
         String file = form.getOrDefault("file", "");
         switch (what) {
             case "look":
                 try {
-                    return PathMaker.look(form.getOrDefault("code", ""), file, robot, r, its);
+                    return PathMaker.look(form.getOrDefault("code", ""), file, known, r, its);
                 } catch (RuntimeException | StackOverflowError e) {
                     throw new Server.Refused("This page could not read the code: " + e);
                 }
@@ -288,7 +452,7 @@ public final class Dashboard {
 
     /** What stands on the field that the robot drives on, or null if nobody knows. */
     private static Game game() {
-        LodestarRobot shown = robot;
+        LodestarRobot shown = known;
         if (shown == null && runner != null) shown = runner.robot("");
         return shown == null ? null : shown.game();
     }
@@ -299,26 +463,28 @@ public final class Dashboard {
         return j.closeList().toString();
     }
 
-    private static void handle(String[] message) {
-        String action = message[0], name = message[1];
-        switch (action) {
+    private static void handle(Message message) {
+        if (over && moves(message.action)) return;
+        switch (message.action) {
             case "set":
             case "move":
-                panel.set(name, message[2]);
-                return;
+                panel.set(message.name, message.value);
+                break;
             case "reset":
-                panel.reset(name);
-                return;
+                panel.reset(message.name);
+                break;
             case "save":
-                robot.hardware().saveValues(panel.changed());
-                return;
+                message.its = panel;
+                message.changed = panel.changed();
+                break;
             case "run":
                 for (Panel.Action a : panel.actions) {
-                    if (a.key().equals(name)) robot.run(a.command.get());
+                    if (a.key().equals(message.name)) robot.run(a.command.get());
                 }
-                return;
+                break;
             default:
         }
+        message.done.countDown();
     }
 
     // ---- What can be changed ---------------------------------------------------------------------------
@@ -392,9 +558,20 @@ public final class Dashboard {
 
     // ---- What the page is told ---------------------------------------------------------------------------
 
-    private static String describe() {
+    static String describe(DryRuns runs) {
+        Json j = new Json().open().key("programs").openList();
+        for (Map.Entry<String, Boolean> each : runs.programs().entrySet()) {
+            j.open().key("name").text(each.getKey()).key("auto").flag(each.getValue()).close();
+        }
+        j.closeList().key("now").text(runs.now() == null ? "" : runs.now()).key("started").flag(runs.isStarted());
+        j.key("says").text(runs.says() == null ? "" : runs.says()).key("troubles").openList();
+        for (String each : runs.troubles()) j.text(each);
+        return j.closeList().close().toString();
+    }
+
+    static String describe() {
         Json j = new Json().open();
-        LodestarRobot r = robot;
+        LodestarRobot r = known;
         j.key("simulator").flag(runner != null);
         if (runner != null) {
             j.key("opModes").openList();
@@ -422,7 +599,7 @@ public final class Dashboard {
             j.key("values").openList();
             for (Panel.Value v : panel.values) {
                 j.open().key("group").text(v.group).key("name").text(v.name).key("note").text(v.note);
-                j.key("low").number(v.low).key("high").number(v.high).key("now").number(v.get.getAsDouble());
+                j.key("low").number(v.low).key("high").number(v.high).key("now").number(v.now());
                 j.key("code").number(v.inCode).key("moves").flag(v.moves).close();
             }
             j.closeList().key("actions").openList();

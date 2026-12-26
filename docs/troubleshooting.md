@@ -141,15 +141,32 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 
 - The laptop must be on the robot's Wi-Fi, and the address starts with `http://`, not `https://`.
 - Turn off mobile data on a phone.
-- `noDashboard()` must not be in `Robot.java`.
-- Press INIT on the Driver Station once. The pages start with the first Lodestar program after the robot was turned on.
+- Has somebody switched the pages off for a competition? **Lodestar 6: Web Pages On or Off** on the Driver Station says so after INIT, and START
+  switches them on again.
+- Has the robot just been turned on? Wait until the Driver Station shows its programs.
+- Press INIT once for a program that uses Lodestar. In a project without [`Tuning.java`](setup.md#add-lodestar-to-a-project-you-already-have), the
+  pages only start then.
+
+## A dry run does not work
+
+[What it is](dashboard.md#dry-run)
+
+| You see | Do this |
+|---|---|
+| No button **Dry run** | Something runs on the robot itself. Press STOP on the Driver Station. In a project without `Tuning.java`, press INIT once for a program that uses Lodestar, then STOP. |
+| "INIT for the robot itself ends with this error: ..." | A name in `Robot.java` is not in the robot configuration. The message says which one. The dry run goes on without it. |
+| "There is no ... called ... in the robot configuration, so this one is pretended" | The same, for a name in the rest of your code. |
+| "The simulated robot is a typical one, not yours" | The message says what is missing. Most often it is Auto Tune. |
+| "... drives no Lodestar robot, so there is nothing to see on the field" | The program has no `robot.init(...)`. Everything else in it still runs. |
+| "The dry run has ended. Nobody looked at the dashboard any more" | The page was closed, or the laptop fell asleep or lost the Wi-Fi. |
+| "The dashboard has asked for a dry run of this program some time ago ..." | The robot has got to it only now. It doesn't know whether you mean the dry run or the robot itself, so it stopped. Press INIT again. |
 
 ## The simulator does not start
 
 | You see | Do this |
 |---|---|
 | It starts, but an OpMode is not in the list | The terminal says which files were left out, and why. A mistake in `Robot.java` takes every OpMode with it. Only OpModes that use your `Robot.java` are listed. |
-| "The simulator has no ... called ..." | Your code uses something that the simulator can't pretend. [Leave it out there](own-opmodes.md#try-it-in-the-simulator). |
+| "A simulated robot has no ... called ..." | Your code uses something that the simulator can't pretend. [Leave it out there](own-opmodes.md#try-it-in-the-simulator). |
 | "... has not called robot.init(...) yet" | Your OpMode doesn't get as far as that line. Something before it waits, or the line is missing. |
 | "Check this:" with a file and a line | Your code has a mistake there. Until it is gone and the file is saved, the simulator goes on with the code from before. |
 | "Is the simulator already running in another window?" | Stop the other one first. |

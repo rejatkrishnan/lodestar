@@ -8,11 +8,11 @@ It also says in words what went wrong, and what to do about it.
 ## Open it
 
 1. Connect a laptop to the robot's Wi-Fi.
-2. Open <http://192.168.43.1:8888/runs>, or click **Runs** at the top of the [dashboard](dashboard.md). If the robot has just been
-   switched on, press INIT once first.
+2. Open <http://192.168.43.1:8888/runs>, or click **Runs** at the top of the [dashboard](dashboard.md).
 3. Run an OpMode. As soon as it ends, its run opens by itself.
 
-The robot keeps its last 40 runs, even when it is switched off. Choose an older one in the list at the top.
+The robot keeps its last 40 runs, even when it is switched off. Choose an older one in the list at the top. If the name begins
+with "Dry run", it was a [simulated robot](dashboard.md#dry-run). Of these, the robot keeps the last three until it is switched off.
 
 **Without a laptop,** press INIT again. The Driver Station then says the most serious thing that went wrong in the last run, and what
 to do about it.

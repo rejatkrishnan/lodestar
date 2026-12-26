@@ -29,7 +29,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
     private LodestarRobot robot;
     private final Screen screen = new Screen();
     private double nextTelemetry, nextLook;
-    private boolean ready, started;
+    private boolean ready, started, hasDriverStation;
 
     /** True from the first loop after START in which the robot may move. */
     boolean begun;
@@ -183,7 +183,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
     /** Lets the simulator show what would be on the Driver Station. A mistake in {@link #show} is found there, too. */
     private void lookAtTheScreen() {
         double now = robot().hardware().clock().seconds();
-        if (now < nextLook) return;
+        if (hasDriverStation || now < nextLook) return;
         nextLook = now + SCREEN_EVERY;
         write(null);
     }
@@ -201,27 +201,31 @@ public abstract class LodestarOpMode extends LinearOpMode {
     @Override
     public final void runOpMode() {
         LodestarRobot r = robot();
+        Body body = Body.of(this);
+        hasDriverStation = true;
         try {
             telemetry.addLine("Lodestar " + Lodestar.VERSION + ": getting ready. Keep the robot still.");
             telemetry.update();
             r.showLive(this);
-            Dashboard.showOpMode(title());
-            FtcHardware hubs = new FtcHardware(hardwareMap);
-            r.connect(hubs);
+            Dashboard.showOpMode(body.title(title()));
+            r.connect(body.hardware(r));
+            body.connected(r);
             telemetry.setMsTransmissionInterval(100);
             prepare();
-            WarmUp.begin();
-            Guard.watch(r, this);
+            body.begin(r);
+            boolean hasPages = r.hardware().hasPages();
             while (opModeInInit()) {
                 tickBeforeStart();
-                hubs.practise();
+                body.beforeStart(r);
                 if (telemetryDue()) {
                     telemetry.addLine(r.status());
                     if (r.odometryProblem() != null) telemetry.addLine(r.odometryProblem());
+                    if (!hasPages) telemetry.addLine("Lodestar's web pages are off. \"" + TuningOpModes.WEB_PAGES + "\" switches them on.");
                     write(telemetry);
                     describe(r);
                     telemetry.update();
                 }
+                body.next();
             }
             WarmUp.end();
             if (isStopRequested()) return;
@@ -234,6 +238,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
                     describe(r);
                     telemetry.update();
                 }
+                body.next();
             }
         } catch (RuntimeException | Error e) {
             r.crashed(e);

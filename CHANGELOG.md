@@ -4,6 +4,31 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.26.0, December 26, 2026
+
+- **Dry run: the program drives a simulated robot, and the real one stands still.** Open the [dashboard](docs/dashboard.md#dry-run) on the robot's Wi-Fi,
+  choose a program, and click **Dry run**. You see on the field what an autonomous does after your last change, with its lifts and launchers, before
+  anything can hit a wall. The gamepads drive the simulated robot, too. It works with every program on the robot: for Lodestar, in your own way, with
+  OnBot Java or with FTC Blocks. Two locks keep the real motors still, and INIT on the Driver Station always means the real robot.
+- **The simulated robot is yours.** It is made from your tuning, so it is as heavy and as quick as your robot, and so are its lifts, arms and
+  launchers. The [simulator](docs/dashboard.md#the-simulator) on a computer does the same once your tuning is in `Robot.java`.
+- **The web pages open with the robot.** The dashboard, the path maker and the Runs page are there as soon as the robot has started. Nobody has to
+  press INIT first any more.
+- **At a competition, switch the pages off.** FIRST's rule R704 doesn't allow dashboards on a robot's Wi-Fi there. The new program
+  **Lodestar 6: Web Pages On or Off** on the Driver Station does that without any change in the code, until you run it again.
+  [How](docs/dashboard.md#open-the-dashboard)
+- **Numbers that you have saved on the dashboard always count.** With `noDashboard()` in `Robot.java`, the robot used the numbers in the code instead,
+  so it could drive differently in a match than in practice. It still says at INIT how many numbers differ from the code.
+- **Save on robot works after STOP.** The page said "Saved", but nothing was saved any more. It also says so now if something went wrong. And it only
+  saves the numbers of the program that has just run: until now, saving in driver control forgot those that belong to your autonomous.
+- **What is saved stays saved.** You can turn the robot off right after Auto Tune, or right after a match. Before, the last file could get lost if
+  that happened within a few seconds.
+- **A wrong name in your own code is easier to find.** In a dry run, the page lists every motor, servo and sensor that a program asks for and the robot
+  configuration doesn't have.
+- **Tested in simulation:** dry runs and the switch ran in FIRST's own Robot Controller app in an emulator with the Android version of a Control Hub,
+  with programs from Android Studio and from FTC Blocks, and with a make-believe robot. Not on a real robot yet.
+- Everything else drives as before. You don't have to tune again.
+
 ## 0.25.0, December 26, 2026
 
 - **Lodestar works with FTC Blocks.** Teams that snap their programs together in the browser upload one file, and the editor has 62 new blocks:

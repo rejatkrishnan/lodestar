@@ -5,7 +5,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Keeps the last few simulated runs until the simulator ends. */
+/** Keeps the last few simulated runs in memory. */
 public final class MemoryLogs implements Logs {
     private final int most;
     private final List<String> names = new ArrayList<>(), tables = new ArrayList<>(); // the newest first
@@ -16,22 +16,26 @@ public final class MemoryLogs implements Logs {
     }
 
     @Override
-    public synchronized void save(String kind, String opMode, Table table) {
+    public void save(String kind, String opMode, Table table) {
         StringBuilder text = new StringBuilder();
         try {
             table.writeTo(text);
         } catch (IOException e) {
             throw new IllegalStateException(e); // memory has no such trouble
         }
+        table.kept(this, add(kind, opMode, text.toString()));
+    }
+
+    private synchronized String add(String kind, String opMode, String table) {
         String name = Logs.nameNow(kind, opMode);
         for (int i = 2; names.contains(name); i++) name = Logs.nameNow(kind, opMode + " " + i); // two within a second
         names.add(0, name);
-        tables.add(0, text.toString());
+        tables.add(0, table);
         if (names.size() > most) {
             names.remove(most);
             tables.remove(most);
         }
-        table.kept(this, name);
+        return name;
     }
 
     @Override

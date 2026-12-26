@@ -327,6 +327,48 @@ public class MechanismTuningTest {
         return past;
     }
 
+    /** A simulated robot that only knows the tuning has mechanisms like the ones that were tuned. */
+    @Test
+    public void simulatedMechanismsMoveLikeTheTunedOnes() {
+        SimMotor lift = hardware.simMotor("lift"), arm = hardware.simMotor("arm"), wheel = hardware.simMotor("wheel");
+        lift.timeConstant = 0.09;
+        arm.turnsLikeAnArm(-6, 15);
+        arm.delay = 0.03;
+        RobotCalibration tuned = RobotCalibration.untuned()
+                .withMechanism("lift", robot.lift.doTune(new Person(lift, 0, 2640, 0)))
+                .withMechanism("arm", robot.arm.doTune(new Person(arm, 0, -540, 120, -600, 120)))
+                .withMechanism("wheel", robot.wheel.doTune(new Person(wheel)));
+        SimHardware other = new SimHardware(new SimConfig(), 2);
+        Robot like = new Robot();
+        hardware.saveCalibration(tuned);
+        other.saveCalibration(tuned);
+        arm.moveTo(120);
+        wheel.moveTo(0);
+        robot = new Robot();
+        robot.connect(hardware);
+        like.connect(other);
+        other.matchMechanisms(like);
+        SimMotor[] same = {other.simMotor("lift"), other.simMotor("arm"), other.simMotor("wheel")};
+        for (double share : new double[] {0.8, 0.1, 0.5}) {
+            for (Robot each : new Robot[] {robot, like}) {
+                each.lift.aim(20 * share);
+                each.arm.aim(100 * share);
+                each.wheel.set(4000 * share);
+            }
+            for (int i = 0; i < 150; i++) {
+                robot.loop();
+                hardware.advance(0.010);
+                like.loop();
+                other.advance(0.010);
+                String when = 10 * i + " ms on the way to " + share + " of everything";
+                assertEquals(when, lift.truePosition() / 132, same[0].truePosition() / 132, 0.5);
+                assertEquals(when, arm.truePosition() / -6, -20 + same[1].truePosition() / 6, 3);
+                assertEquals(when, lift.trueSpeed() / 132, same[0].trueSpeed() / 132, 4);
+                assertEquals(when, Math.abs(wheel.trueSpeed()) / 28 * 60, Math.abs(same[2].trueSpeed()) / 28 * 60, 250);
+            }
+        }
+    }
+
     /** A program that also looks through a camera may have only 20 loops in a second. The tuning was done with a hundred. */
     @Test
     public void staysCalmInAProgramWithSlowLoops() {

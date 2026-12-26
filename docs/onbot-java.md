@@ -39,17 +39,22 @@ on, everything in the guides is the same for you.
 
 The [path maker](paths.md#draw-it-in-your-browser) finds your files by itself, because they are on the robot.
 
-1. After you have turned the robot on, press INIT once for any program that uses Lodestar. That starts Lodestar's web pages.
-2. Press STOP, and open <http://192.168.43.1:8888/paths>.
-3. Choose your autonomous at the top, and drag its points.
-4. Click **Save and build**. The robot builds your code. If there is a mistake in it, the page names the file and the line.
-5. Press INIT on the Driver Station, then START.
+1. Open <http://192.168.43.1:8888/paths>.
+2. Choose your autonomous at the top, and drag its points.
+3. Click **Save and build**. The robot builds your code. If there is a mistake in it, the page names the file and the line.
+4. Press INIT on the Driver Station, then START. Or let it drive a [simulated robot](#try-it-while-the-robot-stands-still) first.
 
 > **Is the same file open in OnBot Java?** Then load that page again before you do anything there. Each time you click **Build Everything**, it
 > first saves the file that you see. Without the new version, that would put your old paths back.
 
 The other two pages are there as well: the [dashboard](dashboard.md) at <http://192.168.43.1:8888>, and
 [what the last runs did](runs.md) at <http://192.168.43.1:8888/runs>.
+
+## Try it while the robot stands still
+
+You need no field for that. On the [dashboard](dashboard.md), choose your program at the top, and click **Dry run**, then **Start**. It drives a
+simulated robot on that page, while the real one doesn't move. So after each change you see in half a minute what it does.
+[More about dry runs](dashboard.md#dry-run)
 
 ## Update to a newer version
 
@@ -60,12 +65,9 @@ The other two pages are there as well: the [dashboard](dashboard.md) at <http://
 
 Your tuning stays on the robot. [What is new](../CHANGELOG.md) says when it is worth running Auto Tune again.
 
-## What is missing
+## Keep a copy of your code
 
-- **The simulator.** It runs on a computer with Android Studio. A Chromebook can't use it, but the path maker already shows how long each
-  path takes and what the robot would touch.
-- **A copy of your code.** It is only on the robot. So download it from time to time: in OnBot Java, click the top folder with the right
-  mouse button, then **Download**.
+It is only on the robot. So download it from time to time: in OnBot Java, click the top folder with the right mouse button, then **Download**.
 
 **Do you write code with an AI assistant?** It doesn't know Lodestar yet. [This file](../AGENTS.md) tells it everything, so
 [attach it to your question](setup.md#if-you-write-code-with-an-ai-assistant).
@@ -81,6 +83,6 @@ You can move to Android Studio at any time. Your files stay the same, so copy th
 | `package io.github.rejatkrishnan.lodestar does not exist` | The library is not on the robot. See step 3. |
 | The Lodestar programs have vanished from the Driver Station | After you have deleted or uploaded a library, click **Build Everything** once. |
 | "This page is missing from this build." | The `.jar` is no longer in `ExternalLibraries`. Upload it again. |
-| <http://192.168.43.1:8888> does not open | Press INIT for a program that uses Lodestar. The pages start with the first one after the robot was turned on. |
+| <http://192.168.43.1:8888> does not open | Is `Tuning.java` on the robot, and is the laptop on the robot's Wi-Fi? Press INIT for **Lodestar 6** on the Driver Station: it says whether the pages are switched off. |
 | "Press STOP on the Driver Station first, then save again." | The robot does not build while it drives. |
 | "Nobody has built it. Press Build Everything in OnBot Java" | Your change is saved, but the robot did not begin to build. Do it by hand. |

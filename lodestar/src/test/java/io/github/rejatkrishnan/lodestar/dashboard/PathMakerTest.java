@@ -23,7 +23,7 @@ public class PathMakerTest {
             + "Path toLaunch = Path.after(toRow).curveTo(10, -60, -30, -40).turnTo(45).doAt(0.5, spinUp()).build();\n";
 
     @SuppressWarnings("unchecked")
-    private static <T> T get(Object from, String... keys) {
+    static <T> T get(Object from, String... keys) {
         for (String key : keys) {
             from = from instanceof List ? ((List<Object>) from).get(Integer.parseInt(key)) : ((Map<String, Object>) from).get(key);
         }

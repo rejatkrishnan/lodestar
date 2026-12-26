@@ -359,7 +359,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
 
     @Override
     public void kept(Logs where, String name) {
-        LastRun.look(where.read(name), game);
+        if (hardware.remembers()) LastRun.look(where.read(name), game);
     }
 
     /** Keeps the commands that have begun and not ended. */

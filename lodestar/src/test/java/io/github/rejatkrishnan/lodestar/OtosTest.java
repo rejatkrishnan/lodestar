@@ -100,6 +100,9 @@ public class OtosTest {
             double off = h.truePose().distanceTo(OUT.end());
             assertTrue(who + off + " in off", off < 1.6);
             assertEquals(who, 0, h.truePose().headingErrorDegrees(OUT.end()), 0.6);
+            double takes = TestRobot.secondsFor(BACK, new TestRobot.WithOtos(), h);
+            double like = TestRobot.secondsFor(BACK, new TestRobot.WithOtos(), SimHardware.like(tuner.result(), i));
+            assertEquals(who + "one that is made from its tuning", 1, like / takes, 0.08);
             sum += off;
             worst = Math.max(worst, off);
         }

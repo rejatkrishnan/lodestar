@@ -81,7 +81,8 @@ are, and you can go on in Android Studio at any time.
 - **It warns you** when the robot would touch a wall or something else that stands on the field, such as the HIVE frame.
 - **Points in the same place move together**, such as the end of one path and the start of the next. Hold **Alt** to move only one.
 - **A field with a dashed frame** cannot be changed there. Its number is calculated, or it is in another file.
-- **The times** are for your robot once its tuning is in `Robot.java`. Until then they are for a simulated robot.
+- **The times** are for your robot once its tuning is in `Robot.java`. Until then they are for a typical one. On the robot, the page knows the tuning
+  by itself.
 - **Write for red**, as everywhere. A path inside `alliance.path(...)` is shown as red drives it.
 
 The robot has this page too, at <http://192.168.43.1:8888/paths>. If you write your code with OnBot Java, it finds your files there, and

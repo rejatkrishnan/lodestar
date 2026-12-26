@@ -7,6 +7,7 @@ import com.qualcomm.robotcore.util.RobotLog;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.hardware.SafeFile;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
@@ -14,7 +15,6 @@ import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -241,19 +241,7 @@ public final class BlocksRobot extends LodestarRobot {
             }
             all.append('\n');
         }
-        write(file(), all.toString().getBytes("UTF-8"));
-    }
-
-    /** Puts this into a file. The old one stays until the new one is complete, because somebody may turn the robot off at any time. */
-    static void write(File file, byte[] all) throws IOException {
-        File its = file.getParentFile(), fresh = new File(file.getPath() + ".new");
-        if (!its.isDirectory() && !its.mkdirs()) throw new IOException("Could not create " + its);
-        try (FileOutputStream out = new FileOutputStream(fresh)) {
-            out.write(all);
-            out.getFD().sync();
-        }
-        if (fresh.renameTo(file)) return;
-        if (!file.delete() || !fresh.renameTo(file)) throw new IOException("Could not write " + file); // as on a laptop with Windows
+        SafeFile.write(file(), all.toString().getBytes("UTF-8"));
     }
 
     /** For somebody who wants to know more than what the Driver Station says. */
@@ -287,7 +275,9 @@ public final class BlocksRobot extends LodestarRobot {
             Words.robotIsIn(load().program);
         } catch (IOException | RuntimeException e) {
             log(e, "The robot could not be read from " + file());
+            return;
         }
+        FirstApp.opens(BlocksRobot::saved);
     }
 
     /**

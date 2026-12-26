@@ -2,6 +2,10 @@ package io.github.rejatkrishnan.lodestar.mechanism;
 
 import static org.junit.Assert.assertEquals;
 
+import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
+import io.github.rejatkrishnan.lodestar.sim.SimConfig;
+import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import io.github.rejatkrishnan.lodestar.sim.SimMotor;
 import java.util.Random;
 import org.junit.Test;
 
@@ -39,6 +43,42 @@ public class MotorModelTest {
             m.move(given, hold, seconds);
             assertEquals(which, v, m.speed, 0.004 * free);
             assertEquals(which, x, m.position, 0.0006 * free);
+        }
+    }
+
+    /** Then a simulated lift is as quick as the real one that was tuned. */
+    @Test
+    public void simulatedMotorsMoveLikeIt() {
+        Random random = new Random(2);
+        SimConfig battery = new SimConfig();
+        battery.batteryVolts = 12;
+        battery.batteryResistance = 0;
+        for (int i = 0; i < 200; i++) {
+            MotorModel m = new MotorModel();
+            m.kS = random.nextDouble() * 1.5;
+            m.kV = 0.01 + random.nextDouble() * 0.5;
+            m.kA = m.kV * (0.03 + random.nextDouble() * 0.3);
+            m.loss = random.nextDouble() * 0.4;
+            m.delay = 0.03 * random.nextDouble();
+            SimHardware hardware = new SimHardware(battery, i);
+            MotorIO first = hardware.motor("first"), second = hardware.motor("second");
+            SimMotor[] all = {hardware.simMotor("first"), hardware.simMotor("second")};
+            all[1].joinShaft(all[0], false);
+            double size = 1 + 100 * random.nextDouble(), free = 12 / m.kV, hold = random.nextDouble() * 6 - 3;
+            all[0].pull = hold / 12;
+            m.match(all, size);
+            double before = 0;
+            for (int k = 0; k < 4; k++) {
+                double given = random.nextInt(4) == 0 ? 0 : random.nextDouble() * 24 - 12, seconds = 0.05 + 0.2 * random.nextDouble();
+                first.setPower(given / 12);
+                second.setPower(given / 12);
+                hardware.advance(seconds);
+                m.move(before, hold, m.delay);
+                m.move(given, hold, seconds - m.delay);
+                before = given;
+                String which = "run " + i + ", part " + k + ": " + given + " V, against " + hold + " V";
+                assertEquals(which, m.position, all[0].truePosition() / size, 0.003 * free);
+            }
         }
     }
 

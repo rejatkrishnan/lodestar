@@ -298,6 +298,9 @@ camera of its own, it says so. Leave that out there:
 if (!robot.hardware().isSimulated()) camera = hardwareMap.get(HuskyLens.class, "huskylens");
 ```
 
+**On the robot itself**, a [dry run](dashboard.md#dry-run) does the same without a laptop full of code. Your motors and servos are pretended there, too,
+but your sensors and cameras are the real ones.
+
 ## For your next program
 
 `LodestarAuto` and `LodestarTeleOp` do all of the above by themselves, so [an autonomous](biobuzz.md) or [driver control](paths.md#driver-control)

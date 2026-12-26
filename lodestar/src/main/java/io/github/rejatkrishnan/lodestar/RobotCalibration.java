@@ -1,15 +1,15 @@
 package io.github.rejatkrishnan.lodestar;
 
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
+import io.github.rejatkrishnan.lodestar.hardware.SafeFile;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheels;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -92,6 +92,26 @@ public final class RobotCalibration {
     public static RobotCalibration untuned() {
         return new RobotCalibration(new boolean[] {true, false, true, false}, PodCalibration.none(),
                 DriveModel.untuned(), new LinkedHashMap<>(), new LinkedHashMap<>(), false);
+    }
+
+    /** What Auto Tune finds for a typical robot, whatever odometry it has. A simulated robot drives by this if nobody knows any better. */
+    public static RobotCalibration usual() {
+        return parse("version=2; tuned=true;"
+                + "drive.kS.forward=0.98; drive.kS.strafe=1.75; drive.kS.turn=1.3; drive.kV.forward=0.1737; drive.kV.strafe=0.1745;"
+                + "drive.kV.turn=2.337; drive.kA.forward=0.0331; drive.kA.strafe=0.0344; drive.kA.turn=0.2; drive.latency=0.016;"
+                + "drive.batterySag=0.0326; drive.holds=1.24; drive.maxAccel.forward=194; drive.maxAccel.strafe=176; drive.maxAccel.turn=29.8;"
+                + "drive.maxBrake.forward=251; drive.maxBrake.strafe=249; drive.weight.forward=0.025; drive.weight.left=-0.008;"
+                + "drive.weight.twist=0.001; encoder.inches.forward=0.024; encoder.inches.strafe=0.02377; encoder.ticks.turn=558.9;"
+                + "encoder.frontLeft.reversed=true; encoder.frontRight.reversed=false; encoder.backLeft.reversed=true;"
+                + "encoder.backRight.reversed=false; motor.frontLeft.reversed=true; motor.frontRight.reversed=false;"
+                + "motor.backLeft.reversed=true; motor.backRight.reversed=false; pod.forward.left=3.239; pod.forward.reversed=false;"
+                + "pod.strafe.forward=-4.218; pod.strafe.reversed=false; pod.forwardRight.left=-5.6; pod.forwardRight.reversed=false");
+    }
+
+    /** This robot with the mechanisms and the cameras of another one. */
+    public RobotCalibration withPartsOf(RobotCalibration other) {
+        return new RobotCalibration(motorReversed, currentUnknown, pods, model, other.cameras, other.camerasInCode, other.mechanisms, tuned,
+                headingScale, hardestPush, odometry, outdated);
     }
 
     /**
@@ -317,10 +337,10 @@ public final class RobotCalibration {
         return out.toString();
     }
 
-    /** Reads what {@link #toText} wrote. */
+    /** Reads what {@link #toText} wrote, or the lines of the file on the hub. */
     public static RobotCalibration parse(String text) {
         Properties p = new Properties();
-        for (String pair : text.split(";")) {
+        for (String pair : text.split("[;\n]")) {
             int equals = pair.indexOf('=');
             if (equals > 0) p.setProperty(pair.substring(0, equals).trim(), pair.substring(equals + 1).trim());
         }
@@ -361,16 +381,9 @@ public final class RobotCalibration {
 
     /** Saves to a file, replacing it only once the new one is completely written. */
     public void save(File file) throws IOException {
-        File folder = file.getParentFile();
-        if (folder != null && !folder.isDirectory() && !folder.mkdirs()) {
-            throw new IOException("Could not create " + folder);
-        }
-        File temporary = new File(file.getPath() + ".new");
-        try (OutputStream out = new FileOutputStream(temporary)) {
-            toProperties().store(out, "Lodestar calibration. Written by the tuning OpModes.");
-        }
-        if (file.exists() && !file.delete()) throw new IOException("Could not replace " + file);
-        if (!temporary.renameTo(file)) throw new IOException("Could not write " + file);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        toProperties().store(out, "Lodestar calibration. Written by the tuning OpModes.");
+        SafeFile.write(file, out.toByteArray());
     }
 
     /** Loads a file saved by {@link #save}. */

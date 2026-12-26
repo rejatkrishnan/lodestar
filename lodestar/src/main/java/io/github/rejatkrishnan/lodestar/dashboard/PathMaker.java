@@ -62,7 +62,7 @@ final class PathMaker {
         if (its == null || !its.tuned) return b;
         b.model = its.model;
         b.tuning = r.tuning();
-        if (runner != null) b.tuning.staysDownUpTo(its.hardestPush); // on a robot this is done already
+        if (runner != null) b.tuning.staysDownUpTo(its.hardestPush); // on a robot, load() has done that
         b.whose = whose;
         return b;
     }

@@ -66,7 +66,7 @@ what is wrong, such as a name that is not in the configuration. You don't have t
 
 ## 3. Tune
 
-The TeleOp list now has five programs of Lodestar. Put the robot on a clear strip of the floor and run **Lodestar 1: Auto Tune**. After about
+The TeleOp list now has six programs of Lodestar. Put the robot on a clear strip of the floor and run **Lodestar 1: Auto Tune**. After about
 a minute it says **DONE**. [What to look for](first-test.md#4-auto-tune-1-minute)
 
 Go on with [Test Drive and Test Path](first-test.md#5-test-drive-5-minutes). For a launcher, a lift, an arm or a turret, run
@@ -99,11 +99,10 @@ Put your own mechanisms where the comment says TODO.
 
 You drag the points of a path on a picture of the field, and one block drives it.
 
-1. After you have turned the robot on, press INIT once for **Robot Setup** or any other program with Lodestar. That starts Lodestar's web pages.
-2. Open <http://192.168.43.1:8888/paths>, and choose **Paths for FTC Blocks** at the top.
-3. Choose a path and drag its points. The robot is drawn as large as you said. The page says how long the path takes, and it
+1. Open <http://192.168.43.1:8888/paths>, and choose **Paths for FTC Blocks** at the top.
+2. Choose a path and drag its points. The robot is drawn as large as you said. The page says how long the path takes, and it
    [warns you](paths.md#draw-it-in-your-browser) when the robot would touch a wall or the HIVE frame.
-4. Click **Save**. The next program that you start drives the new path. There is nothing to build.
+3. Click **Save**. The next program that you start drives the new path. There is nothing to build.
 
 <img src="images/blocks-paths.png" width="900" alt="The path maker with the paths of a Blocks team: the field, the path to the loading zone, and its points">
 
@@ -129,6 +128,11 @@ it could begin like this:
   waits until it is. It keeps its speed until you say something else, and a lift keeps its height.
 
 To wait for a while, take `lodestar.Auto.waitSeconds`.
+
+### Try it while the robot stands still
+
+You need no field for that. Open <http://192.168.43.1:8888>, choose your program at the top, and click **Dry run**, then **Start**. It drives a
+simulated robot on that page, with the paths that you have drawn, while the real one doesn't move. [More about dry runs](dashboard.md#dry-run)
 
 ### For blue
 
@@ -157,7 +161,8 @@ You can also write down where the robot has to go. Everything is in inches from 
 - **Tune a lift, an arm or a turret** before you use it. Until then the robot doesn't know how far it may move, so it leaves it alone and says so.
 - **Where the robot is** you can show with `lodestar.Place.status`. `Place.distanceTo` helps you choose the speed of a launcher.
 - **After a run**, open <http://192.168.43.1:8888/runs>. The page shows what the robot did, and [says in words](runs.md) if something was wrong.
-- **At a competition**, add `MyRobot.noDashboard`, unless your Competition Manual clearly allows a laptop on the robot's Wi-Fi.
+- **At a competition**, run **Lodestar 6: Web Pages On or Off** on the Driver Station once. [FIRST's rules](dashboard.md#open-the-dashboard) don't allow
+  Lodestar's web pages there. Run it again when you are back.
 
 ## All blocks
 
@@ -179,7 +184,7 @@ Every place, path and heading is written as red sees the field.
 | `maxAcceleration` | Only if the robot tips, or lifts its wheels |
 | `responsiveness` | Only if the robot shakes |
 | `noCableCheck` | Only if the robot stops and [pushes back and forth](troubleshooting.md#it-drives-but-not-well) without a reason |
-| `noDashboard` | Switches Lodestar's web pages off, for a competition |
+| `noDashboard` | Switches Lodestar's web pages off for good. For a competition, [Lodestar 6](dashboard.md#open-the-dashboard) on the Driver Station is easier |
 | `save` | Looks whether all of that is there, and saves it |
 
 **`lodestar.Auto`**
@@ -249,7 +254,7 @@ Every place, path and heading is written as red sees the field.
 | "You have no path called …" | Check the name in the block. The message lists the paths that you have. |
 | "Your robot has no mechanism called …" | Add it to Robot Setup, save, and press INIT for that once. |
 | "The robot is not ready for …" | Your program needs `Auto.startAtPath`, `Auto.startAt` or `DriverControl.getReady` as its first block. |
-| <http://192.168.43.1:8888> does not open | Press INIT for a program with Lodestar. The pages start with the first one after the robot was turned on. |
+| <http://192.168.43.1:8888> does not open | It is there once you have pressed INIT for Robot Setup. Is the laptop on the robot's Wi-Fi? Press INIT for **Lodestar 6** on the Driver Station: it says whether the pages are switched off. |
 | Anything else | [Every message and what to do about it](troubleshooting.md) |
 
 ## Update to a newer version
@@ -260,12 +265,9 @@ Every place, path and heading is written as red sees the field.
 That is all. Your programs, your robot, its tuning and your paths stay as they are. [What is new](../CHANGELOG.md) says when it is worth running
 Auto Tune again.
 
-## What is missing
+## Keep a copy of your programs
 
-- **The simulator.** It runs on a computer with [Android Studio](setup.md). The path maker already shows how long each path takes and what the
-  robot would touch.
-- **A copy of your programs.** They are only on the robot. So download them from time to time: choose them all in the list, and click **Download
-  Selected OpModes**.
+They are only on the robot. So download them from time to time: choose them all in the list, and click **Download Selected OpModes**.
 
 ## Do you want to go on to Java?
 

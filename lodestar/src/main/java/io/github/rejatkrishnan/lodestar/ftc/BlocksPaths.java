@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar.ftc;
 
 import io.github.rejatkrishnan.lodestar.dashboard.DrawnPaths;
 import io.github.rejatkrishnan.lodestar.hardware.CodeFiles;
+import io.github.rejatkrishnan.lodestar.hardware.SafeFile;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -63,7 +64,7 @@ final class BlocksPaths implements CodeFiles {
         if (after == null) return "There is nothing to save.";
         if (!text().equals(before)) return "The paths on the robot were changed somewhere else. Load this page again.";
         try {
-            BlocksRobot.write(file(), after.getBytes("UTF-8"));
+            SafeFile.write(file(), after.getBytes("UTF-8"));
             return null;
         } catch (IOException e) {
             return "The paths could not be saved: " + e.getMessage();

@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -174,6 +175,23 @@ public class AnyRobotTest {
                 assertTrue(when + inches[inches.length - 1], inches[inches.length - 1] < 0.4);
             }
         }
+    }
+
+    // ---- Simulated robots that are made from a tuning ------------------------------------------
+
+    /** A team can try its programs on one that drives like its own robot. */
+    @Test
+    public void aRobotThatIsMadeFromTheTuningTakesAsLong() {
+        double sum = 0;
+        for (int i = 0; i < ROBOTS; i++) {
+            AnyRobot any = robot(i);
+            Path path = AnyPathTest.somewhere(new Random(i), Path.from(-20, -20, 45 * (i % 8)), -20, -20).build();
+            double real = TestRobot.secondsFor(path, new TestRobot(any.threeWheels, false), any.on(1, 300 + i));
+            double like = TestRobot.secondsFor(path, new TestRobot(any.threeWheels, false), SimHardware.like(any.tuned, 400 + i));
+            assertEquals("robot " + i + " needs " + real + " s", 1, like / real, 0.06);
+            sum += like / real;
+        }
+        assertEquals("on average", 1, sum / ROBOTS, 0.015);
     }
 
     // ---- Whole programs ------------------------------------------------------------------------

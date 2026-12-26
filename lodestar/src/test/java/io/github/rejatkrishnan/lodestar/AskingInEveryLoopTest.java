@@ -44,7 +44,7 @@ public class AskingInEveryLoopTest {
             motors("fl", "fr", "bl", "br");
             pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
             size(17, 16);
-            noDashboard();
+            hideDashboard();
         }
     }
 

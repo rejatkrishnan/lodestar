@@ -17,6 +17,8 @@ public final class Panel {
         final DoubleConsumer set;
         final boolean moves;
         double inCode;
+        private boolean over; // the robot's work, so from then on this is only a number
+        private double last;
 
         Value(String group, String name, String note, double low, double high,
                 DoubleSupplier get, DoubleConsumer set, boolean moves) {
@@ -35,12 +37,21 @@ public final class Panel {
             return group + "." + name;
         }
 
+        double now() {
+            return over ? last : get.getAsDouble();
+        }
+
         boolean changed() {
-            return !moves && Math.abs(get.getAsDouble() - inCode) > 1e-9 * Math.max(1, Math.abs(inCode));
+            return !moves && Math.abs(now() - inCode) > 1e-9 * Math.max(1, Math.abs(inCode));
         }
 
         void set(double number) {
-            set.accept(Math.max(low, Math.min(high, number)));
+            put(Math.max(low, Math.min(high, number)));
+        }
+
+        private void put(double number) {
+            if (over) last = number;
+            else set.accept(number);
         }
     }
 
@@ -77,6 +88,14 @@ public final class Panel {
         return new Panel("", new ArrayList<>(), new ArrayList<>());
     }
 
+    /** The robot's work is over. People may still change numbers to save them, but none of that reaches the robot any more. */
+    void end() {
+        for (Value v : values) {
+            v.last = v.now();
+            v.over = true;
+        }
+    }
+
     private Value find(String key) {
         for (Value v : values) if (v.key().equals(key)) return v;
         return null;
@@ -91,14 +110,22 @@ public final class Panel {
 
     /** Goes back to the number in the code, or to all of them if the key is empty. */
     void reset(String key) {
-        for (Value v : values) if (v.changed() && (key.isEmpty() || v.key().equals(key))) v.set.accept(v.inCode);
+        for (Value v : values) if (v.changed() && (key.isEmpty() || v.key().equals(key))) v.put(v.inCode);
     }
 
     /** The numbers that are no longer those in the code. */
     Properties changed() {
         Properties changed = new Properties();
-        for (Value v : values) if (v.changed()) changed.setProperty(v.key(), Double.toString(v.get.getAsDouble()));
+        for (Value v : values) if (v.changed()) changed.setProperty(v.key(), Double.toString(v.now()));
         return changed;
+    }
+
+    /** Adds the saved numbers that this program knows nothing of. They are for another one. */
+    Properties withOthers(Properties numbers, Properties saved) {
+        if (saved != null) {
+            for (String key : saved.stringPropertyNames()) if (find(key) == null) numbers.setProperty(key, saved.getProperty(key));
+        }
+        return numbers;
     }
 
     /** Takes over the numbers that somebody has saved, or nothing if there are none. */

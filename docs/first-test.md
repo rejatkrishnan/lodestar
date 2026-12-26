@@ -131,7 +131,8 @@ This number is the robot's own opinion, so the tape matters most. Write both dow
 
 - [ ] Put the robot at the start of **RED audience side**: back against the audience wall, 12.75 inches from the
       middle of the wall toward the red side, facing the HIVE.
-- [ ] Without a field, run it in the [simulator](dashboard.md#the-simulator) first. The route covers about 9 feet by 4 feet, plus the robot.
+- [ ] Without a field, let it drive a simulated robot first, [on the robot's own page](dashboard.md#dry-run) or [on your
+      laptop](dashboard.md#the-simulator). The route covers about 9 feet by 4 feet, plus the robot.
 - [ ] After INIT, load the robot and place it exactly. Let go and wait for **READY**. [Why](how-it-works.md#where-am-i)
 - [ ] With a camera, the Driver Station now shows tags in view. If something is wrong with the camera, it
       [says what](cameras.md#if-it-says-that-something-is-wrong).

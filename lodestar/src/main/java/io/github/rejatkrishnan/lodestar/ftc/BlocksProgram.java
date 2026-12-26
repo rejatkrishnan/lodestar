@@ -2,7 +2,6 @@ package io.github.rejatkrishnan.lodestar.ftc;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerNotifier;
 import io.github.rejatkrishnan.lodestar.Alliance;
 import io.github.rejatkrishnan.lodestar.Drive;
@@ -33,7 +32,6 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
-import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 
 /**
  * Does what the blocks of the package {@code lodestar} say. Each run of a Blocks program has one of these. Teams don't need this class.
@@ -63,7 +61,7 @@ public final class BlocksProgram implements OpModeManagerNotifier.Notifications 
     private static BlocksProgram now;
 
     private final LinearOpMode opMode;
-    private final OpModeManagerImpl manager; // null on a laptop
+    private final FirstApp app; // null on a laptop
     private volatile boolean over;
 
     private final BlocksRobot.Description description;
@@ -125,9 +123,9 @@ public final class BlocksProgram implements OpModeManagerNotifier.Notifications 
 
     private BlocksProgram(LinearOpMode opMode) {
         this.opMode = opMode;
-        manager = OwnOpMode.elsewhere != null ? null : OpModeManagerImpl.getOpModeManagerOfActivity(AppUtil.getInstance().getActivity());
-        if (manager != null) manager.registerListener(this); // FIRST's app uses the same OpMode for every run of a Blocks program
-        String name = manager != null && manager.getActiveOpMode() == opMode ? manager.getActiveOpModeName() : "Robot Setup";
+        app = OwnOpMode.elsewhere != null ? null : FirstApp.now();
+        if (app != null) app.tell(this); // FIRST's app uses the same OpMode for every run of a Blocks program
+        String name = app != null && app.active() == opMode ? app.activeName() : "Robot Setup";
         description = new BlocksRobot.Description(name, BlocksRobot.checkSum(name));
     }
 
@@ -141,7 +139,7 @@ public final class BlocksProgram implements OpModeManagerNotifier.Notifications 
     public void onOpModePostStop(OpMode which) {
         if (which != opMode) return;
         over = true;
-        manager.unregisterListener(this);
+        app.forget(this);
     }
 
     // ---- What the robot has: lodestar.MyRobot ------------------------------------------------------------------
@@ -156,7 +154,10 @@ public final class BlocksProgram implements OpModeManagerNotifier.Notifications 
         List<String> lines = new ArrayList<>();
         BlocksRobot its = null;
         try {
-            if (TuningOpModes.isInJava()) {
+            String why = "This program looks at the robot itself, so it can't do its work in a dry run. Press INIT for it on the Driver Station.";
+            if (DryRun.refuses(opMode, why)) {
+                lines.add(why);
+            } else if (TuningOpModes.isInJava()) {
                 lines.add("Your robot is described in Robot.java already. All programs go by that, so you don't need this one.");
             } else {
                 its = check(lines);
@@ -477,7 +478,7 @@ public final class BlocksProgram implements OpModeManagerNotifier.Notifications 
         List<String> all = new ArrayList<>();
         for (String each : drawn.names()) all.add('"' + each + '"');
         return "You have no path called \"" + name + "\". " + (all.isEmpty() ? "There is none yet." : "There is " + Words.list(all, " and ") + ".")
-                + " Draw paths at http://192.168.43.1:8888/paths";
+                + " Draw paths at " + Dashboard.ADDRESS + "/paths";
     }
 
     /** All pieces in one path, or null if the robot is there already. */

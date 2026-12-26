@@ -33,6 +33,11 @@ final class Hub {
         publish("info", data);
     }
 
+    /** Pages that are opened from now on do not hear of this any more. */
+    synchronized void forget(String kind) {
+        newest.remove(kind);
+    }
+
     synchronized boolean watched() {
         return watchers > 0;
     }
@@ -48,6 +53,11 @@ final class Hub {
      */
     synchronized long next(long since, StringBuilder out) throws InterruptedException {
         if (version <= since) wait(2000);
+        return newer(since, out);
+    }
+
+    /** The same without waiting. */
+    synchronized long newer(long since, StringBuilder out) {
         for (Map.Entry<String, Entry> e : newest.entrySet()) {
             if (e.getValue().version > since) {
                 out.append("event: ").append(e.getKey()).append("\ndata: ").append(e.getValue().data).append("\n\n");

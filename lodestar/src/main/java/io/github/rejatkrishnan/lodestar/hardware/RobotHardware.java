@@ -7,12 +7,10 @@ import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
-import java.io.File;
-import java.util.Properties;
 import java.util.function.DoubleSupplier;
 
 /** Makes the parts of a robot. One version talks to the real hubs and another to the simulator. */
-public interface RobotHardware extends Devices {
+public interface RobotHardware extends Devices, Storage {
     /** Called at the start of every loop, to read each hub once. */
     void beginLoop();
 
@@ -60,39 +58,11 @@ public interface RobotHardware extends Devices {
         return null;
     }
 
-    /** Loads the saved calibration, or returns null if there is none. */
-    RobotCalibration loadCalibration();
-
-    void saveCalibration(RobotCalibration calibration);
-
-    /** Numbers that were changed on the dashboard and saved, or null. */
-    default Properties loadValues() {
-        return null;
-    }
-
-    /** Keeps numbers changed on the dashboard for the next time. */
-    default void saveValues(Properties values) {}
-
     /** Shows a warning to the drivers. */
     default void warn(String message) {}
 
     /** Takes back every {@link #warn}. */
     default void clearWarnings() {}
-
-    /** Where to keep what happens during a run, or null if nobody wants to know. */
-    default Logs logs() {
-        return null;
-    }
-
-    /** The team's code, or null if the robot does not have it. */
-    default CodeFiles code() {
-        return null;
-    }
-
-    /** The folder with the libraries that a team has uploaded with OnBot Java, or null if there is none. */
-    default File uploads() {
-        return null;
-    }
 
     default boolean isSimulated() {
         return false;

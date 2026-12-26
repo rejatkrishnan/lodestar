@@ -39,13 +39,14 @@ header .now { flex: 1 1 130px; min-width: 0; overflow: hidden; text-overflow: el
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
 .dot.on { background: var(--good); }
 .dot.off { background: var(--bad); }
+#dry { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 9px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+#dry.on { background: #1c5fae; border-color: #1c5fae; color: #ffffff; }
 #problems { max-width: 1500px; margin: 0 auto; padding: 14px 16px 0; display: grid; gap: 8px; }
 #problems div { background: var(--card); border: 1px solid var(--warn); border-left-width: 4px; border-radius: 8px; padding: 8px 12px; }
 #problems b { color: var(--warn); margin-right: 6px; }
 main { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(340px, 460px); gap: 14px; padding: 14px 16px 28px; max-width: 1500px; margin: 0 auto; align-items: start; }
 @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
-section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
-section + section { margin-top: 14px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
 h2 { font-size: 13px; font-weight: 650; margin: 0 0 8px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row.between { justify-content: space-between; }
@@ -58,7 +59,8 @@ button:disabled { opacity: .45; cursor: default; }
 select { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; max-width: 240px; }
 #fieldbox { position: relative; }
 canvas { display: block; width: 100%; }
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 14px; }
+.stats:empty { display: none; }
 .stats div { background: var(--card); padding: 8px 10px; min-width: 0; }
 .stats span { display: block; font-size: 12px; color: var(--soft); white-space: nowrap; }
 .stats b { font: 600 17px/1.25 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -87,6 +89,7 @@ canvas { display: block; width: 100%; }
 #lines div { padding-left: 1.5em; text-indent: -1.5em; min-height: 1.5em; }
 .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 3px 7px; font: 12px var(--mono); display: none; white-space: nowrap; }
 kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+@media (max-width: 560px) { #mode { flex: 1 1 100%; max-width: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -97,7 +100,7 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
   <span class="link"><i class="dot" id="dot"></i><span id="link">Connecting</span></span>
   <span class="note now" id="what"></span>
   <span class="note now" id="look" hidden><a class="note" href="/runs">See what the robot did</a></span>
-  <span class="row" id="simbar" hidden>
+  <span class="row" id="programs" hidden>
     <select id="mode" aria-label="OpMode"></select>
     <button id="init">Init</button>
     <button id="start" class="main">Start</button>
@@ -106,6 +109,7 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
   </span>
   <button id="theme" title="Light or dark">Theme</button>
 </header>
+<div id="dry" role="status" hidden><b hidden>DRY RUN</b><span></span></div>
 <div id="problems" role="alert" hidden></div>
 <main>
   <div>
@@ -128,13 +132,13 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
   </div>
   <div>
     <div class="stats" id="stats"></div>
-    <section id="linesbox" style="margin-top:14px" hidden><h2>Driver Station</h2><div id="lines"></div></section>
-    <section style="margin-top:14px"><h2>Running now</h2><div id="running">Nothing</div></section>
+    <section id="linesbox" hidden><h2>Driver Station</h2><div id="lines"></div></section>
+    <section><h2>Running now</h2><div id="running">Nothing</div></section>
     <section id="partsbox" hidden><h2>Subsystems</h2><div class="parts" id="parts"></div></section>
     <section id="valuesbox" hidden>
       <div class="row between"><h2>Live values</h2>
         <span class="row"><button id="save" class="main">Save on robot</button><button id="reset">Back to code</button></span></div>
-      <div class="note">Changes apply right away. They are forgotten when the OpMode ends, unless you save them.</div>
+      <div class="note">Changes apply right away. The next INIT forgets them, unless you save them.</div>
       <div id="values"></div>
     </section>
     <section id="calbox" hidden><h2>Calibration</h2>
@@ -154,8 +158,8 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
 'use strict';
 const $ = id => document.getElementById(id);
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-let info = null, state = null, path = [], plans = [], trail = [], record = [], paused = false, ended = true;
-let flipped = false, spin = {}, shown = null, lastFrame = 0, lastState = 0;
+let info = null, dry = null, state = null, path = [], plans = [], trail = [], record = [], paused = false, ended = true;
+let flipped = false, spin = {}, shown = null, lastFrame = 0, lastState = 0, plannedAt = 0;
 const HALF = 72, SPAN = 8; // seconds on the charts
 
 // ---- Theme -----------------------------------------------------------------
@@ -168,7 +172,7 @@ $('theme').onclick = () => { theme = theme === 'dark' ? 'light' : 'dark'; try { 
 
 // ---- Talking to the robot -----------------------------------------------------
 let sayTimer;
-function say(text) { $('say').textContent = text; $('say').classList.add('show'); clearTimeout(sayTimer); sayTimer = setTimeout(() => $('say').classList.remove('show'), 2600); }
+function say(text) { $('say').textContent = text; $('say').classList.add('show'); clearTimeout(sayTimer); sayTimer = setTimeout(() => $('say').classList.remove('show'), Math.max(2600, text.length * 55)); }
 async function send(action, name = '', value = '', quiet = false) {
   try {
     const r = await fetch('/do', { method: 'POST', headers: { 'X-Lodestar': '1', 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ action, name, value }) });
@@ -178,16 +182,24 @@ async function send(action, name = '', value = '', quiet = false) {
 }
 function connect() {
   const source = new EventSource('/events');
-  source.onopen = () => link(true);
+  source.onopen = () => { off = false; link(true); look(); };
   source.onerror = () => { link(false); if (source.readyState === 2) setTimeout(connect, 1000); };
   source.addEventListener('info', e => { info = JSON.parse(e.data); describe(); });
+  source.addEventListener('dry', e => {
+    const before = dry && dry.now; dry = JSON.parse(e.data);
+    if (dry.now) send('alive', '', '', true); // without an answer, it ends
+    if (dry.now && !before) clean();
+    if (!dry.now && before && !state) now('No OpMode is running');
+    choose();
+  });
   source.addEventListener('path', e => { path = JSON.parse(e.data); });
-  source.addEventListener('plans', e => { plans = JSON.parse(e.data); trail = []; });
-  source.addEventListener('ended', () => { ended = true; now(state ? '' : 'No OpMode is running'); $('running').textContent = 'Nothing'; warn([]); });
+  source.addEventListener('plans', e => { plans = JSON.parse(e.data); trail = []; plannedAt = performance.now(); });
+  source.addEventListener('off', () => { off = true; link(false); now('Somebody has switched the web pages off on the Driver Station'); });
+  source.addEventListener('ended', () => { ended = true; now(state ? '' : 'No OpMode is running'); $('running').textContent = 'Nothing'; choose(); });
   source.addEventListener('state', e => {
     const s = JSON.parse(e.data);
     if (state && s.t < state.t) { trail = []; record = []; }
-    state = s; ended = false; lastState = performance.now();
+    const begins = ended; state = s; ended = false; lastState = performance.now(); if (begins) choose();
     const p = s.truth || (s.lost ? null : s.pose), last = trail[trail.length - 1];
     if (p && (!last || Math.hypot(last[0] - p[0], last[1] - p[1]) > 0.4)) trail.push([p[0], p[1]]);
     if (trail.length > 1500) trail.shift();
@@ -196,21 +208,23 @@ function connect() {
   });
 }
 function now(text) { $('what').textContent = $('what').title = text; $('what').hidden = !text; $('look').hidden = !!text; } // nothing left to say: the run is over
-function link(on) { $('dot').className = 'dot ' + (on ? 'on' : 'off'); $('link').textContent = on ? 'Connected' : 'Not connected'; }
+function look() { send('look', '', '', true); } // which programs are on the robot?
+/** Takes the last robot off the field. The program that begins now may have none. */
+function clean() {
+  state = null; path = []; trail = []; record = []; ended = true;
+  if (performance.now() - plannedAt > 1000) plans = []; // otherwise they are of this one
+  $('stats').replaceChildren(); $('linesbox').hidden = true; $('recorded').textContent = ''; now('No robot yet'); buildParts();
+}
+let off = false; // "Lodestar 6" on the Driver Station has done that, and can switch the pages on again
+function link(on) { $('dot').className = 'dot ' + (on ? 'on' : 'off'); $('link').textContent = on ? 'Connected' : off ? 'Switched off' : 'Not connected'; }
 
 // ---- Building the page ---------------------------------------------------------
 function describe() {
   $('fieldname').textContent = info.game || 'Field';
-  $('simbar').hidden = $('keysbox').hidden = !info.simulator;
-  if (info.simulator) {
-    let last = ''; try { last = localStorage.getItem('lodestar-mode') || ''; } catch (e) {}
-    const pick = [$('mode').value, last].find(n => info.opModes.includes(n)) || info.opModes[0];
-    $('mode').replaceChildren(...info.opModes.map(n => new Option(n, n, false, n === pick)));
-    $('tricks').replaceChildren(...info.tricks.map(n => button(n, () => send('trick', n))));
-  }
+  $('keysbox').hidden = !info.simulator;
+  if (info.simulator) $('tricks').replaceChildren(...info.tricks.map(n => button(n, () => send('trick', n))));
   const cal = info.robot && info.robot.calibration;
   $('calbox').hidden = !cal;
-  $('fieldkey').textContent = (info.simulator ? 'Solid robot: where it really is. Outline: where it thinks it is. ' : '') + 'Dashed: planned paths. Dots: AprilTags, filled when seen.';
   const values = info.values || [];
   $('valuesbox').hidden = !values.length;
   // Keep the sliders alive while someone is dragging one.
@@ -218,7 +232,40 @@ function describe() {
   if (signature !== shown) { shown = signature; build(values); }
   values.forEach((v, i) => refresh(i, v));
   buildParts();
+  choose();
+}
+/** Offers the programs that can run on this page: all of them in the simulator, and on a robot those for a dry run. */
+function choose() {
+  const simulator = !!info && info.simulator, dries = !!dry && !!dry.now;
+  $('programs').hidden = !simulator && !canDry();
+  if (simulator) offer([['', info.opModes]]);
+  else if (dry) offer([['Autonomous', dry.programs.filter(p => p.auto).map(p => p.name)], ['Driver control', dry.programs.filter(p => !p.auto).map(p => p.name)]]);
+  $('init').textContent = simulator ? 'Init' : 'Dry run';
+  $('init').title = simulator ? '' : 'The program drives a simulated robot on this page. The real one stands still.';
+  $('init').disabled = !simulator && beginning;
+  $('start').disabled = !simulator && !(dries && !dry.started);
+  $('stop').disabled = !simulator && !dries;
+  const band = $('dry'), says = dry && !simulator ? dry.says : '';
+  band.hidden = !dries && !says; band.className = dries ? 'on' : ''; band.firstChild.hidden = !dries;
+  band.lastChild.textContent = (dries ? 'A simulated robot drives here. The real one stands still. ' : '') + says;
+  $('fieldkey').textContent = (simulator || dries ? 'Solid robot: where it really is. Outline: where it thinks it is. ' : '') + 'Dashed: planned paths. Dots: AprilTags, filled when seen.';
   warn((!ended && state && state.problems) || []);
+}
+let beginning = false;
+function canDry() { return !!dry && dry.programs.length > 0 && (ended || !!dry.now); } // never while the robot itself drives
+function offer(groups) {
+  const names = groups.flatMap(g => g[1]), all = names.join('|'), box = $('mode');
+  if (box.dataset.names === all) return; // somebody may be choosing right now
+  box.dataset.names = all;
+  let last = ''; try { last = localStorage.getItem('lodestar-mode') || ''; } catch (e) {}
+  const pick = [box.value, last].find(n => names.includes(n)) || names[0], option = n => new Option(n, n, false, n === pick);
+  box.replaceChildren();
+  for (const [label, list] of groups) {
+    if (!list.length) continue;
+    const to = label ? document.createElement('optgroup') : box;
+    if (label) { to.label = label; box.append(to); }
+    to.append(...list.map(option));
+  }
 }
 function button(text, click) { const b = document.createElement('button'); b.textContent = text; b.onclick = click; return b; }
 const round = v => { const a = Math.abs(v); return String(+v.toFixed(a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 4)); };
@@ -271,7 +318,7 @@ function buildParts() {
 
 // ---- Numbers --------------------------------------------------------------------
 function warn(problems) {
-  problems = [...((info && info.mistakes) || []).map(m => m + '. The simulator still uses the code from before.'), ...((info && info.troubles) || []), ...problems];
+  problems = [...((info && info.mistakes) || []).map(m => m + '. The simulator still uses the code from before.'), ...((info && info.troubles) || []), ...((dry && dry.troubles) || []), ...problems];
   const box = $('problems'), text = problems.join('|');
   if ((box.dataset.text || '') === text) return;
   box.dataset.text = text; box.hidden = !text;
@@ -333,7 +380,10 @@ function drawField() {
   g.strokeStyle = css('--soft'); g.lineWidth = 1.5; g.setLineDash([5, 5]); g.globalAlpha = .7; plans.forEach(poly); g.setLineDash([]); g.globalAlpha = 1;
   if (!ended && path.length) { g.strokeStyle = css('--s2'); g.lineWidth = 3; poly(path); }
   if (trail.length > 1) { g.strokeStyle = css('--s1'); g.lineWidth = 2; g.beginPath(); trail.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke(); }
-  if (!state) return;
+  if (!info || !state) {
+    if (canDry() && !dry.now) note(g, X(0), Y(0), ['Dry run: the program drives a simulated robot here,', 'and the real one stands still.']);
+    return;
+  }
   const L = (info.robot ? info.robot.length : 18) * scale, W = (info.robot ? info.robot.width : 18) * scale;
   const body = (p, fill, alpha) => {
     g.save(); g.translate(X(p[0]), Y(p[1])); g.rotate(-p[2] + (flipped ? Math.PI : 0)); g.globalAlpha = alpha;
@@ -342,11 +392,15 @@ function drawField() {
     g.stroke(); g.beginPath(); g.moveTo(L / 2 - 2, 0); g.lineTo(L / 5, -W / 6); g.lineTo(L / 5, W / 6); g.closePath(); g.fillStyle = css('--s1'); g.fill(); g.restore();
   };
   if (state.truth) body(state.truth, true, 1);
-  if (state.lost) {
-    const text = 'The robot knows where it is once its camera sees tags'; g.font = '600 13px system-ui, sans-serif';
-    const half = g.measureText(text).width / 2 + 8; g.fillStyle = css('--card'); g.fillRect(w / 2 - half, Y(0) - 13, 2 * half, 26); g.fillStyle = css('--ink'); g.fillText(text, w / 2, Y(0));
-  } else body(state.pose, !state.truth, state.truth ? .6 : ended ? .5 : 1);
+  if (state.lost) note(g, X(0), Y(0), ['The robot knows where it is once its camera sees tags']);
+  else body(state.pose, !state.truth, state.truth ? .6 : ended ? .5 : 1);
   if (!ended && state.target && state.mode !== 'IDLE') { const t = state.target, r = 6; g.strokeStyle = css('--s2'); g.lineWidth = 2; g.beginPath(); g.moveTo(X(t[0]) - r, Y(t[1])); g.lineTo(X(t[0]) + r, Y(t[1])); g.moveTo(X(t[0]), Y(t[1]) - r); g.lineTo(X(t[0]), Y(t[1]) + r); g.stroke(); }
+}
+function note(g, x, y, lines) {
+  g.font = '600 13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const half = Math.max(...lines.map(l => g.measureText(l).width)) / 2 + 10, h = 20 * lines.length + 8;
+  g.fillStyle = css('--card'); g.fillRect(x - half, y - h / 2, 2 * half, h); g.fillStyle = css('--ink');
+  lines.forEach((l, i) => g.fillText(l, x, y + 20 * (i - (lines.length - 1) / 2)));
 }
 let frozen = null;
 function chart(id, lines, floor, both) {
@@ -405,14 +459,19 @@ function frame(now) {
   if (!document.hidden) {
     drawField(); chart('speed', [{ name: 'robot', color: '--s1', get: s => s.speed }, { name: 'limit', color: '--s2', get: s => s.wanted }], 20);
     $('worst').textContent = chart('error', [{ name: 'off', color: '--s1', get: s => s.off }], .5, true).toFixed(2);
-    if (state) (state.parts || []).forEach((p, i) => drawPart(i, ended ? { ...p, power: 0, value: p.kind === 'wheel' ? 0 : p.value } : p, dt));
+    if (state) (state.parts || []).forEach((p, i) => drawPart(i, ended ? { ...p, power: 0, ...(p.kind === 'wheel' ? { value: 0, goal: 0, ready: false } : {}) } : p, dt));
     if (!ended && performance.now() - lastState > 2500) now('No news from the robot');
   }
   requestAnimationFrame(frame);
 }
 
 // ---- Buttons ------------------------------------------------------------------------
-$('init').onclick = () => { trail = []; record = []; frozen = null; try { localStorage.setItem('lodestar-mode', $('mode').value); } catch (e) {} send('init', $('mode').value); };
+$('init').onclick = async () => {
+  trail = []; record = []; frozen = null; try { localStorage.setItem('lodestar-mode', $('mode').value); } catch (e) {}
+  beginning = true; choose(); // on a robot, the answer comes once the program has begun
+  await send('init', $('mode').value);
+  beginning = false; choose();
+};
 $('start').onclick = () => send('start'); $('stop').onclick = () => send('stop');
 $('clear').onclick = () => { trail = []; };
 $('flip').onclick = () => { flipped = !flipped; $('flip').textContent = flipped ? 'Red at the bottom' : 'Blue at the bottom'; };
@@ -450,6 +509,7 @@ setInterval(() => {
   const now = both.flat().map(v => +v.toFixed(2)).join(' ');
   if (now !== sentKeys) { sentKeys = now; send('keys', now, '', true); }
 }, 50);
+addEventListener('focus', look); // somebody may have built new programs in another window
 connect(); requestAnimationFrame(frame);
 </script>
 </body>

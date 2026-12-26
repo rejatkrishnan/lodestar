@@ -81,8 +81,10 @@ A game is one file: [`Biobuzz.java`](../lodestar/src/main/java/io/github/rejatkr
 4. In `draw(...)`, change the shapes for the dashboard: boxes, lines, circles and words.
 5. In `obstacles()`, list what stands on the floor, as boxes and circles. The [path maker](paths.md#draw-it-in-your-browser) warns
    when a path touches one of them.
-6. In `Robot.java`, write `game(new TheNewGame())`.
-7. For teams that use [FTC Blocks](blocks.md): in `pathsForBlocks()`, write the paths that their path maker begins with. Then change one word in
+6. In `begin(...)`, put everything on the field that can move where it is before a match. The simulator and [dry runs](dashboard.md#dry-run)
+   start like that. If only the robots move, leave this out.
+7. In `Robot.java`, write `game(new TheNewGame())`.
+8. For teams that use [FTC Blocks](blocks.md): in `pathsForBlocks()`, write the paths that their path maker begins with. Then change one word in
    [`BlocksRobot.java`](../lodestar/src/main/java/io/github/rejatkrishnan/lodestar/ftc/BlocksRobot.java): `SEASON = new TheNewGame()`.
    The programs in `download/blocks` drive these paths by their names. The tests run them, so you will hear about a name that is gone.
 
@@ -103,4 +105,5 @@ Never change a version that is already on GitHub. Android Studio downloads each 
 not get the change.
 
 Control Hubs run Android 7.1, which lacks some newer parts of Java, such as `String.join`, `java.time` and `java.nio.file`. Code
-that uses them compiles, but then stops the robot.
+that uses them compiles, but then stops the robot. The same goes for static methods of Java's own interfaces, such as
+`Comparator.naturalOrder()`: they work from Android Studio, but not after a team has uploaded the library in the browser. The tests look for those.

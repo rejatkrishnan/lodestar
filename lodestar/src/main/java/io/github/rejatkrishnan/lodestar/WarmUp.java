@@ -29,17 +29,7 @@ public final class WarmUp {
     private static final int LOOPS = 100, BEFORE_START = 20;
     private static final double LOOP_SECONDS = 0.010;
 
-    /** What Auto Tune finds for the simulated robot. */
-    private static final RobotCalibration TUNED = RobotCalibration.parse("version=2; tuned=true; odometry=two wheels;"
-            + "drive.kS.forward=0.98; drive.kS.strafe=1.75; drive.kS.turn=1.3; drive.kV.forward=0.1737; drive.kV.strafe=0.1745;"
-            + "drive.kV.turn=2.337; drive.kA.forward=0.0331; drive.kA.strafe=0.0344; drive.kA.turn=0.2; drive.latency=0.016;"
-            + "drive.batterySag=0.0326; drive.holds=1.24; drive.maxAccel.forward=194; drive.maxAccel.strafe=176; drive.maxAccel.turn=29.8;"
-            + "drive.maxBrake.forward=251; drive.maxBrake.strafe=249; drive.weight.forward=0.025; drive.weight.left=-0.008;"
-            + "drive.weight.twist=0.001; encoder.inches.forward=0.024; encoder.inches.strafe=0.02377; encoder.ticks.turn=558.9;"
-            + "encoder.frontLeft.reversed=true; encoder.frontRight.reversed=false; encoder.backLeft.reversed=true;"
-            + "encoder.backRight.reversed=false; motor.frontLeft.reversed=true; motor.frontRight.reversed=false;"
-            + "motor.backLeft.reversed=true; motor.backRight.reversed=false; pod.forward.left=3.239; pod.forward.reversed=false;"
-            + "pod.strafe.forward=-4.218; pod.strafe.reversed=false; pod.forwardRight.left=0; pod.forwardRight.reversed=false");
+    private static final RobotCalibration TUNED = RobotCalibration.usual();
 
     /** Any robot will do. This one has what most of the code is about. */
     static final class Stand extends LodestarRobot {
@@ -133,6 +123,7 @@ public final class WarmUp {
         SimHardware world = new SimHardware(new SimConfig(), number);
         world.saveCalibration(TUNED);
         world.logs = NOWHERE;
+        world.remembers = false;
         Stand robot = new Stand();
         world.expansionHub.plugIn("frontLeft", "frontRight", "backLeft", "backRight");
         robot.connect(world);

@@ -6,6 +6,7 @@ import io.github.rejatkrishnan.lodestar.control.BatteryModel;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.CodeFiles;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.Level;
@@ -14,16 +15,19 @@ import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
+import io.github.rejatkrishnan.lodestar.hardware.Storage;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.OtosOdometry;
+import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -37,6 +41,9 @@ import java.util.function.Supplier;
 
 /** A whole simulated robot. Your {@code Robot} class runs on it unchanged. */
 public final class SimHardware implements RobotHardware {
+    /** Inches from the middle of the field to a wall. A real field may well be so much smaller than the drawing. */
+    private static final double WALL = 70.5;
+
     public final MecanumSim sim;
     public final SimPods pods;
     public final SimOtos otos;
@@ -78,6 +85,12 @@ public final class SimHardware implements RobotHardware {
     /** Keeps the log of each run, unless it is null. */
     public Logs logs;
 
+    /** The storage of the real robot that this one stands in for, or null. Numbers from the dashboard and the team's code are there. */
+    public Storage standsInFor;
+
+    /** False if the next program must not know anything of what this robot does and learns. */
+    public boolean remembers = true;
+
     private final Map<String, SimMotor> motors = new HashMap<>();
     private final Map<String, SimServo> servos = new HashMap<>();
     private final List<SimCamera> cameras = new ArrayList<>();
@@ -100,6 +113,32 @@ public final class SimHardware implements RobotHardware {
         this.random = new Random(seed + 77);
         this.current = new Random(seed + 78);
         this.seed = seed;
+    }
+
+    /**
+     * A robot that drives like the one with this tuning, see {@link SimConfig#like}. Its motors, encoders and odometry are mounted as Auto Tune has
+     * found them, and once {@link #matchMechanisms} is called, its lifts and launchers are as fast and as heavy as the tuner says.
+     */
+    public static SimHardware like(RobotCalibration tuned, long seed) {
+        PodCalibration pods = tuned.pods;
+        SimHardware it = new SimHardware(SimConfig.like(tuned.model, pods.driveWheels, tuned.hardestPush), seed);
+        for (int i = 0; i < 4; i++) {
+            it.motorsBackward[i] = tuned.motorReversed[i];
+            if (tuned.currentUnknown[i]) it.currentGain[i] = 0;
+            if (pods.driveWheels != null) it.encodersBackward[i] = it.motorsBackward[i] != pods.driveWheels.reversed[i];
+        }
+        if (pods.driveWheels != null) it.pods.ticksPerTurn = 1.005 * it.sim.inchesPerTurn() / pods.driveWheels.ahead;
+        it.pods.forwardLeft = it.otos.left = pods.forwardLeft;
+        it.pods.forwardRightLeft = pods.forwardRightLeft;
+        it.pods.strafeForward = it.otos.forward = pods.strafeForward;
+        it.pods.forwardReversed = pods.forwardReversed;
+        it.pods.forwardRightReversed = pods.forwardRightReversed;
+        it.pods.strafeReversed = pods.strafeReversed;
+        it.otos.angle = pods.angle;
+        it.otos.scaleError = 1 / pods.scale - 1;
+        it.pods.gyroScale = it.otos.gyroScale = 1 / tuned.headingScale - 1;
+        it.calibration = tuned;
+        return it;
     }
 
     /** Puts the robot somewhere without the robot knowing. */
@@ -212,6 +251,28 @@ public final class SimHardware implements RobotHardware {
         for (Mechanism m : robot.mechanisms()) {
             if (m instanceof PositionMotor) ((PositionMotor) m).leaveWhereItWas(all(((PositionMotor) m).motorNames())[0]);
         }
+    }
+
+    /** Gets everything ready around a robot that has just found its hardware: mechanisms that fit it, and a field before the match. */
+    public void setUp(LodestarRobot robot, boolean driverControl) {
+        for (Mechanism m : robot.mechanisms()) {
+            if (m instanceof PositionMotor) ((PositionMotor) m).guessNumbers();
+        }
+        matchMechanisms(robot);
+        if (driverControl) leaveMechanismsWhereTheyWere(robot);
+        if (field != null && robot.game() != null) robot.game().begin(field);
+    }
+
+    /** Puts the walls of a field around a robot of this size. */
+    public void surround(LodestarRobot robot) {
+        sim.walls(WALL, robot.length(), robot.width());
+    }
+
+    /** Puts a robot where its program begins. One that has to find out where it is may stand anywhere, for example in front of its driver. */
+    public void placeAtItsStart(LodestarRobot robot) {
+        Pose p = robot.pose();
+        double side = p.heading < 0 ? -1 : 1;
+        place(robot.drive.isLost() ? new Pose(48 * side, -36 * side, p.heading) : p);
     }
 
     private SimMotor[] all(String[] names) {
@@ -467,12 +528,33 @@ public final class SimHardware implements RobotHardware {
 
     @Override
     public Properties loadValues() {
-        return values;
+        return standsInFor == null ? values : standsInFor.loadValues();
     }
 
     @Override
     public void saveValues(Properties newValues) {
-        values = newValues;
+        if (standsInFor == null) values = newValues;
+        else standsInFor.saveValues(newValues);
+    }
+
+    @Override
+    public boolean hasPages() {
+        return standsInFor == null || standsInFor.hasPages();
+    }
+
+    @Override
+    public CodeFiles code() {
+        return standsInFor == null ? null : standsInFor.code();
+    }
+
+    @Override
+    public File uploads() {
+        return standsInFor == null ? null : standsInFor.uploads();
+    }
+
+    @Override
+    public boolean remembers() {
+        return remembers;
     }
 
     @Override
