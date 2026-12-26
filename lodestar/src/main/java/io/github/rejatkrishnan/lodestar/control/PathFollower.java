@@ -782,6 +782,11 @@ public final class PathFollower {
         return observer.motors.asks(now);
     }
 
+    /** Says that the robot moves as if this drive motor did nothing, so it is worth asking. */
+    public void doubt(int motor) {
+        observer.motors.doubt(motor);
+    }
+
     /** Says how many amps that motor draws, or NaN if nobody can tell. */
     public void draws(double amps) {
         observer.motors.draws(amps);

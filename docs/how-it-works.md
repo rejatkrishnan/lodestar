@@ -34,11 +34,9 @@ counting while the other goes on, its cable has come off. Lodestar then counts t
 what it missed until it noticed.
 
 **Mixed-up encoder cables** are worse, because all four go on counting. If somebody plugs them into the wrong ports after Auto Tune, the
-robot thinks that it moves in ways in which it does not, and runs away. But each motor pushes its own wheel. So over a few inches, each
-encoder has to count the way its motor pushes, and the whole robot has to go the way all four push. Lodestar multiplies how hard something
-was pushed by how far it went, and adds that up. When one of these sums falls far enough below zero, the robot stops and says so.
-Braking doesn't count, because then every motor pushes against the way its wheel turns. It noticed 234 of 240 simulated mix-ups, half of
-them within 4 inches. In 720 programs and 240 matches with a simulated driver, it was never wrong about cables that were right.
+robot thinks that it moves in ways in which it does not, and runs away. So in its first inches after START it looks whether it goes where
+its motors push it. If two motors have each other's encoder cables, it finds out which ones and drives on. If more is mixed up, it stops
+and says so. [How that works](#when-cables-are-mixed-up)
 
 **A SparkFun OTOS** looks at the floor and counts how far it has moved along its own two axes. To make use of that, Lodestar has to know
 where on the robot the sensor sits, which way it points, and how wrong its inches and degrees are. Auto Tune sees which way it points
@@ -357,7 +355,9 @@ of ten within 1.1 seconds. All of them together gave up 31 steps of their progra
 which simulated drivers rammed walls, slipped and got shoved, it took three good motors for dead: two for a moment, and one as long as
 the robot leaned on a wall. It needs no other cables than the ones that are there anyway, and works with every kind of odometry.
 
-**Mixed-up motor cables.** Somebody repairs the robot, and afterwards two of its drive motors have each other's cables. Such a robot still
+### When cables are mixed up
+
+**The motors.** Somebody repairs the robot, and afterwards two of its drive motors have each other's cables. Such a robot still
 turns as it should, because all four motors usually spin the same way for that. But when it should drive ahead, it slides to one side, goes
 back, or stands still while its wheels push against each other. To the robot that looks as if something had pushed it off its path. It
 corrects that, the correction goes the wrong way, too, and so it runs away.
@@ -388,8 +388,24 @@ With the right cables, no robot ever believed in other ones, in 8,400 random pro
 floors, dead motors or jammed wheels. But a robot that something holds may stop once and try its wheels, for example on a stand. In 24
 recordings of a real robot, the check never suspected anything, and it was over after 13 to 15 inches.
 
-All this only happens after START, so nothing moves before that. A robot that is not tuned, that goes by `driveEncoders()`, or that has
-`noCableCheck()` in its `Robot.java` never does it.
+**Without odometry wheels** the robot has nothing but the encoders of its drive motors, and their cables may be mixed up, too. So robots
+with mixed-up encoder cables drive along as well. To tell all of them apart, the real one looks at something else: wherever a robot goes,
+its two front wheels together roll as far as its two back wheels together. If they don't, some encoders count the wrong wheels. The rest is
+the same. If the robot goes like one of the others, it stops, tries its wheels, and goes by the cables as they really are. It also corrects
+where it is, because it has counted the wrong wheels until then.
+
+That works if two motors have each other's encoder cables, or each other's power cables. In 5,760 simulated drives with 240 different
+robots, 5,683 found out which ones, 67 stopped and said that something is wrong, and 10 went somewhere else without a word. Half of those
+that found out strayed less than 1.7 inches from their path meanwhile.
+
+But if two motors have changed places with both of their cables, nothing on such a robot can tell which two. It can't see which side is its
+front. If its two left motors have changed places, it does just the same as if the two right ones had, only turned around. So it doesn't
+guess. It stops, names both pairs, and from then on only follows the sticks. It does the same if more is mixed up. And sometimes it does
+not even notice that: it drives a mirror image of its path, and to its encoders both look alike. It noticed it in 2,432 of 2,880 simulated
+drives. So let it drive Test Path once after a repair, and see whether it goes where it should.
+
+All this only happens after START, so nothing moves before that. A robot that is not tuned, or that has `noCableCheck()` in its
+`Robot.java`, never does it. Without odometry wheels, such a robot only stops when its encoders don't count the way its motors push.
 
 ## Mechanisms
 

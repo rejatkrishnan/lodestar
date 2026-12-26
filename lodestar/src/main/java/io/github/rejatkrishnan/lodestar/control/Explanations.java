@@ -2,8 +2,10 @@ package io.github.rejatkrishnan.lodestar.control;
 
 import io.github.rejatkrishnan.lodestar.control.Explanation.Kind;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
+import io.github.rejatkrishnan.lodestar.localization.DriveWheels;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** Collects everything that may be different on a robot from how it was in Auto Tune, and what the drivers should hear about it. */
@@ -17,6 +19,14 @@ final class Explanations {
      * wheel only counts backward if somebody has turned it around.
      */
     private static final double DEAD = 1, HELD = 1, STUCK = 1, EXCHANGED = 1, TURNED = 2, BACKWARD = 3;
+
+    /**
+     * A robot that goes by the encoders of its drive motors can only make up for so many exchanges. It can't see which side is its front, so
+     * for each mix-up of motors and encoders there are seven others that look nearly the same, as if the robot were turned around or its
+     * own mirror image. If one exchange explains everything, those take three or more, except for one that a gentle push can rule out. But
+     * for all that take two or three, there is another one that takes no more.
+     */
+    private static final int SURE = 1;
 
     private final Explanation.Workshop shop;
     private final DriveModel model;
@@ -33,18 +43,20 @@ final class Explanations {
      * All that may be true. The first one is that nothing has changed.
      *
      * @param reversed which of the drive motors run in reverse
-     * @param wheels how many odometry wheels there are, or 0 for a sensor that looks at the floor
+     * @param wheels how many odometry wheels there are, 0 for a sensor that looks at the floor, or 4 for the encoders of the drive motors
      * @param gyro whether the hub's gyro can tell how the robot turns
      */
     static List<Explanation> of(Explanation.Workshop shop, boolean[] reversed, int wheels, PodCalibration pods, boolean gyro) {
         Explanations e = new Explanations(shop, pods);
-        e.cables(reversed);
+        boolean byEncoders = wheels == 4;
+        e.cables(reversed, byEncoders ? SURE : 3);
         for (int i = 0; i < 4; i++) e.motor("-" + MOTORS[i], Kind.MOTORS, TURNED).turns[i] = -1;
         e.motor("held", Kind.HELD, HELD);
         addDead(e.all, e.all.get(0));
         if (wheels == 0) e.sensor();
         else if (wheels == 2) e.twoWheels();
-        else e.threeWheels(gyro);
+        else if (wheels == 3) e.threeWheels(gyro);
+        else if (byEncoders) e.driveWheels();
         return e.all;
     }
 
@@ -66,19 +78,23 @@ final class Explanations {
         }
     }
 
-    /** The 24 ways to plug in four motors. */
-    private void cables(boolean[] reversed) {
+    /**
+     * The 24 ways to plug in four motors.
+     *
+     * @param sure with more exchanges than this, the robot can't be sure that it is this one
+     */
+    private void cables(boolean[] reversed, int sure) {
         for (int a = 0; a < 4; a++) {
             for (int b = 0; b < 4; b++) {
                 for (int c = 0; c < 4; c++) {
-                    if (a != b && a != c && b != c) cables(reversed, a, b, c, 6 - a - b - c);
+                    if (a != b && a != c && b != c) cables(reversed, sure, a, b, c, 6 - a - b - c);
                 }
             }
         }
     }
 
     /** @param wheel which wheel each of the four motors turns */
-    private void cables(boolean[] reversed, int... wheel) {
+    private void cables(boolean[] reversed, int sure, int... wheel) {
         StringBuilder name = new StringBuilder(); // fl>fr is what turned the front left wheel and now turns the front right one, and so on
         boolean[] told = new boolean[4];
         int exchanges = 0;
@@ -91,7 +107,8 @@ final class Explanations {
                 exchanges++;
             }
         }
-        Explanation e = motor(exchanges == 0 ? "right" : name.toString(), Kind.MOTORS, EXCHANGED * exchanges);
+        Kind kind = exchanges > sure ? Kind.MIXED_UP : Kind.MOTORS;
+        Explanation e = motor(exchanges == 0 ? "right" : name.toString(), kind, EXCHANGED * exchanges);
         for (int i = 0; i < 4; i++) {
             e.wheel[i] = wheel[i];
             // A motor on the other side of the robot has to run the other way round.
@@ -100,29 +117,83 @@ final class Explanations {
     }
 
     /**
-     * Says which motors have other cables than in Auto Tune.
+     * Says which motors have other cables than in Auto Tune, if the robot makes up for that.
      *
      * @param names the names of the four drive motors in the robot's configuration
      * @param then true if that was so in the last program, and nobody knows whether it still is
      */
     static String aboutMotors(Explanation e, String[] names, boolean then) {
-        String turns = then ? " turned the " : " turns the ", what = "";
-        List<String> others = new ArrayList<>();
-        for (int i = 0; i < 4; i++) {
-            String wheel = DriveWheelOdometry.NAMES[e.wheel[i]], name = "\"" + names[i] + "\"";
-            if (e.wheel[i] != i) {
-                others.add(name + (others.isEmpty() ? turns + wheel + " wheel" : " the " + wheel + " one"));
-            } else if (e.turns[i] < 0) {
-                what = "The " + wheel + " drive motor (" + name + ")" + turns + "other way round than in Auto Tune.";
-            }
-        }
-        if (!others.isEmpty()) {
-            StringBuilder list = new StringBuilder(others.get(0));
-            for (int i = 1; i < others.size(); i++) list.append(i + 1 < others.size() ? ", " : " and ").append(others.get(i));
-            what = "The cables of the drive motors " + (then ? "were" : "are") + " mixed up: " + list + ".";
+        String turns = then ? " turned the " : " turns the ", motors = list(e.wheel, names, turns);
+        String encoders = list(e.counts, names, then ? " counted the " : " counts the "), mixedUp = (then ? "were" : "are") + " mixed up: ";
+        String what = motors != null ? "The cables of the drive motors " + mixedUp + motors
+                : encoders != null ? "The encoder cables of the drive motors " + mixedUp + encoders : "";
+        for (int i = 0; i < 4 && motors == null; i++) {
+            if (e.turns[i] >= 0) continue;
+            what = "The " + DriveWheelOdometry.NAMES[i] + " drive motor (\"" + names[i] + "\")" + turns + "other way round than in Auto Tune.";
         }
         return what + (then ? " That was in the last program. The robot still goes by it, but if you have put it right, it will notice."
                 : " The robot makes up for that until you put it right.");
+    }
+
+    /** Which wheel each of these cables belongs to now, or null if all of them are where they were. */
+    private static String list(int[] wheel, String[] names, String does) {
+        List<String> others = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            if (wheel[i] == i) continue;
+            String its = DriveWheelOdometry.NAMES[wheel[i]], name = "\"" + names[i] + "\"";
+            others.add(name + (others.isEmpty() ? does + its + " wheel" : " the " + its + " one"));
+        }
+        if (others.isEmpty()) return null;
+        StringBuilder list = new StringBuilder(others.get(0));
+        for (int i = 1; i < others.size(); i++) list.append(i + 1 < others.size() ? ", " : " and ").append(others.get(i));
+        return list.append('.').toString();
+    }
+
+    // ---- Encoders of the drive motors -----------------------------------------------------------------------
+
+    /**
+     * The encoders have changed places, alone or together with their motors. If more than two motors have done that with both cables, the
+     * robot does the same as after one exchange, only turned to another side. Or it does everything right, but turned to another side, and
+     * then nobody can notice anything.
+     */
+    private void driveWheels() {
+        for (int k = 1; k < 24; k++) {
+            Explanation motors = all.get(k), alone = motor("encoders " + motors.name, motors.kind, motors.unlikely);
+            System.arraycopy(motors.wheel, 0, alone.counts, 0, 4);
+            if (motors.kind == Kind.MIXED_UP) continue;
+            Explanation both = motor("both " + motors.name, Kind.MIXED_UP, motors.unlikely);
+            System.arraycopy(motors.wheel, 0, both.wheel, 0, 4);
+            System.arraycopy(motors.turns, 0, both.turns, 0, 4);
+            System.arraycopy(motors.wheel, 0, both.counts, 0, 4);
+        }
+        takenFor(all, all.get(0), pods.driveWheels);
+    }
+
+    /**
+     * What the drivers should hear about cables that the robot can't make up for.
+     *
+     * @param e what fits best, or null if nothing fits
+     * @param names the names of the four drive motors in the robot's configuration
+     */
+    static String aboutWheels(Explanation e, String[] names) {
+        String check = " Check that both cables of each drive motor are where they were in the last Auto Tune.";
+        if (e == null) return "The drive wheels do not roll the way their motors push them." + check;
+        String[] pair = new String[2]; // the motors that have changed places, and the others
+        int moved = 0;
+        for (int i = 0; i < 4; i++) {
+            boolean stays = e.wheel[i] == i;
+            int which = stays ? 1 : 0;
+            pair[which] = (pair[which] == null ? "" : pair[which] + " and ") + "\"" + names[i] + "\"";
+            if (!stays) moved++;
+        }
+        // If two motors have changed places with both of their cables, the robot does the same as if it had been the other two.
+        boolean two = moved == 2 && Arrays.equals(e.wheel, e.counts);
+        return "Some drive motors seem to have each other's cables" + (two ? ", most likely " + pair[0] + ", or " + pair[1] : "") + "." + check;
+    }
+
+    /** From now on, the robot takes its encoders for those of the wheels that they count if {@code now} is true. */
+    static void takenFor(List<Explanation> all, Explanation now, DriveWheels wheels) {
+        for (Explanation one : all) one.takenFor(now, wheels);
     }
 
     // ---- Odometry -------------------------------------------------------------------------------------------

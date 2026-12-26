@@ -14,6 +14,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.CameraReport;
+import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.PoseEstimator;
 import io.github.rejatkrishnan.lodestar.localization.SpareGyro;
@@ -144,10 +145,11 @@ public final class Drive {
     /**
      * @param spare a second gyro for when the odometry fails
      * @param odometryWheels how many there are, 0 for a sensor that looks at the floor, or -1 if nobody knows what the odometry goes by
+     * @param encoders the odometry itself if it goes by the encoders of the drive motors, or null
      * @param remembers true if the next program may know what this one has learned
      */
-    Drive(Drivetrain wheels, Odometry odometry, int odometryWheels, SpareGyro spare, List<TagCamera> cameras, TagMap map,
-            RobotCalibration calibration, Tuning tuning, Clock clock, boolean remembers) {
+    Drive(Drivetrain wheels, Odometry odometry, int odometryWheels, DriveWheelOdometry encoders, SpareGyro spare, List<TagCamera> cameras,
+            TagMap map, RobotCalibration calibration, Tuning tuning, Clock clock, boolean remembers) {
         this.wheels = wheels;
         this.odometry = odometry;
         this.spare = spare;
@@ -160,9 +162,11 @@ public final class Drive {
         this.remembers = remembers;
         this.follower = new PathFollower(model, tuning);
         this.byStick = new WheelSolver(model);
-        cables = new WiringCheck(model, tuning, calibration.motorReversed, Math.max(0, odometryWheels), calibration.pods, spare.gyro());
+        cables = new WiringCheck(model, tuning, calibration.motorReversed, Math.max(0, odometryWheels), calibration.pods, spare.gyro(),
+                encoders);
         if (remembers) remember(calibration);
         if (odometryWheels < 0 || !calibration.tuned) cables.switchOff();
+        else if (encoders != null) encoders.leavesCablesToOthers();
         volts = voltsNow = wheels.voltage();
         odometry.update();
         sensedAt = clock.seconds();
@@ -764,7 +768,9 @@ public final class Drive {
             cameras.get(i).collect(map, sightings);
             if (!useCameras || needsCalibration(cameras.get(i))) continue;
             for (int k = before; k < sightings.size(); k++) {
-                if (estimator.see(sightings.get(k))) odometry.placed();
+                if (!estimator.see(sightings.get(k))) continue;
+                odometry.placed();
+                cables.placed();
             }
         }
         if (Math.abs(Angles.wrap(estimator.pose().heading - facing)) > 0.1) {
@@ -814,6 +820,7 @@ public final class Drive {
         WiringCheck.Finding found = null;
         if (now < hearsWellAt) cables.pause();
         else found = cables.listen(now, odometry, drives && trusted && own == null, byHand, follower.getsNowhere());
+        if (cables.seemsDead() >= 0) follower.doubt(cables.seemsDead());
         // Once the robot is lost, nobody has to find out any more which odometry wheel has stopped.
         odometry.pushesAgainstWall(own == pushing || cables.isLost());
         odometry.doubtWheels(cables.isTesting() || cables.isLost() || now < hearsWellAt);
@@ -825,8 +832,19 @@ public final class Drive {
         }
         // Whatever the robot has learned about itself until now was wrong.
         follower.forget();
-        if (found == WiringCheck.Finding.CABLES) odometry.rollsAfterAll();
+        if (found == WiringCheck.Finding.CABLES) {
+            odometry.rollsAfterAll();
+            Pose off = cables.isOff();
+            if (off.x != 0 || off.y != 0) isAt(estimator.pose().plusLocal(off), now);
+        }
         Arrays.fill(sent, 9);
+    }
+
+    /** The robot has found out by itself that it is somewhere else than it thought. */
+    private void isAt(Pose p, double now) {
+        boolean lost = estimator.isGuess();
+        estimator.reset(p, odometry.pose(), now, 1, 0.03);
+        if (lost) estimator.guess();
     }
 
     /**

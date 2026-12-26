@@ -129,8 +129,8 @@ final class WiringTest {
                 one.drive(ports, 12, 0, seconds);
                 one.look(0, 1, seconds);
             }
-            System.arraycopy(one.goes, 0, foretold[push][i], 0, 3);
-            foretold[push][i][3] = gyro ? one.turned() : 0;
+            System.arraycopy(one.goes, 0, foretold[push][i], 0, 4);
+            if (gyro) foretold[push][i][3] = Explanation.ARM * one.turned();
             one.rest();
         }
     }
@@ -179,13 +179,17 @@ final class WiringTest {
         return ODD * Math.log(1 + (one * one + other * other) / (2 * ODD));
     }
 
-    /** The push that tells most in the time that it takes, or -1 if none of them would tell much more. */
-    int next(Explanation best, Explanation now) {
+    /**
+     * The push that tells most in the time that it takes, or -1 if none of them would tell much more.
+     *
+     * @param anyway true if even a little is worth it
+     */
+    int next(Explanation best, Explanation now, boolean anyway) {
         int next = -1;
         double most = 0;
         for (int i = 0; i < PUSHES.length; i++) {
             double tells = tells(i, best, now), quickly = tells / (lasts(i) + BETWEEN) / (1 + AGAIN * used[i]);
-            if (tells < WORTH || quickly <= most) continue;
+            if (tells < WORTH && !anyway || quickly <= most) continue;
             most = quickly;
             next = i;
         }

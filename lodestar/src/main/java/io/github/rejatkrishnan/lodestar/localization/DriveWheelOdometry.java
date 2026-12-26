@@ -4,6 +4,7 @@ import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.hardware.Encoder;
+import java.util.Arrays;
 import java.util.function.DoubleSupplier;
 
 /**
@@ -14,8 +15,10 @@ import java.util.function.DoubleSupplier;
  *
  * <p>An encoder stops counting when its cable comes off. Then the robot would seem to drive only three quarters as far as it does. But
  * the wheel on the other end of the diagonal rolls alike, so that one stands in for it. That also helps while a hub with two of the motors
- * does not answer, as long as those are not the two wheels of one diagonal. Nothing helps when the cables are mixed up, see
- * {@link CableCheck}.
+ * does not answer, as long as those are not the two wheels of one diagonal.
+ *
+ * <p>When somebody has mixed up their cables since Auto Tune, somebody else has to find out how, see {@link #goBy}. Until then, the robot
+ * must not go by these encoders, see {@link CableCheck}.
  */
 public final class DriveWheelOdometry implements Odometry {
     /**
@@ -58,6 +61,14 @@ public final class DriveWheelOdometry implements Odometry {
     private final boolean[] lost = new boolean[4]; // it does not say now how far it has rolled since then
     private int begunAnew; // changes when both encoders of a diagonal have lost count
 
+    // In case their cables turn out to be mixed up: what the encoder at each port has counted along x and y since the robot was there
+    private final int[] port = {0, 1, 2, 3}; // where the encoder of each wheel is
+    private final double[] alongX = new double[4], alongY = new double[4];
+    private Pose since = new Pose(0, 0, 0);
+    private double skippedAhead, skippedLeft; // another order must not move the robot
+    private final Speedometer difference = new Speedometer();
+    private double frontRolls;
+
     /** @param encoders of the front left, front right, back left and back right motor, in ticks */
     public DriveWheelOdometry(DoubleSupplier[] encoders, DoubleSupplier gyro, PodCalibration calibration, Clock clock) {
         this.encoders = Encoder.of(encoders);
@@ -68,7 +79,7 @@ public final class DriveWheelOdometry implements Odometry {
         Encoder ahead = new Encoder() {
             @Override
             public double getAsDouble() {
-                return wheels.ahead(all);
+                return wheels.ahead(all) + skippedAhead;
             }
 
             @Override
@@ -76,13 +87,67 @@ public final class DriveWheelOdometry implements Odometry {
                 return begunAnew;
             }
         };
-        odometry = WheelOdometry.twoWheels(ahead, () -> wheels.left(all), () -> heading, calibration, () -> readAt);
+        odometry = WheelOdometry.twoWheels(ahead, () -> wheels.left(all) + skippedLeft, () -> heading, calibration, () -> readAt);
     }
 
     private void use(PodCalibration calibration) {
         boolean known = calibration.driveWheels != null;
         wheels = known ? calibration.driveWheels : DriveWheels.untuned();
         cables = known ? new CableCheck() : null;
+    }
+
+    /** Somebody else looks whether the cables are mixed up, so this does not have to do it. */
+    public void leavesCablesToOthers() {
+        cables = null;
+    }
+
+    /**
+     * Takes each encoder for that of another wheel from now on, because somebody has mixed up their cables.
+     *
+     * @param ports where the encoder of each wheel is: 0 is the port that belongs to the front left motor, and so on
+     * @return how far ahead and to the left of the place that this has told the robot really is, because all it counted until now was wrong
+     */
+    public Pose goBy(int[] ports) {
+        double[] last = new double[4], x = new double[4], y = new double[4];
+        for (int i = 0; i < 4; i++) last[port[i]] = counted[i];
+        System.arraycopy(ports, 0, port, 0, 4);
+        if (Double.isNaN(headingWas)) return new Pose(0, 0, 0); // it has not counted anything yet
+        double ahead = wheels.ahead(all), left = wheels.left(all);
+        for (int i = 0; i < 4; i++) {
+            all[i] = counted[i] = raw.ticks[i] = last[port[i]];
+            restarts[i] = encoder(i).restarts();
+            madeUp[i] = owed[i] = missing[i] = stood[i] = 0;
+            failed[i] = away[i] = false;
+            x[i] = alongX[port[i]];
+            y[i] = alongY[port[i]];
+        }
+        skippedAhead += ahead - wheels.ahead(all);
+        skippedLeft += left - wheels.left(all);
+        Pose told = odometry.pose();
+        Pose really = new Pose(since.x + wheels.ahead(x) - wheels.left(y), since.y + wheels.ahead(y) + wheels.left(x), told.heading);
+        placed();
+        return really.relativeTo(told);
+    }
+
+    /** The encoder of this wheel. */
+    private Encoder encoder(int wheel) {
+        return encoders[port[wheel]];
+    }
+
+    /** Somebody knows where the robot is, so it doesn't matter any more what was counted wrong until now. */
+    @Override
+    public void placed() {
+        Arrays.fill(alongX, 0);
+        Arrays.fill(alongY, 0);
+        since = odometry.pose();
+    }
+
+    /**
+     * How much faster the two front wheels roll than the two back ones, in inches per second. Wherever a robot goes, those roll as far as
+     * these, so there is hardly any difference. If there is one, some encoders count the wrong wheels, or the wheels spin on the floor.
+     */
+    public double frontRolls() {
+        return frontRolls;
     }
 
     @Override
@@ -126,14 +191,14 @@ public final class DriveWheelOdometry implements Odometry {
         double now = 0, before = 0;
         boolean first = Double.isNaN(headingWas); // they have been counting since the hub was switched on
         for (int i = 0; i < 4; i++) {
-            ticks[i] = encoders[i].getAsDouble();
+            ticks[i] = encoder(i).getAsDouble();
             boolean silent = Double.isNaN(ticks[i]);
             if (first) {
                 counted[i] = silent ? 0 : ticks[i];
-                restarts[i] = silent ? -1 : encoders[i].restarts();
+                restarts[i] = silent ? -1 : encoder(i).restarts();
             }
             step[i] = ticks[i] - counted[i];
-            lost[i] = silent || encoders[i].restarts() != restarts[i];
+            lost[i] = silent || encoder(i).restarts() != restarts[i];
             now += Math.abs(ticks[i]);
             before += Math.abs(counted[i]);
         }
@@ -170,6 +235,17 @@ public final class DriveWheelOdometry implements Odometry {
             allCount &= !madeUpFor;
         }
         if (cables != null && powers != null && allCount) cables.add(likely, powers, readAt - believedAt);
+        if (Double.isNaN(headingWas)) {
+            difference.start(readAt);
+        } else if (readAt > believedAt) {
+            double middle = odometry.pose().heading - (heading - headingWas) / 2, cos = Math.cos(middle), sin = Math.sin(middle);
+            for (int i = 0; i < 4; i++) {
+                double rolls = lost[i] || away[i] ? should[i] : step[i];
+                alongX[port[i]] += rolls * cos;
+                alongY[port[i]] += rolls * sin;
+            }
+            frontRolls = difference.moved(readAt, (rolled[0] + rolled[1] - rolled[2] - rolled[3]) / 4, 0, 0).vx;
+        }
         believedAt = readAt;
         for (int i = 0; i < 4; i++) {
             madeUp[i] += COMES_BACK * owed[i];
@@ -208,7 +284,7 @@ public final class DriveWheelOdometry implements Odometry {
         away[i] = Double.isNaN(ticks[i]);
         if (away[i]) return;
         madeUp[i] += counted[i] - ticks[i];
-        restarts[i] = encoders[i].restarts();
+        restarts[i] = encoder(i).restarts();
         counted[i] = raw.ticks[i] = ticks[i];
     }
 

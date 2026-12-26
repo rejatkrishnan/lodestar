@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.control;
 
+import io.github.rejatkrishnan.lodestar.localization.DriveWheels;
 import java.util.Arrays;
 
 /**
@@ -8,8 +9,17 @@ import java.util.Arrays;
  */
 final class Explanation {
     enum Kind {
-        /** All motors are where they were in Auto Tune, or some of them turn another wheel, or turn theirs the other way round. */
+        /**
+         * All motors are where they were in Auto Tune, or some of them turn another wheel, or turn theirs the other way round. If the robot
+         * goes by the encoders of these motors, some of those may count another wheel.
+         */
         MOTORS,
+
+        /**
+         * So many cables are mixed up that a robot can't be sure which ones, because it goes by the encoders of these motors. With another
+         * mix-up it would look the same, but drive somewhere else.
+         */
+        MIXED_UP,
 
         /** A motor does nothing. */
         DEAD,
@@ -36,7 +46,7 @@ final class Explanation {
         int dead = -1;
 
         private final WheelLoads.Push push = new WheelLoads.Push();
-        private final double[] accel = new double[3], turns = new double[4], off = new double[3];
+        private final double[] accel = new double[3], turns = new double[4], off = new double[4];
 
         Workshop(DriveModel model) {
             this.model = model;
@@ -63,11 +73,14 @@ final class Explanation {
     final int[] wheel = {0, 1, 2, 3};
     final double[] turns = {1, 1, 1, 1};
 
+    /** For the encoder on each port: which wheel it counts. This only matters for a robot that goes by them. */
+    final int[] counts = {0, 1, 2, 3};
+
     /** The explanation that says where the cables of all motors are if this one is true. Mostly that is another one. */
     final Explanation cables;
 
     /** What the odometry makes of its movements, or null if that is right. And what the drivers should hear about that. */
-    final WrongOdometry odometry;
+    WrongOdometry odometry;
     final String says;
 
     /** False once the robot has moved in another way than this one would. And whether that was so before the last test. */
@@ -84,7 +97,9 @@ final class Explanation {
 
     /**
      * Where its odometry will soon see it if it goes on like this, counted from a while ago: inches ahead and to the left, as it faces now,
-     * and radians to the left. The fourth number is that turn as the hub's gyro sees it, if somebody has asked, and 0 otherwise.
+     * and radians to the left. The fourth number is in inches again. For a robot that goes by its drive wheels, it says how much further
+     * the front ones have rolled than the back ones. For all others, it is how far a wheel rolls in that turn as the hub's gyro sees it, if
+     * somebody has asked, and 0 otherwise.
      */
     final double[] goes = new double[4];
 
@@ -94,9 +109,12 @@ final class Explanation {
     /** How far that is from where the robot should be, and from where the real one is. */
     double apart, off;
 
+    /** For so many seconds, the real robot has moved more like this one than like the one that it should be. */
+    double fitsFor;
+
     private final Workshop shop;
-    private final double[] speed = new double[3], place = new double[4], said = new double[3];
-    private double leansBack, leansRight;
+    private final double[] speed = new double[3], place = new double[4], said = new double[4];
+    private double turned, leansBack, leansRight;
 
     Explanation(Workshop shop, Kind kind, String name, double unlikely) {
         this.shop = shop;
@@ -119,6 +137,12 @@ final class Explanation {
         shop = cables.shop;
         System.arraycopy(cables.wheel, 0, wheel, 0, 4);
         System.arraycopy(cables.turns, 0, turns, 0, 4);
+        System.arraycopy(cables.counts, 0, counts, 0, 4);
+    }
+
+    /** Its odometry takes the encoders for those of the wheels that they count if {@code now} is true. */
+    void takenFor(Explanation now, DriveWheels wheels) {
+        odometry = Arrays.equals(counts, now.counts) ? null : new WrongOdometry(wheels, counts, now.counts);
     }
 
     // ---- The imaginary robot --------------------------------------------------------------------------------
@@ -128,7 +152,7 @@ final class Explanation {
         if (kind == Kind.HELD) return;
         double[] off = shop.off;
         sees(speed, off);
-        for (int i = 0; i < 3; i++) off[i] = real[i] - off[i];
+        for (int i = 0; i < 4; i++) off[i] = real[i] - off[i];
         if (odometry != null) odometry.means(off, off);
         for (int i = 0; i < 3; i++) speed[i] += share * off[i];
     }
@@ -136,6 +160,7 @@ final class Explanation {
     /** From here on it counts how far it goes. */
     void beginHere() {
         Arrays.fill(place, 0);
+        turned = fitsFor = 0;
     }
 
     /** It stands still. */
@@ -167,13 +192,17 @@ final class Explanation {
         speed[0] += ahead * seconds;
         speed[1] += left * seconds;
         speed[2] += accel[2] * seconds;
-        place[3] += speed[2] * seconds;
+        turned += speed[2] * seconds;
     }
 
     /** What its odometry says about a movement. */
     private void sees(double[] moves, double[] out) {
-        if (odometry != null) odometry.sees(moves, out);
-        else if (moves != out) System.arraycopy(moves, 0, out, 0, 3);
+        if (odometry != null) {
+            odometry.sees(moves, out);
+        } else {
+            System.arraycopy(moves, 0, out, 0, 3);
+            out[3] = 0;
+        }
     }
 
     /**
@@ -186,7 +215,6 @@ final class Explanation {
         sees(speed, said);
         go(place, said, turned, keeps, seconds);
         soon(place, said, goes);
-        goes[3] = 0;
     }
 
     /**
@@ -203,7 +231,7 @@ final class Explanation {
 
     /** How far it has turned since {@link #beginHere}, whatever its odometry says. */
     double turned() {
-        return place[3];
+        return turned;
     }
 
     /** Somebody has made up for what its odometry did not notice. */
@@ -225,17 +253,17 @@ final class Explanation {
         double ahead = place[0] + turned * place[1], left = place[1] - turned * place[0];
         place[0] = keeps * ahead + speed[0] * seconds;
         place[1] = keeps * left + speed[1] * seconds;
-        place[2] = keeps * place[2] + speed[2] * seconds;
+        for (int i = 2; i < 4; i++) place[i] = keeps * place[i] + speed[i] * seconds;
     }
 
     static void soon(double[] place, double[] speed, double[] out) {
-        for (int i = 0; i < 3; i++) out[i] = place[i] + SOON * speed[i];
+        for (int i = 0; i < 4; i++) out[i] = place[i] + SOON * speed[i];
     }
 
     // ---- Distances ------------------------------------------------------------------------------------------
 
     static double dot(double[] a, double[] b) {
-        return a[0] * b[0] + a[1] * b[1] + ARM * ARM * (a[2] * b[2] + a[3] * b[3]);
+        return a[0] * b[0] + a[1] * b[1] + ARM * ARM * a[2] * b[2] + a[3] * b[3];
     }
 
     static double size(double[] a) {
@@ -243,22 +271,35 @@ final class Explanation {
     }
 
     static double distance(double[] a, double[] b) {
-        double x = a[0] - b[0], y = a[1] - b[1], w = ARM * (a[2] - b[2]), g = ARM * (a[3] - b[3]);
-        return Math.sqrt(x * x + y * y + w * w + g * g);
+        double x = a[0] - b[0], y = a[1] - b[1], w = ARM * (a[2] - b[2]), more = a[3] - b[3];
+        return Math.sqrt(x * x + y * y + w * w + more * more);
     }
 
     // ---- The motors -----------------------------------------------------------------------------------------
 
-    /** True if each motor turns the wheel that it turned in Auto Tune, and the same way round. */
+    /** True if each motor turns the wheel that it turned in Auto Tune, and the same way round, and if its encoder counts that one. */
     boolean isUsual() {
-        for (int i = 0; i < 4; i++) if (wheel[i] != i || turns[i] != 1) return false;
+        for (int i = 0; i < 4; i++) if (wheel[i] != i || turns[i] != 1 || counts[i] != i) return false;
         return true;
+    }
+
+    /** The port of the encoder of each wheel. */
+    int[] encoders() {
+        int[] ports = new int[4];
+        for (int i = 0; i < 4; i++) ports[counts[i]] = i;
+        return ports;
     }
 
     /** The port of the motor that turns this wheel. */
     int port(int itsWheel) {
         for (int i = 0; i < 4; i++) if (wheel[i] == itsWheel) return i;
         return itsWheel;
+    }
+
+    /** The wheel whose motor does nothing, or -1. */
+    int deadWheel() {
+        for (int i = 0; i < 4; i++) if (turns[i] == 0) return wheel[i];
+        return -1;
     }
 
     /** Works out what each port has to get so that the wheels get these powers. */
@@ -273,7 +314,7 @@ final class Explanation {
     Object callsFor(Explanation now) {
         switch (kind) {
             case HELD: return now;
-            case ODOMETRY: return Kind.ODOMETRY;
+            case MIXED_UP: case ODOMETRY: return kind;
             case STUCK: return this;
             default: return cables;
         }

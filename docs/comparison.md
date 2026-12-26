@@ -105,7 +105,7 @@ start, in 378 drives on normal match days, seven for each two of the four motors
 | Furthest from the path, in | 1.6 | 14.2 | 18.5 |
 
 Lodestar notices within a few inches that it goes somewhere else than its motors push it. It stops, tries its wheels for about a second,
-[finds out which cables are mixed up](how-it-works.md#what-must-each-wheel-do), and drives on. So it took 3.1 seconds instead of 1.8. In
+[finds out which cables are mixed up](how-it-works.md#when-cables-are-mixed-up), and drives on. So it took 3.1 seconds instead of 1.8. In
 ten times as many drives, 13 robots could not find out what was wrong. They stopped and said so.
 
 Pedro's path follower does not look for this, so in five of six drives the robot ran away. But its tuner does look: it spins each motor once
@@ -133,7 +133,7 @@ You can rule this out with both libraries: **plug your odometry into the Control
 
 ## Why Lodestar follows more closely
 
-| | Lodestar 0.22.0 | Pedro Pathing 3.0.2 |
+| | Lodestar 0.23.0 | Pedro Pathing 3.0.2 |
 |---|---|---|
 | In a bend | Calculates the sideways push the bend needs and gives it to the wheels first | Corrects once the robot is already off the line |
 | Speed in a bend | Slows down exactly as much as the tires need | Full power, unless you set a limit |
@@ -257,7 +257,7 @@ On Windows, write `.\gradlew` instead. It takes about a minute and needs Java 17
 `./gradlew -p benchmarks lostPinpoint` repeats the drives in which the Pinpoint, one of its wheels or a drive motor fails, two motors have
 each other's cables, or a hub has no power for a moment. That takes about a minute, too.
 
-The numbers here were measured with version 0.13.0, and 0.22.0 gives the same ones to within a hundredth. Version 0.9.0 strays a little
+The numbers here were measured with version 0.13.0, and 0.23.0 gives the same ones to within a hundredth. Version 0.9.0 strays a little
 further in the same simulator: 0.13 inches on a match day instead of 0.12, 0.18 on a rough day instead of 0.14, and 0.15 with the tall robot
 instead of 0.13.
 

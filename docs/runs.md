@@ -74,7 +74,7 @@ We broke simulated robots in about 30 ways to test this. After a good run it say
 | `sensorsMs`, `commandsMs`, `mechanismsMs`, `motorsMs` | What took the time in each loop |
 | `tagsInView`, `tagsUsed`, `sureToInches` | With a camera: the tags it sees, how many readings it has used so far, and how exactly it knows its place |
 | `lift`, `lift goal`, `lift power`, `lift ready` | The same four for each lift, arm, turret and flywheel. `ready` is 1 at the goal |
-| `event` | START, every command that began or ended, every warning, how far off the robot was when it lay flat against a wall, and when it tried [whether its cables are mixed up](how-it-works.md#what-must-each-wheel-do) |
+| `event` | START, every command that began or ended, every warning, how far off the robot was when it lay flat against a wall, and when it tried [whether its cables are mixed up](how-it-works.md#when-cables-are-mixed-up) |
 
 The last titles name the version of Lodestar, the OpMode and the size of the robot.
 

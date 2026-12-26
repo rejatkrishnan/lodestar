@@ -136,6 +136,28 @@ public class DeadMotorTest {
         }
     }
 
+    /** Somebody has forgotten to plug it in. */
+    @Test
+    public void noticesAMotorThatHasNeverWorked() {
+        for (String odometry : ODOMETRY) {
+            RobotCalibration tuned = tuned(odometry);
+            double latest = 0;
+            for (int motor = 0; motor < 4; motor++) {
+                for (int day = 1; day <= 4; day++) {
+                    String what = odometry + ", " + MOTORS[motor] + " motor, day " + day;
+                    begin(odometry, tuned, 10 * day + motor);
+                    hardware.motorCables[motor] = false;
+                    double from = hardware.sim.seconds();
+                    latest = Math.max(latest, run(what, robot.drive.follow(OUT), motor) - from);
+                    assertEquals(what, motor, dead());
+                    assertEquals(what, 0, robot.drive.cables.tests());
+                }
+            }
+            System.out.printf(Locale.US, "A motor of a robot with %s is not plugged in: noticed within %.2f s%n", odometry, latest);
+            assertTrue(odometry, latest < 1);
+        }
+    }
+
     /** The robot must not take the floor for slippery because of what happened without the motor. */
     @Test
     public void usesAMotorAgainOnceItsCableIsBack() {

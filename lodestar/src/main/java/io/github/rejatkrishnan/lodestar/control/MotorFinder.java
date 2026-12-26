@@ -121,6 +121,11 @@ final class MotorFinder {
         free.wasOff(motor, since);
     }
 
+    /** Somebody else has seen that the robot moves as if this motor did nothing. So ask it, unless it has only just answered. */
+    void doubt(int motor) {
+        if (loads.dead < 0 && now > asksAt[motor]) clues[motor] = Math.max(clues[motor], 1.5 * SUSPECTED);
+    }
+
     /** Nothing that has happened until now speaks against any motor. */
     void pause() {
         begins = true;

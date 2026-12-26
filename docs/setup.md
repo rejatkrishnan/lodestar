@@ -37,7 +37,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.22.0'                              // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.23.0'                              // and this
    }
    ```
 
@@ -159,8 +159,11 @@ as with a Pinpoint. But the worst one was 2.5 inches off, and 1.3 with a Pinpoin
 - **Gentle starts.** `driveEncoders()` also sets `tuning().maxAcceleration` to 110, and no wheel pushes with more than two thirds of
   what it can hold. For quicker drives that end less exactly, write a higher `maxAcceleration` after that line.
 
-If the encoder cable of one motor comes off in a match, the robot goes on with the other three, and the Driver Station names it. If
-somebody mixes the cables up after Auto Tune, the robot notices that within a few inches, stops and says so.
+If the encoder cable of one motor comes off in a match, the robot goes on with the other three, and the Driver Station names it. If two
+motors get each other's encoder cables or each other's power cables after Auto Tune, the robot notices that within a few inches, finds out
+which ones, and drives on. But if two motors change places with both cables, it can't tell which two. Then it stops and says so, or it
+drives somewhere else without a word. So let it drive Test Path once after every repair.
+[Why that is so](how-it-works.md#when-cables-are-mixed-up)
 
 Do you get odometry wheels later? Change that one line and run Auto Tune again. Your paths and programs stay as they are.
 

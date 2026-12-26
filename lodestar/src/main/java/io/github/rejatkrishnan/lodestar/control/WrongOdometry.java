@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.control;
 
+import io.github.rejatkrishnan.lodestar.localization.DriveWheels;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
 
 /**
@@ -7,13 +8,14 @@ import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
  * places, for example, an inch ahead looks like an inch to the side.
  *
  * <p>A movement is three numbers here: how far ahead, how far to the left, and how far around to the left. They are about the point that
- * the robot turns around. The same goes for speeds.
+ * the robot turns around. The same goes for speeds. If the odometry goes by the drive wheels, it says a fourth number, see
+ * {@link Explanation#goes}.
  */
 final class WrongOdometry {
     /** Two forward wheels that are closer together than this can't tell how the robot turns, in inches. */
     private static final double CLOSE = 0.5;
 
-    private final double[][] sees = new double[3][3], means = new double[3][3];
+    private final double[][] sees = new double[4][3], means = new double[3][4];
 
     /** True if nothing counts how the robot goes ahead, or how it goes sideways. */
     final boolean noForward, noStrafe;
@@ -42,6 +44,28 @@ final class WrongOdometry {
         invert();
     }
 
+    /**
+     * For a robot that goes by the encoders of its drive motors.
+     *
+     * @param counts for each port, which wheel the encoder there counts: front left, front right, back left, back right
+     * @param believed the one that the robot takes it for
+     */
+    WrongOdometry(DriveWheels wheels, int[] counts, int[] believed) {
+        for (int way = 0; way < 3; way++) {
+            for (int i = 0; i < 4; i++) {
+                int wheel = believed[i];
+                double rolls = wheels.rolls(counts[i], way == 0 ? 1 : 0, way == 1 ? 1 : 0, way == 2 ? 1 : 0) / 4;
+                if (wheels.reversed[wheel] != wheels.reversed[counts[i]]) rolls = -rolls;
+                sees[0][way] += rolls;
+                sees[1][way] += WheelSolver.SY[wheel] * rolls * wheels.sideways / wheels.ahead;
+                sees[3][way] += wheel < 2 ? rolls : -rolls;
+            }
+        }
+        sees[2][2] = 1; // a gyro says that
+        noForward = noStrafe = false;
+        invert();
+    }
+
     private static boolean isSilent(double[][] counts, int cable) {
         for (double all : counts[cable]) if (all != 0) return false;
         return true;
@@ -51,7 +75,7 @@ final class WrongOdometry {
     private void invert() {
         double[][] square = new double[3][3], inverse = new double[3][3];
         for (int i = 0; i < 3; i++) {
-            for (int j = 0; j < 3; j++) for (int k = 0; k < 3; k++) square[i][j] += sees[k][i] * sees[k][j];
+            for (int j = 0; j < 3; j++) for (int k = 0; k < 4; k++) square[i][j] += sees[k][i] * sees[k][j];
             square[i][i] += 1e-6;
         }
         double size = 0;
@@ -63,22 +87,19 @@ final class WrongOdometry {
         }
         for (int j = 0; j < 3; j++) size += square[0][j] * inverse[j][0];
         for (int i = 0; i < 3; i++) {
-            for (int j = 0; j < 3; j++) for (int k = 0; k < 3; k++) means[i][j] += inverse[i][k] / size * sees[j][k];
+            for (int j = 0; j < 4; j++) for (int k = 0; k < 3; k++) means[i][j] += inverse[i][k] / size * sees[j][k];
         }
     }
 
     /** What the odometry says when the robot moves like this. Both arrays may be the same one. */
     void sees(double[] moves, double[] out) {
-        times(sees, moves, out);
+        double ahead = moves[0], left = moves[1], turned = moves[2];
+        for (int i = 0; i < 4; i++) out[i] = sees[i][0] * ahead + sees[i][1] * left + sees[i][2] * turned;
     }
 
     /** How the robot moves when the odometry says this, as far as that tells. */
     void means(double[] says, double[] out) {
-        times(means, says, out);
-    }
-
-    private static void times(double[][] matrix, double[] in, double[] out) {
-        double ahead = in[0], left = in[1], turned = in[2];
-        for (int i = 0; i < 3; i++) out[i] = matrix[i][0] * ahead + matrix[i][1] * left + matrix[i][2] * turned;
+        double ahead = says[0], left = says[1], turned = says[2], more = says[3];
+        for (int i = 0; i < 3; i++) out[i] = means[i][0] * ahead + means[i][1] * left + means[i][2] * turned + means[i][3] * more;
     }
 }

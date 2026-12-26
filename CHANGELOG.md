@@ -3,6 +3,23 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead. With OnBot Java, [upload the new file](docs/onbot-java.md#update-to-a-newer-version).
 
+## 0.23.0, December 26, 2026
+
+- **Robots without odometry wheels find out which cables are mixed up, too.** Somebody repairs the robot, and afterwards two drive motors have
+  each other's encoder cables, or each other's power cables. Now such a robot stops after a few inches, pushes back and forth for about a
+  second, finds out which ones, and drives on. The Driver Station names them. Robots with odometry wheels, a Pinpoint or an OTOS have done
+  that for their motors since 0.18.0. [How it finds out](docs/how-it-works.md#when-cables-are-mixed-up)
+- **If two motors have changed places with both of their cables,** nothing on such a robot can tell for certain which two. So it stops and names
+  the ones that are most likely. It does not always notice that, so let it drive Test Path once after a repair.
+- **Tested in simulation:** 240 different robots without odometry wheels drove 5,760 times with one such exchange. 5,683 times they found out
+  which cables it was, and 67 times they stopped and said that something is wrong. In 1,440 of these drives we also tried the version
+  before: 137 ended within 3 inches of the right place, and now 1,310 do. With the right cables, no robot believed in other ones in 7,800
+  drives, many of them with walls, shoves, slippery floors or a dead motor.
+- **A drive motor without power is found sooner** on a robot without odometry wheels, typically after 0.4 seconds instead of 1.8, and in three
+  of four drives within 0.6 seconds instead of 7. From then on it drives with the other three.
+- **After you have put the cables back,** the next program notices that a little sooner, with every kind of odometry.
+- Everything else drives as before. You don't have to do anything for this, and you don't have to tune again.
+
 ## 0.22.0, December 26, 2026
 
 - **Quick from the first loop.** A robot is switched on right before its match, and Android is slow at first with code that it has never run.

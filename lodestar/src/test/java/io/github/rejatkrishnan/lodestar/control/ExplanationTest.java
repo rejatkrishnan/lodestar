@@ -52,7 +52,7 @@ public class ExplanationTest {
             stuck.misses(77, 0, 0, STEP);
             blind.misses(0, 0, 0, STEP);
         }
-        healthy.follow(new double[3], 1); // now it stands
+        healthy.follow(new double[4], 1); // now it stands
         healthy.look(0, 1, 0);
         double ahead = healthy.goes[0], left = healthy.goes[1];
         assertTrue(ahead + " ahead, " + left + " to the left", ahead > 5 && left > 5);

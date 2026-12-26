@@ -339,8 +339,11 @@ public abstract class LodestarRobot {
         DriveModel model = placed.model;
         SpareGyro spare = new SpareGyro(from.gyro());
         standIn = new StandIn(heading, from.driveTicks(motorNames), spare, placed.pods, model.pivotForward, model.pivotLeft, clock);
+        boolean byWheels = itself instanceof DriveWheelOdometry && placed.pods.driveWheels != null;
+        DriveWheelOdometry encoders = byWheels ? (DriveWheelOdometry) itself : null;
+        int knownWheels = !checksCables ? -1 : byWheels ? 0 : odometryWheels;
         drive = new Drive(from.drivetrain(motorNames, placed.motorReversed),
-                standIn, checksCables ? odometryWheels : -1, spare, cameras, map, placed, tuning, clock, !practices);
+                standIn, knownWheels, encoders, spare, cameras, map, placed, tuning, clock, !practices);
         standIn.compareWith(drive.follower().freeRobot());
         hubs = from.hubs();
         if (measured) {

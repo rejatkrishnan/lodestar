@@ -71,7 +71,7 @@ public final class DriveWheels {
     }
 
     /** How many inches a wheel rolls forward while the robot moves this far, in inches and radians. */
-    double rolls(int wheel, double forward, double left, double turned) {
+    public double rolls(int wheel, double forward, double left, double turned) {
         return forward + (LEFT[wheel] * left / sideways + TURN[wheel] * turned * turning) * ahead;
     }
 

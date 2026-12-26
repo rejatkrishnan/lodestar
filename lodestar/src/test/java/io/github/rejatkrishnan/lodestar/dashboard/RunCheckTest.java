@@ -51,9 +51,10 @@ public class RunCheckTest {
         final Roller intake = add(new Roller("intake"));
         final Positions gate = add(new Positions("gate").at("down", 0.6).at("up", 0.9));
 
-        Robot(boolean measured, boolean checksCables) {
+        Robot(boolean measured, boolean checksCables, boolean odometryWheels) {
             motors("fl", "fr", "bl", "br");
-            pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+            if (odometryWheels) pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+            else driveEncoders();
             if (measured) size(16, 15);
             if (!checksCables) noCableCheck();
             game(GAME);
@@ -72,7 +73,7 @@ public class RunCheckTest {
         Random random;
 
         /** True if Robot.java says how large the robot is. */
-        boolean measured = true, checksCables = true;
+        boolean measured = true, checksCables = true, odometryWheels = true;
 
         /** Since START, and when it stops the program. */
         double seconds, limit = 30;
@@ -133,7 +134,7 @@ public class RunCheckTest {
             hardware.saveCalibration(tuned);
             Dashboard.showOpMode("RED");
             beforeInit();
-            robot = new Robot(measured, checksCables);
+            robot = new Robot(measured, checksCables, odometryWheels);
             robot.connect(hardware);
             hardware.matchMechanisms(robot);
             robot.arm.guessNumbers();
@@ -292,7 +293,7 @@ public class RunCheckTest {
         assertEquals("RED", LastRun.opMode());
 
         // A program that is not started does not change that.
-        LodestarRobot waits = new Robot(true, true);
+        LodestarRobot waits = new Robot(true, true, true);
         SimHardware hardware = new SimHardware(new SimConfig(), 1);
         hardware.logs = new MemoryLogs(1);
         hardware.saveCalibration(TestRobot.tunedOnce());
@@ -486,6 +487,29 @@ public class RunCheckTest {
                 }
             }, "BAD * The forward odometry wheel counts backward. Turn it around, or run 'Lodestar 1: Auto Tune' again. Until that is"
                     + " right, the robot only follows the sticks.");
+        }
+    }
+
+    /** The same for a robot that goes by the encoders of its drive motors. If both cables are wrong, it can't make up for that. */
+    @Test
+    public void namesMixedUpCablesOfARobotWithoutOdometryWheels() {
+        RobotCalibration withoutWheels = TestRobot.tune(new Robot(true, true, false), new SimHardware(new SimConfig(), 1)).result();
+        for (boolean both : new boolean[] {false, true}) {
+            says(new Run() {
+                {
+                    tuned = withoutWheels;
+                    odometryWheels = false;
+                }
+
+                @Override
+                void atInit() {
+                    int[] frontOnes = {1, 0, 2, 3};
+                    if (both) hardware.motorNames = frontOnes;
+                    else hardware.encoderCables = frontOnes;
+                }
+            }, both ? "BAD * Some drive motors seem to have each other's cables, most likely"
+                    : "LOOK * The encoder cables of the drive motors are mixed up: 'fl' counts the front right wheel and 'fr' the front left"
+                            + " one. The robot makes up for that until");
         }
     }
 

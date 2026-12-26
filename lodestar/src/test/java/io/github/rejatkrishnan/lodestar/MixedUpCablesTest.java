@@ -12,6 +12,7 @@ import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -28,6 +29,7 @@ public class MixedUpCablesTest {
     private static final String[] NAMES = {"lf", "rf", "lb", "rb"}, WHEELS = {"front left", "front right", "back left", "back right"};
     private static final String NOT_SURE = "The robot does not go where its motors push it. Check the cables of the drive motors and of the"
             + " odometry.", STOPS = " Until that is right, the robot only follows the sticks.";
+    private static final String NO_WHEELS = "no odometry wheels", BOTH_CABLES = "Some drive motors seem to have each other's cables";
 
     private SimHardware hardware;
     private LodestarRobot robot;
@@ -39,6 +41,7 @@ public class MixedUpCablesTest {
             if (odometry.equals("Pinpoint")) pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
             else if (odometry.startsWith("two")) twoWheels("forward", "strafe", OdometryPod.GOBILDA_4_BAR);
             else if (odometry.startsWith("three")) threeWheels("left", "right", "strafe", OdometryPod.GOBILDA_4_BAR);
+            else if (odometry.equals(NO_WHEELS)) driveEncoders();
             else otos("sensor_otos");
             hideDashboard();
         }
@@ -121,8 +124,24 @@ public class MixedUpCablesTest {
         return all;
     }
 
+    /** The same, but only two of them have changed places. */
+    private static List<int[]> exchanges() {
+        List<int[]> all = new ArrayList<>();
+        for (int[] wheel : mixUps()) {
+            int moved = 0;
+            for (int i = 0; i < 4; i++) if (wheel[i] != i) moved++;
+            if (moved == 2) all.add(wheel);
+        }
+        return all;
+    }
+
     private static String says(int[] wheel) {
         return "The cables of the drive motors are mixed up: " + list(wheel, "turns")
+                + " The robot makes up for that until you put it right.";
+    }
+
+    private static String saysOfEncoders(int[] wheel) {
+        return "The encoder cables of the drive motors are mixed up: " + list(wheel, "counts")
                 + " The robot makes up for that until you put it right.";
     }
 
@@ -249,6 +268,118 @@ public class MixedUpCablesTest {
         }
     }
 
+    /** Two motors have each other's encoder cables, or each other's power cables. */
+    @Test
+    public void sortsOutOneExchangeWithoutOdometryWheels() {
+        RobotCalibration tuned = tuned(NO_WHEELS);
+        for (boolean power : new boolean[] {false, true}) {
+            int found = 0, stopped = 0;
+            double farthest = 0, out = 0, later = 0;
+            for (int[] wheel : exchanges()) {
+                for (int day = 1; day <= 4; day++) {
+                    String said = power ? says(wheel) : saysOfEncoders(wheel), what = "day " + day + ": " + said;
+                    TestRobot.restartApp();
+                    begin(NO_WHEELS, tuned, day);
+                    hardware.encoderCables = wheel;
+                    if (power) hardware.motorNames = wheel; // and their encoders stay where they were
+                    farthest = Math.max(farthest, run(what, robot.drive.follow(OUT), OUT));
+                    assertEquals(what, 1, robot.problems().size());
+                    if (!robot.drive.trusted) {
+                        assertTrue(robot.problems().toString(), robot.problems().get(0).endsWith(STOPS));
+                        stopped++;
+                        continue;
+                    }
+                    assertEquals(Collections.singletonList(said), robot.problems());
+                    assertFalse(what + " was given up", robot.drive.follower().gaveUp());
+                    out = Math.max(out, off(OUT.end()));
+                    later = Math.max(later, run(what, robot.drive.follow(BACK), BACK));
+                    assertTrue(what + " ended " + off(START) + " in off", off(START) < 3);
+                    found++;
+                }
+            }
+            System.out.printf(Locale.US, "Two drive motors have each other's %s cables, a robot without odometry wheels: %d of 24 found, %d"
+                    + " stopped, at most %.1f in off the first path and %.2f in at its end, %.2f in off the second one%n",
+                    power ? "power" : "encoder", found, stopped, farthest, out, later);
+            assertTrue(found >= 22 && farthest < 12 && out < 2 && later < 3);
+        }
+    }
+
+    /** Such a robot can't see which side is its front. So it only knows that something is wrong with its cables, and must not guess. */
+    @Test
+    public void doesNotGuessWithoutOdometryWheels() {
+        RobotCalibration tuned = tuned(NO_WHEELS);
+        int stopped = 0;
+        for (int[] wheel : exchanges()) {
+            for (int day = 1; day <= 4; day++) {
+                TestRobot.restartApp();
+                begin(NO_WHEELS, tuned, day);
+                hardware.motorNames = wheel; // with their encoders
+                run("both cables", robot.drive.follow(OUT), OUT);
+                assertFalse(robot.drive.cables.hasOtherCables());
+                if (robot.drive.trusted) continue;
+                stopped++;
+                assertEquals(1, robot.problems().size());
+                String said = robot.problems().get(0), one = pair(wheel, true), other = pair(wheel, false);
+                String check = " Check that both cables of each drive motor are where they were in the last Auto Tune." + STOPS;
+                assertTrue(said, said.endsWith(check));
+                if (!said.startsWith(BOTH_CABLES)) continue;
+                assertTrue(said + " It was " + one, said.contains("most likely " + one + ", or " + other)
+                        || said.contains("most likely " + other + ", or " + one));
+            }
+        }
+        System.out.printf(Locale.US, "Two drive motors have changed places with both cables, a robot without odometry wheels: it stops in"
+                + " %d of 24 drives%n", stopped);
+        assertTrue(stopped >= 12);
+
+        double farthest = 0;
+        int ways = 0;
+        List<int[]> exchanges = exchanges();
+        for (int[] wheel : mixUps()) {
+            if (exchanges.stream().anyMatch(one -> Arrays.equals(one, wheel))) continue;
+            TestRobot.restartApp();
+            begin(NO_WHEELS, tuned, 5);
+            hardware.encoderCables = wheel;
+            farthest = Math.max(farthest, run(Arrays.toString(wheel), robot.drive.follow(OUT), OUT));
+            assertFalse(Arrays.toString(wheel), robot.drive.trusted);
+            assertTrue(robot.problems().toString(), robot.problems().get(0).endsWith(STOPS));
+            ways++;
+        }
+        System.out.printf(Locale.US, "More encoder cables mixed up, in %d ways: stops at most %.1f in off its path%n", ways, farthest);
+        assertEquals(17, ways);
+        assertTrue(farthest < 8);
+    }
+
+    /** The names of the two motors that have changed places, or of the other two. */
+    private static String pair(int[] wheel, boolean moved) {
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < 4; i++) if (wheel[i] != i == moved) names.add("\"" + NAMES[i] + "\"");
+        return names.get(0) + " and " + names.get(1);
+    }
+
+    /** Drive wheels slip when something hits the robot or holds it. That must not look like mixed-up cables. */
+    @Test
+    public void suspectsNoHealthyRobotWithoutOdometryWheels() {
+        RobotCalibration tuned = tuned(NO_WHEELS);
+        int tests = 0;
+        for (int day = 1; day <= 20; day++) {
+            TestRobot.restartApp();
+            begin(NO_WHEELS, tuned, day);
+            robot.run(robot.drive.follow(OUT));
+            drive(0.3 + random.nextDouble());
+            hardware.sim.bump(40 * random.nextDouble() - 20, 40 * random.nextDouble() - 20, 2 * random.nextGaussian());
+            drive(2.5);
+            hardware.sim.walls(Math.max(Math.abs(hardware.truePose().x), Math.abs(hardware.truePose().y)) + 12, 18, 18);
+            robot.run(robot.drive.follow(BACK));
+            drive(4);
+            assertEquals(Collections.emptyList(), robot.problems());
+            assertTrue(robot.drive.trusted);
+            assertFalse(robot.drive.cables.hasOtherCables());
+            tests += robot.drive.cables.tests();
+        }
+        System.out.println("20 healthy robots without odometry wheels try their wheels " + tests + " times");
+        assertTrue(tests <= 5);
+    }
+
     private static final int[] FRONT_AND_BACK = {2, 1, 0, 3}, LEFT_AND_RIGHT = {1, 0, 2, 3};
 
     /** People still carry the robot around then, or look at its wheels. */
@@ -352,6 +483,50 @@ public class MixedUpCablesTest {
         System.out.printf(Locale.US, "Drive motors with their own cables again: %d of %d robots notice it, at most %.1f in off the path%n",
                 found, found, farthest);
         assertTrue(found + " found, at most " + farthest + " in off", found >= 20 && farthest < 6);
+    }
+
+    @Test
+    public void remembersThemWithoutOdometryWheels() {
+        RobotCalibration tuned = tuned(NO_WHEELS);
+        for (boolean power : new boolean[] {false, true}) {
+            int found = 0, later = 0;
+            for (int[] wheel : exchanges()) {
+                TestRobot.restartApp();
+                begin(NO_WHEELS, tuned, 1);
+                hardware.encoderCables = wheel;
+                if (power) hardware.motorNames = wheel;
+                run("first program", robot.drive.follow(OUT), OUT);
+                robot.close();
+                if (!robot.drive.trusted) continue;
+                found++;
+
+                nextProgram(NO_WHEELS);
+                String said = robot.problems().toString();
+                assertTrue(said, said.contains(" were mixed up: " + list(wheel, power ? "turned" : "counted") + " That was in the last"));
+                String what = said + (power ? " (power)" : " (encoders)");
+                assertEquals(what, 0, run(what, robot.drive.follow(BACK), BACK), 2.5);
+                assertEquals(what, 0, robot.drive.cables.tests());
+                robot.close();
+
+                hardware.encoderCables = new int[] {0, 1, 2, 3};
+                hardware.motorNames = new int[] {0, 1, 2, 3};
+                nextProgram(NO_WHEELS);
+                run("Put back. " + what, robot.drive.follow(OUT), OUT);
+                robot.close();
+                if (robot.drive.trusted) {
+                    later++;
+                    assertEquals(Collections.emptyList(), robot.problems());
+                }
+
+                nextProgram(NO_WHEELS);
+                assertEquals("it begins anew", Collections.emptyList(), robot.problems());
+                assertEquals(what, 0, run(what, robot.drive.follow(BACK), BACK), 2.5);
+                assertEquals(what, 0, robot.drive.cables.tests());
+            }
+            System.out.printf("Without odometry wheels, %d robots remember their %s cables, and %d notice that they were put back%n", found,
+                    power ? "power" : "encoder", later);
+            assertTrue(found >= 5 && later >= found - 1);
+        }
     }
 
     /** Now the drive motors have their own cables again, but somebody has made another mistake. The robot has to notice both. */

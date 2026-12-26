@@ -349,7 +349,10 @@ public class DriveEncoderTest {
         }
     }
 
-    /** Somebody has plugged the encoder cables into other ports since Auto Tune. A robot that believed them would run away. */
+    /**
+     * Somebody has plugged the encoder cables into other ports since Auto Tune, and the robot must not try its wheels to find out which. A
+     * robot that believed its encoders would run away.
+     */
     @Test
     public void stopsWhenItsCablesAreMixedUp() {
         Path path = Path.from(-36, -24, 0).lineTo(-12, -24).curveTo(12, -24, 12, 0).lineTo(12, 36).turnTo(90).build();
@@ -363,6 +366,7 @@ public class DriveEncoderTest {
             h.encoderCables = cables;
             h.place(path.start());
             LodestarRobot robot = new Rookie(false);
+            robot.noCableCheck();
             robot.connect(h);
             robot.drive.setPose(path.start());
             Command drive = robot.drive.follow(path);
