@@ -10,6 +10,7 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | "Unsupported class file" or a Java version message | In **Settings > Build Tools > Gradle**, choose the JDK that came with Android Studio. |
 | "Could not find io.github.rejatkrishnan:lodestar" | Check the `maven { url = ... }` line in `build.dependencies.gradle`. |
 | The Lodestar programs are not on the Driver Station | `Tuning.java` is missing from TeamCode. |
+| Something else, with OnBot Java | [What it means](onbot-java.md#if-it-does-not-work) |
 
 ## When you press INIT
 
@@ -119,6 +120,7 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 - The laptop must be on the robot's Wi-Fi, and the address starts with `http://`, not `https://`.
 - Turn off mobile data on a phone.
 - `noDashboard()` must not be in `Robot.java`.
+- Press INIT on the Driver Station once. The pages start with the first Lodestar program after the robot was turned on.
 
 ## The simulator does not start
 
@@ -135,7 +137,8 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | A path with a line number and a message | The page cannot work this path out without running your code, for example because a number comes from a sensor. The robot still drives it. Write it with plain numbers or constants if you want to draw it. |
 | "There is no path in this code yet" | It looks for `Path.from(...)` and `Path.after(...)` in the file you chose at the top. |
 | "The robot is already where piece 2 ends" | Two points are in the same place, one after the other. Delete one of them. |
-| A question about a file that was changed somewhere else | You also changed it in Android Studio. Choose which of the two you want to keep. |
+| A question about a file that was changed somewhere else | You also changed it in Android Studio or OnBot Java. Choose which of the two you want to keep. |
+| With OnBot Java, a path is back to what it was before | OnBot Java still had the old file open, and saved it with its next build. [Load its page again](onbot-java.md#draw-your-paths-on-the-robot) after you have saved here. |
 
 ## See what the robot did
 

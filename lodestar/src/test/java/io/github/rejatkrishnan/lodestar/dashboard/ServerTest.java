@@ -23,11 +23,16 @@ public class ServerTest {
         try (ServerSocket free = new ServerSocket(0)) {
             port = free.getLocalPort();
         }
-        new Server(port, true, new Hub(), new Server.Receiver() {
+        serve(true, "No.");
+    }
+
+    /** @param no what it answers when it doesn't like something */
+    private void serve(boolean thisComputerOnly, String no) throws IOException {
+        new Server(port, thisComputerOnly, new Pages(null), new Hub(), new Server.Receiver() {
             @Override
             public String receive(String action, String name, String value) {
                 lastChange = action + " " + name + " " + value;
-                return name.equals("bad") ? "No." : null;
+                return name.equals("bad") ? no : null;
             }
 
             @Override
@@ -98,6 +103,32 @@ public class ServerTest {
         assertTrue(ask("POST /paths/look", "Host: example.com\r\nX-Lodestar: 1\r\n", "code=1").startsWith("HTTP/1.1 403"));
         assertTrue(ask("POST /runs/read", "Host: localhost:" + port + "\r\n", "name=1").startsWith("HTTP/1.1 403"));
         assertEquals("", lastChange + lastCode + lastRun);
+    }
+
+    /** On a robot, everybody in its Wi-Fi may open the pages, but only by the robot's address, which no web site can pretend to have. */
+    @Test
+    public void aRobotIsOpenedByItsAddress() throws IOException {
+        serve(false, "No.");
+        for (String name : new String[] {"192.168.43.1:" + port, "localhost:" + port, "[fe80::1]:" + port, "192.168.49.1"}) {
+            assertTrue(name, ask("GET /", "Host: " + name + "\r\n", "").startsWith("HTTP/1.1 200"));
+        }
+        assertTrue(ask("GET /", "Host: example.com:" + port + "\r\n", "").endsWith("Open http://192.168.43.1:" + port + " instead."));
+        assertTrue(ask("POST /do", "Host: example.com\r\nX-Lodestar: 1\r\n", "action=set&name=a&value=1").startsWith("HTTP/1.1 403"));
+        assertEquals("", lastChange);
+    }
+
+    /** A newer version, uploaded with OnBot Java, begins while the older one still runs in the same app. */
+    @Test(timeout = 10000)
+    public void theNewestOneAnswers() throws IOException {
+        try (Socket page = new Socket("127.0.0.1", port)) {
+            page.getOutputStream().write(("GET /events HTTP/1.1\r\nHost: localhost:" + port + "\r\n\r\n").getBytes());
+            assertEquals('H', page.getInputStream().read());
+            assertTrue(fromPage("/do", "action=set&name=bad").endsWith("No."));
+            serve(true, "Not here.");
+            assertTrue(fromPage("/do", "action=set&name=bad").endsWith("Not here."));
+            // A page that is open loses the older one, and then finds the newer one by itself.
+            while (page.getInputStream().read() >= 0) { }
+        }
     }
 
     @Test

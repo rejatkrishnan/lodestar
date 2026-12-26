@@ -1,7 +1,7 @@
 // The Lodestar library: one plain Java archive with no dependencies of its own.
 //
 //   ./gradlew lodestar:test                 run the tests, most of which drive a simulated robot
-//   ./gradlew lodestar:publishToRepository  put a release in the maven folder, where other teams get it
+//   ./gradlew lodestar:publishToRepository  put a release in the maven folder, where other teams get it, and in the onbotjava folder
 
 plugins {
     id 'java-library'
@@ -71,8 +71,24 @@ publishing {
     }
 }
 
+tasks.register('zipForOnBotJava', Zip) {
+    group = 'publishing'
+    description = 'Puts this version and a first robot into one file, for teams that write their code with OnBot Java.'
+    destinationDirectory = layout.projectDirectory.dir('../onbotjava')
+    archiveFileName = 'lodestar-onbotjava.zip'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    from tasks.named('jar')
+    from '../onbotjava/readme.txt'
+    from('../TeamCode/src/main/java/org/firstinspires/ftc/teamcode') {
+        include 'Robot.java', 'Tuning.java', 'DriverControl.java', 'autos/*.java'
+        eachFile { path = "team files/$name" }
+        includeEmptyDirs = false
+    }
+}
+
 tasks.register('publishToRepository') {
     group = 'publishing'
-    description = 'Writes this version into the maven folder.'
-    dependsOn 'publishReleasePublicationToFolderRepository'
+    description = 'Writes this version into the maven folder, and the file for OnBot Java.'
+    dependsOn 'publishReleasePublicationToFolderRepository', 'zipForOnBotJava'
 }

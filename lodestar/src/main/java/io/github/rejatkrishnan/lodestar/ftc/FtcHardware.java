@@ -20,6 +20,7 @@ import io.github.rejatkrishnan.lodestar.control.BatteryModel;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.CodeFiles;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.HubEncoder;
@@ -69,6 +70,10 @@ public final class FtcHardware implements RobotHardware {
 
     /** Where numbers changed on the dashboard are kept. */
     private static final File VALUES_FILE = new File(AppUtil.FIRST_FOLDER, "lodestar/values.properties");
+
+    /** What a team has written and uploaded with OnBot Java. */
+    private static final CodeFiles CODE = new OnBotJava(AppUtil.FIRST_FOLDER);
+    private static final File UPLOADS = new File(AppUtil.FIRST_FOLDER, "ExternalLibraries");
 
     private static final Logs LOGS = new FtcLogs();
 
@@ -395,6 +400,16 @@ public final class FtcHardware implements RobotHardware {
     @Override
     public Logs logs() {
         return LOGS;
+    }
+
+    @Override
+    public CodeFiles code() {
+        return CODE;
+    }
+
+    @Override
+    public File uploads() {
+        return UPLOADS;
     }
 
     @Override

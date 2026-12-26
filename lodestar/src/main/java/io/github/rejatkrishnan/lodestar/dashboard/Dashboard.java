@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.hardware.CodeFiles;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
@@ -15,6 +16,7 @@ import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.season.FieldDrawing;
 import io.github.rejatkrishnan.lodestar.season.Game;
+import java.io.File;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -34,7 +36,7 @@ public final class Dashboard {
     public static final int PORT = 8888;
 
     /** Lets the page start and stop OpModes. Only the simulator has one. On a robot that is the Driver Station's job. */
-    public interface Runner {
+    public interface Runner extends CodeFiles {
         List<String> opModes();
 
         void init(String opMode);
@@ -50,29 +52,6 @@ public final class Dashboard {
 
         /** Keys held on the page, for driver control. */
         void keys(String held);
-
-        /** The files with the robot's code, for the path maker, such as "autos/ClosedSideAuto.java". */
-        default List<String> files() {
-            return Collections.emptyList();
-        }
-
-        /** What is in one of these files, or null. */
-        default String read(String file) {
-            return null;
-        }
-
-        /**
-         * Changes one of these files, but only if it still is as it was when it was read. Returns what to tell the page if that did not
-         * work, and null if it did.
-         */
-        default String write(String file, String before, String after) {
-            return "This simulator cannot save. Copy the code instead.";
-        }
-
-        /** What is wrong with the code since it was changed, such as "Robot.java, line 12: ';' expected". */
-        default List<String> mistakes() {
-            return Collections.emptyList();
-        }
 
         /** The robot that the code in a file is for, or null. It is not connected to anything. */
         default LodestarRobot robot(String file) {
@@ -94,6 +73,8 @@ public final class Dashboard {
     private static volatile String opMode = "";
     private static List<String> lines = Collections.emptyList(); // what the OpMode shows on the Driver Station
     private static volatile Logs logs;
+    private static volatile CodeFiles code; // the team's code, if it is on the robot
+    private static volatile boolean over; // the robot being shown has done its work
 
     // The robot being shown, and what can be changed on it. Only the robot's own thread touches these.
     private static volatile LodestarRobot robot;
@@ -111,6 +92,8 @@ public final class Dashboard {
     public static void attach(LodestarRobot shown) {
         robot = shown;
         logs = shown.hardware().logs();
+        code = shown.hardware().code();
+        over = false;
         inbox.clear();
         shownPath = null;
         shownPlans = -1;
@@ -121,7 +104,7 @@ public final class Dashboard {
         for (Object owner : shown.liveOwners()) addLive(owner);
         for (Mechanism m : shown.mechanisms()) m.doPanel(panel.in(m.name()));
         panel.apply(shown.hardware().loadValues());
-        startServer(shown.hardware().isSimulated());
+        startServer(shown.hardware().isSimulated(), shown.hardware().uploads());
         hub.publishInfo(describe());
         hub.publish("path", "[]");
         hub.publish("plans", "[]");
@@ -162,6 +145,7 @@ public final class Dashboard {
     /** The OpMode has ended. */
     public static void detach(LodestarRobot shown) {
         if (shown != robot) return;
+        over = true;
         hub.publish("ended", "{}");
     }
 
@@ -188,15 +172,15 @@ public final class Dashboard {
     /** Used by the simulator to put its controls on the page. Returns false when the port is taken. */
     public static boolean serveSimulator(Runner newRunner) {
         runner = newRunner;
-        startServer(true);
+        startServer(true, null);
         hub.publishInfo(describe());
         return server != null;
     }
 
-    private static synchronized void startServer(boolean thisComputerOnly) {
+    private static synchronized void startServer(boolean thisComputerOnly, File uploads) {
         if (server != null) return;
         try {
-            server = new Server(PORT, thisComputerOnly, hub, new Server.Receiver() {
+            server = new Server(PORT, thisComputerOnly, new Pages(uploads), hub, new Server.Receiver() {
                 @Override
                 public String receive(String action, String name, String value) {
                     return Dashboard.receive(action, name, value);
@@ -242,26 +226,34 @@ public final class Dashboard {
     /** Answers the path maker. Runs on a server thread, too. */
     private static String paths(String what, Map<String, String> form) throws Server.Refused {
         Runner r = runner;
+        CodeFiles its = r != null ? r : code;
         String file = form.getOrDefault("file", "");
         switch (what) {
             case "look":
                 try {
-                    return PathMaker.look(form.getOrDefault("code", ""), file, robot, r);
+                    return PathMaker.look(form.getOrDefault("code", ""), file, robot, r, its);
                 } catch (RuntimeException | StackOverflowError e) {
                     throw new Server.Refused("This page could not read the code: " + e);
                 }
             case "files":
-                List<String> files = new ArrayList<>();
-                if (r != null) for (String each : r.files()) if (PathMaker.hasPaths(r.read(each))) files.add(each);
-                return list(files);
+                Json j = new Json().open().key("onRobot").flag(r == null).key("files").openList();
+                if (its != null) for (String each : its.files()) if (PathMaker.hasPaths(its.read(each))) j.text(each);
+                return j.closeList().close().toString();
             case "read":
-                String code = r == null ? null : r.read(file);
-                if (code == null) throw new Server.Refused("There is no file " + file + " any more.");
-                return code;
+                String now = its == null ? null : its.read(file);
+                if (now == null) throw new Server.Refused("There is no file " + file + " any more.");
+                return now;
             case "write":
-                String problem = r == null ? "Only the simulator can save." : r.write(file, form.get("before"), form.get("code"));
+                LodestarRobot shown = robot;
+                // Building the code keeps the robot's computer busy for a while.
+                boolean drives = r == null && shown != null && shown.isStarted() && !over;
+                String problem = its == null ? "Only the simulator can save."
+                        : drives ? "Press STOP on the Driver Station first, then save again."
+                        : its.write(file, form.get("before"), form.get("code"));
                 if (problem != null) throw new Server.Refused(problem);
-                return list(r.mistakes());
+                return "";
+            case "build":
+                return list(its == null ? Collections.<String>emptyList() : its.mistakes());
             default:
                 throw new Server.Refused(OTHER_VERSION);
         }

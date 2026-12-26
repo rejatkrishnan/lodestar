@@ -23,6 +23,8 @@ drives the paths you write.
 - **It tells you what went wrong**: after each run a page shows what the robot did, moment by moment, and says in words what to
   fix, such as a loose plug, a weak wheel or an arm that is blocked. The Driver Station says it, too, at the next INIT
 - **A simulator**: run your real autonomous on your laptop, with no robot. Change your code, press Init, and it drives the new one
+- **Android Studio or [OnBot Java](docs/onbot-java.md)**: with OnBot Java a browser is all you need, even on a Chromebook, and the path
+  maker changes your code right on the robot
 - **A check before every match**: the screen says READY only once the gyro has calibrated with nobody touching the robot
 - **It copes with trouble**: a slippery floor, a wall that is closer than you thought, a twisted frame, a gyro that creeps. If the cable of
   a drive motor comes off in the middle of a match, the robot goes on with the other three. If somebody has mixed up these cables, it finds
@@ -31,14 +33,14 @@ drives the paths you write.
   The Driver Station says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.20.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
-> autonomous programs with it. The newest changes have only been simulated so far. Start with
+> **Status: 0.21.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
+> has driven complete autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
 ## Start here
 
 You need Android Studio and an FTC robot with SDK 12 and mecanum wheels. Odometry wheels or a SparkFun OTOS make it exact, but you can
-start [without them](docs/setup.md#no-odometry-wheels).
+start [without them](docs/setup.md#no-odometry-wheels). No Android Studio? [With OnBot Java](docs/onbot-java.md), a browser is enough.
 
 **1. Get it.** Clone this repository and open the folder in Android Studio. It is the normal FTC robot
 project with Lodestar already in it. Do you have a project already? [Add Lodestar to it](docs/setup.md#add-lodestar-to-a-project-you-already-have) with two lines.
@@ -109,6 +111,7 @@ it opens there by itself and says [what went wrong](docs/runs.md).
 | [Your first robot test](docs/first-test.md) | One page to follow at the robot, from the first download to a driven path |
 | [Cheat sheet](docs/cheat-sheet.md) | Everything a team writes, on one page |
 | [Setup](docs/setup.md) | New or existing project, wiring, every line of `Robot.java` |
+| [OnBot Java](docs/onbot-java.md) | Lodestar with nothing but a browser |
 | [Switching from Pedro Pathing or Road Runner](docs/switching.md) | The same autonomous in both, coordinates, and what becomes what |
 | [Tuning](docs/tuning.md) | Drivetrain, odometry, flywheel, lift, arm, turret, claw, intake and camera, step by step |
 | [Paths and driving](docs/paths.md) | Field coordinates, writing or drawing paths, doing things on the way |

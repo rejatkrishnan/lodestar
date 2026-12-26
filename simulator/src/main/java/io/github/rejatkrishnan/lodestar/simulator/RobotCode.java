@@ -3,16 +3,13 @@ package io.github.rejatkrishnan.lodestar.simulator;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarOpMode;
+import io.github.rejatkrishnan.lodestar.hardware.CodeFolder;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URI;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -37,11 +34,10 @@ import javax.tools.ToolProvider;
  * The code in TeamCode, compiled for this computer. After a change it is compiled again, so nobody has to start the simulator again to
  * try something.
  */
-final class RobotCode {
+final class RobotCode extends CodeFolder {
     /** So many mistakes are kept for each compilation. One for each file is shown. */
     private static final String MOST_MISTAKES = "9999";
 
-    private final File folder;
     private Map<String, String> compiled = Collections.emptyMap(); // the files that were compiled, each with its time and length
     private boolean loaded;
 
@@ -51,7 +47,7 @@ final class RobotCode {
 
     /** @param folder TeamCode's src/main/java */
     RobotCode(File folder) {
-        this.folder = folder;
+        super(folder);
     }
 
     /** Every OpMode made with Lodestar, by its name. Those that are disabled on the robot are in here too. */
@@ -65,79 +61,15 @@ final class RobotCode {
     }
 
     /** What is wrong with the changed files, in the same words. As long as there is something, the code from before stays in use. */
-    List<String> mistakes() {
+    @Override
+    public List<String> mistakes() {
         return mistakes;
     }
 
-    // ---- The files -----------------------------------------------------------------------------------------
-
-    /** Every Java file in the folder, by its place in there, such as "autos/ClosedSideAuto.java". */
-    List<String> files() {
-        List<String> all = new ArrayList<>();
-        list(folder, "", all);
-        Collections.sort(all);
-        return all;
-    }
-
-    private static void list(File folder, String inFolder, List<String> all) {
-        File[] files = folder.listFiles();
-        if (files == null) return;
-        for (File f : files) {
-            if (f.isDirectory()) list(f, inFolder + f.getName() + "/", all);
-            else if (f.getName().endsWith(".java")) all.add(inFolder + f.getName());
-        }
-    }
-
-    /** What is in a file, or null if there is none. */
-    String read(String file) {
-        try {
-            return files().contains(file) ? new Text(file).words : null;
-        } catch (IOException e) {
-            return null;
-        }
-    }
-
-    /** Changes a file, but only if it still is as it was. Returns why it did not work, or null. */
-    synchronized String write(String file, String before, String after) {
-        String name = nameOf(file);
-        if (after == null || !files().contains(file)) return "There is no file " + name + " any more.";
-        try {
-            Text t = new Text(file);
-            if (!t.words.equals(before)) return name + " was changed somewhere else. Open it again.";
-            String all = t.windows ? after.replace("\n", "\r\n") : after;
-            if (!t.letters.newEncoder().canEncode(all)) return name + " cannot hold all of these letters. Copy the code instead.";
-            Files.write(new File(folder, file).toPath(), all.getBytes(t.letters));
-            compiled = Collections.emptyMap(); // its time and length could still be the same
-            return null;
-        } catch (IOException e) {
-            return name + " could not be saved: " + e.getMessage();
-        }
-    }
-
-    private static String nameOf(String file) {
-        return file.substring(file.lastIndexOf('/') + 1);
-    }
-
-    /** A file as it is right now. */
-    private final class Text {
-        final Charset letters;
-        final boolean windows; // lines end as Windows likes it
-        final String words;
-
-        Text(String file) throws IOException {
-            byte[] bytes = Files.readAllBytes(new File(folder, file).toPath());
-            Charset how = StandardCharsets.UTF_8;
-            String all;
-            try {
-                all = how.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
-            } catch (CharacterCodingException e) { // an old file. This way every letter stays as it is.
-                how = StandardCharsets.ISO_8859_1;
-                all = new String(bytes, how);
-            }
-            letters = how;
-            windows = all.contains("\r\n");
-            words = all.replace("\r\n", "\n");
-        }
+    @Override
+    public synchronized String write(String file, String before, String after) {
+        compiled = Collections.emptyMap(); // the file's time and length could still be the same
+        return super.write(file, before, after);
     }
 
     // ---- Compiling -----------------------------------------------------------------------------------------
@@ -181,7 +113,7 @@ final class RobotCode {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) throw new IllegalStateException("This Java cannot compile. Use the one that comes with Android Studio.");
         List<Source> sources = new ArrayList<>();
-        for (String file : files) sources.add(new Source(file, new Text(file).words));
+        for (String file : files) sources.add(new Source(file));
         DiagnosticCollector<JavaFileObject> messages = new DiagnosticCollector<>();
         try (StandardJavaFileManager disk = compiler.getStandardFileManager(messages, null, StandardCharsets.UTF_8);
              JavaFileManager manager = new Memory(disk, into)) {
@@ -203,10 +135,11 @@ final class RobotCode {
         final String file;
         private final String words;
 
-        Source(String file, String words) {
+        Source(String file) throws IOException {
             super(new File(folder, file).toURI(), Kind.SOURCE);
             this.file = file;
-            this.words = words;
+            words = read(file);
+            if (words == null) throw new IOException("There is no file " + file + " any more.");
         }
 
         @Override

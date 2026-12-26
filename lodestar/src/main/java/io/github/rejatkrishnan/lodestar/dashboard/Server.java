@@ -1,11 +1,10 @@
 package io.github.rejatkrishnan.lodestar.dashboard;
 
-import io.github.rejatkrishnan.lodestar.Lodestar;
 import java.io.BufferedInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.BindException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -15,6 +14,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 /** A very small web server: the pages, the dashboard's live stream, and the addresses that take what the pages send. */
 final class Server {
@@ -39,29 +39,95 @@ final class Server {
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private static final int MOST_CONNECTIONS = 24;
 
+    /** The name of the thread that waits for browsers. Never change it, see {@link #endOlderOnes}. */
+    private static final String DOOR = "Lodestar dashboard";
+
+    /** What browsers may call this computer, and a robot. */
+    private static final Pattern THIS_COMPUTER = Pattern.compile("(localhost|127\\.0\\.0\\.1)(:\\d+)?");
+    private static final Pattern NUMBERS = Pattern.compile("(localhost|[\\d.]+|\\[[\\da-fA-F:]+])(:\\d+)?");
+
     /** So many bytes a page may send: a change, a whole file of code, or the log of a run. */
     private static final int CHANGE = 4096, CODE = 4 << 20, LOG = 12 << 20;
 
     private final ServerSocket socket;
     private final Hub hub;
     private final Receiver receiver;
+    private final Pages pages;
     private final boolean thisComputerOnly;
     private final AtomicInteger open = new AtomicInteger();
 
-    Server(int port, boolean thisComputerOnly, Hub hub, Receiver receiver) throws IOException {
+    Server(int port, boolean thisComputerOnly, Pages pages, Hub hub, Receiver receiver) throws IOException {
         this.hub = hub;
         this.receiver = receiver;
+        this.pages = pages;
         this.thisComputerOnly = thisComputerOnly;
-        socket = thisComputerOnly
-                ? new ServerSocket(port, 16, InetAddress.getByName("127.0.0.1")) : new ServerSocket(port, 16);
-        start(this::acceptForever, "Lodestar dashboard");
+        ServerSocket made;
+        try {
+            made = listen(port, thisComputerOnly);
+        } catch (BindException e) {
+            if (!endOlderOnes()) throw e;
+            made = listen(port, thisComputerOnly);
+        }
+        socket = made;
+        start(new Door());
     }
 
-    private static void start(Runnable work, String name) {
-        Thread t = new Thread(work, name);
+    private static ServerSocket listen(int port, boolean thisComputerOnly) throws IOException {
+        return thisComputerOnly ? new ServerSocket(port, 16, InetAddress.getByName("127.0.0.1")) : new ServerSocket(port, 16);
+    }
+
+    private static void start(Thread t) {
         t.setDaemon(true);
         t.setPriority(Thread.MIN_PRIORITY); // the robot's loop always comes first
         t.start();
+    }
+
+    /** Waits for browsers. Whoever interrupts this thread ends the server. */
+    private final class Door extends Thread {
+        Door() {
+            super(DOOR);
+        }
+
+        @Override
+        public void run() {
+            acceptForever();
+        }
+
+        @Override
+        public void interrupt() {
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+                // Then it stays open, and the newer one has to do without the port.
+            }
+            super.interrupt();
+        }
+    }
+
+    /**
+     * Ends the servers of other copies of this library in the same app. There is one after a team has uploaded a newer version with OnBot
+     * Java: the older one runs on until the app starts anew. The two know nothing of each other's classes, but both know threads.
+     *
+     * @return whether there was one
+     */
+    private static boolean endOlderOnes() {
+        ThreadGroup all = Thread.currentThread().getThreadGroup();
+        while (all.getParent() != null) all = all.getParent();
+        Thread[] threads = new Thread[2 * all.activeCount() + 20];
+        int count = all.enumerate(threads);
+        boolean found = false;
+        for (int i = 0; i < count; i++) {
+            if (!threads[i].getName().equals(DOOR)) continue;
+            found = true;
+            threads[i].interrupt();
+            try {
+                threads[i].join(1000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return found;
     }
 
     private void acceptForever() {
@@ -73,7 +139,7 @@ final class Server {
                     continue;
                 }
                 open.incrementAndGet();
-                start(() -> serve(s), "Lodestar dashboard page");
+                start(new Thread(() -> serve(s), "Lodestar dashboard page"));
             } catch (IOException e) {
                 if (socket.isClosed()) return;
             }
@@ -97,16 +163,17 @@ final class Server {
             int query = address.indexOf('?');
             if (query >= 0) address = address.substring(0, query);
             OutputStream out = s.getOutputStream();
-            // Another web site can pretend to have the address of this computer. What it asks for then has its own name in it.
+            // Another web site can pretend to have the address of this computer or robot. What it asks for then has its own name in it.
             String host = headers.getOrDefault("host", "");
-            if (thisComputerOnly && !host.startsWith("localhost:") && !host.startsWith("127.0.0.1:")) {
-                reply(out, "403 Forbidden", "text/plain", "Open http://localhost instead.".getBytes(UTF8));
+            if (!(thisComputerOnly ? THIS_COMPUTER : NUMBERS).matcher(host).matches()) {
+                String right = "Open http://" + (thisComputerOnly ? "localhost" : "192.168.43.1") + ":" + socket.getLocalPort() + " instead.";
+                reply(out, "403 Forbidden", "text/plain", right.getBytes(UTF8));
             } else if (parts[0].equals("GET") && address.equals("/")) {
-                reply(out, "200 OK", "text/html; charset=utf-8", page("dashboard.html"));
+                reply(out, "200 OK", "text/html; charset=utf-8", pages.read("dashboard.html"));
             } else if (parts[0].equals("GET") && address.equals("/paths")) {
-                reply(out, "200 OK", "text/html; charset=utf-8", page("paths.html"));
+                reply(out, "200 OK", "text/html; charset=utf-8", pages.read("paths.html"));
             } else if (parts[0].equals("GET") && address.equals("/runs")) {
-                reply(out, "200 OK", "text/html; charset=utf-8", page("runs.html"));
+                reply(out, "200 OK", "text/html; charset=utf-8", pages.read("runs.html"));
             } else if (parts[0].equals("GET") && address.equals("/events")) {
                 stream(out);
             } else if (parts[0].equals("POST")
@@ -164,7 +231,7 @@ final class Server {
         try {
             long seen = 0;
             StringBuilder text = new StringBuilder();
-            while (true) {
+            while (!socket.isClosed()) {
                 text.setLength(0);
                 seen = hub.next(seen, text);
                 if (text.length() == 0) text.append(": still here\n\n");
@@ -210,22 +277,5 @@ final class Server {
                 + "\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nConnection: close\r\n\r\n").getBytes(UTF8));
         out.write(body);
         out.flush();
-    }
-
-    private final Map<String, byte[]> pages = new HashMap<>();
-
-    private synchronized byte[] page(String name) throws IOException {
-        byte[] page = pages.get(name);
-        if (page == null) {
-            InputStream in = Server.class.getResourceAsStream("/lodestar/" + name);
-            if (in == null) return "This page is missing from this build.".getBytes(UTF8);
-            ByteArrayOutputStream all = new ByteArrayOutputStream();
-            byte[] some = new byte[8192];
-            for (int n = in.read(some); n > 0; n = in.read(some)) all.write(some, 0, n);
-            in.close();
-            page = new String(all.toByteArray(), UTF8).replace("{version}", Lodestar.VERSION).getBytes(UTF8);
-            pages.put(name, page);
-        }
-        return page;
     }
 }

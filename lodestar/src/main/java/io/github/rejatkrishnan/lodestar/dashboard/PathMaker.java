@@ -7,6 +7,7 @@ import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.CodeFiles;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.season.Game;
@@ -66,11 +67,11 @@ final class PathMaker {
         return b;
     }
 
-    /** Finds the code of a class among the files the simulator knows. */
-    static String codeOf(String className, Dashboard.Runner runner) {
-        if (runner == null) return null;
-        for (String file : runner.files()) {
-            if (file.equals(className + ".java") || file.endsWith("/" + className + ".java")) return runner.read(file);
+    /** Finds the code of a class among the team's files. */
+    static String codeOf(String className, CodeFiles files) {
+        if (files == null) return null;
+        for (String file : files.files()) {
+            if (file.equals(className + ".java") || file.endsWith("/" + className + ".java")) return files.read(file);
         }
         return null;
     }
@@ -87,8 +88,9 @@ final class PathMaker {
      * @param file the file it is from, or "" if it was pasted
      * @param connected the robot this runs on, or null
      * @param runner the simulator, or null on a robot
+     * @param files the team's code, or null if nobody has it
      */
-    static String look(String code, String file, LodestarRobot connected, Dashboard.Runner runner) {
+    static String look(String code, String file, LodestarRobot connected, Dashboard.Runner runner, CodeFiles files) {
         Bot bot = bot(file, connected, runner);
         Json j = new Json().open();
         j.key("robot").open().key("length").number(bot.length).key("width").number(bot.width).key("whose").text(bot.whose).close();
@@ -96,7 +98,7 @@ final class PathMaker {
         PathCode.Project project = new PathCode.Project() {
             @Override
             public String codeOf(String className) {
-                return PathMaker.codeOf(className, runner);
+                return PathMaker.codeOf(className, files);
             }
 
             @Override

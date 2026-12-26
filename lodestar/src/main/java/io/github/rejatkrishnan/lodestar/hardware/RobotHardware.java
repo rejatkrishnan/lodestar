@@ -7,6 +7,7 @@ import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import java.io.File;
 import java.util.Properties;
 import java.util.function.DoubleSupplier;
 
@@ -80,6 +81,16 @@ public interface RobotHardware extends Devices {
 
     /** Where to keep what happens during a run, or null if nobody wants to know. */
     default Logs logs() {
+        return null;
+    }
+
+    /** The team's code, or null if the robot does not have it. */
+    default CodeFiles code() {
+        return null;
+    }
+
+    /** The folder with the libraries that a team has uploaded with OnBot Java, or null if there is none. */
+    default File uploads() {
         return null;
     }
 

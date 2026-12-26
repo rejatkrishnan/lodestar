@@ -482,6 +482,10 @@ The path maker reads your Java file as text, much as a compiler does. It follows
 and builds each path with the same code the robot uses. For every number it also remembers where in the text it is written. Dragging
 a point replaces those few characters and nothing else. The times come from the same plan the robot drives by.
 
+With OnBot Java, the files are on the robot. There the page writes into the same file that OnBot Java has open, and asks FIRST's app to build
+everything, just as its own button does. The new file is complete on the robot's disk before it takes the place of the old one, so nothing
+is lost if somebody turns the robot off right then. The page saves nothing if the file has changed since it was opened.
+
 ## Where to look in the code
 
 | File | What is in it |
@@ -521,5 +525,6 @@ a point replaces those few characters and nothing else. The times come from the 
 | `mechanism/UnseenWay.java`, `GravityFinder.java` | How far a mechanism drops or rolls while its hub has no power |
 | `sim/MecanumSim.java` | The simulated robot |
 | `dashboard/PathCode.java`, `PathMaker.java` | How the path maker reads your code, and its times and warnings |
+| `hardware/CodeFolder.java`, `ftc/OnBotJava.java` | How it saves your code, and how the robot builds it |
 | `RunLog.java` | What is written down on every loop |
 | `dashboard/RunReport.java`, `RunCheck.java`, `WheelCheck.java` | What the robot did in a run, and what went wrong |

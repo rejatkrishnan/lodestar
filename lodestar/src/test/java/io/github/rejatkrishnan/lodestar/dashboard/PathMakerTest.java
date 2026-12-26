@@ -30,7 +30,7 @@ public class PathMakerTest {
     }
 
     private static Object look(String code, LodestarRobot robot) {
-        return ReadJson.read(PathMaker.look(code, "", robot, null));
+        return ReadJson.read(PathMaker.look(code, "", robot, null, null));
     }
 
     /** What is said about the only path in the code. */

@@ -1,5 +1,8 @@
 # Setup
 
+This page is for Android Studio. If you write your code in the browser, [set Lodestar up with OnBot Java](onbot-java.md) instead. What
+`Robot.java` says [is the same](#describe-your-robot).
+
 ## Start a new project
 
 1. Install [Android Studio](https://developer.android.com/studio), Narwhal 3 or newer.
@@ -34,7 +37,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.20.0'                              // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.21.0'                              // and this
    }
    ```
 

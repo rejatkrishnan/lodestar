@@ -6,7 +6,8 @@
 2. Open <http://192.168.43.1:8888> in a browser. Nothing needs to be installed.
 3. Press INIT on the Driver Station.
 
-It is a page on the robot itself, so it works without internet, and only for people on the robot's Wi-Fi.
+It is a page on the robot itself, so it works without internet, and only for people on the robot's Wi-Fi. It starts with the first INIT
+after the robot was turned on, and stays open from then on.
 
 | Part | What it shows |
 |---|---|

@@ -1,7 +1,21 @@
 # What is new in Lodestar
 
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
-it instead.
+it instead. With OnBot Java, [upload the new file](docs/onbot-java.md#update-to-a-newer-version).
+
+## 0.21.0, December 26, 2026
+
+- **Lodestar works with OnBot Java.** Teams that write their code in the browser, without Android Studio, upload one file and have everything:
+  tuning, paths, mechanisms, cameras, the dashboard, the path maker and the page after a run.
+  [One download and a guide](docs/onbot-java.md)
+- **The path maker saves right on the robot.** With OnBot Java, your files are on the robot, and <http://192.168.43.1:8888/paths> finds them
+  there. Drag a point, click **Save and build**, and the robot builds your code. If there is a mistake in it, the page names the file and
+  the line.
+- **All tests now also pass on Android 7.1,** the version on a Control Hub: once with the library as Android Studio puts it on the robot,
+  and once as OnBot Java does. That was on a computer, too. Until now, the tests had only run on ordinary Java.
+- **The robot's pages only open by its address,** such as `http://192.168.43.1:8888`, and no longer by a name that somebody gave it. This
+  way no web site that is open on your laptop can talk to the robot.
+- The robot drives as before. You don't have to tune again.
 
 ## 0.20.0, December 26, 2026
 

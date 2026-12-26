@@ -161,6 +161,7 @@ const HALF = 72, RAD = Math.PI / 180;
 // The code, and the last answer about it. An answer belongs to the text it was made for: its places only fit that one.
 let text = '', seen = { text: null, paths: [] };
 let file = '', disk = null; // the open file, and what is in it on the disk
+let onRobot = false, building = false; // whether these files are on a robot, which takes a few seconds to build them
 let picked = { path: 0, piece: null, part: null, bend: 0, label: '' }; // part: 'start', 'end', 'bend', 'aim' or 'action'
 let drag = null, late = null, adding = null, hover = null, flipped = false, clock = 0, playing = false, lastFrame = 0, dirty = true;
 
@@ -181,7 +182,7 @@ async function ask(what, form, quiet) {
     const answer = await r.text();
     if (r.ok) return answer;
     if (!quiet) say(answer);
-  } catch (e) { if (!quiet) say('No answer. Is the ' + (file ? 'simulator' : 'robot or simulator') + ' still running?'); }
+  } catch (e) { if (!quiet) say('No answer. Is the ' + (!file ? 'robot or simulator' : onRobot ? 'robot' : 'simulator') + ' still running?'); }
   return null;
 }
 let asking = false;
@@ -847,10 +848,11 @@ $('copy').onclick = () => copy(text);
 // ---- Files ------------------------------------------------------------------------------------
 function status() {
   $('undo').disabled = !past.length; $('redo').disabled = !future.length;
-  const changed = !!file && text !== disk; $('save').disabled = !changed; $('saved').textContent = !file ? '' : changed ? 'Not saved yet' : 'Saved';
+  const changed = !!file && text !== disk; $('save').disabled = !changed || building; $('saved').textContent = !file ? '' : building ? 'Building\u2026' : changed ? 'Not saved yet' : 'Saved';
 }
 function question(words, ...choices) {
   const box = $('asks'); box.hidden = !words; box.replaceChildren(); if (!words) return;
+  $('say').classList.remove('show');
   const row = make('div', { className: 'row' }, make('span', { textContent: words }));
   for (const [name, act] of choices) row.append(make('button', { className: 'small', textContent: name, onclick: () => { question(''); act(); } }));
   box.append(row);
@@ -863,13 +865,16 @@ async function load(name) {
   status(); await look(); reveal();
 }
 async function save() {
+  if (building) { say('Wait until your last version is built.'); return; }
   if (!file || text === disk) return;
   const mine = text, answer = await ask('write', { file, before: disk, code: mine });
   if (answer === null) { compare(); return; }
-  disk = mine; status();
-  const wrong = JSON.parse(answer);
-  question(wrong.length ? 'Saved, but the simulator still uses the code from before. ' + wrong.join('. ') : '', ['OK', () => {}]);
-  if (!wrong.length) say('Saved. Press Init on the dashboard to drive it.');
+  disk = mine; building = true; status();
+  const found = await ask('build', {}), wrong = found === null ? null : JSON.parse(found);
+  building = false; status();
+  if (!wrong) return;
+  question(wrong.length ? 'Saved, but the ' + (onRobot ? 'robot' : 'simulator') + ' still uses the code from before. ' + wrong.join('. ') : '', ['OK', () => {}]);
+  if (!wrong.length) say(onRobot ? 'Built. Press INIT on the Driver Station, then START, to drive it.' : 'Saved. Press Init on the dashboard to drive it.');
 }
 $('save').onclick = save;
 /** Looks whether somebody changed the open file, for example in Android Studio. */
@@ -877,7 +882,7 @@ async function compare() {
   if (!file || drag) return;
   const now = await ask('read', { file }, true); if (now === null || now === disk) return;
   if (text === disk) { const at = $('code').scrollTop; disk = now; become(now); $('code').scrollTop = at; say('Loaded what you changed in ' + short(file) + '.'); return; }
-  question(short(file) + ' was changed somewhere else, for example in Android Studio.', ['Load it, and drop my changes here', () => { disk = now; become(now); }], ['Keep mine', () => { disk = now; status(); }]);
+  question(short(file) + ' was changed somewhere else, for example in ' + (onRobot ? 'OnBot Java' : 'Android Studio') + '.', ['Load it, and drop my changes here', () => { disk = now; become(now); }], ['Keep mine', () => { disk = now; status(); }]);
 }
 // While this page was in the background, the robot's size or tuning may have changed too.
 addEventListener('focus', async () => { await compare(); if (!drag && seen.text === text) { seen.text = null; look(); } });
@@ -885,15 +890,20 @@ addEventListener('beforeunload', e => { if (file && text !== disk) e.preventDefa
 const short = name => name.slice(name.lastIndexOf('/') + 1);
 $('file').onchange = () => { const next = $('file').value; if (text !== disk && file) { $('file').value = file; question(short(file) + ' is not saved yet.', ['Save it', async () => { await save(); if (text === disk) load(next); }], ['Drop the changes', () => load(next)], ['Stay here', () => {}]); } else load(next); };
 async function begin() {
-  const answer = await ask('files', {}), files = answer ? JSON.parse(answer) : [];
+  const answer = await ask('files', {}), has = answer ? JSON.parse(answer) : { files: [] }, files = has.files;
+  onRobot = !!has.onRobot;
   let last = ''; try { last = localStorage.getItem('lodestar-paths-file') || ''; } catch (e) {}
   if (files.length) {
     $('filebar').hidden = false; $('file').replaceChildren(...files.map(f => new Option(short(f), f)));
-    $('codehint').textContent = 'What you draw changes here, and what you type here changes the drawing. Save writes it into your project.';
+    $('save').textContent = onRobot ? 'Save and build' : 'Save';
+    $('codehint').textContent = 'What you draw changes here, and what you type here changes the drawing. ' + (onRobot
+      ? 'Save and build writes it into your code on the robot. If OnBot Java has the same file open, load its page again afterwards. Otherwise its next build puts the old version back.'
+      : 'Save writes it into your project.');
     await load(files.includes(last) ? last : files[0]);
     return;
   }
-  $('codehint').textContent = 'Paste the code of your autonomous here. When you are done, copy it back into Android Studio.';
+  $('codehint').textContent = 'Paste the code of your autonomous here. When you are done, copy it back into Android Studio.'
+    + (onRobot ? ' If you write your code with OnBot Java, every file with a path shows up here by itself.' : '');
   let before = ''; try { before = localStorage.getItem('lodestar-paths') || ''; } catch (e) {}
   write(before); if (!before) { await look(); show(); }
 }

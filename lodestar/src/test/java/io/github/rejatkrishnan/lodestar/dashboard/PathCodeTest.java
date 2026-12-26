@@ -5,12 +5,12 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import io.github.rejatkrishnan.lodestar.hardware.CodeFolder;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.lang.reflect.Field;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
@@ -22,7 +22,9 @@ public class PathCodeTest {
     /** Reads a file of this repository. Tests start in the library's folder or in the one around it. */
     static String read(String fromLibrary) throws IOException {
         File f = new File(fromLibrary);
-        return new String(Files.readAllBytes((f.exists() ? f : new File("lodestar", fromLibrary)).toPath()), StandardCharsets.UTF_8);
+        if (!f.exists()) f = new File("lodestar", fromLibrary);
+        if (!f.exists()) throw new FileNotFoundException(f.getPath());
+        return new CodeFolder(f.getParentFile()).read(f.getName());
     }
 
     private static final PathCode.Project PROJECT = new PathCode.Project() {
