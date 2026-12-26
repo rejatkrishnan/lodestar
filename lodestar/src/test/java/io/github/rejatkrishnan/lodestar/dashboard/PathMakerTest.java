@@ -9,6 +9,7 @@ import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.TestRobot;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.util.List;
@@ -97,6 +98,17 @@ public class PathMakerTest {
         assertEquals("It would be 2.0 in inside of the wall", get(wall, "0", "text"));
         List<Object> corner = touches("Path.from(61.5, 0, 180).lineTo(61.5, 15).turnTo(135).build()");
         assertEquals("only while it turns", "It would be 3.6 in inside of the wall", get(corner, "0", "text"));
+    }
+
+    /** Teams with FTC Blocks begin with these. */
+    @Test
+    public void thePathsOfThisSeasonTouchNothing() {
+        List<Object> all = get(look(new Biobuzz().pathsForBlocks(), new TestRobot(false, false)), "paths");
+        assertEquals(8, all.size());
+        for (Object each : all) {
+            assertNull(get(each, "label"), get(each, "problem"));
+            for (Object touch : PathMakerTest.<List<Object>>get(each, "touches")) assertFalse(get(each, "label") + ": " + get(touch, "text"), get(touch, "bad"));
+        }
     }
 
     @Test

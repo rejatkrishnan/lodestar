@@ -85,6 +85,9 @@ public final class Drive {
     /** A change of a wheel's power that is smaller than this waits. The wheels' friction is about three times as much. */
     private static final double SMALLEST_CHANGE = 0.03;
 
+    /** When somebody or a camera corrects the robot's heading by more radians than this, it does not turn back to where it wanted to face. */
+    private static final double SURPRISE = 0.1;
+
     /**
      * When it turns next to a wall, the robot leaves so many inches between its corners and the wall, and up to so many more because it may
      * be off. If it seems to be so many inches too far outside, its coordinates don't count from the middle of the field.
@@ -220,9 +223,10 @@ public final class Drive {
             return;
         }
         synchronized (lock) {
+            double before = pose().heading;
             estimator.reset(pose, odometry.pose(), clock.seconds());
             placeSaid = pose;
-            placed();
+            placed(before);
         }
     }
 
@@ -249,17 +253,22 @@ public final class Drive {
             boolean guessed = estimator.isGuess();
             estimator.reset(Pose.of(p.x, p.y, degrees), odometry.pose(), clock.seconds(), 12, Math.toRadians(6));
             if (guessed) estimator.guess();
-            placed();
+            placed(p.heading);
         }
     }
 
-    private void placed() {
+    /** @param facedBefore the heading that the robot was thought to have until now */
+    private void placed(double facedBefore) {
         told = true;
         placings++;
         odometry.placed();
         cables.placed();
-        spare.set(estimator.pose().heading);
+        Pose now = estimator.pose();
+        spare.set(now.heading);
         lockedHeading = Double.NaN;
+        // A robot that has arrived holds its place. It should not turn only because somebody says that it has faced another way all along.
+        boolean holds = follower.mode() != PathFollower.Mode.IDLE && follower.isDone();
+        if (holds && Math.abs(Angles.wrap(now.heading - facedBefore)) > SURPRISE) follower.hold(now, clock.seconds());
     }
 
     /** Inches from the robot to a point on the field. */
@@ -337,7 +346,7 @@ public final class Drive {
         if (rememberedPose(seconds) == null) return;
         estimator = remembered;
         estimator.goOn(odometry.movedMeanwhile(), odometry.pose(), clock.seconds());
-        placed();
+        placed(estimator.pose().heading);
     }
 
     // ---- Driving -------------------------------------------------------------------------------
@@ -798,8 +807,8 @@ public final class Drive {
         @Override
         protected void start() {
             scheduler().takeTurn();
-            // After goTo, for example, the robot keeps holding its place until the driver moves a stick.
-            waiting = follower.mode() == PathFollower.Mode.HOLD && aim == null;
+            // After goTo, for example, the robot keeps holding its place until the driver moves a stick, or wants it to aim.
+            waiting = follower.mode() == PathFollower.Mode.HOLD;
             if (!waiting) takeOver();
         }
 
@@ -826,7 +835,7 @@ public final class Drive {
             f *= fast;
             l *= fast;
             if (waiting) {
-                if (f == 0 && l == 0 && t == 0) return;
+                if (f == 0 && l == 0 && t == 0 && point == null) return;
                 takeOver();
             }
             Pose p = pose();
@@ -945,7 +954,7 @@ public final class Drive {
                 cables.placed();
             }
         }
-        if (Math.abs(Angles.wrap(estimator.pose().heading - facing)) > 0.1) {
+        if (Math.abs(Angles.wrap(estimator.pose().heading - facing)) > SURPRISE) {
             // The tags have shown that the robot is somewhere else and faces another way. Do not drive or turn back because of it.
             lockedHeading = Double.NaN;
             if (staying) follower.hold(estimator.pose(), now);

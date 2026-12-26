@@ -1,0 +1,85 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+<block type="procedures_defnoreturn" id="]rc)P^M*rA7uIp,]y3?0" deletable="false" x="25" y="236">
+<field name="NAME">runOpMode</field>
+<comment pinned="true" h="176" w="560">What your robot is made of. All your other programs look it up here.
+
+1. Write the names of your motors as they are in the robot configuration.
+2. Keep pinpoint, or take another block from Java Classes &gt; MyRobot: otos, twoWheels, threeWheels or driveEncoders.
+3. Add a block for your launcher, lift, arm, turret or camera. Leave save at the end.
+4. Press Save OpMode, and INIT for this program on the Driver Station. Do that again after each change.</comment>
+<data>{"commentPositionLeft":0,"commentPositionTop":-196}</data>
+<statement name="STACK">
+<block type="misc_callJava_noReturn" id="ZRv?j0+6Cc(/p^s?-|,D">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.MyRobot motors(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,java.lang.String,java.lang.String,java.lang.String,java.lang.String) void" fullClassName="lodestar.MyRobot" simpleName="MyRobot" parameterCount="5" returnType="void" color="210" heading="call" comment="" tooltip="The four motors that drive the robot. Write their names as they are in the robot configuration." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="front left" argType1="java.lang.String" argAuto1="" argLabel2="front right" argType2="java.lang.String" argAuto2="" argLabel3="back left" argType3="java.lang.String" argAuto3="" argLabel4="back right" argType4="java.lang.String" argAuto4=""/>
+<field name="CLASS_NAME">lodestar.MyRobot</field>
+<field name="METHOD_NAME">motors</field>
+<value name="ARG1">
+<shadow type="text" id="*sf/f=6(l8W+%a-B;S:y">
+<field name="TEXT">frontLeft</field>
+</shadow>
+</value>
+<value name="ARG2">
+<shadow type="text" id="aPgqBY=S|g557=d?w3cA">
+<field name="TEXT">frontRight</field>
+</shadow>
+</value>
+<value name="ARG3">
+<shadow type="text" id="9Q!Y1+9}4bOVPJTMyQ7q">
+<field name="TEXT">backLeft</field>
+</shadow>
+</value>
+<value name="ARG4">
+<shadow type="text" id=";g}3M3UF::@D2GRI%Lh_">
+<field name="TEXT">backRight</field>
+</shadow>
+</value>
+<next>
+<block type="misc_callJava_noReturn" id="2,VJKq/HnFc6ZvSpNHOM">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.MyRobot pinpoint(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,java.lang.String,com.qualcomm.hardware.gobilda.GoBildaPinpointDriver$GoBildaOdometryPods) void" fullClassName="lodestar.MyRobot" simpleName="MyRobot" parameterCount="3" returnType="void" color="210" heading="call" comment="" tooltip="The robot has a goBILDA Pinpoint with two odometry wheels." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="name" argType1="java.lang.String" argAuto1="" argLabel2="odometry wheels" argType2="com.qualcomm.hardware.gobilda.GoBildaPinpointDriver$GoBildaOdometryPods" argAuto2=""/>
+<field name="CLASS_NAME">lodestar.MyRobot</field>
+<field name="METHOD_NAME">pinpoint</field>
+<value name="ARG1">
+<shadow type="text" id="iE=qXT[#a8ZAyFs]]|tW">
+<field name="TEXT">pinpoint</field>
+</shadow>
+</value>
+<value name="ARG2">
+<shadow type="goBildaPinpoint_typedEnum_goBildaOdometryPods" id=",qmyy#[mqe0s@iUoOA7;">
+<field name="ODOMETRY_PODS">goBILDA_4_BAR_POD</field>
+</shadow>
+</value>
+<next>
+<block type="misc_callJava_noReturn" id="{#oADNGPGddUb(`n#is/">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.MyRobot size(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,double,double) void" fullClassName="lodestar.MyRobot" simpleName="MyRobot" parameterCount="3" returnType="void" color="210" heading="call" comment="" tooltip="How large the robot is, with everything that sticks out." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="length in inches" argType1="double" argAuto1="" argLabel2="width in inches" argType2="double" argAuto2=""/>
+<field name="CLASS_NAME">lodestar.MyRobot</field>
+<field name="METHOD_NAME">size</field>
+<value name="ARG1">
+<shadow type="math_number" id=",sq*}MwG4K4r;ST/sCxF">
+<field name="NUM">18</field>
+</shadow>
+</value>
+<value name="ARG2">
+<shadow type="math_number" id="$NrHYq+$}~E8yFH{A2me">
+<field name="NUM">18</field>
+</shadow>
+</value>
+<next>
+<block type="misc_callJava_noReturn" id="qJ}D,UduJw}i^:}gAg:~">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.MyRobot save(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode) void" fullClassName="lodestar.MyRobot" simpleName="MyRobot" parameterCount="1" returnType="void" color="210" heading="call" comment="" tooltip="Put this last. It looks whether the robot has everything that you have named, and saves it for all other programs. Press INIT once, and the Driver Station says what comes next." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this"/>
+<field name="CLASS_NAME">lodestar.MyRobot</field>
+<field name="METHOD_NAME">save</field>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</statement>
+</block>
+</xml>
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<Extra>
+<OpModeMeta flavor="TELEOP" group="Lodestar" />
+<Enabled value="true" />
+</Extra>

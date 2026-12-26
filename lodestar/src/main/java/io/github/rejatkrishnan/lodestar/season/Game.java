@@ -26,4 +26,12 @@ public interface Game {
     default List<Obstacle> obstacles() {
         return Collections.emptyList();
     }
+
+    /**
+     * The paths of the ready-made programs for FTC Blocks, as the path maker writes them down, for red. They are what a team sees there before
+     * it has saved its own.
+     */
+    default String pathsForBlocks() {
+        return "";
+    }
 }

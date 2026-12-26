@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.localization;
 
+import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import java.util.Locale;
 
@@ -47,26 +48,26 @@ public final class CameraReport {
     /** What seems to be set up wrong, in words, or null when all is well. */
     public String problem() {
         if (Math.abs(tooHigh) >= OFF) {
-            return String.format(Locale.US, "The camera sees all tags %.0f in too %s. Check its height and pitchUp in"
-                    + " Robot.java.", Math.abs(tooHigh), tooHigh > 0 ? "high" : "low");
+            return String.format(Locale.US, "The camera sees all tags %.0f in too %s. Check its height and %s in %s.", Math.abs(tooHigh),
+                    tooHigh > 0 ? "high" : "low", Words.code("pitchUp", "how far it is tilted up"), Words.robot());
         }
         StringBuilder code = new StringBuilder(), tags = new StringBuilder();
-        compare(code, tags, "pitchUp(%s)", said.pitch, found.pitch, TILTED, pitchWithin);
-        compare(code, tags, "yawLeft(%s)", said.yaw, found.yaw, TURNED, yawWithin);
+        compare(code, tags, Words.code("pitchUp(%s)", "%s degrees tilted up"), said.pitch, found.pitch, TILTED, pitchWithin);
+        compare(code, tags, Words.code("yawLeft(%s)", "%s degrees turned to the left"), said.yaw, found.yaw, TURNED, yawWithin);
         if (!fromTheStart) {
             compare(code, tags, "%s in forward", said.forward, found.forward, MOVED, forwardWithin);
             compare(code, tags, "%s in left", said.left, found.left, MOVED, leftWithin);
             if (code.length() > 0) {
-                return "The camera is set up as " + code + ", but the tags say " + tags + ". Change it in Robot.java.";
+                return "The camera is set up as " + code + ", but the tags say " + tags + ". Change it in " + Words.robot() + ".";
             }
         }
         if (tooFar < OFF) return null;
         String off = String.format(Locale.US, "The camera sees tags %.0f in from where they should be. ", tooFar);
-        if (!fromTheStart) return off + "Is the camera where Robot.java says?";
+        if (!fromTheStart) return off + "Is the camera where " + Words.robot() + " says?";
         return off + (explained && code.length() > 0
                 ? "If this is the right program and the robot stands where it starts, change the camera to " + tags
-                        + " in Robot.java."
-                : "Is this the right program, does the robot stand where it starts, and is the camera where Robot.java says?");
+                        + " in " + Words.robot() + "."
+                : "Is this the right program, does the robot stand where it starts, and is the camera where " + Words.robot() + " says?");
     }
 
     private void compare(

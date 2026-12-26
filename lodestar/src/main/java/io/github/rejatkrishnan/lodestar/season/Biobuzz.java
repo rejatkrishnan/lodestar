@@ -114,6 +114,27 @@ public final class Biobuzz implements Game {
         return all;
     }
 
+    /** The same ways as those of the Java programs ClosedSideAuto and OpenSideAuto. */
+    @Override
+    public String pathsForBlocks() {
+        return "// The paths of your Blocks programs, as the red alliance sees the field. The path maker writes them down here.\n\n"
+                + "// RED audience side\n"
+                + "Path toLaunch = Path.from(61.6, -12.75, 180)\n        .lineTo(44, -12.75)\n        .build();\n\n"
+                + "Path toLoading = Path.from(44, -12.75, 180)\n        .curveTo(30, -46, 8, -46)\n        .turnTo(-90)\n"
+                + "        .lineTo(-16, -46)\n        .curveTo(-35, -46, -35, -57)\n        .build();\n\n"
+                + "Path toLaunchAgain = Path.from(-35, -57, -90)\n        .curveTo(-44, -36, -44, -12.75)\n        .turnTo(0)\n"
+                + "        .build();\n\n"
+                + "Path toPark = Path.from(-44, -12.75, 0)\n        .curveTo(-44, -36, -35, -57)\n        .turnTo(-90)\n        .build();\n\n"
+                + "// RED far side\n"
+                + "Path farToLaunch = Path.from(-61.6, -10, 0)\n        .lineTo(-44, -12.75)\n        .build();\n\n"
+                + "Path farToLoading = Path.from(-44, -12.75, 0)\n        .curveTo(-44, -36, -35, -57)\n        .turnTo(-90)\n"
+                + "        .build();\n\n"
+                + "Path farToLaunchAgain = Path.from(-35, -57, -90)\n        .curveTo(-44, -36, -44, -12.75)\n        .turnTo(0)\n"
+                + "        .build();\n\n"
+                + "Path farToPark = Path.from(-44, -12.75, 0)\n        .curveTo(-44, -36, -35, -57)\n        .turnTo(-90)\n"
+                + "        .build();\n";
+    }
+
     @Override
     public void draw(FieldDrawing f) {
         // Loading zones, gardens and flowers.

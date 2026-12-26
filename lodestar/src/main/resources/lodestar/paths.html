@@ -34,12 +34,17 @@ header nav a:hover { color: var(--ink); }
 header nav a[aria-current] { color: var(--ink); background: var(--tile); }
 .grow { flex: 1; }
 #saved { min-width: 84px; } /* room for its longest text, so that the buttons stay where they are */
+#withcode { display: flex; gap: 6px; align-items: center; color: var(--soft); }
 main { display: grid; grid-template-columns: minmax(360px, 1.2fr) minmax(290px, 340px) minmax(300px, 1fr); gap: 14px; padding: 14px 16px 28px; max-width: 1800px; margin: 0 auto; align-items: start; }
 @media (max-width: 1180px) { main { grid-template-columns: minmax(0, 1fr) minmax(290px, 340px); } #codecolumn { grid-column: 1 / -1; } }
-@media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); padding: 10px; } }
+main.nocode { grid-template-columns: minmax(360px, 1.2fr) minmax(290px, 400px); max-width: 1240px; } /* for teams that don't write code */
+main.nocode #codecolumn { display: none; }
+@media (max-width: 760px) { main, main.nocode { grid-template-columns: minmax(0, 1fr); padding: 10px; } }
 section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
 section + section { margin-top: 14px; }
 h2 { font-size: 13px; font-weight: 650; margin: 0 0 8px; overflow-wrap: anywhere; }
+#ownname { margin-bottom: 8px; flex-wrap: nowrap; }
+#ownname input { flex: 1; min-width: 0; font-weight: 650; padding: 4px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row.between { justify-content: space-between; }
 .note { color: var(--soft); font-size: 12.5px; }
@@ -111,6 +116,7 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
     <span class="note" id="saved"></span>
   </span>
   <span class="grow"></span>
+  <label id="withcode" hidden><input type="checkbox" id="showcode"> Show code</label>
   <button id="undo" disabled>Undo</button>
   <button id="redo" disabled>Redo</button>
   <button id="theme" title="Light or dark">Theme</button>
@@ -130,11 +136,12 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
   </div>
   <div>
     <section>
-      <div class="row between"><h2>Paths in this code</h2><button id="fresh" class="small">New path</button></div>
+      <div class="row between"><h2 id="pathstitle">Paths in this code</h2><button id="fresh" class="small">New path</button></div>
       <div id="paths"></div>
     </section>
     <section id="onebox" hidden>
       <h2 id="name"></h2>
+      <div id="ownname" class="row" hidden><input id="named" aria-label="Name of this path" spellcheck="false" autocomplete="off" maxlength="40"><button id="droppath" class="small">Delete path</button></div>
       <table><thead><tr><th></th><th>x</th><th>y</th><th>faces</th></tr></thead><tbody id="points"></tbody></table>
       <div class="row" style="margin-top:8px"><button id="addline" class="small">Add a line</button><button id="addcurve" class="small">Add a curve</button></div>
       <div id="point"></div>
@@ -162,6 +169,8 @@ const HALF = 72, RAD = Math.PI / 180;
 let text = '', seen = { text: null, paths: [] };
 let file = '', disk = null; // the open file, and what is in it on the disk
 let onRobot = false, building = false; // whether these files are on a robot, which takes a few seconds to build them
+let drawnFile = ''; // the file with paths that a program made of FTC Blocks drives by their names. Its code is there for those who want it
+const drawn = () => !!drawnFile && file === drawnFile;
 let picked = { path: 0, piece: null, part: null, bend: 0, label: '' }; // part: 'start', 'end', 'bend', 'aim' or 'action'
 let drag = null, late = null, adding = null, hover = null, flipped = false, clock = 0, playing = false, lastFrame = 0, dirty = true;
 
@@ -305,7 +314,7 @@ function moves(base, h, x, y, alone) {
   return edits;
 }
 /** The angle that means the same and is written most like the old one: 265 instead of -95 where 270 was. */
-function like(angle, old) { while (angle - old > 180) angle -= 360; while (angle - old < -180) angle += 360; return angle; }
+function like(angle, old) { while (angle - old > 180.001) angle -= 360; while (angle - old < -179.999) angle += 360; return angle; }
 const facingAt = (p, k) => { const at = whereAt(p, k === null ? 0 : p.pieces[k].distance, k !== null); return at[3] / RAD; };
 /** The changes that turn the robot at a point. */
 function turns(base, h, angle, alone) {
@@ -529,10 +538,10 @@ function drawSpeed() {
   g.beginPath(); points.forEach((q, i) => i ? g.lineTo(T(q[0]), V(q[1])) : g.moveTo(T(0), V(0))); g.strokeStyle = css('--s1'); g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
   for (const k of p.pieces) for (const a of k.actions) { const t = whereAt(p, a.at, false)[4]; g.fillStyle = css('--ink'); g.beginPath(); g.arc(T(t), bottom, 3.5, 0, 7); g.fill(); }
   g.strokeStyle = css('--ink'); g.lineWidth = 2; g.beginPath(); g.moveTo(T(clock), 2); g.lineTo(T(clock), bottom + 4); g.stroke();
-  const at = whereAt(p, clock, true, 4), turn = ((at[3] / RAD) % 360 + 540) % 360 - 180;
+  const at = whereAt(p, clock, true, 4), turn = Math.round(((at[3] / RAD) % 360 + 540) % 360 - 180);
   let i = 1; while (i < points.length - 1 && points[i][0] < clock) i++;
   const [t0, v0] = points[i - 1], [t1, v1] = points[i], v = v0 + (v1 - v0) * (t1 > t0 ? Math.max(0, Math.min(1, (clock - t0) / (t1 - t0))) : 1);
-  $('now').textContent = clock.toFixed(2) + ' s   x ' + at[1].toFixed(1) + '   y ' + at[2].toFixed(1) + '   heading ' + turn.toFixed(0) + '°   ' + v.toFixed(0) + ' in/s';
+  $('now').textContent = clock.toFixed(2) + ' s   x ' + at[1].toFixed(1) + '   y ' + at[2].toFixed(1) + '   heading ' + (turn === -180 ? 180 : turn) + '°   ' + v.toFixed(0) + ' in/s';
 }
 function scrub(e) {
   const p = path(); if (!p) return;
@@ -654,7 +663,7 @@ function show() {
     return b;
   }));
   if (!seen.paths.length) list.append(empty());
-  $('fresh').disabled = !seen.paths.some(p => p.statement);
+  $('fresh').disabled = !drawn() && !seen.paths.some(p => p.statement);
   const p = path();
   // A number that somebody types may make no sense until it is complete. The field stays.
   $('onebox').hidden = !p && !$('points').contains(document.activeElement); $('time').hidden = $('now').hidden = !p;
@@ -662,6 +671,7 @@ function show() {
   marks();
 }
 function empty() {
+  if (drawn()) return make('div', { className: 'note', style: 'padding: 4px 8px', textContent: 'You have no path yet. Press New path.' });
   const box = make('div', { className: 'note', style: 'padding: 4px 8px' }, text.trim() ? 'There is no path in this code yet. Add one like this where the others should be, and it shows up here: ' : 'Paste the code of an autonomous into the box, or begin with an example. ');
   const line = 'Path toGoal = Path.from(60, -40, 180)\n        .lineTo(30, -45)\n        .build();';
   if (text.trim()) box.append(make('code', { textContent: line.replace(/\s+/g, ' ') }), ' ', make('button', { className: 'small', textContent: 'Copy', onclick: () => copy(line) }));
@@ -709,7 +719,9 @@ $('points').addEventListener('focusin', e => {
   point(path()); marks(); dirty = true;
 });
 function details(p) {
-  $('name').textContent = p.label;
+  $('name').textContent = p.label; $('name').hidden = drawn(); $('ownname').hidden = !drawn();
+  if (document.activeElement !== $('named')) $('named').value = p.label;
+  $('named').disabled = $('droppath').disabled = !p.statement;
   const rows = [], all = places(seen).filter(h => h.path === picked.path), through = h => h.piece !== null && p.pieces[h.piece].kind === 'through';
   // The points of through(...) in the order in which the robot gets there, so the last one comes last.
   for (const h of all.slice()) if (through(h) && h.part === 'end' && p.pieces[h.piece].bends.length) { const i = all.indexOf(h); all.splice(i, 1); all.splice(i + p.pieces[h.piece].bends.length, 0, h); }
@@ -736,6 +748,7 @@ function details(p) {
   if (p.calledAt) notes.push(make('div', { className: 'note', textContent: 'The numbers this method gets are taken from line ' + p.calledAt + '.' }));
   $('warnings').replaceChildren(...notes);
   $('use').replaceChildren('Times are for ' + ((seen.robot && seen.robot.whose) || 'a typical robot') + '.');
+  if (drawn()) { $('use').append(' In your Blocks program, ', make('code', { textContent: 'lodestar.MyPath.driveDrawn' }), ' with the name of the path drives it.'); return; }
   if (p.name) { const c = 'robot.drive.follow(' + p.name + ')'; $('use').append(' In your autonomous, ', make('code', { textContent: c }), ' drives it. ', make('button', { className: 'small', textContent: 'Copy', onclick: () => copy(c) })); }
 }
 /** What can be done with the picked point. */
@@ -776,20 +789,58 @@ function erase() {
 }
 $('addline').onclick = () => { adding = adding === 'line' ? null : 'line'; show(); };
 $('addcurve').onclick = () => { adding = adding === 'curve' ? null : 'curve'; show(); };
+/** What a program made of blocks calls a path: one word of letters and digits, as in "toLaunch". */
+const word = said => said.trim().split(/[^A-Za-z0-9_]+/).filter(w => w).map((w, i) => i ? w[0].toUpperCase() + w.slice(1) : w).join('');
+/** Words that mean something else in the code. */
+const TAKEN = /^(abstract|assert|boolean|break|byte|case|catch|char|class|const|continue|default|do|double|else|enum|extends|false|final|finally|float|for|goto|if|implements|import|instanceof|int|interface|long|math|native|new|null|package|path|pose|private|protected|public|return|short|static|strictfp|super|switch|synchronized|this|throw|throws|transient|true|try|vec2|void|volatile|while)$/i;
+/** Gives a path another name, wherever the code says it. */
+function rename(was, said) {
+  const p = seen.paths.find(q => q.label === was), to = word(said); if (!p || p.problem || !p.statement || !to || to === p.name) { show(); return; }
+  const wrong = /^\d/.test(to) ? 'A name begins with a letter.' : TAKEN.test(to) ? '"' + to + '" is not possible as a name. Take another one.'
+    : seen.paths.some(q => q !== p && q.name && q.name.toLowerCase() === to.toLowerCase()) ? 'There is another path called "' + to + '".' : '';
+  if (wrong) { say(wrong); show(); return; }
+  const edits = [], every = new RegExp('\\b' + p.name + '\\b', 'g'); let m;
+  while ((m = every.exec(seen.text))) if (!/\/\/[^\n]*$/.test(seen.text.slice(0, m.index))) edits.push({ from: m.index, to: m.index + p.name.length, text: to });
+  if (edit(edits)) { if (picked.label === was) picked.label = to; say('Now it is called "' + to + '". Use this name in your Blocks program, too.'); }
+}
+$('named').onchange = () => { const was = picked.label, said = $('named').value; soon(() => rename(was, said)); }; // by then, the field may say something else
+$('named').onkeydown = e => { if (e.key === 'Enter') $('named').blur(); else if (e.key === 'Escape') { $('named').value = path() ? path().label : ''; $('named').blur(); } };
+$('droppath').onclick = () => { const was = picked.label; soon(() => drop(was)); };
+/** Takes a path away. A path that begins where it ends gets the numbers of that place. */
+function drop(was) {
+  const p = seen.paths.find(q => q.label === was), t = seen.text; if (!p || p.problem || !p.statement) return;
+  let [from, to] = p.statement;
+  while (from > 0 && ' \t'.includes(t[from - 1])) from--;
+  while (to < t.length && ' \t'.includes(t[to])) to++;
+  for (let n = 0; n < 2 && t[to] === '\n'; n++) to++;
+  const edits = [{ from, to, text: '' }], every = new RegExp('\\bPath\\s*\\.\\s*after\\(\\s*' + p.name + '\\s*\\)', 'g'), e = p.end; let m;
+  while ((m = every.exec(t))) edits.push({ from: m.index, to: m.index + m[0].length, text: 'Path.from(' + [e.x[0], e.y[0], like(facingAt(p, p.pieces.length - 1), 0)].map(v => digits(v)).join(', ') + ')' });
+  if (!edit(edits)) return;
+  if (picked.label === was) { picked = { path: Math.max(0, seen.paths.indexOf(p) - 1), piece: null, part: null, bend: 0, label: '' }; clock = 0; }
+  say('Deleted ' + p.label + '. Undo brings it back.');
+}
 /** Writes a new path behind the picked one, that starts where that one ends. */
 $('fresh').onclick = () => soon(() => {
-  const p = path() && path().statement ? path() : seen.paths.filter(q => q.statement && !q.problem).pop(); if (!p) return;
-  const [from, to, name] = p.statement, t = seen.text; let word = 'nextPath';
-  for (let i = 2; new RegExp('\\b' + word + '\\b').test(t); i++) word = 'nextPath' + i;
+  const p = path() && path().statement ? path() : seen.paths.filter(q => q.statement && !q.problem).pop();
+  if (!p) {
+    if (!drawn()) return;
+    const t = seen.text.trimEnd(), first = 'Path myPath = Path.from(60, -40, 180)\n        .lineTo(36, -40)\n        .build();\n';
+    if (edit([{ from: t.length, to: seen.text.length, text: (t ? '\n\n' : '') + first }])) { picked = { path: seen.paths.length, piece: 0, part: 'end', bend: 0, label: 'myPath' }; clock = 0; christen(); }
+    return;
+  }
+  const [from, to, name] = p.statement, t = seen.text; let its = 'nextPath';
+  for (let i = 2; new RegExp('\\b' + its + '\\b').test(t); i++) its = 'nextPath' + i;
   const e = p.end, heading = facingAt(p, p.pieces.length - 1), first = e.name && e.heading ? e.name : [e.x[0], e.y[0], like(heading, 0)].map(v => digits(v)).join(', ');
   // About a tile toward the middle of its half of the field, where there is room to drag it from.
   const goal = [[-24, 0], [24, 0], [0, 24], [0, -24]].map(d => [e.x[0] + d[0], e.y[0] + d[1]]).filter(q => Math.abs(q[0]) < 60 && Math.abs(q[1]) < 60).sort((a, b) => Math.abs(Math.abs(a[1]) - 42) - Math.abs(Math.abs(b[1]) - 42))[0]
     || [e.x[0] - 24 * Math.sign(e.x[0]), e.y[0] - 24 * Math.sign(e.y[0])]; // out of a corner
   const start = t.lastIndexOf('\n', from - 1) + 1, before = /^[ \t]*$/.test(t.slice(start, from)) ? t.slice(start, from) : '', call = indent(seen, p) || '\n' + before + '        ';
-  const code = '\n\n' + before + t.slice(from, name) + word + ' = ' + t.slice(t.indexOf('=', name) + 1, p.from).trimStart() + 'Path.from(' + first + ')' + call + '.lineTo(' + digits(Math.round(goal[0])) + ', ' + digits(Math.round(goal[1])) + ')' + call + '.build()' + t.slice(p.to, to);
+  const code = '\n\n' + before + t.slice(from, name) + its + ' = ' + t.slice(t.indexOf('=', name) + 1, p.from).trimStart() + 'Path.from(' + first + ')' + call + '.lineTo(' + digits(Math.round(goal[0])) + ', ' + digits(Math.round(goal[1])) + ')' + call + '.build()' + t.slice(p.to, to);
   const index = seen.paths.indexOf(p) + 1;
-  if (edit([{ from: to, to, text: code }])) { picked = { path: index, piece: 0, part: 'end', bend: 0, label: word }; clock = 0; say('Added ' + word + '. Give it a better name in the code.'); }
+  if (edit([{ from: to, to, text: code }])) { picked = { path: index, piece: 0, part: 'end', bend: 0, label: its }; clock = 0; if (drawn()) christen(); else say('Added ' + its + '. Give it a better name in the code.'); }
 });
+/** A new path wants a good name. */
+function christen() { soon(() => { show(); $('named').focus(); $('named').select(); say('Give your new path a name, and drag its points.'); }); }
 
 // ---- The code ------------------------------------------------------------------------------
 /** Shows which part of the code belongs to the picked path and point. */
@@ -860,16 +911,26 @@ function question(words, ...choices) {
 async function load(name) {
   const got = await ask('read', { file: name }); if (got === null) return;
   file = name; past = []; future = []; lastTag = ''; clock = 0; picked = { path: 0, piece: null, part: null, bend: 0 }; adding = null; question('');
-  $('code').value = got; disk = text = $('code').value; $('code').scrollTop = 0; $('file').value = name; seen = { text: null, paths: [] };
+  dress(); $('code').value = got; disk = text = $('code').value; $('code').scrollTop = 0; $('file').value = name; seen = { text: null, paths: [] };
   try { localStorage.setItem('lodestar-paths-file', name); } catch (e) {}
   status(); await look(); reveal();
 }
+/** Whoever programs with blocks sees no code, unless they ask for it. */
+function dress() {
+  const own = drawn(); $('withcode').hidden = !own; document.querySelector('main').classList.toggle('nocode', own && !$('showcode').checked);
+  $('pathstitle').textContent = own ? 'Your paths' : 'Paths in this code'; $('save').textContent = onRobot && !own ? 'Save and build' : 'Save';
+  $('codehint').textContent = own ? 'This is how the robot keeps your paths. Copy all of it to have a second copy somewhere, and paste it here to bring it back.' : $('codehint').dataset.words;
+  dirty = true;
+}
+$('showcode').onchange = () => { dress(); reveal(); };
 async function save() {
   if (building) { say('Wait until your last version is built.'); return; }
   if (!file || text === disk) return;
   const mine = text, answer = await ask('write', { file, before: disk, code: mine });
   if (answer === null) { compare(); return; }
-  disk = mine; building = true; status();
+  disk = mine;
+  if (drawn()) { status(); say('Saved. Your next program drives them. Press INIT for it again.'); return; }
+  building = true; status();
   const found = await ask('build', {}), wrong = found === null ? null : JSON.parse(found);
   building = false; status();
   if (!wrong) return;
@@ -882,7 +943,7 @@ async function compare() {
   if (!file || drag) return;
   const now = await ask('read', { file }, true); if (now === null || now === disk) return;
   if (text === disk) { const at = $('code').scrollTop; disk = now; become(now); $('code').scrollTop = at; say('Loaded what you changed in ' + short(file) + '.'); return; }
-  question(short(file) + ' was changed somewhere else, for example in ' + (onRobot ? 'OnBot Java' : 'Android Studio') + '.', ['Load it, and drop my changes here', () => { disk = now; become(now); }], ['Keep mine', () => { disk = now; status(); }]);
+  question(short(file) + ' was changed somewhere else, for example ' + (drawn() ? 'on another laptop' : onRobot ? 'in OnBot Java' : 'in Android Studio') + '.', ['Load it, and drop my changes here', () => { disk = now; become(now); }], ['Keep mine', () => { disk = now; status(); }]);
 }
 // While this page was in the background, the robot's size or tuning may have changed too.
 addEventListener('focus', async () => { await compare(); if (!drag && seen.text === text) { seen.text = null; look(); } });
@@ -891,12 +952,11 @@ const short = name => name.slice(name.lastIndexOf('/') + 1);
 $('file').onchange = () => { const next = $('file').value; if (text !== disk && file) { $('file').value = file; question(short(file) + ' is not saved yet.', ['Save it', async () => { await save(); if (text === disk) load(next); }], ['Drop the changes', () => load(next)], ['Stay here', () => {}]); } else load(next); };
 async function begin() {
   const answer = await ask('files', {}), has = answer ? JSON.parse(answer) : { files: [] }, files = has.files;
-  onRobot = !!has.onRobot;
+  onRobot = !!has.onRobot; drawnFile = has.drawn || '';
   let last = ''; try { last = localStorage.getItem('lodestar-paths-file') || ''; } catch (e) {}
   if (files.length) {
     $('filebar').hidden = false; $('file').replaceChildren(...files.map(f => new Option(short(f), f)));
-    $('save').textContent = onRobot ? 'Save and build' : 'Save';
-    $('codehint').textContent = 'What you draw changes here, and what you type here changes the drawing. ' + (onRobot
+    $('codehint').dataset.words = 'What you draw changes here, and what you type here changes the drawing. ' + (onRobot
       ? 'Save and build writes it into your code on the robot. If OnBot Java has the same file open, load its page again afterwards. Otherwise its next build puts the old version back.'
       : 'Save writes it into your project.');
     await load(files.includes(last) ? last : files[0]);

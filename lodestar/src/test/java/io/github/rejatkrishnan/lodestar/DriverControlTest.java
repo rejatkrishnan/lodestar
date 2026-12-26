@@ -331,6 +331,48 @@ public class DriverControlTest {
         robot.run(aims ? sticks.aimAt(HIVE) : sticks);
     }
 
+    /** The robot holds its place after a drive, and nobody touches the sticks. As soon as there is something to aim at, it turns there. */
+    @Test
+    public void beginsToAimWhileItHoldsItsPlace() {
+        drives(Pose.of(-40, -40, 90), false);
+        Vec2[] point = new Vec2[1];
+        robot.scheduler().whenIdle(robot.drive, robot.drive.sticks(() -> 0, () -> 0, () -> 0).driverFacing(0).aimAt(() -> point[0], 0));
+        robot.run(robot.drive.goTo(Pose.of(-30, -40, 90)));
+        hold(0, 0, 200, NOTHING);
+        hardware.sim.bump(0, 30, 0);
+        hold(0, 0, 150, NOTHING);
+        assertEquals("it holds its place", 0, hardware.truePose().distanceTo(Pose.of(-30, -40, 90)), 0.4);
+        point[0] = HIVE;
+        hold(0, 0, 150, NOTHING);
+        Pose now = hardware.truePose();
+        assertEquals(Math.toDegrees(now.angleTo(HIVE)), now.headingDegrees(), 2);
+        assertEquals(0, now.distanceTo(Pose.of(-30, -40, 0)), 1);
+    }
+
+    /** The button for "my front points away from the driver" only says so. A robot that holds its place after a drive must not turn then. */
+    @Test
+    public void staysAsItIsWhenSomebodyCorrectsItsHeading() {
+        for (double wrong : new double[] {-60, 25, 180}) {
+            start(false, Pose.of(50, -40, 180), 90);
+            robot.drive.setPose(Pose.of(50, -40, 180 + wrong));
+            gamepad.x = true;
+            drive(0.1);
+            gamepad.x = false;
+            drive(3);
+            Pose before = hardware.truePose();
+            gamepad.back = true;
+            drive(0.1);
+            gamepad.back = false;
+            drive(1);
+            assertEquals("off by " + wrong, 0, hardware.truePose().distanceTo(before), 0.3);
+            assertEquals("off by " + wrong, 0, Math.IEEEremainder(hardware.truePose().headingDegrees() - before.headingDegrees(), 360), 1.5);
+            assertEquals(90, robot.pose().headingDegrees(), 1);
+            hardware.sim.bump(0, 30, 0);
+            drive(1.5);
+            assertEquals("it still holds its place", 0, hardware.truePose().distanceTo(before), 0.4);
+        }
+    }
+
     /** Holds the sticks like this for some loops of 10 ms, and runs the check after each of them. */
     private void hold(double ahead, double left, int loops, Runnable check) {
         this.ahead = ahead;

@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.dashboard;
 
+import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import java.util.ArrayList;
@@ -413,7 +414,7 @@ final class RunCheck {
             tell(away > FAR_OFF ? Kind.BAD : Kind.LOOK, from, to, say("The robot was %.1f in away from its path when that began", away),
                     d.command.what, (mode[from] == RunReport.HOLD ? "The end was the nearest place on it, so the robot drove straight"
                     + " there. " : "") + (atWall ? "`squareUp()` leaves the robot at the wall. Begin the path there, or go to its beginning"
-                    + " with `goTo(...)`." : "Begin a path where the one before it ends, or check `startPose()` if it is the first one."));
+                    + " with `goTo(...)`." : "Begin a path where the one before it ends, or check " + startPose() + " if it is the first one."));
         }
     }
 
@@ -494,6 +495,7 @@ final class RunCheck {
     }
 
     private void driving() {
+        String unknown = "Say where it starts with " + startPose() + ", or let its camera see an AprilTag first.";
         for (RunReport.Drive d : run.drives) {
             RunReport.Span c = d.command;
             double took = d.seconds(time);
@@ -502,8 +504,7 @@ final class RunCheck {
             boolean touched = isNear(touches, c.from, c.to, 0) || isNear(tests, c.from, c.to, 0); // that also made it slow
             if (c.how.equals("refused")) {
                 if (onlyFollowedSticks(c)) continue;
-                tell(Kind.BAD, c.from, c.to, "The robot did not drive, because it did not know where it is", c.what,
-                        "Say where it starts with `startPose()`, or let its camera see an AprilTag first.");
+                tell(Kind.BAD, c.from, c.to, "The robot did not drive, because it did not know where it is", c.what, unknown);
             } else if (c.how.equals("time up")) {
                 String had = d.planned > 0 ? say("It should have taken %.1f s, and it had %.1f s.", d.planned, took)
                         : say("It had %.1f s.", took);
@@ -537,9 +538,22 @@ final class RunCheck {
         return command.what.startsWith("turn to ") || command.what.startsWith("face ");
     }
 
+    /** What says where the robot starts, and how large it is. */
+    private static String startPose() {
+        return Words.code("`startPose()`", "the block `lodestar.Auto.startAt`");
+    }
+
+    private static String size() {
+        return Words.code("`size(length, width)`", "the block `lodestar.MyRobot.size`") + " in " + Words.robot();
+    }
+
+    private static String responsiveness(String number) {
+        return Words.code("`tuning().responsiveness = " + number + ";`", number + " in the block `lodestar.MyRobot.responsiveness`");
+    }
+
     private static String noRoom(String at) {
         return ", where its corners have no room. " + (at.equals("the wall")
-                ? "If `size(length, width)` in Robot.java is right, it moves away from the wall as far as they need."
+                ? "If " + size() + " is right, it moves away from the wall as far as they need."
                 : "Let it drive a little away from there first.");
     }
 
@@ -558,7 +572,7 @@ final class RunCheck {
             if (inches < WAS_OFF && degrees < WAS_OFF) continue;
             String what = say("The wall showed that the robot was %.1f in and %.1f degrees off", inches, degrees);
             tell(inches > WAS_FAR_OFF ? Kind.LOOK : Kind.NOTE, row, row, what, null, "It has put that right. If the robot is off by as much"
-                    + " every time, check `startPose()`, and `size(...)` in Robot.java.");
+                    + " every time, check " + startPose() + " and " + size() + ".");
         }
         for (RunReport.Span s : run.spans) {
             if (!s.lane.equals("drive")) continue;
@@ -566,7 +580,7 @@ final class RunCheck {
             if (s.how.equals("refused") && RunReport.squaresUp(s)) {
                 if (onlyFollowedSticks(s)) continue;
                 trouble = "The robot did not look for a wall, because it did not know where it is";
-                advice = "Say where it starts with `startPose()`, or let its camera see an AprilTag first.";
+                advice = "Say where it starts with " + startPose() + ", or let its camera see an AprilTag first.";
             } else if (s.how.equals("too far away")) {
                 trouble = "The robot was more than two feet away from " + (s.what.contains("corner") ? "a corner" : "a wall");
                 advice = "Drive closer first, such as with a path that ends there.";
@@ -578,11 +592,11 @@ final class RunCheck {
                 advice = "Another robot may have been there.";
             } else if (s.how.equals("no wall")) {
                 trouble = "The robot drove on where the wall should be, and nothing held it";
-                advice = "It was somewhere else than it thought, or `size(...)` in Robot.java is too large.";
+                advice = "It was somewhere else than it thought, or " + size() + " is too large.";
             } else if (s.how.equals("not flat")) {
                 trouble = "The robot did not lie flat against the wall";
                 advice = "A ball may have been in between, or it was turned another way than it thought. If one of its sides is not flat,"
-                        + " name the others, such as `squareUp(180, 90)`.";
+                        + " name the others, such as " + Words.code("`squareUp(180, 90)`", "\"back, left\"") + ".";
             } else {
                 continue;
             }
@@ -708,9 +722,9 @@ final class RunCheck {
         } else {
             String calmed = calmed();
             add(Kind.BAD, shakes, what, (calmed == null ? "Lower **Responsiveness** on the dashboard step by step, to 0.7 for example,"
-                    + " until it stops. Then write the number in `Robot.java`: `tuning().responsiveness = 0.7;`."
-                    : "Lodestar noticed, and it corrected itself more gently after that. Write it in `Robot.java`, and it does so from the"
-                    + " start: `tuning().responsiveness = " + calmed + ";`.") + " A loose wheel can be the reason, too.");
+                    + " until it stops. Then write the number in " + Words.robotAsCode() + ": " + responsiveness("0.7") + "."
+                    : "Lodestar noticed, and it corrected itself more gently after that. Write it in " + Words.robotAsCode()
+                    + ", and it does so from the start: " + responsiveness(calmed) + ".") + " A loose wheel can be the reason, too.");
         }
     }
 
@@ -995,7 +1009,7 @@ final class RunCheck {
         if (places.isEmpty()) return false;
         add(Kind.BAD, places, say("%s shook for %.1f s: its motor went back and forth about %.0f times a second", p.name, seconds,
                 changes / 2 / seconds), "Run \"Lodestar 5: Tune Mechanisms\" for it, also when its weight or its gears have changed since"
-                + " the last time. If `Robot.java` gives it a `stiffness(...)`, use a smaller number.");
+                + " the last time." + Words.code(" If `Robot.java` gives it a `stiffness(...)`, use a smaller number.", ""));
         return true;
     }
 
@@ -1118,7 +1132,8 @@ final class RunCheck {
             "Most of the time went into the mechanisms. Their code must not wait or sleep.",
             "Most of the time went into the drive motors. The hub was busy.",
             "Most of the time went into reading the sensors. A cable may be loose, or the hub was busy.",
-            "Most of the time went into code outside of the commands, such as `everyLoop()`, `show(...)` or telemetry."};
+            Words.code("Most of the time went into code outside of the commands, such as `everyLoop()`, `show(...)` or telemetry.",
+                    "Most of the time went into other blocks of the program.")};
         double[] spent = new double[5];
         for (int i = from; i <= to; i++) {
             double rest = 1000 * (time[i] - time[i - 1]);

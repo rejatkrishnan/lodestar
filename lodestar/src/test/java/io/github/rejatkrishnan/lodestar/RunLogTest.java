@@ -159,6 +159,21 @@ public class RunLogTest {
         assertEquals(1, events().stream().filter(e -> e.contains("The lights are out.")).count());
     }
 
+    /** Somebody has pressed INIT and later STOP. Nobody wants to look at that, unless something was wrong. */
+    @Test
+    public void isNotKeptIfTheProgramNeverStarted() {
+        for (boolean trouble : new boolean[] {false, true}) {
+            robot.trouble = trouble ? "The lights are out." : null;
+            for (int i = 0; i < 300; i++) {
+                robot.loopBeforeStart(true);
+                hardware.advance(0.2);
+            }
+            robot.close();
+            assertEquals(trouble ? 1 : 0, hardware.logs.names().size());
+            if (!trouble) robot.connect(hardware);
+        }
+    }
+
     @Test
     public void tellsAboutEveryCommandAndWarning() {
         for (int i = 0; i < 300; i++) {

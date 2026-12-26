@@ -82,8 +82,11 @@ A game is one file: [`Biobuzz.java`](../lodestar/src/main/java/io/github/rejatkr
 5. In `obstacles()`, list what stands on the floor, as boxes and circles. The [path maker](paths.md#draw-it-in-your-browser) warns
    when a path touches one of them.
 6. In `Robot.java`, write `game(new TheNewGame())`.
+7. For teams that use [FTC Blocks](blocks.md): in `pathsForBlocks()`, write the paths that their path maker begins with. Then change one word in
+   [`BlocksRobot.java`](../lodestar/src/main/java/io/github/rejatkrishnan/lodestar/ftc/BlocksRobot.java): `SEASON = new TheNewGame()`.
+   The programs in `download/blocks` drive these paths by their names. The tests run them, so you will hear about a name that is gone.
 
-Nothing else in the library knows about the game. The base autonomous programs in `TeamCode` are for you to rewrite.
+Nothing else in the library knows about the game. The base autonomous programs in `TeamCode` and in `download/blocks` are for you to rewrite.
 
 ### Let other teams have it
 
@@ -93,7 +96,7 @@ They get Lodestar from this repository's `maven` folder. To put a new version th
    [setup](setup.md#add-lodestar-to-a-project-you-already-have) and in the README. Say what is new in
    [`CHANGELOG.md`](../CHANGELOG.md).
 2. In the terminal, run `./gradlew lodestar:test lodestar:publishToRepository`.
-3. Commit everything, with the `maven` folder, and push. GitHub then runs all tests and every autonomous again. The badge at the
+3. Commit everything, with the folders `maven` and `download`, and push. GitHub then runs all tests and every autonomous again. The badge at the
    top of the README shows the result.
 
 Never change a version that is already on GitHub. Android Studio downloads each version only once, so teams that have it would

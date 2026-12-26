@@ -85,8 +85,9 @@ are, and you can go on in Android Studio at any time.
 - **Write for red**, as everywhere. A path inside `alliance.path(...)` is shown as red drives it.
 
 The robot has this page too, at <http://192.168.43.1:8888/paths>. If you write your code with OnBot Java, it finds your files there, and
-[**Save and build**](onbot-java.md#draw-your-paths-on-the-robot) is all it takes. Files from Android Studio are not on the robot, so
-paste your code into the page, and copy it back when you are done.
+[**Save and build**](onbot-java.md#draw-your-paths-on-the-robot) is all it takes. If you use FTC Blocks, the robot keeps
+[your paths](blocks.md#5-draw-your-paths) for you, without any code. Files from Android Studio are not on the robot, so paste your code into the
+page, and copy it back when you are done.
 
 ## Drive it
 

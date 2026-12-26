@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
+import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Newest;
 import io.github.rejatkrishnan.lodestar.control.MotorDriver;
@@ -573,7 +574,8 @@ public final class Flywheel extends Mechanism {
         if (turnedAround != 0) {
             return String.format(Locale.US, "%s's encoder counts down when its motor pushes up, so Lodestar has turned it around. %s", name(),
                     modelled ? "Its cables are not where they were. Run \"Lodestar 5: Tune Mechanisms\" again."
-                    : "Write ticksPerTurn(" + Math.round(ticksPerTurn) + ") in Robot.java.");
+                    : Words.code("Write ticksPerTurn(" + Math.round(ticksPerTurn) + ") in ", "Write " + Math.round(ticksPerTurn)
+                            + " ticks into lodestar.MyRobot.launcher in ") + Words.robot() + ".");
         }
         if (wasSilent) return name() + "'s encoder did not count for a moment. Check its cable.";
         if (hadNoPower) return name() + "'s motor got no power for a moment. Check its cable.";

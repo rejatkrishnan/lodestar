@@ -58,9 +58,15 @@ public class HubTest {
     }
 
     private final class Link implements Hub.Link {
+        private final String name;
+
+        Link(String name) {
+            this.name = name;
+        }
+
         @Override
         public String name() {
-            return "Expansion Hub 2";
+            return name;
         }
 
         @Override
@@ -158,7 +164,7 @@ public class HubTest {
         pause = 0.005;
         counts = new double[4];
         speeds = new double[4];
-        hub = new Hub(new Link(), true, () -> now);
+        hub = new Hub(new Link("Expansion Hub 2"), true, () -> now);
         motor = new Thing();
         servo = new Thing();
         lift = new HubMotor(hub, 0, motor);
@@ -169,7 +175,7 @@ public class HubTest {
     /** The claw is on another hub. */
     private void buildOnlyALift() {
         build();
-        hub = new Hub(new Link(), true, () -> now);
+        hub = new Hub(new Link("Expansion Hub 2"), true, () -> now);
         lift = new HubMotor(hub, 0, motor);
     }
 
@@ -370,7 +376,7 @@ public class HubTest {
         for (boolean hadPower : new boolean[] {true, false}) {
             for (double after : hadPower ? new double[] {0, 15, 1900, 2400} : new double[] {0, 15, 400}) {
                 build();
-                hub = new Hub(new Link(), true, () -> now);
+                hub = new Hub(new Link("Expansion Hub 2"), true, () -> now);
                 HubEncoder wheel = new HubEncoder(hub, 2, 505);
                 for (int i = 0; i < 1000; i++) turns(wheel);
                 assertEquals("it is left there once, and once it is looked for", 2, marks);
@@ -494,6 +500,44 @@ public class HubTest {
         assertTrue("it stands still", Hub.hasRolledAnew(10, 0, 10, 0, 2) < -5);
         assertTrue("it stands still, but begins anew", Hub.hasRolledAnew(10, 0, 0, 0, 2) > 5);
         assertEquals("nothing is plugged in", 0, Hub.hasRolledAnew(0, 0, 0, 0, 2), 0);
+    }
+
+    /**
+     * The Control Hub takes its time for half a second, just when the robot begins to drive diagonally. Two of its wheels hardly roll then, and
+     * none has counted much before. That can look like a power cut, but without power there would be no program.
+     */
+    @Test
+    public void knowsThatTheProgramNeedsItsHub() {
+        double[] stood = {2, 2, 2, 2}, begins = {8, 235, 240, 8}, hasDriven = {-3000, 5200, 5100, -2900};
+        assertNull(takesItsTime(stood, begins));
+        assertEquals("The Control Hub had no power for a moment. Check its power cable and the battery.", takesItsTime(hasDriven, begins));
+    }
+
+    /** What the drivers read about the hub that runs the program, by what its encoders say before and after it was slow for a moment. */
+    private String takesItsTime(double[] before, double[] after) {
+        build();
+        hub = new Hub(new Link("The Control Hub"), false, () -> now);
+        HubMotor[] wheels = new HubMotor[4];
+        for (int i = 0; i < 4; i++) {
+            wheels[i] = new HubMotor(hub, i, new Thing());
+            hub.hasWheel(i, 1);
+        }
+        counts = before;
+        for (int i = 0; i < 40; i++) {
+            hub.beginLoop();
+            wheels[0].ticks();
+            if (i == 20) {
+                takes = 0.15;
+                counts = after;
+                speeds = new double[] {20, 1200, 1200, 20};
+            }
+            for (HubMotor each : wheels) {
+                each.setPower(i < 20 ? 0 : 0.7);
+                if (i != 20) takes = 0.002;
+            }
+            now += pause;
+        }
+        return hub.problem();
     }
 
     /** It sends the last 16 bits of a speed. A REV Through Bore Encoder on a small wheel needs more, and one at a launcher many more. */

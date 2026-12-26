@@ -74,7 +74,7 @@ public final class FtcHardware implements RobotHardware {
     private static final File VALUES_FILE = new File(AppUtil.FIRST_FOLDER, "lodestar/values.properties");
 
     /** What a team has written and uploaded with OnBot Java. */
-    private static final CodeFiles CODE = new OnBotJava(AppUtil.FIRST_FOLDER);
+    private static final CodeFiles CODE = new BlocksPaths(new OnBotJava(AppUtil.FIRST_FOLDER));
     private static final File UPLOADS = new File(AppUtil.FIRST_FOLDER, "ExternalLibraries");
 
     private static final Logs LOGS = new FtcLogs();

@@ -5,6 +5,7 @@ import static io.github.rejatkrishnan.lodestar.command.Commands.sequence;
 import static io.github.rejatkrishnan.lodestar.command.Commands.waitSeconds;
 
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
@@ -112,8 +113,8 @@ public final class CameraCalibrator {
     public CameraMount solve() {
         if (problem != null) return null;
         if (views.size() < 60) {
-            problem = "The camera saw a tag in only " + views.size() + " pictures. Start with a tag from Robot.java's"
-                    + " map in the middle of the view, 3 to 4 feet away, and try again.";
+            problem = "The camera saw a tag in only " + views.size() + " pictures. Start with a tag "
+                    + Words.code("from Robot.java's map", "of this season's field") + " in the middle of the view, 3 to 4 feet away, and try again.";
             return null;
         }
         double[] x = null;
@@ -137,9 +138,9 @@ public final class CameraCalibrator {
         }
         if (Math.abs(x[0] - guess.forward) > 4 || Math.abs(x[1] - guess.left) > 4
                 || Math.abs(x[2] - guess.yaw) > 20 || Math.abs(x[3] - guess.pitch) > 20 || error > 1.2) {
-            problem = String.format(Locale.US, "The result is far from what Robot.java says (%.1f forward, "
+            problem = String.format(Locale.US, "The result is far from what %s says (%.1f forward, "
                     + "%.1f left, yaw %.0f, pitch %.0f, error %.1f in). Check those numbers, the tag size and that"
-                    + " the tag did not move, then try again.", x[0], x[1], x[2], x[3], error);
+                    + " the tag did not move, then try again.", Words.robot(), x[0], x[1], x[2], x[3], error);
             return null;
         }
         return mount;

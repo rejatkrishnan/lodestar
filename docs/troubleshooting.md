@@ -10,7 +10,7 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | "Unsupported class file" or a Java version message | In **Settings > Build Tools > Gradle**, choose the JDK that came with Android Studio. |
 | "Could not find io.github.rejatkrishnan:lodestar" | Check the `maven { url = ... }` line in `build.dependencies.gradle`. |
 | The Lodestar programs are not on the Driver Station | `Tuning.java` is missing from TeamCode. |
-| Something else, with OnBot Java | [What it means](onbot-java.md#if-it-does-not-work) |
+| Something else, with FTC Blocks or OnBot Java | [What it means with Blocks](blocks.md#if-it-does-not-work), and [with OnBot Java](onbot-java.md#if-it-does-not-work) |
 
 ## When you press INIT
 

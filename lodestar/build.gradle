@@ -1,7 +1,7 @@
 // The Lodestar library: one plain Java archive with no dependencies of its own.
 //
 //   ./gradlew lodestar:test                 run the tests, most of which drive a simulated robot
-//   ./gradlew lodestar:publishToRepository  put a release in the maven folder, where other teams get it, and in the onbotjava folder
+//   ./gradlew lodestar:publishToRepository  put a release in the maven folder, where other teams get it, and in the download folder
 
 plugins {
     id 'java-library'
@@ -71,24 +71,27 @@ publishing {
     }
 }
 
-tasks.register('zipForOnBotJava', Zip) {
+tasks.register('zipForDownload', Zip) {
     group = 'publishing'
-    description = 'Puts this version and a first robot into one file, for teams that write their code with OnBot Java.'
-    destinationDirectory = layout.projectDirectory.dir('../onbotjava')
-    archiveFileName = 'lodestar-onbotjava.zip'
+    description = 'Puts this version and first programs into one file, for teams that use FTC Blocks or OnBot Java.'
+    destinationDirectory = layout.projectDirectory.dir('../download')
+    archiveFileName = 'lodestar.zip'
     preserveFileTimestamps = false
     reproducibleFileOrder = true
     from tasks.named('jar')
-    from '../onbotjava/readme.txt'
+    from '../download/readme.txt'
+    from('../download/blocks') {
+        into 'for Blocks'
+    }
     from('../TeamCode/src/main/java/org/firstinspires/ftc/teamcode') {
         include 'Robot.java', 'Tuning.java', 'DriverControl.java', 'autos/*.java'
-        eachFile { path = "team files/$name" }
+        eachFile { path = "for OnBot Java/$name" }
         includeEmptyDirs = false
     }
 }
 
 tasks.register('publishToRepository') {
     group = 'publishing'
-    description = 'Writes this version into the maven folder, and the file for OnBot Java.'
-    dependsOn 'publishReleasePublicationToFolderRepository', 'zipForOnBotJava'
+    description = 'Writes this version into the maven folder, and the file for teams that use FTC Blocks or OnBot Java.'
+    dependsOn 'publishReleasePublicationToFolderRepository', 'zipForDownload'
 }

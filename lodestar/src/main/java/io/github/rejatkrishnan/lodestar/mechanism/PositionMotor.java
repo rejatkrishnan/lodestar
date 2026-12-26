@@ -139,6 +139,8 @@ public final class PositionMotor extends Mechanism {
     private double resumes; // how many seconds old the place may be that the last program has left it at, or 0
     private int[] restarts = new int[0]; // of the hub of each motor, which was without power each time
 
+    private boolean sentTooEarly; // somewhere, although nobody has set it up yet
+
     private boolean tuningNow;
     private double testVolts = Double.NaN;
     private int testMotor = -1;
@@ -436,6 +438,10 @@ public final class PositionMotor extends Mechanism {
             return String.format(Locale.US, "%s's encoder counts down when its motor pushes up, so Lodestar has turned it around. %s", name(),
                     tuned ? "Its cables are not where they were. Run \"Lodestar 5: Tune Mechanisms\" again."
                     : "Write ticksPerUnit(" + -turned + ") in Robot.java.");
+        }
+        if (sentTooEarly) {
+            return name() + " can't go to a place yet, because nobody has tuned it. Run \"Lodestar 5: Tune Mechanisms\" once. Until then only"
+                    + " the stick moves it.";
         }
         String weak = powerCheck == null ? null : powerCheck.problem(name());
         return weak != null ? weak : misplaced != null ? misplaced : super.problem();
@@ -751,6 +757,7 @@ public final class PositionMotor extends Mechanism {
                 scheduler().takeTurn();
                 double seconds = devices.clock().seconds();
                 moving.begin(now, seconds);
+                sentTooEarly = !isSetUp();
                 aim(now);
                 if (seconds - sentAt > 0.1) triesAgain(); // or the program sends it a little further in every loop
                 sentAt = seconds;
@@ -844,6 +851,7 @@ public final class PositionMotor extends Mechanism {
     public void aim(double value) {
         lock.lock();
         try {
+            sentTooEarly = !isSetUp();
             aim(value, 0);
         } finally {
             lock.unlock();
@@ -1326,7 +1334,8 @@ public final class PositionMotor extends Mechanism {
         return names[i];
     }
 
-    String shape() {
+    /** What it is: a "lift", an "arm" or a "turret". */
+    public String shape() {
         return shape != null ? shape : gravityTurns ? "arm" : "lift";
     }
 

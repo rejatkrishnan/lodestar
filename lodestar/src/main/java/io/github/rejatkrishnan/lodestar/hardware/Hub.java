@@ -93,8 +93,11 @@ public final class Hub {
     /** How many times more likely it is that a hub was without power than not, when something that it was told to do is off. As a logarithm. */
     private static final double WAS_OFF = 3;
 
-    /** The same for one that has answered everything in time. And in less than so many seconds, no hub starts again. */
-    private static final double ALL_WAS_WELL = -8, STARTS = 0.02;
+    /**
+     * The same for one that has answered everything in time, and for the hub that runs the program: without its power, there is mostly no program
+     * either. And in less than so many seconds, no hub starts again.
+     */
+    private static final double HARDLY = -8, STARTS = 0.02;
 
     /** The same for one whose mark is gone. Nobody knows whether a hub that has switched everything off still has it. */
     private static final double NO_MARK = 6, NO_MARK_AFTER_LONG = 2;
@@ -244,7 +247,7 @@ public final class Hub {
         link.forget();
         double told = Double.isNaN(troubleSince) ? readAt : troubleSince;
         // How many times more likely it is that it was, than that it was not. As a logarithm.
-        double odds = off ? WAS_OFF : silent || !Double.isNaN(troubleSince) ? 0 : ALL_WAS_WELL;
+        double odds = off ? WAS_OFF : canLoseCable && (silent || !Double.isNaN(troubleSince)) ? 0 : HARDLY;
         boolean hasMark = isMarked && link.isMarked(port);
         if (hasMark) odds = -Double.MAX_VALUE;
         else if (isMarked) odds += now - heardAt < FAILS_SAFE ? NO_MARK : NO_MARK_AFTER_LONG;

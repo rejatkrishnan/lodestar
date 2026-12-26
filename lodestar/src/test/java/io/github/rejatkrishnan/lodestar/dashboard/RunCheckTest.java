@@ -309,19 +309,22 @@ public class RunCheckTest {
         assertTrue(trouble, trouble.startsWith("The odometry did not answer for 0.4 s. The robot went by its drive wheels instead."));
         assertEquals("RED", LastRun.opMode());
 
-        // A program that is not started does not change that.
-        LodestarRobot waits = new Robot(true, true, true);
-        SimHardware hardware = new SimHardware(new SimConfig(), 1);
-        hardware.logs = new MemoryLogs(1);
-        hardware.saveCalibration(TestRobot.tunedOnce());
-        waits.connect(hardware);
-        for (int i = 0; i < 1500; i++) {
-            waits.loopBeforeStart(true);
-            hardware.advance(0.01);
+        // A program that is not started does not change that, also if its log is kept because something was wrong.
+        for (boolean isFine : new boolean[] {true, false}) {
+            LodestarRobot waits = new Robot(true, true, true);
+            SimHardware hardware = new SimHardware(new SimConfig(), 1);
+            hardware.logs = new MemoryLogs(1);
+            hardware.saveCalibration(TestRobot.tunedOnce());
+            waits.connect(hardware);
+            for (int i = 0; i < 1500; i++) {
+                if (i == 1400 && !isFine) hardware.loseOdometry(5);
+                waits.loopBeforeStart(true);
+                hardware.advance(0.01);
+            }
+            waits.close();
+            assertEquals("logs", isFine ? 0 : 1, hardware.logs.names().size());
+            assertEquals(trouble, LastRun.trouble());
         }
-        waits.close();
-        assertEquals("the log was not kept", 1, hardware.logs.names().size());
-        assertEquals(trouble, LastRun.trouble());
 
         new Run().log(3);
         assertNull(LastRun.trouble());
@@ -352,7 +355,7 @@ public class RunCheckTest {
     public void saysWhatTheWallShowed() {
         says(new AtTheWall(0.5, 0.5, 0.5));
         says(new AtTheWall(0, -1, 0.5), "NOTE * The wall showed that the robot was 1...in and 0...degrees off. It has put that right. If"
-                + " the robot is off by as much every time, check `startPose()`, and `size(...)` in Robot.java.");
+                + " the robot is off by as much every time, check `startPose()` and `size(...)` in Robot.java.");
         says(new AtTheWall(0, 0, 2), "NOTE * The wall showed that the robot was 0...in and ...degrees off. It has put that right.");
         says(new AtTheWall(0, 4, 0), "LOOK * The wall showed that the robot was ...in and 0...degrees off. It has put that right.");
     }

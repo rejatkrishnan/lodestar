@@ -12,6 +12,10 @@ import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import java.util.ArrayList;
+import java.util.List;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 
 /**
@@ -22,6 +26,11 @@ public final class OwnOpMode {
     /** Where the OpMode runs: on a robot, or in the simulator. */
     public interface World {
         RobotHardware hardware();
+
+        /** What the Driver Station calls the OpMode, or null if only its class says that. */
+        default String title() {
+            return null;
+        }
 
         /** The robot has found its hardware, and does not know yet where it is. */
         default void connected(LodestarRobot robot) {}
@@ -58,6 +67,8 @@ public final class OwnOpMode {
     private final LodestarRobot robot;
     private final OpMode opMode;
     private final World world;
+    private final boolean inBlocks; // a program from FIRST's Blocks editor
+    private final boolean late;
     private boolean ready, started, begun, looping;
     private double nextScreen;
     private volatile boolean over;
@@ -74,6 +85,8 @@ public final class OwnOpMode {
         }
         this.robot = robot;
         this.opMode = opMode;
+        inBlocks = name.equals("BlocksOpMode");
+        late = opMode instanceof LinearOpMode && ((LinearOpMode) opMode).isStarted();
         if (start != null && !start.isFinite()) {
             throw new IllegalArgumentException("robot.init(this, start) in " + name + " got a start that is no place on the field: " + start);
         }
@@ -85,7 +98,7 @@ public final class OwnOpMode {
         world = maker != null ? maker.make(this, robot, opMode) : new RealWorld(this, opMode);
         try {
             robot.showLive(opMode);
-            Dashboard.showOpMode(LodestarOpMode.title(opMode));
+            Dashboard.showOpMode(world.title() != null ? world.title() : LodestarOpMode.title(opMode));
             robot.connect(world.hardware());
             world.connected(robot);
             robot.scheduler().pauseButtons(true);
@@ -177,11 +190,28 @@ public final class OwnOpMode {
         return looping || robot.scheduler().working() != null;
     }
 
-    /** Nobody has called {@link #update} for a while. Says what the team should do about it, or null if nothing waits for that. */
-    public String waitsForUpdate() {
-        if (!(opMode instanceof LinearOpMode)) return "Call it once in each loop(), and don't let loop() wait for anything.";
-        return !robot.scheduler().hasMore() ? null
-                : "Call it over and over in the loops that you write, and use robot.waitSeconds(...) instead of sleep(...).";
+    /** What is wrong with the program itself, as far as anybody can tell before START. */
+    public List<String> problems() {
+        List<String> all = new ArrayList<>();
+        if (late) {
+            all.add("The robot could not get ready before START. " + (inBlocks ? "Put the first block of Lodestar before the one that"
+                    + " waits for START." : "Call robot.init(...) before waitForStart()."));
+        }
+        if (inBlocks) all.addAll(BlocksProgram.of((LinearOpMode) opMode).wrongNames(robot));
+        return all;
+    }
+
+    /** Nobody has called {@link #update} for so long. Says so, and what the team should do about it, or null if nothing waits for that. */
+    public String waitsForUpdate(String solong) {
+        boolean linear = opMode instanceof LinearOpMode;
+        if (linear && !robot.scheduler().hasMore()) return null;
+        if (inBlocks) {
+            return "Your program has used no block of Lodestar for " + solong + ", so the robot could not go on with what it does. Use"
+                    + " lodestar.Auto.waitSeconds instead of sleep.";
+        }
+        return "robot.update() has not been called for " + solong + ", so no command can begin or end. "
+                + (linear ? "Call it over and over in the loops that you write, and use robot.waitSeconds(...) instead of sleep(...)."
+                : "Call it once in each loop(), and don't let loop() wait for anything.");
     }
 
     /** Nobody touches the robot any more, so it stands where the team has said. */
@@ -200,6 +230,10 @@ public final class OwnOpMode {
             if (now < nextScreen) continue;
             nextScreen = now + SCREEN_EVERY;
             opMode.telemetry.addLine(robot.status());
+            for (Mechanism m : robot.mechanisms()) {
+                if (m instanceof PositionMotor && !((PositionMotor) m).isSetUp()) opMode.telemetry.addData(m.name(), m.status());
+                if (m.problem() != null) opMode.telemetry.addLine(m.problem());
+            }
             opMode.telemetry.update();
         }
     }
@@ -257,6 +291,11 @@ public final class OwnOpMode {
         }
 
         @Override
+        public String title() {
+            return manager != null && manager.getActiveOpMode() == opMode ? manager.getActiveOpModeName() : null;
+        }
+
+        @Override
         public void begin(LodestarRobot robot) {
             WarmUp.begin();
             Guard.watch(robot, opMode);
@@ -274,6 +313,8 @@ public final class OwnOpMode {
 
         @Override
         public boolean isOver() {
+            // Whoever never asks FIRST's app for START after it has been pressed gets a warning from it at the end.
+            if (opMode instanceof LinearOpMode) ((LinearOpMode) opMode).isStarted();
             return over || Guard.hasToStop(opMode);
         }
 

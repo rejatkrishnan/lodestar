@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.hardware;
 
+import io.github.rejatkrishnan.lodestar.Words;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -46,29 +47,19 @@ public final class MissingDevices extends IllegalArgumentException {
         for (Map.Entry<String, Set<String>> each : missing.entrySet()) {
             List<String> names = new ArrayList<>();
             for (String name : each.getValue()) names.add('"' + name + '"');
-            parts.add("no " + each.getKey() + " called " + join(names, " or "));
+            parts.add("no " + each.getKey() + " called " + Words.list(names, " or "));
             count += names.size();
         }
-        StringBuilder all = new StringBuilder("There is ").append(join(parts, " and ")).append(" in the robot configuration.");
+        StringBuilder all = new StringBuilder("There is ").append(Words.list(parts, " and ")).append(" in the robot configuration.");
         for (Map.Entry<String, String> each : instead.entrySet()) {
             all.append(" There, \"").append(each.getKey()).append("\" is something else: ").append(each.getValue()).append('.');
         }
         for (Map.Entry<String, Set<String>> each : there.entrySet()) {
             String kind = each.getKey();
             if (each.getValue().isEmpty()) all.append(" It has no ").append(kind).append(" at all.");
-            else all.append(" Its ").append(kind).append(kind.endsWith("S") ? ": " : "s: ").append(join(each.getValue(), ", ")).append('.');
+            else all.append(" Its ").append(kind).append(kind.endsWith("S") ? ": " : "s: ").append(Words.list(each.getValue(), ", ")).append('.');
         }
-        return all.append(count > 1 ? " Fix them" : " Fix it").append(" in Robot.java, or in Configure Robot on the Driver Station.").toString();
-    }
-
-    private static String join(Collection<String> parts, String last) {
-        StringBuilder all = new StringBuilder();
-        int i = 0;
-        for (String each : parts) {
-            if (i > 0) all.append(i == parts.size() - 1 ? last : ", ");
-            all.append(each);
-            i++;
-        }
+        all.append(count > 1 ? " Fix them in " : " Fix it in ").append(Words.robot()).append(", or in Configure Robot on the Driver Station.");
         return all.toString();
     }
 }

@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.dashboard;
 import io.github.rejatkrishnan.lodestar.Drive;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
@@ -241,8 +242,9 @@ public final class Dashboard {
                     throw new Server.Refused("This page could not read the code: " + e);
                 }
             case "files":
-                Json j = new Json().open().key("onRobot").flag(r == null).key("files").openList();
-                if (its != null) for (String each : its.files()) if (PathMaker.hasPaths(its.read(each))) j.text(each);
+                String drawn = its == null ? null : its.drawnPaths();
+                Json j = new Json().open().key("onRobot").flag(r == null).key("drawn").text(drawn == null ? "" : drawn).key("files").openList();
+                if (its != null) for (String each : its.files()) if (each.equals(drawn) || PathMaker.hasPaths(its.read(each))) j.text(each);
                 return j.closeList().close().toString();
             case "read":
                 String now = its == null ? null : its.read(file);
@@ -250,8 +252,8 @@ public final class Dashboard {
                 return now;
             case "write":
                 LodestarRobot shown = robot;
-                // Building the code keeps the robot's computer busy for a while.
-                boolean drives = r == null && shown != null && shown.isStarted() && !over;
+                // Building the code keeps the robot's computer busy for a while. Drawn paths need no building.
+                boolean drives = r == null && shown != null && shown.isStarted() && !over && !file.equals(its == null ? null : its.drawnPaths());
                 String problem = its == null ? "Only the simulator can save."
                         : drives ? "Press STOP on the Driver Station first, then save again."
                         : its.write(file, form.get("before"), form.get("code"));
@@ -408,7 +410,7 @@ public final class Dashboard {
         if (r != null) {
             j.key("robot").open().key("length").number(r.length()).key("width").number(r.width());
             j.key("odometry").text(r.odometryKind()).key("tuned").flag(r.calibration().tuned);
-            j.key("calibration").text(r.calibration().tuned ? r.calibration().toText() : "").close();
+            j.key("calibration").text(r.calibration().tuned ? Words.code(r.calibration().toText(), "") : "").close(); // it is for Robot.java
             describeField(j, r.game());
             j.key("tags").openList();
             for (Map.Entry<Integer, TagMap.Landmark> e : r.map().tagsById().entrySet()) {

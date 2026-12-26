@@ -13,13 +13,13 @@ paths, mechanisms, cameras, the dashboard, and the path maker, which changes you
 You need a Control Hub, or a robot phone with Android 7 or newer. Its Robot Controller app has to be version 12.0 or newer.
 [How to update it](https://ftc-docs.firstinspires.org/ftc_sdk/updating/rc_app/Updating-the-RC-App.html)
 
-1. **Download** [lodestar-onbotjava.zip](https://github.com/rejatkrishnan/lodestar/raw/main/onbotjava/lodestar-onbotjava.zip) and unzip it.
-   Then connect to the robot's Wi-Fi.
+1. **Download** [lodestar.zip](https://github.com/rejatkrishnan/lodestar/raw/main/download/lodestar.zip) and unzip it. Then connect to the
+   robot's Wi-Fi.
 2. **Open OnBot Java.** Go to <http://192.168.43.1:8080>, and click **OnBotJava** at the top.
 3. **Upload the library.** Click **Upload** and choose the file `lodestar-….jar`. The robot has to translate it, which can take a few
    minutes. Wait until the **Close** button appears. The folder `ExternalLibraries` on the left now has it, with a slightly different name:
    `lodestar_….jar`.
-4. **Upload your files.** Click **Upload** again, open the folder `team files`, and choose all five files in it. They appear on the left
+4. **Upload your files.** Click **Upload** again, open the folder `for OnBot Java`, and choose all five files in it. They appear on the left
    without another word.
 5. **Describe your robot** in `Robot.java`. The names in quotes are the ones in your robot configuration.
    [What each line means](setup.md#describe-your-robot)
@@ -54,8 +54,8 @@ The other two pages are there as well: the [dashboard](dashboard.md) at <http://
 ## Update to a newer version
 
 1. In OnBot Java, click the old `lodestar_….jar` in the folder `ExternalLibraries`, then click **Delete**.
-2. Upload the `.jar` from the [newest download](https://github.com/rejatkrishnan/lodestar/raw/main/onbotjava/lodestar-onbotjava.zip).
-   **Leave out the `team files`**, or they replace yours.
+2. Upload the `.jar` from the [newest download](https://github.com/rejatkrishnan/lodestar/raw/main/download/lodestar.zip).
+   **Leave out the files in `for OnBot Java`**, or they replace yours.
 3. Click **Build Everything**.
 
 Your tuning stays on the robot. [What is new](../CHANGELOG.md) says when it is worth running Auto Tune again.

@@ -110,7 +110,8 @@ final class SquareUp extends Command {
 
     SquareUp(Drive drive, boolean corner, double... degrees) {
         if (drive.length == 0) {
-            throw new IllegalStateException("Say how large the robot is before it squares up: size(length, width) in Robot.java, in inches,"
+            throw new IllegalStateException("Say how large the robot is before it squares up: "
+                    + Words.code("size(length, width)", "lodestar.MyRobot.size") + " in " + Words.robot() + ", in inches,"
                     + " measured to the outside of what touches the wall.");
         }
         this.drive = drive;
@@ -124,7 +125,8 @@ final class SquareUp extends Command {
             }
         }
         if (corner && Double.isNaN(best(0, 0, Math.PI / 2))) {
-            throw new IllegalArgumentException("In a corner two sides next to each other touch the walls, such as 180 and 90.");
+            throw new IllegalArgumentException("In a corner, two sides next to each other touch the walls, such as "
+                    + Words.code("180 and 90", "\"back, left\"") + ".");
         }
         needs(drive);
         named(corner ? "square up in the corner" : "square up");

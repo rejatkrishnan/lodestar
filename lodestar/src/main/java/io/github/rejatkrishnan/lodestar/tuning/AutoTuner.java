@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.tuning;
 import io.github.rejatkrishnan.lodestar.Lodestar;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
+import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.control.BatteryModel;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
@@ -365,8 +366,8 @@ public final class AutoTuner {
         r = twoForward ? raw.forwardRight * (rightReversed ? -1 : 1) : 0;
         if (watching) lean = level.lean();
         if (lean > TIPPED) {
-            fail("The robot tipped over. Move its heavy parts lower, or set tuning().maxAcceleration = 100 in Robot.java,"
-                    + " and tune again.");
+            fail("The robot tipped over. Move its heavy parts lower, or " + Words.code("set tuning().maxAcceleration = 100 in ",
+                    "put lodestar.MyRobot.maxAcceleration with 100 into ") + Words.robot() + ", and tune again.");
         }
         if (tracker != null) tracker.update();
         if (history != null && (question == null || question.linesUp())) history.add(reading);
@@ -637,7 +638,7 @@ public final class AutoTuner {
 
     private void failBecauseItSpun(boolean ahead) {
         fail("The robot spun instead of driving " + (ahead ? "forward" : "left")
-                + ". Two drive motors have each other's names. Check the four motor names in Robot.java.");
+                + ". Two drive motors have each other's names. Check the four motor names in " + Words.robot() + ".");
     }
 
     private double quietAt = Double.NaN;
@@ -911,7 +912,7 @@ public final class AutoTuner {
             if (Math.abs(forwardLeft) > 14 || Math.abs(strafeForward) > 14 || Math.abs(rightLeft) > 14) {
                 fail(String.format(Locale.US,
                         "The odometry wheels seem to be %.0f and %.0f inches from the center, which is too far."
-                                + " Check the odometry wheel type in Robot.java.", forwardLeft, strafeForward));
+                                + " Check the odometry wheel type in %s.", forwardLeft, strafeForward, Words.robot()));
                 return true;
             }
             if (twoForward && Math.abs(forwardLeft - rightLeft) < 3) {
@@ -1469,7 +1470,7 @@ public final class AutoTuner {
                 steps.add(new GoTo(TEST_FROM_X, TEST_FROM_Y, 0));
                 steps.add(new TestPath());
             } else if (log.mirrored(model) > MIRRORED) {
-                fail("The names in motors(...) in Robot.java are in the wrong order. Think back to when the robot "
+                fail("The names in " + motors() + " are in the wrong order. Think back to when the robot "
                         + (driveWheels == null && otos == null ? "first drove a little" : "drove 3 feet for your tape measure") + ". If it went"
                         + " BACKWARD, swap the left names with the right ones. If it went ahead, swap the front names with the back"
                         + " ones. Then tune again.");
@@ -1498,8 +1499,13 @@ public final class AutoTuner {
     }
 
     private void failBecauseOfWheels(String sign) {
-        fail(sign + " Two drive motors have each other's names, or two mecanum wheels are swapped. Check the four motor names in"
-                + " Robot.java. Seen from above, the rollers of the four wheels have to form an X.");
+        fail(sign + " Two drive motors have each other's names, or two mecanum wheels are swapped. Check the four motor names in "
+                + Words.robot() + ". Seen from above, the rollers of the four wheels have to form an X.");
+    }
+
+    /** What names the four drive motors. */
+    private static String motors() {
+        return Words.code("motors(...)", "lodestar.MyRobot.motors") + " in " + Words.robot();
     }
 
     private String allWheels() {
@@ -1737,8 +1743,8 @@ public final class AutoTuner {
                 driveWheels == null ? "" : ", as its own wheels see it", testError, testEnd));
         out.addAll(notes);
         if (driveWheels == null && otos == null) {
-            out.add("When it first drove a little, its front went ahead. If you saw its BACK go first, swap two pairs of names in"
-                    + " motors(...) in Robot.java: front left with back right, and front right with back left.");
+            out.add("When it first drove a little, its front went ahead. If you saw its BACK go first, swap two pairs of names in "
+                    + motors() + ": front left with back right, and front right with back left.");
         }
         return out;
     }

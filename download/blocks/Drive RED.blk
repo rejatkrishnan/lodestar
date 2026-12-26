@@ -1,0 +1,180 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+<block type="procedures_defnoreturn" id="UW3id._=-7oY6^2S+0p(" deletable="false" x="25" y="324">
+<field name="NAME">runOpMode</field>
+<comment pinned="true" h="264" w="560">Left stick moves, right stick turns. Up on the stick is always away from your alliance wall.
+Hold the left bumper: slow. Hold Y: point at your HIVE. X: drive to the launching spot. BACK: up on the stick is where the front points now.
+
+It goes on from where autonomous has ended. Without one, put the robot down so that it faces away from your wall.
+
+Every number is as red sees the field. For the blue alliance: copy this program, open the copy and set "blue alliance" to true. Nothing else changes.</comment>
+<data>{"commentPositionLeft":0,"commentPositionTop":-284}</data>
+<statement name="STACK">
+<block type="misc_callJava_noReturn" id="P|RlKfx0}10Tdl%Kjq?/">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.DriverControl getReady(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,boolean) void" fullClassName="lodestar.DriverControl" simpleName="DriverControl" parameterCount="2" returnType="void" color="290" heading="call" comment="" tooltip="Put this first. The robot goes on from where the autonomous has left it." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="blue alliance" argType1="boolean" argAuto1=""/>
+<field name="CLASS_NAME">lodestar.DriverControl</field>
+<field name="METHOD_NAME">getReady</field>
+<value name="ARG1">
+<shadow type="logic_boolean" id="AS+@}kT+zDcXx}`fz/Lz">
+<field name="BOOL">FALSE</field>
+</shadow>
+</value>
+<next>
+<block type="misc_callJava_noReturn" id="p};f%Hq!x/=-;|@a|b?p">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.Auto waitForStart(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode) void" fullClassName="lodestar.Auto" simpleName="Auto" parameterCount="1" returnType="void" color="145" heading="call" comment="" tooltip="Waits until START is pressed. Meanwhile the Driver Station says whether the robot is ready." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this"/>
+<field name="CLASS_NAME">lodestar.Auto</field>
+<field name="METHOD_NAME">waitForStart</field>
+<next>
+<block type="controls_whileUntil" id="xtalxQR)jeMMnq2gzyzE">
+<field name="MODE">WHILE</field>
+<value name="BOOL">
+<block type="linearOpMode_opModeIsActive" id="Q_weA?a%621,KV^IugWE"/>
+</value>
+<statement name="DO">
+<block type="controls_if" id="19vFCATER-+lF;8ngU_:">
+<value name="IF0">
+<block type="gamepad_getProperty_Boolean" id="l?BSx4k-Pgke2p?I#*Tu">
+<field name="IDENTIFIER">gamepad1</field>
+<field name="PROP">Y</field>
+<data>{"IDENTIFIER":"gamepad1"}</data>
+</block>
+</value>
+<statement name="DO0">
+<block type="misc_callJava_noReturn" id="0KFzt9~Qa=uvWqVa.AZa">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.DriverControl aimAt(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,double,double) void" fullClassName="lodestar.DriverControl" simpleName="DriverControl" parameterCount="3" returnType="void" color="290" heading="call" comment="" tooltip="The front of the robot points at a place on the field while the driver moves around. Put this into the loop, for example for as long as a button is pressed." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="x" argType1="double" argAuto1="" argLabel2="y" argType2="double" argAuto2=""/>
+<field name="CLASS_NAME">lodestar.DriverControl</field>
+<field name="METHOD_NAME">aimAt</field>
+<value name="ARG1">
+<shadow type="math_number" id="j%v^xFJFaUDfp$TQiV_S">
+<field name="NUM">0</field>
+</shadow>
+</value>
+<value name="ARG2">
+<shadow type="math_number" id="=wK`goimn*Rd)wa`Y{aV">
+<field name="NUM">-12.75</field>
+</shadow>
+</value>
+</block>
+</statement>
+<next>
+<block type="misc_callJava_noReturn" id="Ns6c1^f}hw(uY1!W7?NM">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.DriverControl driveWithSticks(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,double) void" fullClassName="lodestar.DriverControl" simpleName="DriverControl" parameterCount="2" returnType="void" color="290" heading="call" comment="" tooltip="Drives with gamepad1: the left stick moves the robot, the right stick turns it. Up on the stick is always away from the driver. Put this into the loop, so that it runs over and over." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="speed from 0 to 1" argType1="double" argAuto1=""/>
+<field name="CLASS_NAME">lodestar.DriverControl</field>
+<field name="METHOD_NAME">driveWithSticks</field>
+<value name="ARG1">
+<block type="logic_ternary" id="Bp@2NTC0q*.Vx}y6._L?">
+<value name="IF">
+<block type="gamepad_getProperty_Boolean" id="DAsRB2z1J.MO~gdWJ8[P">
+<field name="IDENTIFIER">gamepad1</field>
+<field name="PROP">LeftBumper</field>
+<data>{"IDENTIFIER":"gamepad1"}</data>
+</block>
+</value>
+<value name="THEN">
+<shadow type="math_number" id="1G6LN`hu:}Ee[R,,B#=;">
+<field name="NUM">0.4</field>
+</shadow>
+</value>
+<value name="ELSE">
+<shadow type="math_number" id="%=ze,RD~AgSH7QDt:S+n">
+<field name="NUM">1</field>
+</shadow>
+</value>
+</block>
+</value>
+<next>
+<block type="controls_if" id="Y#p7]r/*PvxAr~-atPji">
+<value name="IF0">
+<block type="gamepad_getProperty_Boolean" id="N|3A0#Mq|y_-Yf(C3]64">
+<field name="IDENTIFIER">gamepad1</field>
+<field name="PROP">X</field>
+<data>{"IDENTIFIER":"gamepad1"}</data>
+</block>
+</value>
+<statement name="DO0">
+<block type="misc_callJava_noReturn" id="|qh4VZ}25fcBd_Yk_fH6">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.Auto driveTo(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,double,double,double,boolean) void" fullClassName="lodestar.Auto" simpleName="Auto" parameterCount="5" returnType="void" color="145" heading="call" comment="" tooltip="Drives straight to a place, turns to the heading on the way, and holds the robot there." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="x" argType1="double" argAuto1="" argLabel2="y" argType2="double" argAuto2="" argLabel3="heading" argType3="double" argAuto3="" argLabel4="wait until it is there" argType4="boolean" argAuto4=""/>
+<field name="CLASS_NAME">lodestar.Auto</field>
+<field name="METHOD_NAME">driveTo</field>
+<value name="ARG1">
+<shadow type="math_number" id="zk!bL5j=S^f,7fcD=y{a">
+<field name="NUM">44</field>
+</shadow>
+</value>
+<value name="ARG2">
+<shadow type="math_number" id="hd[S024e#|w;5CI/h#x~">
+<field name="NUM">-12.75</field>
+</shadow>
+</value>
+<value name="ARG3">
+<shadow type="math_number" id="GeDg5tjFJUOJ93OVx#h*">
+<field name="NUM">180</field>
+</shadow>
+</value>
+<value name="ARG4">
+<shadow type="logic_boolean" id="jZD6QWpU[9Sinfa=HYH_">
+<field name="BOOL">FALSE</field>
+</shadow>
+</value>
+</block>
+</statement>
+<next>
+<block type="controls_if" id="SSvlRuS0jW/Kf1N#Yc%S">
+<value name="IF0">
+<block type="gamepad_getProperty_Boolean" id="X|cESOH1t)FqVC}}sXpH">
+<field name="IDENTIFIER">gamepad1</field>
+<field name="PROP">Back</field>
+<data>{"IDENTIFIER":"gamepad1"}</data>
+</block>
+</value>
+<statement name="DO0">
+<block type="misc_callJava_noReturn" id="1~Y_Q75OBYSs!wX0Et~x">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.DriverControl resetForward(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode) void" fullClassName="lodestar.DriverControl" simpleName="DriverControl" parameterCount="1" returnType="void" color="290" heading="call" comment="" tooltip="Tells the robot that its front points straight away from the driver right now. For a button, in case up on the stick is not up any more." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this"/>
+<field name="CLASS_NAME">lodestar.DriverControl</field>
+<field name="METHOD_NAME">resetForward</field>
+</block>
+</statement>
+<next>
+<block type="comment" id="[?pX`T?2SMJrCaWJF;Bj">
+<field name="COMMENT">TODO: your mechanisms</field>
+<next>
+<block type="telemetry_addTextData" id=")RTau*Pwd=.)jO9~%e#c">
+<value name="KEY">
+<shadow type="text" id="*@D9WAA,-%%#u{v~6.rW">
+<field name="TEXT">Lodestar</field>
+</shadow>
+</value>
+<value name="TEXT">
+<block type="misc_callJava_return" id="vnR{%*2GQ%,Y#O85O*nk">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.Place status(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode) java.lang.String" fullClassName="lodestar.Place" simpleName="Place" parameterCount="1" returnType="java.lang.String" color="180" heading="call" comment="" tooltip="One line for the Driver Station: whether the robot is ready, and after START where it is." accessMethod="callJava_String" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this"/>
+<field name="CLASS_NAME">lodestar.Place</field>
+<field name="METHOD_NAME">status</field>
+</block>
+</value>
+<next>
+<block type="telemetry_update" id="NXc-OS1=d.WqN[.S?j#("/>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</statement>
+</block>
+</next>
+</block>
+</next>
+</block>
+</statement>
+</block>
+</xml>
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<Extra>
+<OpModeMeta flavor="TELEOP" group="BIOBUZZ" />
+<Enabled value="true" />
+</Extra>

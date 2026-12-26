@@ -1,7 +1,34 @@
 # What is new in Lodestar
 
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
-it instead. With OnBot Java, [upload the new file](docs/onbot-java.md#update-to-a-newer-version).
+it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
+the new file.
+
+## 0.25.0, December 26, 2026
+
+- **Lodestar works with FTC Blocks.** Teams that snap their programs together in the browser upload one file, and the editor has 62 new blocks:
+  what the robot is made of, driving, paths, driver control, launchers, lifts, arms, turrets and cameras. It is the same library, so the robot
+  tunes itself and drives as exactly as with Java. [One download and a guide with pictures](docs/blocks.md)
+- **Paths without numbers.** Blocks teams draw a path in the [path maker](docs/blocks.md#5-draw-your-paths) on the robot and press Save. The block
+  `driveDrawn` drives it, and there is nothing to build.
+- **Four programs to begin with:** what the robot has, a base autonomous for each side of the BIOBUZZ field, and driver control.
+- **Mistakes come up at INIT, not in the match.** If a block asks for a path, a launcher or a lift that is not there, the Driver Station names it
+  and says what there is instead.
+- **One download for FTC Blocks and OnBot Java:** [lodestar.zip](https://github.com/rejatkrishnan/lodestar/raw/main/download/lodestar.zip). The one that
+  was only for OnBot Java is gone. The files are the same.
+- **Aiming begins at once.** After `goTo`, a robot holds its place until the driver moves a stick. If it was told to aim meanwhile, with `aimAt`, it
+  did nothing until then. Now it turns.
+- **The robot stays where it is when you correct its heading.** While it held its place after `goTo`, the **BACK** button of the driver control
+  program, which says "my front points straight away from the driver", made it turn by as much as its heading had been off. The same goes for
+  your own `setHeading(...)` and `setPose(...)`.
+- **Two wrong warnings are gone.** After a program with `robot.waitForStart()`, FIRST's app sometimes said "The OpMode which was just initialized ended
+  prematurely as a result of not monitoring for the start condition". And when the robot's app was busy for half a second right after START,
+  Lodestar sometimes said "The Control Hub had no power for a moment". Nothing was wrong either time.
+- **A lift that isn't tuned yet says so** when a program of your own asks it to move. Before, it only stayed where it was.
+- **The [Runs page](docs/runs.md) leaves out programs that were stopped before START,** unless something was wrong with them.
+- **Tested in simulation:** all blocks and all four programs ran in FIRST's own Robot Controller app and its Blocks editor, in an emulator with the
+  Android version of a Control Hub, with a simulated robot.
+- Everything else drives as before. You don't have to tune again.
 
 ## 0.24.0, December 26, 2026
 

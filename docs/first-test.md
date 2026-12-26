@@ -20,6 +20,9 @@ Follow this at the robot. It takes about 30 minutes, and you need a charged batt
 - [ ] **No odometry wheels:** the encoder cables of all four drive motors are plugged in, each in the port with the same number
       as its motor.
 
+> **Do you use FTC Blocks?** Then the first two steps of [its guide](blocks.md) take the place of steps 2 and 3. Later on, where you read
+> `Robot.java`, change your program Robot Setup.
+
 ## 2. Tell the code about it
 
 Open `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Robot.java`.

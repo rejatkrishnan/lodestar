@@ -9,6 +9,7 @@ import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
+import io.github.rejatkrishnan.lodestar.ftc.BlocksRobot;
 import io.github.rejatkrishnan.lodestar.ftc.OwnOpMode;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
@@ -388,6 +389,7 @@ public abstract class LodestarRobot {
         }
         own = new OwnOpMode(this, opMode, start);
         if (notReady != null) show(notReady); // nobody knows what the team's own screen says
+        for (String problem : own.problems()) warn(problem);
     }
 
     private OwnOpMode own(String method) {
@@ -480,6 +482,8 @@ public abstract class LodestarRobot {
 
     /** Finds every device and gets ready. {@code LodestarAuto}, {@code LodestarTeleOp} and {@link #init} call this. */
     public final void connect(RobotHardware from) {
+        BlocksRobot fromBlocks = this instanceof BlocksRobot ? (BlocksRobot) this : null;
+        if (!practices) Words.robotIsIn(fromBlocks != null ? fromBlocks.program() : null);
         if (motorNames == null) {
             throw new IllegalStateException("Call motors(...) in the constructor of your Robot class.");
         }
@@ -527,6 +531,10 @@ public abstract class LodestarRobot {
         drive.trusted = notReady == null;
         if (notReady == null && calibration.outdated && !from.isSimulated()) {
             warn("Auto Tune measures more exactly than it did when it tuned this robot. Run it again.");
+        }
+        if (fromBlocks != null && fromBlocks.isOutdated()) {
+            warn("You have changed \"" + fromBlocks.program() + "\" since it ran the last time. Press INIT for it once, so that your other"
+                    + " programs know about it.");
         }
         lastLoop = clock.seconds();
         loops = 0;
@@ -612,7 +620,7 @@ public abstract class LodestarRobot {
         if (!calibration.tuned) return "This robot has not been tuned. Run \"Lodestar 1: Auto Tune\" first.";
         String before = calibration.odometry;
         if (before != null && !before.equals(odometryKind)) {
-            return "The robot was tuned with " + before + " odometry, and Robot.java now says " + odometryKind
+            return "The robot was tuned with " + before + " odometry, and " + Words.robot() + " now says " + odometryKind
                     + ". Run \"Lodestar 1: Auto Tune\" again.";
         }
         // Older files do not say what the odometry was, but two of three wheels are never in one place.
@@ -638,9 +646,10 @@ public abstract class LodestarRobot {
         double left = wheelsAt[0] - calibration.pods.forwardLeft;
         if (wheelsAt.length > 2) left = (left + wheelsAt[2] - calibration.pods.forwardRightLeft) / 2;
         if (Math.abs(forward) > 4 || Math.abs(left) > 2.5) {
-            warn(String.format(Locale.US, "%s in Robot.java is not used, because Auto Tune found %s %.1f inches to the side and %.1f"
-                    + " inches to the front or back of there. Right of and behind the middle are negative numbers.", wheelsLine,
-                    odometryKind.equals("OTOS") ? "it" : "the wheels", Math.abs(left), Math.abs(forward)));
+            warn(String.format(Locale.US, "%s in %s is not used, because Auto Tune found %s %.1f inches to the side and %.1f"
+                    + " inches to the front or back of there. Right of and behind the middle are negative numbers.",
+                    Words.code(wheelsLine, "lodestar.MyRobot.odometryAt"), Words.robot(), odometryKind.equals("OTOS") ? "it" : "the wheels",
+                    Math.abs(left), Math.abs(forward)));
             return calibration;
         }
         return calibration.turningAround(forward, left);
@@ -782,9 +791,9 @@ public abstract class LodestarRobot {
         }
         own.loop(true);
         if (aloneFor < FORGOTTEN || !started || saidThatItWaited) return;
-        String advice = own.waitsForUpdate();
-        if (advice == null) return;
-        warn("robot.update() has not been called for " + Math.round(FORGOTTEN) + " seconds, so no command can begin or end. " + advice);
+        String waits = own.waitsForUpdate(Math.round(FORGOTTEN) + " seconds");
+        if (waits == null) return;
+        warn(waits);
         saidThatItWaited = true;
     }
 
@@ -1045,7 +1054,7 @@ public abstract class LodestarRobot {
         if (scheduler != null) ends("the commands", scheduler::cancelAll);
         stopMechanisms();
         if (drive != null) ends("the drive", drive::close);
-        if (log != null && log.rows() > 100) {
+        if (log != null && log.rows() > 100 && !hasDoneNothing()) {
             // The encoders may well have the motors' other cables, too. That has been said.
             boolean silent = !started || drive.cables.hasOtherCables() || standIn.encoderProblem() == null;
             if (!silent) log.note("warning", standIn.encoderProblem());
@@ -1053,6 +1062,13 @@ public abstract class LodestarRobot {
         }
         log = null;
         if (dashboardOn) Dashboard.detach(this);
+    }
+
+    /** Somebody has stopped the program before START, and all was well. */
+    private boolean hasDoneNothing() {
+        List<String> wrong = problems();
+        wrong.remove(notReady);
+        return waiting && crash == null && wrong.isEmpty();
     }
 
     private void stopMechanisms() {

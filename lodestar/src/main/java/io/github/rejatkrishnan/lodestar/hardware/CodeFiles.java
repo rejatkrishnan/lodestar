@@ -13,6 +13,14 @@ public interface CodeFiles {
         return Collections.emptyList();
     }
 
+    /**
+     * The one of these files that holds nothing but paths, for a robot that is programmed with FTC Blocks. There, a block drives a path by its
+     * name. Null if there is no such file.
+     */
+    default String drawnPaths() {
+        return null;
+    }
+
     /** What is in one of these files, or null. */
     default String read(String file) {
         return null;

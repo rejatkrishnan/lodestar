@@ -583,6 +583,7 @@ is lost if somebody turns the robot off right then. The page saves nothing if th
 | `sim/MecanumSim.java` | The simulated robot |
 | `dashboard/PathCode.java`, `PathMaker.java` | How the path maker reads your code, and its times and warnings |
 | `hardware/CodeFolder.java`, `ftc/OnBotJava.java` | How it saves your code, and how the robot builds it |
+| `lodestar/*.java`, `ftc/BlocksProgram.java`, `BlocksRobot.java`, `BlocksPaths.java` | The blocks for FTC Blocks and what they do, the robot that they describe, and the paths that a team has drawn |
 | `RunLog.java` | What is written down on every loop |
 | `WarmUp.java` | The practice before START |
 | `dashboard/RunReport.java`, `RunCheck.java`, `WheelCheck.java` | What the robot did in a run, and what went wrong |

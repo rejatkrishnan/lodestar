@@ -305,6 +305,20 @@ public class OwnOpModeTest {
         assertTrue(before > 5 && hardware.truePose().distanceTo(START) < before + 12); // it only rolls out
     }
 
+    /** Somebody gets the robot ready only after waitForStart(). It drives nevertheless, but later than it could. */
+    @Test
+    public void saysThatItStartsTooLate() throws ReflectiveOperationException {
+        Linear auto = new Linear();
+        isOnField(auto, 3);
+        java.lang.reflect.Field started = LinearOpMode.class.getSuperclass().getSuperclass().getDeclaredField("isStarted");
+        started.setAccessible(true);
+        started.set(auto, true);
+        runLinear(auto, 0, 20);
+        assertTrue(auto.done);
+        assertEquals(0, hardware.truePose().distanceTo(BACK.end()), 0.5);
+        assertTrue(auto.robot.problems().toString(), auto.robot.problems().toString().contains("Call robot.init(...) before waitForStart()."));
+    }
+
     // ---- Driver control --------------------------------------------------------------------------------------
 
     private static final class Driving extends OpMode {

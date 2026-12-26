@@ -1,0 +1,191 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+<block type="procedures_defnoreturn" id="8/K/orBaTa-j+:Mob5NF" deletable="false" x="25" y="302">
+<field name="NAME">runOpMode</field>
+<comment pinned="true" h="242" w="560">Starts on the side where your HIVE has its lowered opening. It comes up once your partner has tipped the HIVE, so ask when that will be. As it stands, this program only drives.
+
+The paths are drawings. Press INIT once, then open http://192.168.43.1:8888/paths on a laptop to change them.
+
+For the blue alliance: copy this program, open the copy and set "blue alliance" to true. Nothing else changes. That start is on the audience side.</comment>
+<data>{"commentPositionLeft":0,"commentPositionTop":-262}</data>
+<statement name="STACK">
+<block type="misc_callJava_noReturn" id="!.||DM$,/5kVI-D!;Bg|">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.Auto startAtPath(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,java.lang.String,boolean) void" fullClassName="lodestar.Auto" simpleName="Auto" parameterCount="3" returnType="void" color="145" heading="call" comment="" tooltip="Put this first, instead of startAt. The robot starts where a path begins that you have drawn in the path maker of Lodestar." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="name of the path" argType1="java.lang.String" argAuto1="" argLabel2="blue alliance" argType2="boolean" argAuto2=""/>
+<field name="CLASS_NAME">lodestar.Auto</field>
+<field name="METHOD_NAME">startAtPath</field>
+<value name="ARG1">
+<shadow type="text" id="wg)_VO@m!4!Az|OJG0$p">
+<field name="TEXT">farToLaunch</field>
+</shadow>
+</value>
+<value name="ARG2">
+<shadow type="logic_boolean" id="Fi*5}NVR4:g/#a[Se8g1">
+<field name="BOOL">FALSE</field>
+</shadow>
+</value>
+<next>
+<block type="misc_callJava_noReturn" id="Cm*4Nm5I!I5hsUNQn}2u">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.Auto waitForStart(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode) void" fullClassName="lodestar.Auto" simpleName="Auto" parameterCount="1" returnType="void" color="145" heading="call" comment="" tooltip="Waits until START is pressed. Meanwhile the Driver Station says whether the robot is ready." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this"/>
+<field name="CLASS_NAME">lodestar.Auto</field>
+<field name="METHOD_NAME">waitForStart</field>
+<next>
+<block type="comment" id="B:orY`Tj]m(G/Di[y{.e">
+<field name="COMMENT">1. Go to the launching spot and wait until your partner has tipped the HIVE</field>
+<next>
+<block type="misc_callJava_noReturn" id=".S:QkeWPBU^2S%^;Sa0F">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.MyPath driveDrawn(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,java.lang.String,boolean) void" fullClassName="lodestar.MyPath" simpleName="MyPath" parameterCount="3" returnType="void" color="35" heading="call" comment="" tooltip="Drives a path that you have drawn in the path maker of Lodestar. Open http://192.168.43.1:8888/paths on a laptop for that." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="name of the path" argType1="java.lang.String" argAuto1="" argLabel2="wait until it is there" argType2="boolean" argAuto2=""/>
+<field name="CLASS_NAME">lodestar.MyPath</field>
+<field name="METHOD_NAME">driveDrawn</field>
+<value name="ARG1">
+<shadow type="text" id="]NQRn{3$qc5elmX4;eO,">
+<field name="TEXT">farToLaunch</field>
+</shadow>
+</value>
+<value name="ARG2">
+<shadow type="logic_boolean" id="crJGV|gOF5,$j~d!6SJ`">
+<field name="BOOL">TRUE</field>
+</shadow>
+</value>
+<next>
+<block type="misc_callJava_noReturn" id="?,j[l/*?1lJ.yD3tRw-Z">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.Auto waitSeconds(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,double) void" fullClassName="lodestar.Auto" simpleName="Auto" parameterCount="2" returnType="void" color="145" heading="call" comment="" tooltip="Waits, while the robot holds its place and its launcher and its lift go on." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="seconds" argType1="double" argAuto1=""/>
+<field name="CLASS_NAME">lodestar.Auto</field>
+<field name="METHOD_NAME">waitSeconds</field>
+<value name="ARG1">
+<shadow type="math_number" id="I[z4_*8!f/O|_hWC0Jbn">
+<field name="NUM">7</field>
+</shadow>
+</value>
+<next>
+<block type="comment" id="8Uw!(jNU+MWwsh!@FrOD">
+<field name="COMMENT">TODO: launch. Take away the block below and add your own, such as lodestar.Mechanisms.spin</field>
+<next>
+<block type="misc_callJava_noReturn" id="60YMIOYa:d2y;V5#-ZiB">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.Auto waitSeconds(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,double) void" fullClassName="lodestar.Auto" simpleName="Auto" parameterCount="2" returnType="void" color="145" heading="call" comment="" tooltip="Waits, while the robot holds its place and its launcher and its lift go on." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="seconds" argType1="double" argAuto1=""/>
+<field name="CLASS_NAME">lodestar.Auto</field>
+<field name="METHOD_NAME">waitSeconds</field>
+<value name="ARG1">
+<shadow type="math_number" id="(QA[YC4QWQA8_j.pkt(v">
+<field name="NUM">1</field>
+</shadow>
+</value>
+<next>
+<block type="comment" id="tAd;:3V!-~?Pb+]T;3d:">
+<field name="COMMENT">2. Collect more from the LOADING ZONE</field>
+<next>
+<block type="misc_callJava_noReturn" id="]#m;sAfywwV}%zt:R%p.">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.MyPath driveDrawn(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,java.lang.String,boolean) void" fullClassName="lodestar.MyPath" simpleName="MyPath" parameterCount="3" returnType="void" color="35" heading="call" comment="" tooltip="Drives a path that you have drawn in the path maker of Lodestar. Open http://192.168.43.1:8888/paths on a laptop for that." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="name of the path" argType1="java.lang.String" argAuto1="" argLabel2="wait until it is there" argType2="boolean" argAuto2=""/>
+<field name="CLASS_NAME">lodestar.MyPath</field>
+<field name="METHOD_NAME">driveDrawn</field>
+<value name="ARG1">
+<shadow type="text" id="[K~j)XvS7`i6EjIanU1a">
+<field name="TEXT">farToLoading</field>
+</shadow>
+</value>
+<value name="ARG2">
+<shadow type="logic_boolean" id="}lIfgYA^8FFlT^02yDke">
+<field name="BOOL">TRUE</field>
+</shadow>
+</value>
+<next>
+<block type="comment" id="%}rZ|eZ0R^JC2?OJdes{">
+<field name="COMMENT">TODO: collect. Take away the block below and add your own</field>
+<next>
+<block type="misc_callJava_noReturn" id="N/)Jz^CoN],05vmptzb;">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.Auto waitSeconds(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,double) void" fullClassName="lodestar.Auto" simpleName="Auto" parameterCount="2" returnType="void" color="145" heading="call" comment="" tooltip="Waits, while the robot holds its place and its launcher and its lift go on." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="seconds" argType1="double" argAuto1=""/>
+<field name="CLASS_NAME">lodestar.Auto</field>
+<field name="METHOD_NAME">waitSeconds</field>
+<value name="ARG1">
+<shadow type="math_number" id="f7+Zi[sacJV2jp3Wj#5B">
+<field name="NUM">1</field>
+</shadow>
+</value>
+<next>
+<block type="comment" id="`VFZl3ku)pmIy$O(=2IP">
+<field name="COMMENT">3. Launch again</field>
+<next>
+<block type="misc_callJava_noReturn" id="`3=~=.gFl)sm00i*cz0+">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.MyPath driveDrawn(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,java.lang.String,boolean) void" fullClassName="lodestar.MyPath" simpleName="MyPath" parameterCount="3" returnType="void" color="35" heading="call" comment="" tooltip="Drives a path that you have drawn in the path maker of Lodestar. Open http://192.168.43.1:8888/paths on a laptop for that." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="name of the path" argType1="java.lang.String" argAuto1="" argLabel2="wait until it is there" argType2="boolean" argAuto2=""/>
+<field name="CLASS_NAME">lodestar.MyPath</field>
+<field name="METHOD_NAME">driveDrawn</field>
+<value name="ARG1">
+<shadow type="text" id="sgZ42rXrFj0t%Rq$gAVS">
+<field name="TEXT">farToLaunchAgain</field>
+</shadow>
+</value>
+<value name="ARG2">
+<shadow type="logic_boolean" id="+%jnu1qvgPSP@-0rGch)">
+<field name="BOOL">TRUE</field>
+</shadow>
+</value>
+<next>
+<block type="comment" id="/(yP5[g8qv_aKza!$Gx9">
+<field name="COMMENT">TODO: launch. Take away the block below and add your own, such as lodestar.Mechanisms.spin</field>
+<next>
+<block type="misc_callJava_noReturn" id="Wo:m3e.ad~bC355gP_tF">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.Auto waitSeconds(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,double) void" fullClassName="lodestar.Auto" simpleName="Auto" parameterCount="2" returnType="void" color="145" heading="call" comment="" tooltip="Waits, while the robot holds its place and its launcher and its lift go on." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="seconds" argType1="double" argAuto1=""/>
+<field name="CLASS_NAME">lodestar.Auto</field>
+<field name="METHOD_NAME">waitSeconds</field>
+<value name="ARG1">
+<shadow type="math_number" id="M!g#ruOEbn8z3}C#r|}z">
+<field name="NUM">1</field>
+</shadow>
+</value>
+<next>
+<block type="comment" id="wZZzMbJvII6m;!*]+?to">
+<field name="COMMENT">4. Park</field>
+<next>
+<block type="misc_callJava_noReturn" id="8%x+*I$@;n{|$q4Tqpo-">
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.MyPath driveDrawn(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,java.lang.String,boolean) void" fullClassName="lodestar.MyPath" simpleName="MyPath" parameterCount="3" returnType="void" color="35" heading="call" comment="" tooltip="Drives a path that you have drawn in the path maker of Lodestar. Open http://192.168.43.1:8888/paths on a laptop for that." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="name of the path" argType1="java.lang.String" argAuto1="" argLabel2="wait until it is there" argType2="boolean" argAuto2=""/>
+<field name="CLASS_NAME">lodestar.MyPath</field>
+<field name="METHOD_NAME">driveDrawn</field>
+<value name="ARG1">
+<shadow type="text" id="Qq$-?fJk,UGwnLRvE;/V">
+<field name="TEXT">farToPark</field>
+</shadow>
+</value>
+<value name="ARG2">
+<shadow type="logic_boolean" id=";BE_@zT1X$4N]Sge_TqM">
+<field name="BOOL">TRUE</field>
+</shadow>
+</value>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</next>
+</block>
+</statement>
+</block>
+</xml>
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<Extra>
+<OpModeMeta flavor="AUTONOMOUS" group="BIOBUZZ" autoTransition="Drive RED" />
+<Enabled value="true" />
+</Extra>

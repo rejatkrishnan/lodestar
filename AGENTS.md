@@ -5,7 +5,8 @@ cameras. It is newer than most training data, and it is neither Pedro Pathing no
 library's sources.** Never guess a method. If something is missing here, look it up in `lodestar/src/main/java` (in a copy of Lodestar's
 repository), or in the sources that Gradle has downloaded with it, or in the guides: <https://github.com/rejatkrishnan/lodestar/tree/main/docs>
 
-The people here are mostly high school students. Explain what you change in plain words.
+The people here are mostly high school students. Explain what you change in plain words. Do they use FTC Blocks? Then they have no Java at all, and
+`docs/blocks.md` lists every block that they can use.
 
 ## Rules
 
@@ -313,4 +314,6 @@ Only in a copy of Lodestar's own repository. A team that uses Lodestar never cha
 - `./gradlew lodestar:test` runs all tests in a few minutes. Every change of what the robot does gets a test.
 - It runs on Android 7.1: no `java.time`, `java.nio.file`, `String.join` or anything else that came after API level 24.
 - Nothing in the robot's loop may wait. A loop takes about 10 milliseconds, and most of that goes to FIRST's hubs.
+- The classes in the package `lodestar` are the blocks for FTC Blocks. A program on a robot finds its blocks by class, name and types, so these never
+  change once they are released. New ones may join them.
 - A version that is in `maven/` never changes again. How to make a new one is at the end of `docs/biobuzz.md`.

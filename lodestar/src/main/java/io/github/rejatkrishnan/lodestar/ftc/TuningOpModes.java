@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.WarmUp;
+import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
@@ -43,6 +44,8 @@ import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
  * }</pre>
  */
 public final class TuningOpModes {
+    static final String AUTO_TUNE = "Lodestar 1: Auto Tune", TUNE_MECHANISMS = "Lodestar 5: Tune Mechanisms";
+
     private static Supplier<? extends LodestarRobot> maker;
 
     private TuningOpModes() {}
@@ -50,11 +53,15 @@ public final class TuningOpModes {
     /** Adds the tuning programs to the Driver Station's list. */
     public static void register(OpModeManager manager, Supplier<? extends LodestarRobot> robot) {
         maker = robot;
-        manager.register(meta("Lodestar 1: Auto Tune"), AutoTune.class);
+        addAll(manager);
+    }
+
+    static void addAll(OpModeManager manager) {
+        manager.register(meta(AUTO_TUNE), AutoTune.class);
         manager.register(meta("Lodestar 2: Test Drive"), TestDrive.class);
         manager.register(meta("Lodestar 3: Test Path"), TestPath.class);
         manager.register(meta("Lodestar 4: Calibrate Camera"), CalibrateCamera.class);
-        manager.register(meta("Lodestar 5: Tune Mechanisms"), TuneMechanisms.class);
+        manager.register(meta(TUNE_MECHANISMS), TuneMechanisms.class);
     }
 
     private static OpModeMeta meta(String name) {
@@ -65,9 +72,14 @@ public final class TuningOpModes {
     /** Finds the robot's hardware. Tests put a simulated robot here. */
     static Function<HardwareMap, RobotHardware> hardware = FtcHardware::new;
 
-    private static LodestarRobot newRobot() {
-        if (maker == null) throw new IllegalStateException("TuningOpModes.register(...) was never called.");
-        return maker.get();
+    /** True if the team has a Robot.java. What it says counts, and not what somebody has described with blocks. */
+    static boolean isInJava() {
+        return maker != null;
+    }
+
+    /** The team's robot, no matter how it is described. Each program needs a new one. */
+    static LodestarRobot newRobot() {
+        return isInJava() ? maker.get() : BlocksRobot.saved();
     }
 
     /** Waits for START, and warms up meanwhile. */
@@ -282,7 +294,8 @@ public final class TuningOpModes {
                 robot.needsOdometry();
                 robot.drive.useCameras(false);
                 String missing = robot.drive.cameras().isEmpty()
-                        ? "Robot.java has no camera. Add webcam(...) or limelight(...) first." : robot.notReady();
+                        ? "There is no camera in " + Words.robot() + ". Add " + Words.code("webcam(...) or limelight(...)",
+                                "lodestar.MyRobot.webcam or lodestar.MyRobot.limelight") + " first." : robot.notReady();
                 if (missing != null) {
                     telemetry.addLine(missing);
                     telemetry.update();
@@ -387,7 +400,8 @@ public final class TuningOpModes {
                 while (opModeIsActive()) {
                     List<Mechanism> all = robot.mechanisms();
                     if (all.isEmpty()) {
-                        screen.loop("Robot.java has no mechanisms yet. Add one, such as", "add(PositionMotor.lift(\"lift\"))");
+                        screen.loop("There are no mechanisms in " + Words.robot() + " yet. Add one, such as",
+                                Words.code("add(PositionMotor.lift(\"lift\"))", "lodestar.MyRobot.lift"));
                         continue;
                     }
                     List<String> lines = new ArrayList<>();
