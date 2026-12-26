@@ -537,9 +537,9 @@ public class RunCheckTest {
                     }.log(day)), GAME));
                     String all = String.join("\n", said), first = said.get(0);
                     double at = Double.parseDouble(first.split(" ")[1]);
-                    // The robot itself says its name, but only once it was dead for 2 seconds.
-                    String motor = " The " + names[k] + " drive motor " + (until < 99 ? "" : "('" + called[k] + "') ");
-                    assertTrue(all, first.contains(motor + "did nothing for "));
+                    // The robot itself says its name once it was dead for 2 seconds. It may take a moment to notice that it works again.
+                    String motor = " The " + names[k] + " drive motor ", itsName = "('" + called[k] + "') ", did = "did nothing for ";
+                    assertTrue(all, first.contains(motor + itsName + did) || until < 99 && first.contains(motor + did));
                     assertTrue(all, first.startsWith("BAD ") && at > 0.7 && at < 1.6);
                     assertEquals(all, until < 99, first.contains(" It worked again after that, so a plug is loose."));
                     for (String other : said.subList(1, said.size())) assertTrue(all, other.contains(" It had only three motors then"));

@@ -35,8 +35,7 @@ new Flywheel("launcher").ticksPerTurn(8192)       // a REV Through Bore Encoder 
 new Flywheel("launcher").ticksPerTurn(28 * 1.5)   // the motor's own encoder, and the motor turns 1.5 times while the wheel turns once
 ```
 
-With a gearbox or a belt, [tune it](tuning.md#flywheel) before you use it, because Lodestar can't know its top speed. Or write that down,
-too: `.maxRpm(4000)`.
+How fast the wheel can turn at most, it finds out by itself while it speeds up for the first time.
 
 It notices a launch within a tenth of a second after the ball has left. So when you launch one ball at a time, wait 0.1
 seconds after each before you ask `ready()` again.
@@ -53,6 +52,8 @@ robot.turret.follow(() -> angleToTheHive())          // keep following something
 robot.lift.manual(() -> -gamepad2.left_stick_y)      // by hand, as fast as you push. It holds where you let go
 robot.lift.homeAgainstStop(-0.3, 0)                  // go down gently to the stop and call that 0
 ```
+
+Too fast for you? `PositionMotor.lift("lift").speed(0.5)` makes it half as fast.
 
 What if something is in its way? `to()` ends when it could not move on for 1.5 seconds, so that your autonomous goes on. Then
 `robot.lift.isBlocked()` is true, and the motor only leans gently on what blocks it. When the way is free, it moves on by itself. The
@@ -83,6 +84,7 @@ cable, mostly within a second. The Driver Station and the [page of the run](runs
 | The encoder of a lift, an arm or a turret does not count | It goes on by what it knows about its motor. If it has been tuned, it still stops close to its goals, usually within half an inch or 3 degrees. That gets worse with every move. When it could be a tenth of its range off, only the stick moves it from then on, and your autonomous goes on without it. |
 | An encoder counts the wrong way | Lodestar turns it around, and everything works as usual. The Driver Station says what to change in `Robot.java`. |
 | The motor itself gets no power | It cannot move, but the commands end after about 2 seconds, and your autonomous goes on. |
+| One of two motors that turn the same mechanism gets no power | The other one goes on alone, only weaker. The Driver Station names the one that does nothing. |
 
 ## When a hub fails
 

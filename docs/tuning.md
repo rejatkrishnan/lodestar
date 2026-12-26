@@ -159,8 +159,9 @@ new Flywheel("launcher").shot(28, 2600).shot(60, 3300)   // 28 inches away: 2600
 
 It fills in the distances between. `launcher.trackDistance(...)` then sets the speed as the robot drives.
 
-**No time to tune it?** A wheel right on a goBILDA or REV motor without a gearbox works anyway. It finds out how heavy it is the
-first time it speeds up. Tuning adds its friction and its true top speed.
+**No time to tune it?** It works anyway. While it speeds up for the first time, it finds out how heavy it is and how fast it can turn.
+If there is a gearbox or a belt, or another encoder than the motor's own, only write down
+[how many ticks one turn of the wheel makes](mechanisms.md#what-each-one-can-do).
 
 ### Lift
 
@@ -191,13 +192,20 @@ of 240 different simulated robots this way, from light to heavy and from smooth 
 strength that it found for each motor was within 6% of the real one.
 
 **No time to tune it?** Write how many encoder ticks make one degree or one inch, and how far it may go. It then works calmly, only a
-little slower and less exact than a tuned one. How heavy it is, it finds out while it moves, and driver control still knows that after
-your autonomous. If the encoder counts down while the motor pushes up, write the ticks with a minus. For an arm behind a 312 RPM goBILDA
+little slower and less exact than a tuned one. Its very first move begins with a short, steady push. From that it finds out how fast it
+can go, with any motor, gearbox and encoder. How heavy it is, it finds out while it moves, and driver control still knows both after your
+autonomous. If the encoder counts down while the motor pushes up, write the ticks with a minus. For an arm behind a 312 RPM goBILDA
 motor (537.7 ticks a turn) and a 4 to 1 gear:
 
 ```java
 PositionMotor.arm("arm").ticksPerUnit(537.7 * 4 / 360).limits(-20, 100).startsAt(-20)   // add .reversed() if it goes the wrong way
 ```
+
+With a REV Through Bore Encoder on the arm's own axle, it is `ticksPerUnit(8192 / 360.0)`. Plug the motor and this encoder into port 0 or
+3, because the other two ports can lose ticks when an encoder counts that fast.
+
+Is it heavy? Then also write the power that just holds it: `.gravity(0.15)` for a lift, and `.armGravity(0.2)` for an arm that is level.
+That makes its first moves more exact.
 
 ### Claw and other servos
 
@@ -210,12 +218,14 @@ It spins in, then out. Say if the direction is right and choose the power.
 ### After tuning
 
 Fine-tune on the [dashboard](dashboard.md) while the robot runs: top speed, acceleration, stiffness and gravity each have
-a slider. Press **Save on robot** to keep them.
+a slider. A mechanism that nobody has tuned has **Speed** instead of the first two. 0.5 is half as fast as it could be. Press
+**Save on robot** to keep them.
 
 You can still set limits in the code, and they win over what was measured:
 
 ```java
 PositionMotor.lift("lift").limits(0, 20).speed(25, 100)   // never above 20 in, never over 25 in/s
+PositionMotor.arm("arm").speed(0.5)                       // half as fast as it could be
 ```
 
 **B** in the list forgets a mechanism's tuning.

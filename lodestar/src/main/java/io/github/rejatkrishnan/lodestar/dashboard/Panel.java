@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.dashboard;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
@@ -35,7 +36,11 @@ public final class Panel {
         }
 
         boolean changed() {
-            return Math.abs(get.getAsDouble() - inCode) > 1e-9 * Math.max(1, Math.abs(inCode));
+            return !moves && Math.abs(get.getAsDouble() - inCode) > 1e-9 * Math.max(1, Math.abs(inCode));
+        }
+
+        void set(double number) {
+            set.accept(Math.max(low, Math.min(high, number)));
         }
     }
 
@@ -70,6 +75,51 @@ public final class Panel {
 
     static Panel empty() {
         return new Panel("", new ArrayList<>(), new ArrayList<>());
+    }
+
+    private Value find(String key) {
+        for (Value v : values) if (v.key().equals(key)) return v;
+        return null;
+    }
+
+    /** Somebody has moved a slider or typed a number. */
+    void set(String key, String text) {
+        Value v = find(key);
+        double number = parse(text);
+        if (v != null && !Double.isNaN(number) && !Double.isInfinite(number)) v.set(number);
+    }
+
+    /** Goes back to the number in the code, or to all of them if the key is empty. */
+    void reset(String key) {
+        for (Value v : values) if (v.changed() && (key.isEmpty() || v.key().equals(key))) v.set.accept(v.inCode);
+    }
+
+    /** The numbers that are no longer those in the code. */
+    Properties changed() {
+        Properties changed = new Properties();
+        for (Value v : values) if (v.changed()) changed.setProperty(v.key(), Double.toString(v.get.getAsDouble()));
+        return changed;
+    }
+
+    /** Takes over the numbers that somebody has saved, or nothing if there are none. */
+    void apply(Properties saved) {
+        if (saved == null) return;
+        for (String key : saved.stringPropertyNames()) {
+            Value v = find(key);
+            if (v == null) continue; // it was renamed or removed from the code
+            double number = parse(saved.getProperty(key)), slack = 1e-6 * (v.high - v.low);
+            // Outside of its limits, it was meant for something else. A mechanism gets other numbers when it is tuned, for example.
+            if (number >= v.low - slack && number <= v.high + slack) v.set(number);
+        }
+    }
+
+    /** NaN if this is no number, such as in a damaged file. */
+    private static double parse(String text) {
+        try {
+            return Double.parseDouble(text);
+        } catch (NumberFormatException e) {
+            return Double.NaN;
+        }
     }
 
     /** A number to tune, such as a power or a speed limit. */

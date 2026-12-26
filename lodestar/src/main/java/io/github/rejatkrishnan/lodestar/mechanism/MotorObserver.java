@@ -10,14 +10,27 @@ final class MotorObserver {
     private static final int HISTORY = 32;
     private static final double QUICKNESS = 45; // per second, how fast the encoder corrects the model
     private static final double TOO_FAST = 30; // volts for a speed that no mechanism has, not even next to one that runs the other way
+    private static final double FASTEST = 12; // volts for the highest speed that a battery can bring
     private static final double LEARNS = 15; // per second, how fast it learns what the model does not know
+
+    /** The share by which the top speed may be wrong that the type of its motor says, and at least the one that its first push has shown. */
+    private static final double TYPE = 0.1, SHOWN = 0.15;
+
+    /** The same for the weight and the speed after readings that no motor could explain. */
+    private static final double WEIGHT_ANEW = 0.7, SPEED_ANEW = 0.3;
 
     private final double[] sentAt = new double[HISTORY], sentVolts = new double[HISTORY], sentHold = new double[HISTORY];
     private int sent;
     private final MotorModel model;
     private double at;
     private WeightFinder weight; // null when the weight in the model has been measured
+    private SpeedFinder fastest; // null once its first push has shown how fast the motor can move it
+    private SpeedContest contest; // looks for a better answer from that push on, until it is settled
+    private double typeSays; // what the type of the motor says about that, in volts for one unit per second
+    private boolean gravityKnown, surelyAnother; // see findSpeed()
     private double faster; // what the model said last about how the speed changes
+    private int jumps; // readings in a row that no motor could explain
+    private double jumpedFrom, jumpedAt; // where and when that began
     private double pushed; // the volts that went into that since the last reading
 
     /** Where it will be, and how fast, at the moment given to {@link #lookAhead}. */
@@ -32,7 +45,7 @@ final class MotorObserver {
     /** It cannot be anywhere else. */
     double lowest = -Double.MAX_VALUE, highest = Double.MAX_VALUE;
 
-    private double unseenAt, counted; // up to when it has followed that, and what the encoder said at its last tick
+    private double unseenAt, unseenFrom, counted; // up to when it has followed that and from where, and what the encoder said at its last tick
 
     MotorObserver(MotorModel motor) {
         model = motor;
@@ -40,13 +53,72 @@ final class MotorObserver {
 
     /** The weight in the model is only a guess, so it looks for the right one, and puts that into the model. */
     void findWeight() {
-        weight = new WeightFinder(model.kA);
+        weight = new WeightFinder(model.kA, model.kV);
         weight.begin(at, model.position);
     }
 
     /** The weight in the model has been measured. */
     void knowsWeight() {
         weight = null;
+    }
+
+    /**
+     * Nobody has seen yet how fast the motor can move it. The type of the motor says that, but the encoder may be another one than the
+     * motor's own. So the first push shows it, and then it is in the model.
+     *
+     * @param weightKnown whether somebody has said how heavy it is
+     * @param anotherEncoder whether it surely has another encoder, see {@link SpeedFinder}
+     */
+    void findSpeed(boolean weightKnown, boolean anotherEncoder) {
+        typeSays = model.kV;
+        gravityKnown = weightKnown;
+        surelyAnother = anotherEncoder;
+        contest = null;
+        fastest = new SpeedFinder(typeSays, gravityKnown, surelyAnother);
+        fastest.begin(at, model.position, 0);
+    }
+
+    /** The speed in the model is right. */
+    void knowsSpeed() {
+        fastest = null;
+        contest = null;
+    }
+
+    /** True as long as nobody knows how fast the motor can move it, so that it needs a {@link #firstPush}. */
+    boolean feels() {
+        return fastest != null && fastest.feels();
+    }
+
+    /** True if nobody has seen it move, so that the speed in the model may be wrong by any factor. */
+    boolean isAnyonesGuess() {
+        return fastest != null && fastest.knowsNothing();
+    }
+
+    /** True while the speed in the model may still change. */
+    boolean learnsSpeed() {
+        return fastest != null || contest != null;
+    }
+
+    /**
+     * The volts for the first push, besides those that hold it against gravity. Or NaN while it should come to rest before that.
+     *
+     * @param way 1 for up, -1 for down
+     * @param room how far it may go until then
+     * @param pulls the volts that gravity usually takes at this place, if nobody has said that
+     */
+    double firstPush(double time, double way, double room, double pulls, double tick) {
+        if (!fastest.pushes()) {
+            if (!fastest.isCalm(time, tick)) return Double.NaN;
+            fastest.begins(way, room);
+            contest = new SpeedContest(at, model.position, typeSays, gravityKnown, pulls, surelyAnother);
+            contest.goesOn(at, model.position, fastest.drift(), tick); // an arm that nobody holds falls until the push gets to its motor
+        }
+        return fastest.firstPush(time);
+    }
+
+    /** What it could not get past may be no problem for the next push. */
+    void triesAgain() {
+        if (fastest != null) fastest.triesAgain();
     }
 
     /** The share by which the weight in the model may be wrong. */
@@ -66,6 +138,10 @@ final class MotorObserver {
 
     /** It is standing still here. */
     void reset(double time, double position) {
+        goesOn(time, position, 0, 0);
+    }
+
+    private void isHere(double time, double position) {
         at = time;
         model.position = soon = position;
         model.speed = soonSpeed = unknown = 0;
@@ -73,9 +149,15 @@ final class MotorObserver {
         hasCounted(position);
     }
 
-    /** Nobody could read its encoder for a while. Now it is here and moves this fast. */
-    void goesOn(double time, double position, double speed) {
-        reset(time, position);
+    /**
+     * Nobody could read its encoder for a while. Now it is here and moves this fast.
+     *
+     * @param tick how far it moves for one tick, or 0 if it stands still
+     */
+    void goesOn(double time, double position, double speed, double tick) {
+        isHere(time, position);
+        if (fastest != null) fastest.begin(time, position, speed);
+        if (contest != null) contest.goesOn(time, position, speed, tick);
         model.speed = soonSpeed = unseenSpeed = speed;
     }
 
@@ -87,7 +169,7 @@ final class MotorObserver {
 
     private void hasCounted(double measured) {
         counted = measured;
-        unseen = model.position;
+        unseen = unseenFrom = model.position;
         unseenSpeed = model.speed;
         unseenAt = at;
     }
@@ -115,7 +197,7 @@ final class MotorObserver {
 
     /** How far it should have moved since the last tick. */
     double missing() {
-        return Math.abs(unseen - counted);
+        return Math.abs(unseen - unseenFrom);
     }
 
     /** The volts that the motor has got at least all the time between these two moments, with their sign, or 0 if they have changed sides. */
@@ -162,6 +244,8 @@ final class MotorObserver {
         sentAt[sent % HISTORY] = time;
         sentVolts[sent % HISTORY] = volts;
         sentHold[sent++ % HISTORY] = hold;
+        if (fastest != null) fastest.sent(time, volts, hold);
+        if (contest != null) contest.sent(time, volts, hold);
     }
 
     /**
@@ -172,20 +256,24 @@ final class MotorObserver {
      */
     void read(double time, double measured, double tick, boolean learns) {
         double dt = time - at;
-        if (dt < 0) return;
+        if (contest != null) contest.read(time, measured, tick);
+        if (dt < 0 || fastest != null && !knowsEnough(time, measured, tick)) return;
         double before = model.speed;
         move(time, weight);
         pushed = dt > 0 ? model.kA * (model.speed - before) / dt : 0;
         double missed = measured - model.position;
         if (Math.abs(missed) > TOO_FAST / model.kV * Math.max(dt, 0.005)) { // no motor does that, so the encoder has jumped
-            reset(time, measured);
+            jumps(time, measured, tick);
             return;
         }
+        jumps = 0;
+        if (contest != null && (fastest == null || !fastest.feels())) goByTheBest();
         if (weight != null) {
             weight.isAt(measured, time);
             // What has been taken for something unknown so far was in part a wrong weight.
-            unknown += (weight.weight() - model.kA) * faster;
+            unknown += (weight.weight() - model.kA) * faster + (weight.slow() - model.kV) * model.speed;
             model.kA = weight.weight();
+            model.kV = weight.slow();
         }
         double share = 1 - Math.exp(-2 * QUICKNESS * dt);
         model.position += share * missed;
@@ -194,6 +282,60 @@ final class MotorObserver {
         if (learns) unknown = Math.max(-most, Math.min(most, unknown + LEARNS * model.kA * faster));
         if (Math.abs(measured - counted) > 1.5 * tick) hasCounted(measured); // a loose cable can bring a single tick now and then
         else goOnUnseen(time);
+    }
+
+    /** The encoder is not where the model said. When it goes on like that, it is the model that is wrong, as long as nobody has measured it. */
+    private void jumps(double time, double measured, double tick) {
+        if (jumps++ == 0) {
+            jumpedFrom = measured;
+            jumpedAt = time;
+        }
+        double fast = jumps > 1 ? (measured - jumpedFrom) / (time - jumpedAt) : 0;
+        isHere(time, measured);
+        unseenSpeed = 0;
+        if (jumps < 4 || weight == null || Math.abs(fast) * model.kV < FASTEST) return;
+        double times = Math.abs(fast) * model.kV / FASTEST; // it is at least so many times faster than anyone thought
+        model.kV /= times;
+        model.kA /= times;
+        weight.isAbout(model.kA, WEIGHT_ANEW, model.kV, SPEED_ANEW);
+        model.speed = soonSpeed = unseenSpeed = fast;
+        jumps = 0;
+    }
+
+    /** Goes by the imaginary mechanism that is most like this one, as soon as that is clear. */
+    private void goByTheBest() {
+        if (contest.knowsBetter(model.kV)) {
+            unknown = Math.max(-most, Math.min(most, unknown + (contest.kV() - model.kV) * model.speed));
+            model.kV = contest.kV();
+            model.kA = contest.kA();
+            if (weight != null) weight.isAbout(model.kA, contest.doubtsWeight(), model.kV, contest.doubt());
+            fastest = null;
+        }
+        if (contest.isSettled()) contest = null;
+    }
+
+    /** @return false if only the finder can say anything so far */
+    private boolean knowsEnough(double time, double measured, double tick) {
+        boolean knew = !fastest.feels(), news = fastest.isAt(measured, time, tick);
+        if (fastest.feels()) knew = false; // what has blocked it lets go now, so it needs another push
+        if (!knew) {
+            isHere(time, measured);
+            model.speed = soonSpeed = unseenSpeed = fastest.moves() ? fastest.speed() : 0;
+            if (!fastest.moves()) {
+                unseen = measured + fastest.misses();
+                unseenSpeed = fastest.shouldMake() / model.kV;
+            }
+        }
+        if (news && !fastest.feels()) {
+            double before = model.kV, held = -Math.signum(model.speed) * (fastest.held() - model.kS);
+            model.kV = fastest.kV();
+            model.kA = fastest.kA();
+            double doubt = fastest.isAnother() ? Math.max(SHOWN, fastest.doubt()) : TYPE;
+            if (weight != null) weight.isAbout(model.kA, fastest.doubtsWeight(), model.kV, doubt);
+            unknown = Math.max(-most, Math.min(most, knew ? unknown + (model.kV - before) * model.speed : held));
+        }
+        if (fastest.knows()) fastest = null;
+        return knew;
     }
 
     void lookAhead(double time) {
@@ -217,12 +359,14 @@ final class MotorObserver {
         while (at < until) {
             double end = next < sent ? Math.min(until, sentAt[next % HISTORY] + model.delay) : until;
             int last = (next - 1) % HISTORY;
-            double seconds = end - at, before = model.speed;
+            double seconds = end - at, before = model.speed, place = model.position;
             if (next > 0) model.move(sentVolts[last], sentHold[last] - unknown, seconds);
             else model.move(0, 0, seconds);
             if (feels != null && seconds > 0) {
                 faster = (model.speed - before) / seconds;
-                feels.push(model.kA * faster - unknown, seconds);
+                double given = next > 0 ? sentVolts[last] : 0, spins = (model.position - place) / seconds;
+                spins *= given * spins < 0 ? 1 + model.loss : Math.abs(given) < model.kV * Math.abs(spins) ? 0 : 1 - model.loss;
+                feels.push(model.kA * faster - unknown + model.kV * spins, spins, seconds);
             }
             at = end;
             next++;

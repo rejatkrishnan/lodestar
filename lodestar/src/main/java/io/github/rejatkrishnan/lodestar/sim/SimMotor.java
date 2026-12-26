@@ -17,6 +17,12 @@ public final class SimMotor implements MotorIO, SimHub.Device {
     /** Encoder speed at full power, ticks per second. Most FTC motors are close to 2800. */
     public double freeSpeed = 2800;
 
+    /**
+     * The same for the encoder that sits on the motor itself, if another one is plugged into its port, such as one on the shaft of an arm. The
+     * robot's configuration only knows the motor.
+     */
+    public double ownFreeSpeed = Double.NaN;
+
     /** Seconds to get most of the way to a new speed. Heavy flywheels are slow and rollers are quick. */
     public double timeConstant = 0.06;
 
@@ -172,7 +178,7 @@ public final class SimMotor implements MotorIO, SimHub.Device {
 
     @Override
     public double topTicksPerSecond() {
-        return 0.85 * freeSpeed;
+        return 0.85 * (Double.isNaN(ownFreeSpeed) ? freeSpeed : ownFreeSpeed);
     }
 
     @Override

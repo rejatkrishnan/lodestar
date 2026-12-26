@@ -426,14 +426,31 @@ follows the model of the motor. It knows how far off the model can be by now, an
 way it finds the speed of the wheel, how heavy it is, and how many volts a warm motor costs. When a ball goes through the wheel, the
 readings no longer fit the model. From then on it only believes the newest ones, until it knows the speed again.
 
-**Not tuned yet.** Somebody has written down how many ticks make a degree, and nothing else. Then the kind of motor in the robot
-configuration tells how fast the arm can go. How heavy it is, the arm finds out while it moves, by comparing how hard it was pushed with
-how much faster that made it. Tuning makes it quicker and more exact.
+**Not tuned yet.** Somebody has written down how many ticks make a degree, and nothing else. How fast can this arm go? The kind of motor
+in the robot configuration tells that only if the encoder is the motor's own. One on the arm's axle may count 50 times as many ticks, and a
+hub can't see which of them is plugged in. So the very first move begins with a steady push that takes about a tenth of a second.
+Lodestar compares how the encoder counts during that push with 96 arms that only exist in numbers, each a little lighter or heavier,
+quicker or slower than the next one. Those that count the same way tell how fast the real one can go.
+
+Such a short push can't tell everything. A slow arm with a fine encoder looks almost like a quick one with the motor's own encoder. So 13
+imaginary arms, each with another top speed, go on moving next to the real one. All of them get the same volts and the same readings, and
+each has to say in advance what the next reading will be. The one that is off the least is right. That is mostly clear after one or two
+moves, and until then the arm goes by the best one. A launcher does the same with 30 imaginary wheels while it speeds up for the first time.
+
+How heavy an arm is, it finds out while it moves, by comparing how hard it was pushed with how much faster that made it. Tuning
+measures all of this, and friction, too. That makes the first moves quicker and more exact.
+
+In 240 random programs, lifts that nobody had tuned had a REV Through Bore Encoder on the axle of their spool. Version 0.19.1 went by the
+kind of motor. 100 of these lifts ran into one of their ends, and 58 never got to a goal. Now none of them does either.
 
 **A cable that comes off.** The encoder stands still, although the motor pushes. Has something blocked the lift, or has its encoder come
 off? The current of the motor tells. A blocked motor draws a lot, one that turns draws little, and one without power draws nothing.
 To ask for it takes as long as a third of a loop, so Lodestar only asks when ticks are missing. A mechanism without its encoder goes on by
 the model alone, and Lodestar keeps track of how far off that can be by now.
+
+When several motors turn the same axle, nobody would notice that one of them has lost its cable. The others move the lift without it, only
+slower. So while all of them push hard, Lodestar asks each of them for its current now and then. One that draws next to nothing gets no
+power.
 
 **A hub without power.** The motor of a lift then gets nothing, and nobody counts how far the lift drops. Once the hub is back, its encoder
 begins at zero, wherever the lift is. But how fast it was before and how fast it is now says a lot about the way in between, together with
@@ -497,9 +514,10 @@ a point replaces those few characters and nothing else. The times come from the 
 | `mechanism/PositionMotorTuner.java`, `FlywheelTuner.java`, `MotorFit.java` | Mechanism tuning |
 | `mechanism/MotorModel.java` | How a motor moves a mechanism |
 | `mechanism/PositionMotor.java`, `MotionPlan.java` | Lifts, arms and turrets, and the plan they follow |
-| `mechanism/MotorObserver.java`, `WheelObserver.java` | How fast a mechanism moves right now, and what else pushes it |
-| `mechanism/WeightFinder.java` | How heavy a mechanism is that nobody has tuned |
-| `mechanism/EncoderWatch.java` | Encoders and motors whose cables have come off |
+| `mechanism/MotorObserver.java`, `WheelObserver.java`, `MotorFilter.java` | How fast a mechanism moves right now, and what else pushes it |
+| `mechanism/SpeedFinder.java`, `SpeedContest.java` | How fast a mechanism can go that nobody has tuned |
+| `mechanism/WeightFinder.java` | How heavy it is |
+| `mechanism/EncoderWatch.java`, `PowerCheck.java` | Encoders and motors whose cables have come off |
 | `mechanism/UnseenWay.java`, `GravityFinder.java` | How far a mechanism drops or rolls while its hub has no power |
 | `sim/MecanumSim.java` | The simulated robot |
 | `dashboard/PathCode.java`, `PathMaker.java` | How the path maker reads your code, and its times and warnings |

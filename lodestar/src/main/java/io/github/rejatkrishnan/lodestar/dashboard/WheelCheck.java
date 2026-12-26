@@ -19,6 +19,9 @@ final class WheelCheck {
     /** Seconds over which it looks at a change in speed. Noise and rocking hide what happens in less. */
     private static final double SPAN = 0.25;
 
+    /** Seconds. A loop that takes longer waits for a hub that does not answer. Nobody knows when the motors were told something in it. */
+    private static final double WAITS = 0.08;
+
     /** So many moments are enough to be sure, and more than that take longer without helping. */
     private static final int FEWEST = 150, MOST = 1500;
 
@@ -143,7 +146,7 @@ final class WheelCheck {
             boolean stands = Math.hypot(speed[0][a], speed[1][a]) + Math.abs(speed[2][a]) < 4;
             if (span > 1.8 * SPAN || works < 0.2 || stands) continue;
             boolean known = true;
-            for (int i = a; i <= b && known; i++) known = answered[i] == 1 && free[i];
+            for (int i = a; i <= b && known; i++) known = answered[i] == 1 && free[i] && (i == a || time[i] - time[i - 1] < WAITS);
             if (!known) continue;
             Moment m = new Moment();
             for (int k = 0; k < 4; k++) m.push[k] = (pushed[k][b] - pushed[k][a]) / span;

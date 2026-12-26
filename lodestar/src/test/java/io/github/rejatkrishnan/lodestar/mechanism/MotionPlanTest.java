@@ -106,6 +106,14 @@ public class MotionPlanTest {
         assertTrue(plan.isAtRest());
     }
 
+    /** A driver lets go of the stick before the lift has ever moved, so nobody has told the plan yet how fast it may be. */
+    @Test
+    public void restsWhereItIsFromTheStart() {
+        MotionPlan fresh = new MotionPlan();
+        fresh.begin(20, 0);
+        assertEquals(20, fresh.restingPlace(), 0);
+    }
+
     /** It slows down in time also when the driver keeps pushing. */
     @Test
     public void staysBetweenItsEnds() {

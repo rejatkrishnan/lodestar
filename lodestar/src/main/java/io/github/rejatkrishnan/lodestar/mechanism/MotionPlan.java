@@ -119,10 +119,10 @@ final class MotionPlan {
         speed = other.speed;
     }
 
-    /** Where it comes to rest if it slows down from now on. */
+    /** Where it comes to rest if it slows down from now on. That is here, as long as nobody has given it any {@link #limits}. */
     double restingPlace() {
-        double rest = position + speed * Math.abs(speed) / (2 * acceleration);
-        return Math.max(low, Math.min(high, rest));
+        if (acceleration == 0) return position;
+        return Math.max(low, Math.min(high, position + speed * Math.abs(speed) / (2 * acceleration)));
     }
 
     /** True since the driver has let go. */

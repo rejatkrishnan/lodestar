@@ -112,6 +112,56 @@ public class EncoderWatchTest {
         assertFalse(watch.hasNoPower());
     }
 
+    /** Another motor or gravity goes on moving the mechanism, so the encoder counts. Only the current shows that the cable is in again. */
+    @Test
+    public void noticesNewPowerAlthoughItsEncoderCounts() {
+        secondsUntilItKnows(GOBILDA, 9, 6, 20, () -> 0.05);
+        assertTrue(watch.hasNoPower());
+        for (int i = 0; i < 50; i++) watch.movesUnseen(9, BATTERY, 6, 0, 2800, time += 0.01);
+        assertTrue("it is still off", watch.hasNoPower());
+        motor.amps = () -> draws(GOBILDA, 3);
+        for (int i = 0; i < 50; i++) watch.movesUnseen(9, BATTERY, 6, 0, 2800, time += 0.01);
+        assertFalse(watch.hasNoPower());
+    }
+
+    /** A hub says now and then that a motor draws a little, although it draws nothing. */
+    @Test
+    public void isNotFooledByANoisyCurrent() {
+        motor.amps = () -> motor.asked % 4 == 0 ? 0.4 : 0;
+        watch = new EncoderWatch(motor);
+        for (int i = 0; i < 300; i++) {
+            watch.movesUnseen(9, BATTERY, 6, 20, 2800, time += 0.01);
+            if (i > 20) assertTrue("after " + i, watch.hasNoPower());
+        }
+    }
+
+    /** Only one of two motors has lost its cable. The other one still tells whether the mechanism moves. */
+    @Test
+    public void asksTheOtherMotorsToo() {
+        Motor second = new Motor();
+        motor.amps = () -> 0;
+        second.amps = () -> draws(GOBILDA, 3);
+        watch = new EncoderWatch(motor, second);
+        boolean moves = false;
+        for (int i = 0; i < 50; i++) moves |= watch.movesUnseen(9, BATTERY, 6, 20, 2800, time += 0.01);
+        assertFalse(watch.hasNoPower());
+        assertTrue(moves);
+    }
+
+    /** The first move of a lift goes against something. Its encoder stands still because the lift does. */
+    @Test
+    public void believesAnEncoderThatNeverCountedWhileItIsBlocked() {
+        for (boolean blocked : new boolean[] {true, false}) {
+            watch = new EncoderWatch(motor);
+            motor.amps = () -> draws(GOBILDA, blocked ? 9 : 2);
+            for (int i = 0; i < 400; i++) {
+                watch.movesUnseen(9, BATTERY, 7, blocked || i > 5 ? 20 : 0, 2800, time += 0.01);
+                watch.see(0, 9, 0, true, 0.01);
+            }
+            assertEquals(!blocked, watch.isSilent());
+        }
+    }
+
     @Test
     public void asksOnlyWhenItHelps() {
         // Nothing is missing.

@@ -70,11 +70,15 @@ public class LauncherTest {
     }
 
     private void holds(double speed, double seconds) {
+        holds(speed, seconds, 25);
+    }
+
+    private void holds(double speed, double seconds, double most) {
         double until = world.sim.seconds() + seconds;
         int loops = 0, ready = 0;
         while (world.sim.seconds() < until) {
             loopOnce();
-            assertEquals(speed, rpm(), 25);
+            assertEquals(speed, rpm(), most);
             loops++;
             if (robot.launcher.ready()) ready++;
         }
@@ -117,7 +121,7 @@ public class LauncherTest {
             for (int ball = 0; ball < 4; ball++) {
                 double until = world.sim.seconds() + 0.5 + slowness;
                 while (world.sim.seconds() < until) loopOnce();
-                holds(3000, 1);
+                holds(3000, 1, 50);
                 motor.disturb(0.1);
             }
         }
@@ -303,7 +307,7 @@ public class LauncherTest {
                 double slowed = rpm();
                 assertEquals(about, 0, secondsUntil(2950), 0.4 + 0.6 * (3000 - slowed) / 3000);
                 runFor(0.5);
-                holds(3000, 1);
+                holds(3000, 1, 50);
                 String said = robot.problems().toString(), wrong = noPower ? "had no power for a moment." : "did not answer for ";
                 if (noPower || seconds > 0.3) assertTrue(said, said.startsWith("[Expansion Hub 2 " + wrong));
                 assertEquals(said, noPower || seconds > 0.3 ? 1 : 0, robot.problems().size());

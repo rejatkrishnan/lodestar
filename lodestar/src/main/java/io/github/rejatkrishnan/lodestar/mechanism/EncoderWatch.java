@@ -26,6 +26,7 @@ final class EncoderWatch {
     private static final double BLOCKED = 9, SMALL_BLOCKED = 4, SMALL = 1000;
 
     private final MotorIO motor;
+    private final MotorIO[] motors;
     private final Push hard = new Push(), any = new Push();
     private double ticks, up, down; // how long it has been pushed hard each way since it was here
     private double inVain; // how long it has been pushed to where there is room, before it has counted at all
@@ -33,12 +34,14 @@ final class EncoderWatch {
 
     private double asksAt, patience = SOON; // when to ask next for the current, and how long to wait after that
     private double last = Double.MAX_VALUE; // what it said the last time
-    private int turns, nothing; // how often in a row it said that the motor turns, or that it draws nothing
+    private int turns, nothing, something; // how often in a row it said that the motor turns, that it draws nothing, or that it draws something
     private boolean noPower, hadNone;
+    private int blocked; // the way it was pushed when its motor drew too much for one that turns. That goes for as long as the push does
 
-    /** @param withEncoder the motor whose encoder is the one that counts */
-    EncoderWatch(MotorIO withEncoder) {
-        motor = withEncoder;
+    /** @param all motors of the mechanism. The first one's encoder is the one that counts */
+    EncoderWatch(MotorIO... all) {
+        motors = all;
+        motor = all[0];
         ticks = motor.ticks();
     }
 
@@ -77,7 +80,7 @@ final class EncoderWatch {
         hadNone |= noPower;
         if (Math.abs(now - ticks) > 1.5) { // a loose cable can bring a single tick now and then
             ticks = now;
-            up = down = 0;
+            up = down = blocked = 0;
             inVain = Double.NaN;
         }
         double more = Math.abs(push) - Math.abs(hold);
@@ -87,12 +90,16 @@ final class EncoderWatch {
             else down += seconds;
             if (hasRoom) inVain += seconds;
         }
-        if (noPower) up = down = 0; // that says nothing about the encoder
-        silent = up > LONG && down > LONG || inVain > NEVER && !noPower;
+        if (way != blocked) blocked = 0;
+        if (noPower || blocked != 0) { // that says nothing about the encoder
+            up = down = 0;
+            if (inVain > 0) inVain = 0;
+        }
+        silent = up > LONG && down > LONG || inVain > NEVER;
         // Nothing gets faster against a hard push. Later in a match a heavy robot may hang on it, but by then this is settled.
         if (any.brings(more > GENTLE ? way : 0, speed, seconds) > 0) sure = true;
         if (hard.brings(more > HARD ? way : 0, speed, seconds) >= 0 || sure || noPower) return;
-        noPower = motor.amps() < 0.1; // it falls, and the motor cannot help it
+        noPower = PowerCheck.amps(motors) < 0.1; // it falls, and the motor cannot help it
         backward = !noPower;
     }
 
@@ -114,18 +121,21 @@ final class EncoderWatch {
             last = Double.MAX_VALUE;
             if (!noPower) return clear;
         }
-        double share = Math.abs(given) / battery, blocked = (fastest < SMALL ? SMALL_BLOCKED : BLOCKED) * Math.abs(given) / 12;
-        double turning = share * blocked * (1 - own / given); // what it draws at least if it moves like that
-        boolean tells = share > 0.3 && own * given >= 0 && (clear ? turning > 0.3 * blocked : own / given > 0.3 || noPower);
-        if (time < asksAt || !tells) return clear;
-        double amps = motor.amps();
-        nothing = turning > 0.5 && amps < 0.2 * turning ? nothing + 1 : 0;
-        noPower = nothing > 1 || noPower && amps < 0.2;
         // Nobody knows for sure whether a hub measures the current of the motor, or the one of the battery, which is this share of it.
-        turns = nothing == 0 && !noPower && amps < 0.6 * share * blocked ? turns + 1 : 0;
+        double share = Math.abs(given) / battery, most = (fastest < SMALL ? SMALL_BLOCKED : BLOCKED) * Math.abs(given) / 12;
+        double turning = share * most * (1 - own / given); // what it draws at least if it moves like that
+        boolean tells = share > 0.3 && own * given >= 0 && (clear ? turning > 0.3 * most : own / given > 0.3 || noPower);
+        if (time < asksAt || !tells) return clear;
+        double amps = PowerCheck.amps(motors);
+        nothing = turning > 0.5 && amps < 0.2 * turning ? nothing + 1 : 0;
+        something = nothing == 0 && amps >= 0.2 ? something + 1 : 0;
+        noPower = nothing > 1 || noPower && something < 2;
+        boolean little = amps < 0.6 * share * most;
+        turns = nothing == 0 && !noPower && little ? turns + 1 : 0;
+        blocked = little ? 0 : (int) Math.signum(given);
         if (clear || noPower || !(amps < 0.95 * last)) patience = Math.min(LATER, 1.5 * patience); // while it gets faster, it draws less
         last = amps;
-        asksAt = turns + nothing == 1 ? time : time + patience; // to be sure, it asks twice
+        asksAt = turns + nothing == 1 || noPower && something == 1 ? time : time + patience; // to be sure, it asks twice
         return clear ? !noPower : turns > 1;
     }
 
@@ -134,7 +144,7 @@ final class EncoderWatch {
         ticks = motor.ticks();
         up = down = 0;
         hard.way = any.way = 0;
-        turns = nothing = 0;
+        turns = nothing = something = 0;
         last = Double.MAX_VALUE;
     }
 

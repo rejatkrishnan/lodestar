@@ -3,12 +3,14 @@ package io.github.rejatkrishnan.lodestar;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
+import java.util.Map;
 
 /** A plain robot for the tests, and a few helpers. */
 public class TestRobot extends LodestarRobot {
@@ -44,7 +46,7 @@ public class TestRobot extends LodestarRobot {
                 (proxy, method, args) -> method.getName().equals("isSimulated") ? false : method.invoke(hardware, args));
     }
 
-    /** Afterwards nobody remembers where the robot was, nor its cables, as if the Control Hub had been switched off and on. */
+    /** Afterwards nobody remembers where the robot and its mechanisms were, nor its cables, as if the Control Hub had been off. */
     public static void restartApp() {
         try {
             for (String name : new String[] {"remembered", "rememberedTuning"}) {
@@ -52,6 +54,9 @@ public class TestRobot extends LodestarRobot {
                 remembered.setAccessible(true);
                 remembered.set(null, null);
             }
+            Field places = PositionMotor.class.getDeclaredField("LAST");
+            places.setAccessible(true);
+            ((Map<?, ?>) places.get(null)).clear();
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }

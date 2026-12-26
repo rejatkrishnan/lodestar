@@ -16,7 +16,7 @@ drives the paths you write.
 - **Without a camera, too**: with one command or one button, the robot lays itself flat against a wall of the field, and
   [knows its exact place again](docs/paths.md#take-the-exact-place-from-a-wall)
 - **Driver control as exact as a path**: the robot goes where the stick points, keeps its heading, and aims at a point while it drives
-- **Flywheels, lifts, arms, turrets, claws and intakes** that also tune themselves
+- **Flywheels, lifts, arms, turrets, claws and intakes** that also tune themselves, and already work before that
 - **A path maker in your browser**: drag a point on the field, and the numbers in your own Java file change. It shows how long the
   path takes and what the robot would touch
 - **A dashboard in your browser**: watch the path and every subsystem, and change numbers while the robot runs
@@ -31,7 +31,7 @@ drives the paths you write.
   The Driver Station says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.19.1, new.** Everything here has been tested in simulation, and the first real robot has driven complete
+> **Status: 0.20.0, new.** Everything here has been tested in simulation, and the first real robot has driven complete
 > autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 

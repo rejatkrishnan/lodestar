@@ -20,7 +20,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
@@ -121,7 +120,7 @@ public final class Dashboard {
         addTuning(shown.tuning());
         for (Object owner : shown.liveOwners()) addLive(owner);
         for (Mechanism m : shown.mechanisms()) m.doPanel(panel.in(m.name()));
-        applySaved(shown.hardware().loadValues());
+        panel.apply(shown.hardware().loadValues());
         startServer(shown.hardware().isSimulated());
         hub.publishInfo(describe());
         hub.publish("path", "[]");
@@ -306,30 +305,13 @@ public final class Dashboard {
         switch (action) {
             case "set":
             case "move":
-                Panel.Value v = find(name);
-                if (v == null) return;
-                try {
-                    double number = Double.parseDouble(message[2]);
-                    if (!Double.isNaN(number) && !Double.isInfinite(number)) {
-                        v.set.accept(Math.max(v.low, Math.min(v.high, number)));
-                    }
-                } catch (NumberFormatException ignored) {
-                    // Not a number, so keep the old value.
-                }
+                panel.set(name, message[2]);
                 return;
             case "reset":
-                for (Panel.Value each : panel.values) {
-                    if (!each.moves && (name.isEmpty() || each.key().equals(name))) each.set.accept(each.inCode);
-                }
+                panel.reset(name);
                 return;
             case "save":
-                Properties changed = new Properties();
-                for (Panel.Value each : panel.values) {
-                    if (!each.moves && each.changed()) {
-                        changed.setProperty(each.key(), Double.toString(each.get.getAsDouble()));
-                    }
-                }
-                robot.hardware().saveValues(changed);
+                robot.hardware().saveValues(panel.changed());
                 return;
             case "run":
                 for (Panel.Action a : panel.actions) {
@@ -338,11 +320,6 @@ public final class Dashboard {
                 return;
             default:
         }
-    }
-
-    private static Panel.Value find(String key) {
-        for (Panel.Value v : panel.values) if (v.key().equals(key)) return v;
-        return null;
     }
 
     // ---- What can be changed ---------------------------------------------------------------------------
@@ -409,24 +386,9 @@ public final class Dashboard {
         }
     }
 
-    private static void applySaved(Properties saved) {
-        if (saved == null) return;
-        for (String key : saved.stringPropertyNames()) {
-            Panel.Value v = find(key);
-            if (v == null) continue; // it was renamed or removed from the code
-            try {
-                v.set.accept(Math.max(v.low, Math.min(v.high, Double.parseDouble(saved.getProperty(key)))));
-            } catch (NumberFormatException ignored) {
-                // Damaged line. The number in the code still applies.
-            }
-        }
-    }
-
     /** How many numbers differ from the code because of the dashboard. */
     public static int changedValues() {
-        int n = 0;
-        for (Panel.Value v : panel.values) if (!v.moves && v.changed()) n++;
-        return n;
+        return panel.changed().size();
     }
 
     // ---- What the page is told ---------------------------------------------------------------------------

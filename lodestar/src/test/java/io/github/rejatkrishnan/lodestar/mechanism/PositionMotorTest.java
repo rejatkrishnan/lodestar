@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.mechanism;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
@@ -748,6 +749,33 @@ public class PositionMotorTest {
         assertEquals("seconds", 20 / 25.0 + 25 / 200.0, hardware.sim.seconds() - began, 0.3);
         assertEquals("inches per second", 25, fastest, 6);
         assertEquals(20, height(), 0.5);
+    }
+
+    /** Whether somebody has tuned it or not, on the way to a goal and with the stick. */
+    @Test
+    public void goesSlowerIfTheCodeWantsThat() {
+        double free = lift.freeSpeed / INCH;
+        for (boolean isTuned : new boolean[] {true, false}) {
+            for (double share : new double[] {0.2, 0.4, 0.6}) {
+                String about = "speed(" + share + "), tuned " + isTuned;
+                build();
+                if (!isTuned) hardware.saveCalibration(RobotCalibration.untuned());
+                robot = new Robot();
+                robot.lift.speed(share);
+                if (!isTuned) robot.lift.ticksPerUnit(INCH).limits(0, TOP).gravity(0.12);
+                robot.connect(hardware);
+                robot.run(robot.lift.to(24));
+                while (height() < 12) loopOnce();
+                assertEquals(about, (isTuned ? 0.7 : 0.6) * share * free, lift.trueSpeed() / INCH, 0.03 * free);
+                loops(500);
+                robot.run(robot.lift.manual(() -> -1));
+                while (height() > 12) loopOnce();
+                assertEquals(about + ", with the stick", -share * free, lift.trueSpeed() / INCH, 0.07 * free);
+            }
+        }
+        for (double nonsense : new double[] {0, 30, Double.NaN}) {
+            assertThrows(IllegalArgumentException.class, () -> PositionMotor.lift("lift").speed(nonsense));
+        }
     }
 
     @Test

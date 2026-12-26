@@ -19,8 +19,8 @@ import java.util.function.DoubleSupplier;
  * <p>It uses the battery voltage and a motor model, so the same RPM gives the same shot on a full
  * battery and on a tired one. After each shot it pushes at full power until the speed is back.
  *
- * <p>It works right away with a goBILDA or REV motor that has no gearbox, and finds out how heavy the
- * wheel is when it first speeds up. Run "Lodestar 5: Tune Mechanisms" to measure its friction and top speed too.
+ * <p>It works right away. While it speeds up for the first time, it finds out how heavy the wheel is and how fast its motor can turn it, with
+ * any gearbox, belt or encoder. Run "Lodestar 5: Tune Mechanisms" to measure that before a match, and its friction too.
  *
  * <pre>{@code
  * public final Flywheel launcher = add(new Flywheel("launcher")
@@ -56,13 +56,24 @@ public final class Flywheel extends Mechanism {
     /** Volts more than a wheel makes by itself. They bring any wheel forward, or draw at least 2 amps. */
     private static final double HARD = 3;
 
+    /** Top speed of the motors for launchers, and the ticks that their own encoders count in one turn. */
+    private static final double USUAL = 6000, OWN = 28;
+
+    /** With so many ticks in a turn, its own encoder would sit behind a gearbox that is too slow for any launcher. So it is another one. */
+    private static final double FINE = 1000;
+
+    /** How far off the top speed usually is if somebody has written it down or the ticks say it, and if nobody knows it. As logarithms. */
+    private static final double KNOWN = 0.15, UNKNOWN = 0.7;
+
     /** After so many seconds against something that blocks it, only this many volts lean on it. More would burn the motor. */
     private static final double GIVES_UP = 3, LEANS = 3;
 
     private final String[] names;
     private boolean reversed;
     private boolean[] opposed;
-    private double maxRpm = 6000, ticksPerTurn = 28;
+    private double maxRpm = USUAL, ticksPerTurn = OWN;
+    private boolean maxWritten;
+    private boolean another; // it surely has another encoder than the motor's own, because it has to turn faster than that would allow
     private double tolerance = 60;
     private final TreeMap<Double, Double> shots = new TreeMap<>();
 
@@ -80,10 +91,12 @@ public final class Flywheel extends Mechanism {
     private double countedTicks, countedAt; // when the encoder has counted last
     private double restTicks; // where it stood still last
     private boolean hasTurned; // since then
-    private double latest, earlier; // how fast it was by the last two readings that have counted
+    private double fastAt; // when a reading showed last that it turns with a tenth of its top speed or more
+    private boolean hasDrawn; // current, since its encoder has fallen silent
     private double pushedSince; // in vain
     private boolean silent, wasSilent; // the encoder does not count, although the wheel turns
-    private boolean noPower, hadNoPower; // the motor's own cable is off
+    private boolean noPower, hadNoPower; // the motor's own cable is off, or those of all its motors
+    private PowerCheck powerCheck; // whether only one of them has no power
     private double nothingAt; // when the motor drew nothing, although it was pushed
     private double askedAt; // when it asked for the current last, to see whether the motor has power
     private double hardSince, hasBeen; // since when it is pushed hard, and how fast it has been since then
@@ -107,15 +120,20 @@ public final class Flywheel extends Mechanism {
         powerFlipped = new boolean[motorNames.length];
     }
 
-    /** Top speed of the wheel's motor at 12 V. The default is 6000, a goBILDA or REV motor with no gearbox. */
+    /**
+     * Top speed of the wheel at 12 V, if you know it. Without it, Lodestar finds that out while the wheel speeds up for the first time. It
+     * begins with 6000, a goBILDA or REV motor with no gearbox, or with what {@link #ticksPerTurn} says about a gearbox.
+     */
     public Flywheel maxRpm(double value) {
         maxRpm = value;
+        maxWritten = true;
         return this;
     }
 
-    /** Encoder ticks in one turn of the output shaft, negative if it counts down. The default is 28, a motor with no gearbox. */
+    /** Encoder ticks in one turn of the wheel, negative if it counts down. The default is 28, right on a motor with no gearbox. */
     public Flywheel ticksPerTurn(double value) {
         ticksPerTurn = value;
+        if (!maxWritten) maxRpm = isMotorsOwn() ? USUAL * OWN / Math.abs(ticksPerTurn) : USUAL;
         return this;
     }
 
@@ -173,12 +191,8 @@ public final class Flywheel extends Mechanism {
             motors[i].setReversed(reversed != opposed[i]);
             motors[i].setBrake(false);
         }
-        if (!modelled) {
-            motor.kS = 0.3;
-            motor.kV = 11.7 / maxRpm;
-            motor.kA = 0.4 * motor.kV;
-            motor.delay = 0.015;
-        }
+        powerCheck = new PowerCheck(motors, names);
+        if (!modelled) guess();
         target = power = rpm = 0;
         ready = slowing = false;
         closeSince = -1;
@@ -186,9 +200,22 @@ public final class Flywheel extends Mechanism {
         startsCounting();
     }
 
+    /** What is usual for a launcher with this top speed. */
+    private void guess() {
+        motor.kS = 0.3;
+        motor.kV = 11.7 / maxRpm;
+        motor.kA = 0.4 * motor.kV;
+        motor.delay = 0.015;
+    }
+
+    /** Whether the encoder is the motor's own, as far as anybody can tell. Then its ticks say how fast the wheel turns at most. */
+    private boolean isMotorsOwn() {
+        return !another && Math.abs(ticksPerTurn) < FINE;
+    }
+
     private void startsCounting() {
         countsFromHere();
-        wheel.begin(readAt, turns() * 60, modelled);
+        wheel.begin(readAt, turns() * 60, modelled ? 0 : maxWritten || isMotorsOwn() ? KNOWN : UNKNOWN);
     }
 
     private void countsFromHere() {
@@ -198,9 +225,8 @@ public final class Flywheel extends Mechanism {
         restarts = motors[0].restarts();
         countedAt = -1e9;
         hadNoPower |= noPower;
-        hasTurned = silent = noPower = false;
-        latest = earlier = 0;
-        nothingAt = -1e9;
+        hasTurned = silent = noPower = hasDrawn = false;
+        nothingAt = fastAt = -1e9;
     }
 
     /** Its hub does not answer. As soon as anything gets there again, it should turn as fast as before. */
@@ -211,11 +237,12 @@ public final class Flywheel extends Mechanism {
         send(target <= 0 ? 0 : (motor.kS + motor.kV * target) / battery);
     }
 
-    /** Its hub answers again. It says how fast the wheel is, though not very exactly. */
+    /** Its hub answers again. It says how fast the wheel is, though not very exactly. And if it has just got its power back, it does not know yet. */
     private void comesBack() {
+        boolean isNew = restarts != motors[0].restarts();
         countsFromHere();
         double speed = Math.max(0, motors[0].ticksPerSecond() / ticksPerTurn * 60);
-        wheel.goesOn(readAt, turns() * 60, speed, 0.1 * speed + 40 * oneTick());
+        wheel.goesOn(readAt, turns() * 60, speed, isNew ? 6 / motor.kV : 0.1 * speed + 40 * oneTick(), oneTick());
         if (speed > 0) countedAt = readAt;
     }
 
@@ -331,12 +358,20 @@ public final class Flywheel extends Mechanism {
             return;
         }
         if (away || restarts != motors[0].restarts()) comesBack();
+        if (target > maxRpm && !modelled && !maxWritten && isMotorsOwn()) {
+            another = true;
+            maxRpm = USUAL;
+            guess();
+            startsCounting();
+            comesBack(); // it may turn already
+        }
         if (noPower) {
             waitForPower();
             return;
         }
         measure();
         watchPower();
+        powerCheck.see(Math.max(0, power * battery - motor.kV * motor.speed), motor.delay, time);
         judge();
         if (target <= 0) {
             slowing = false;
@@ -363,11 +398,11 @@ public final class Flywheel extends Mechanism {
     /** A wheel that gets slower and slower while its motor pushes hard? Then the motor's cable may have come off. */
     private void watchPower() {
         boolean counts = !silent && readAt - countedAt < STANDS;
-        if (!counts || power * battery - motor.kV * motor.speed < HARD) hardSince = time;
-        if (time - hardSince < motor.delay + 0.05 || motor.speed > hasBeen) hasBeen = motor.speed; // until that shows for sure
+        if (power * battery - motor.kV * motor.speed < HARD) hardSince = time;
+        if (!counts || time - hardSince < motor.delay + 0.05 || motor.speed > hasBeen) hasBeen = motor.speed; // until that shows for sure
         if (hasBeen - motor.speed <= 0.1 * Math.abs(hasBeen) || time - askedAt < 0.05) return;
         askedAt = time;
-        if (motors[0].amps() < 0.2) drewNothing();
+        if (PowerCheck.amps(motors) < 0.2) drewNothing();
     }
 
     /** When it says that twice in a row, it is sure that the motor gets no power. */
@@ -383,7 +418,7 @@ public final class Flywheel extends Mechanism {
         ready = false;
         if (power > 0.3 && time - askedAt > 0.25) {
             askedAt = time;
-            if (motors[0].amps() > 0.2) startsCounting();
+            if (PowerCheck.amps(motors) > 0.2) startsCounting();
         }
         send(target <= 0 ? 0 : (motor.kS + motor.kV * target) / battery);
     }
@@ -421,10 +456,7 @@ public final class Flywheel extends Mechanism {
         double expected = Math.abs(motor.position - from) / oneTick(), came = Math.abs(lastTicks - before);
         boolean few = came < 0.6 * expected && expected - came > enough() && wheel.doubt() < 0.1 * motor.speed;
         again = silent && came > 1.5 ? again + 1 : 0;
-        if (came > 1.5) {
-            earlier = latest;
-            latest = came * oneTick() / (readAt - then);
-        }
+        if (motor.kV * came * oneTick() / (readAt - then) > 0.1 * battery) fastAt = readAt;
         if (few && again < 10 || Math.abs(lastTicks - countedTicks) < 1.5) { // a loose cable can bring a single tick now and then
             if (!silent) missesTicks(came > 1.5);
             return;
@@ -442,9 +474,9 @@ public final class Flywheel extends Mechanism {
             ticksPerTurn = -ticksPerTurn;
             silent = true; // until now
         }
-        if (silent) wheel.isAt(readAt, turns() * 60);
+        if (silent) wheel.isAt(readAt, turns() * 60, oneTick());
         else wheel.read(readAt, turns() * 60, oneTick());
-        silent = false;
+        silent = hasDrawn = false;
         countedTicks = lastTicks;
         countedAt = pushedSince = readAt;
     }
@@ -467,15 +499,22 @@ public final class Flywheel extends Mechanism {
             if (readAt - countedAt > STANDS && (missing < 1.5 || missing > enough() && back < 1)) stands();
             return;
         }
+        if (given - back > HARD && time - hardSince > motor.delay + 0.015 && missing > TICKS && !hasDrawn && !isBlocked()) {
+            double amps = PowerCheck.amps(motors); // whether it turns or not, now it draws a lot
+            hasDrawn = amps > 0.5 * STALLED / 12 * (given - back);
+            if (amps < 0.2) drewNothing();
+            return;
+        }
         if (missing < enough()) return; // too soon to tell
         if (isBlocked()) {
             stands();
         } else if (back > 0.7 * given && time - steadySince > motor.delay + 0.02) {
             // A motor that turns makes volts by itself, so it draws little. If something blocks it, it draws a lot.
-            double turns = STALLED / 12 * (given - Math.min(back, given - 0.3)), blocked = STALLED / 12 * given, amps = motors[0].amps();
+            double turns = STALLED / 12 * (given - Math.min(back, given - 0.3)), blocked = STALLED / 12 * given;
+            double amps = PowerCheck.amps(motors);
             // A wheel that turns a lot faster than anybody knows may draw nothing as well.
-            boolean slow = counts || !hasTurned || Math.max(latest, earlier) < 0.1 * maxRpm;
-            if (slow && amps < Math.min(0.3, 0.5 * turns)) {
+            boolean slow = counts || !hasTurned || countedAt - fastAt > 0.2;
+            if (slow && !hasDrawn && amps < Math.min(0.3, 0.5 * turns)) {
                 drewNothing();
                 if (!noPower) return; // to be sure, it asks once more
             }
@@ -507,7 +546,8 @@ public final class Flywheel extends Mechanism {
                     : "Write ticksPerTurn(" + Math.round(ticksPerTurn) + ") in Robot.java.");
         }
         if (wasSilent) return name() + "'s encoder did not count for a moment. Check its cable.";
-        return hadNoPower ? name() + "'s motor got no power for a moment. Check its cable." : null;
+        if (hadNoPower) return name() + "'s motor got no power for a moment. Check its cable.";
+        return powerCheck == null ? null : powerCheck.problem(name());
     }
 
     private void send(double newPower) {
@@ -643,9 +683,11 @@ public final class Flywheel extends Mechanism {
 
     @Override
     protected void panel(Panel panel) {
-        panel.slider("Speed", 0, maxRpm, () -> target, this::set);
+        double most = maxRpm;
+        for (Double atRpm : shots.values()) most = Math.max(most, 1.2 * atRpm); // it may be faster than anybody knows yet
+        panel.slider("Speed", 0, most, () -> target, this::set);
         for (Double inches : shots.keySet()) {
-            panel.number("RPM from " + Math.round(inches * 10) / 10.0 + " in", 0, maxRpm,
+            panel.number("RPM from " + Math.round(inches * 10) / 10.0 + " in", 0, most,
                     () -> shots.get(inches), v -> shots.put(inches, v));
         }
         panel.number("Ready within", "RPM from the target that counts as ready", 5, 500,

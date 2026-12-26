@@ -3,6 +3,27 @@
 To update, change the version number in `build.dependencies.gradle` and press **Sync Now**. If you cloned this repository, pull
 it instead.
 
+## 0.20.0, December 26, 2026
+
+- **Lifts, arms, turrets and launchers work before you tune them, with any motor, gearbox and encoder.** Until now, Lodestar took their top
+  speed from the kind of motor in the robot configuration. That is wrong for a launcher with a gearbox, and 50 times too low for a lift with
+  a REV Through Bore Encoder on its spool. Now they find it out while they move for the first time. Write down how many ticks make an inch,
+  a degree or one turn, and that is all. [How it works](docs/how-it-works.md#mechanisms)
+- **Tested in simulation:** of 240 lifts with such an encoder that nobody had tuned, 100 ran into one of their ends with the version before,
+  and 58 never got to a goal. Now none of them does either. Launchers with a gearbox, whose top speed nobody had written down, were 58 RPM
+  off on average, and 428 of 1,161 balls left them slow for good. Now they are 3.5 RPM off, and always get their speed back.
+- **Something blocks a lift at its very first move, and then lets go.** The version before often took that for a broken encoder and gave the
+  lift up. Now it goes on.
+- **One of two motors without power.** When several motors turn a lift, an arm or a launcher, and the cable of one of them comes off, the
+  others go on without it, only weaker. Until now nobody noticed that. Now the Driver Station names the motor.
+- **`.speed(0.5)`** makes a lift, an arm or a turret half as fast as it could be. The dashboard has a slider for that, as long as nobody has
+  tuned it. A top speed that you have saved on the dashboard for one that is not tuned no longer counts, so write it in the code, or use the
+  new slider.
+- **The dashboard ignores saved numbers that can't be right,** because they are further away than the slider for them reaches.
+- **The [page after a run](docs/runs.md)** no longer says that a healthy drive wheel hardly pushed after a hub did not answer. That happened
+  in 8 of 3,000 such runs.
+- Everything that is tuned works as before. You don't have to tune again.
+
 ## 0.19.1, December 25, 2026
 
 - **Please use this version instead of 0.19.0.** With two or three odometry wheels at a hub that lost its power for a moment, 0.19.0 did not
