@@ -208,6 +208,11 @@ public final class OwnWheels implements Odometry {
     }
 
     @Override
+    public double blur() {
+        return counts ? alone.blur() : sensor.blur();
+    }
+
+    @Override
     public double driftPerInch() {
         return sensor.driftPerInch();
     }

@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerNotifier;
 import com.qualcomm.robotcore.util.GlobalWarningSource;
 import com.qualcomm.robotcore.util.RobotLog;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.WarmUp;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.Storage;
@@ -23,6 +24,22 @@ import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 abstract class FirstApp {
     /** Tests put theirs here. */
     static volatile FirstApp another;
+
+    /** Lets the robot practice while no program is between START and STOP. The app forgets it if nobody else holds on to it. */
+    private static final OpModeManagerNotifier.Notifications PRACTICE = new OpModeManagerNotifier.Notifications() {
+        @Override
+        public void onOpModePreInit(OpMode which) {}
+
+        @Override
+        public void onOpModePreStart(OpMode which) {
+            if (now().active() != null) WarmUp.end(); // the app also starts something of its own, which keeps the robot still
+        }
+
+        @Override
+        public void onOpModePostStop(OpMode which) {
+            WarmUp.begin();
+        }
+    };
 
     /** The app as it is now. After "Restart Robot" much of it is new, so nobody may hold on to this for longer than a program runs. */
     static FirstApp now() {
@@ -81,9 +98,15 @@ abstract class FirstApp {
 
     abstract void log(Throwable e, String what);
 
+    /** From now on, the robot practices whenever it has nothing else to do, see {@link WarmUp}. */
+    static void practises() {
+        now().tell(PRACTICE);
+        WarmUp.begin();
+    }
+
     /**
      * Opens the dashboard's pages right after the robot has been switched on, so that nobody has to press INIT first. If somebody has switched them
-     * off, this closes them.
+     * off, this closes them. The robot also begins to practice.
      *
      * @param robot makes what the pages show. The team's own code may have mistakes, and then the pages open with the first INIT
      */
@@ -92,6 +115,7 @@ abstract class FirstApp {
             try {
                 FirstApp app = now();
                 app.programs(); // it answers only once it knows all of them, and then it has more time as well
+                practises(); // before anybody can press START
                 try {
                     LodestarRobot its = robot.get();
                     Dashboard.offer(DryRun.get());

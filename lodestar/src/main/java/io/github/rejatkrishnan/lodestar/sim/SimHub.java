@@ -123,6 +123,7 @@ public final class SimHub implements Hub.Link {
     private Hub hub; // as this program knows it
     private boolean inUse;
     private double cableOffUntil, powerOffUntil, heardAt;
+    private double busyBefore, busyAfter;
     private boolean powered = true;
     private double answersAt; // the FTC SDK does not wait for any answer before that
 
@@ -143,6 +144,15 @@ public final class SimHub implements Hub.Link {
     /** Takes its power away for so many seconds. That includes the time until it is ready again. */
     public void losePower(double seconds) {
         powerOffUntil = world.sim.seconds() + seconds;
+    }
+
+    /**
+     * Something else keeps the robot's app busy when it asks this hub for its encoders the next time: for so many seconds before the hub
+     * looks at them, and for so many after that. The world goes on meanwhile.
+     */
+    public void holdUp(double before, double after) {
+        busyBefore = before;
+        busyAfter = after;
     }
 
     boolean has(String name) {
@@ -253,12 +263,17 @@ public final class SimHub implements Hub.Link {
 
     @Override
     public boolean read() {
-        return send(() -> {
+        double before = busyBefore, after = busyAfter;
+        busyBefore = busyAfter = 0;
+        if (before > 0) world.advance(before);
+        boolean answered = send(() -> {
             for (int i = 0; i < ports.size(); i++) {
                 counts[i] = encoders[i].getAsDouble() - zero[i];
                 speeds[i] = (short) (20 * Math.round(rates[i].getAsDouble() / 20)); // a real one sends no more than 16 bits, either
             }
         });
+        if (after > 0) world.advance(after);
+        return answered;
     }
 
     @Override

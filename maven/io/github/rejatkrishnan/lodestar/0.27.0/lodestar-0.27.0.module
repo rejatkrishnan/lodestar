@@ -1,0 +1,80 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.rejatkrishnan",
+    "module": "lodestar",
+    "version": "0.27.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.14.3"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 8,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "lodestar-0.27.0.jar",
+          "url": "lodestar-0.27.0.jar",
+          "size": 1061389,
+          "sha512": "3260bc5ceb9b9d4a6234a6d22b8ea9f005edcca43e405f5c8e0f94d8fa3d43193669b28f0be399612e807cf71231294cc86805f92d1b281de60b965bde60792f",
+          "sha256": "4f670ff03d532314d0f3c4577cf7f776df504f79ce9b26e7c53230fb82519589",
+          "sha1": "b5562c171f0dde8ee5db42c2fa303b1f4a725c6d",
+          "md5": "45d6ea62abc27e3dc4b067a88dee7f9e"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 8,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "lodestar-0.27.0.jar",
+          "url": "lodestar-0.27.0.jar",
+          "size": 1061389,
+          "sha512": "3260bc5ceb9b9d4a6234a6d22b8ea9f005edcca43e405f5c8e0f94d8fa3d43193669b28f0be399612e807cf71231294cc86805f92d1b281de60b965bde60792f",
+          "sha256": "4f670ff03d532314d0f3c4577cf7f776df504f79ce9b26e7c53230fb82519589",
+          "sha1": "b5562c171f0dde8ee5db42c2fa303b1f4a725c6d",
+          "md5": "45d6ea62abc27e3dc4b067a88dee7f9e"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "lodestar-0.27.0-sources.jar",
+          "url": "lodestar-0.27.0-sources.jar",
+          "size": 672488,
+          "sha512": "636b5d1fae29200c05878c6771d8cd1a20c4e0fe3d7a4a51d7a8f4a18d5eaab301fbb48d825c93fb621bdf4fdc50e9c0462f770c1d94f418ed0d662ad3d32e17",
+          "sha256": "bd280974c16c0f875e8ae13bbe310f1ef2a56d15e5ae1239e40d2580dc2b8902",
+          "sha1": "2cc7f8ba554f6c41d296b516abcc727436b0a0b7",
+          "md5": "6c0aeb6020805872b1cb74915177398b"
+        }
+      ]
+    }
+  ]
+}

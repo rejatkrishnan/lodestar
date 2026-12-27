@@ -147,9 +147,10 @@ final class MotorFinder {
      * @param c cosine and
      * @param s sine of how far the robot turned the other way since the last reading
      * @param rocksX how often the robot rocks per second when it drives ahead, and {@code rocksY} to the side
+     * @param blurs how far off this reading may be in each direction, because nobody knows exactly when it was taken
      */
     void listen(double from, double time, double vx, double vy, double w, WheelLoads.Push push, double leanX, double leanY,
-            double c, double s, double rocksX, double rocksY) {
+            double c, double s, double rocksX, double rocksY, double[] blurs) {
         double dt = time - from, stays = Math.exp(-dt / COMES_BACK);
         now = time;
         this.vx = vx;
@@ -168,6 +169,7 @@ final class MotorFinder {
         }
         shared[0].rocks = rocksX;
         shared[1].rocks = rocksY;
+        for (int axis = 0; axis < 3; axis++) shared[axis].blur = blurs[axis];
         for (AxisFilter f : shared) {
             f.moveOn(dt);
             f.settle(0); // what one robot gets wrong says nothing about the others

@@ -9,7 +9,8 @@ package io.github.rejatkrishnan.lodestar.control;
  * and braking in the next, so that it is right on average.
  *
  * <p>It begins with a brake. Coasting for the first few loops would be just as right on average, but by then a robot that
- * wants to stop has gone too far.
+ * wants to stop has gone too far. Only a tiny correction has to wait until it is worth a brake: at full speed, a brake is almost as
+ * much as the tires can hold.
  *
  * <p>Make one of these for each motor. The motor has to be set to brake when it gets no power.
  */
@@ -17,10 +18,30 @@ public final class MotorDriver {
     /** Enough for the hub to count as power, and not nearly enough to turn anything. */
     private static final double COAST = 0.02;
 
-    /** As long as the motor pushes, so much of a brake counts as owed already. It gets so much closer to that in each loop. */
-    private static final double READY = 0.4, SOON = 0.4;
+    /** When it pushes again, it gets so much closer to that in each loop. */
+    private static final double SOON = 0.4;
 
+    private final double ready; // as long as the motor pushes, so much of a brake counts as owed already
     private double owed; // braking still to be done, in loops
+
+    /** One for a mechanism. It brakes at once, unless that takes less than a tenth of a brake. */
+    public MotorDriver() {
+        this(0.4);
+    }
+
+    private MotorDriver(double ready) {
+        this.ready = ready;
+    }
+
+    /**
+     * Four for the drive wheels. A robot at full speed corrects something in every loop, and most of that is tiny. If its wheels braked at
+     * once for that, they would twitch all the time.
+     */
+    public static MotorDriver[] forWheels() {
+        MotorDriver[] all = new MotorDriver[4];
+        for (int i = 0; i < 4; i++) all[i] = new MotorDriver(0.2);
+        return all;
+    }
 
     /**
      * @param wanted the volts the controller wants
@@ -30,7 +51,7 @@ public final class MotorDriver {
     public double power(double wanted, double back, double battery) {
         double power = wanted / battery;
         if (wanted * back <= 0 || Math.abs(wanted) >= Math.abs(back) || Math.abs(back) < 2 * COAST * battery) {
-            owed += (READY - owed) * SOON;
+            owed += (ready - owed) * SOON;
             return power;
         }
         owed += 1 - wanted / back;

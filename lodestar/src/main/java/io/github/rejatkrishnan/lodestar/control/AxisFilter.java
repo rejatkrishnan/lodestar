@@ -27,6 +27,9 @@ final class AxisFilter {
     /** How often the robot rocks per second. */
     double rocks = USUAL;
 
+    /** How far off the next reading may be, besides what every reading is, because nobody knows exactly when it was taken. */
+    double blur;
+
     /** How surprising the last reading was: how far off the filter was, compared with how far off it is as a rule. */
     double off, usual;
 
@@ -141,7 +144,7 @@ final class AxisFilter {
         this.p22 = a * a * p22 + 2 * a * b * p23 + b * b * p33 + rocking * scale * dt;
         this.p23 = a * g * p22 + (a * h + b * g) * p23 + b * h * p33;
         this.p33 = g * g * p22 + 2 * g * h * p23 + h * h * p33;
-        usual = p00 + 2 * this.p02 + this.p22 + rough * scale;
+        usual = p00 + 2 * this.p02 + this.p22 + rough * scale + blur * blur;
     }
 
     /**

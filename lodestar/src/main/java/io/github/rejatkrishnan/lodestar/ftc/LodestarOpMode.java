@@ -244,7 +244,6 @@ public abstract class LodestarOpMode extends LinearOpMode {
             r.crashed(e);
             throw e;
         } finally {
-            WarmUp.end();
             r.close();
         }
     }

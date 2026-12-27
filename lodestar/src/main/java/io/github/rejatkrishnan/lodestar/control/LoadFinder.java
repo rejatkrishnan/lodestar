@@ -103,16 +103,18 @@ final class LoadFinder {
      * @param c cosine and
      * @param s sine of how far the robot turned the other way since the last reading
      * @param rocksX how often the robot rocks per second when it drives ahead, and {@code rocksY} to the side
+     * @param blurs how far off this reading may be in each direction, because nobody knows exactly when it was taken
      * @param learns false if something else moves the robot now
      */
     void listen(double vx, double vy, double w, WheelLoads.Push push, WheelLoads.Push earlier, double leanX, double leanY,
-            double c, double s, double dt, double rocksX, double rocksY, boolean learns) {
+            double c, double s, double dt, double rocksX, double rocksY, double[] blurs, boolean learns) {
         AxisFilter ahead = filters[0], left = filters[1], turn = filters[2];
         double turned = ahead.speed * c - left.speed * s;
         left.speed = ahead.speed * s + left.speed * c;
         ahead.speed = turned;
         ahead.rocks = rocksX;
         left.rocks = rocksY;
+        for (int axis = 0; axis < 3; axis++) filters[axis].blur = blurs[axis];
         double[] uneven = loads.uneven;
         loads.act(push, leanX, leanY, uneven, accel);
         ahead.update(vx, accel[0], dt);

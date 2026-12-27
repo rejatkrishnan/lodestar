@@ -45,8 +45,14 @@ public final class WiringCheck {
     /** Where it is in a test: the robot stops, a push is on its way to the wheels, it pushes, and it pushes the other way. */
     private enum Stage { STOPS, BEGINS, PUSHES, PUSHES_BACK }
 
-    /** What counts is how far the robots have got in about the last so many seconds. After a break of so many seconds, it begins anew. */
-    private static final double LATELY = 0.3, BREAK = 0.25;
+    /** What counts is how far the robots have got in about the last so many seconds. */
+    private static final double LATELY = 0.3;
+
+    /**
+     * When a loop takes far longer than usual, nobody knows when exactly the motors heard what they have to do, so then it begins anew. That
+     * is after so many seconds and so many usual loops, and at the latest after the last number of seconds.
+     */
+    private static final double BREAK = 0.03, BREAK_LOOPS = 2, LONGEST_BREAK = 0.25;
 
     /**
      * An imaginary robot tells something once it is so many inches from where the real one should be. It also has to be so many times as
@@ -169,7 +175,7 @@ public final class WiringCheck {
 
     // The real robot, as its odometry sees it. See Explanation for the order of the numbers.
     private final double[] speed = new double[4], place = new double[4], goes = new double[4], off = new double[4];
-    private double last = Double.NaN, heading, strangeFor, oddFor;
+    private double last = Double.NaN, usual = 0.01, heading, strangeFor, oddFor;
     private boolean driven; // somebody has used the sticks
     private int seemsDead = -1;
 
@@ -270,7 +276,7 @@ public final class WiringCheck {
         heading += turned;
         paused = v == null || !drives;
         boolean hit = takeIn(v == null ? its : v, its.omega, seconds) && !testing;
-        if (paused || hit || odometry.restarted() || odometry.unseen() != null || !(seconds < BREAK)) {
+        if (paused || hit || odometry.restarted() || odometry.unseen() != null || isBreak(seconds)) {
             interrupt(time);
             beginHere(time);
             return null;
@@ -284,6 +290,14 @@ public final class WiringCheck {
         if (!isOpen()) sure = over = true;
         else if (goesElsewhere(seconds, odometry, byHand, stuck)) beginTest(time);
         return null;
+    }
+
+    /** True if this loop took so much longer than others that something must have held it up. */
+    private boolean isBreak(double seconds) {
+        if (!(seconds < LONGEST_BREAK)) return true;
+        boolean held = seconds > BREAK + BREAK_LOOPS * usual;
+        usual += (seconds - usual) / 10;
+        return held;
     }
 
     /** The real robot is so fast now. Returns true if its wheels can't have done that, because something has hit it. */

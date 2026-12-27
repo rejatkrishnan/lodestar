@@ -52,6 +52,7 @@ public class TestRobot extends LodestarRobot {
 
     /** Afterwards nobody remembers where the robot and its mechanisms were, nor its cables, as if the Control Hub had been off. */
     public static void restartApp() {
+        WarmUp.startOver();
         try {
             for (String name : new String[] {"remembered", "rememberedTuning"}) {
                 Field remembered = Drive.class.getDeclaredField(name);

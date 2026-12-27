@@ -1,5 +1,7 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
+import java.util.Arrays;
+
 /**
  * Knows how fast a launcher wheel turns right now, and how fast it will turn when the next power reaches the motor.
  *
@@ -26,6 +28,9 @@ final class WheelObserver extends MotorFilter {
 
     /** One that fits the readings so much worse than another is wrong. The readings decide once all others are, or say nearly the same. */
     private static final double CLEAR = 8, SAME = 0.1;
+
+    /** One that fits so much worse would only cost time. */
+    private static final double HOPELESS = 40;
 
     // As long as nobody knows its top speed: imaginary wheels, each with another one. This one is whichever of them fits best.
     private WheelObserver[] guesses = {};
@@ -59,6 +64,7 @@ final class WheelObserver extends MotorFilter {
             one.kA *= slower;
             one.delay = DELAYS[i % DELAYS.length];
             guesses[i] = new WheelObserver(one);
+            guesses[i].roughAs = this; // otherwise the one that believes in the smoothest wheel would win in the long run
             guesses[i].begin(time, place, false, GUESSED_SPEED);
             guesses[i].surprise = Math.pow(Math.log(slower) / speedIsOffBy, 2) / 2;
         }
@@ -78,10 +84,14 @@ final class WheelObserver extends MotorFilter {
             if (one.surprise < best.surprise) best = one;
         }
         becomes(best);
+        boolean clear = true;
+        int left = 0;
         for (WheelObserver one : guesses) {
-            if (one.surprise < best.surprise + CLEAR && Math.abs(Math.log(one.motor.kV / motor.kV)) > SAME) return;
+            if (one.surprise < best.surprise + CLEAR && Math.abs(Math.log(one.motor.kV / motor.kV)) > SAME) clear = false;
+            if (one.surprise < best.surprise + HOPELESS) guesses[left++] = one;
         }
-        guesses = new WheelObserver[0];
+        if (clear) guesses = new WheelObserver[0];
+        else if (left < guesses.length) guesses = Arrays.copyOf(guesses, left);
     }
 
     @Override

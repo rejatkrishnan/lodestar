@@ -191,8 +191,9 @@ public final class OwnOpMode {
     public List<String> problems() {
         List<String> all = new ArrayList<>();
         if (late) {
-            all.add("The robot could not get ready before START. " + (inBlocks ? "Put the first block of Lodestar before the one that"
-                    + " waits for START." : "Call robot.init(...) before waitForStart()."));
+            all.add("The robot could not get ready before START. Press START only once it says READY. If it never does, "
+                    + (inBlocks ? "put the first block of Lodestar before the one that waits for START."
+                            : "call robot.init(...) before waitForStart()."));
         }
         if (inBlocks) all.addAll(BlocksProgram.of((LinearOpMode) opMode).wrongNames(robot));
         return all;
@@ -262,7 +263,6 @@ public final class OwnOpMode {
     public synchronized void end() {
         if (over) return;
         over = true;
-        WarmUp.end();
         robot.close();
     }
 
@@ -330,9 +330,7 @@ public final class OwnOpMode {
 
         @Override
         public void onOpModePreStart(OpMode which) {
-            if (which != opMode) return;
-            WarmUp.end(); // whatever the program does next, it should not have to share the processor
-            started = true;
+            if (which == opMode) started = true;
         }
 
         @Override

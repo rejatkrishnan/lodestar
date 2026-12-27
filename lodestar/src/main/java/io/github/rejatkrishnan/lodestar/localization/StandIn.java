@@ -403,6 +403,11 @@ public final class StandIn implements Odometry {
     }
 
     @Override
+    public double blur() {
+        return drives != null ? drives.blur() : odometry.blur();
+    }
+
+    @Override
     public double driftPerInch() {
         return drives != null || oneIsStuck() ? DriveWheelOdometry.DRIFTS : odometry.driftPerInch();
     }

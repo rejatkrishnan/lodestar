@@ -77,6 +77,14 @@ public interface Odometry {
     Twist velocity();
 
     /**
+     * By what share of itself the {@link #velocity} may be wrong, such as 0.05. That is so when somebody works it out from two readings of a
+     * wheel and does not know exactly how much time was between them. A sensor that measures its speed by itself says 0.
+     */
+    default double blur() {
+        return 0;
+    }
+
+    /**
      * The velocity if every odometry wheel rolls along with the robot, whether that seems to be so or not. Null while the odometry does not
      * answer.
      */

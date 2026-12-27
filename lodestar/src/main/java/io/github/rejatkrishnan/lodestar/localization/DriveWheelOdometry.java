@@ -45,6 +45,7 @@ public final class DriveWheelOdometry implements Odometry {
     private double[] powers;
     private final RawPods raw = new RawPods();
 
+    private final ReadTime time = new ReadTime();
     private double readAt, heading, headingWas = Double.NaN;
     private final double[] ticks = new double[4], counted = new double[4]; // as read last, and at the last reading that was good
     private final double[] step = new double[4]; // between those two
@@ -158,8 +159,11 @@ public final class DriveWheelOdometry implements Odometry {
 
     @Override
     public void update() {
-        readAt = clock.seconds();
+        double asked = clock.seconds();
         read();
+        time.read(asked, clock.seconds());
+        readAt = time.at();
+        odometry.unsure = time.unsure();
         odometry.update();
         if (!odometry.readFailed()) believe();
     }
@@ -338,6 +342,11 @@ public final class DriveWheelOdometry implements Odometry {
     @Override
     public Twist velocity() {
         return odometry.velocity();
+    }
+
+    @Override
+    public double blur() {
+        return odometry.blur();
     }
 
     @Override

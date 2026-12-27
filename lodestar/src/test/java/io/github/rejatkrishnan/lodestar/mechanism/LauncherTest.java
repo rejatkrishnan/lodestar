@@ -33,6 +33,8 @@ public class LauncherTest {
     private SimMotor motor;
     private double loopTime = 0.008, ticksPerTurn = 28;
     private boolean onExpansionHub;
+    private int day = 1;
+    private double rpmBefore;
 
     /** @param slowness seconds the wheel needs for two thirds of its top speed */
     private void build(double slowness) {
@@ -40,18 +42,22 @@ public class LauncherTest {
     }
 
     private void build(double slowness, boolean unplugged, boolean countsBackward) {
-        world = new SimHardware(new SimConfig(), 1);
+        world = new SimHardware(new SimConfig(), day);
         if (onExpansionHub) world.expansionHub.plugIn("launcher");
         world.motor("launcher");
         motor = world.simMotor("launcher");
         motor.encoderOff = unplugged;
         motor.countsBackward = countsBackward;
+        motor.timeConstant = slowness;
+        if (rpmBefore > 0) {
+            motor.setPower(rpmBefore / 6000);
+            world.advance(8);
+        }
         world.saveCalibration(TestRobot.tunedOnce());
-        SlowHub hub = new SlowHub(world);
+        SlowHub hub = new SlowHub(world, 10 + day);
         hub.readEncodersSlowly();
         robot = new Robot(ticksPerTurn);
         robot.connect(hub.hardware);
-        motor.timeConstant = slowness;
     }
 
     private void loopOnce() {
@@ -128,6 +134,33 @@ public class LauncherTest {
             robot.launcher.set(3000);
             while (world.sim.seconds() < 3) loopOnce();
             holds(3000, 120);
+        }
+    }
+
+    /** Nobody tuned them, and they hold one speed for long. After a while, they must not take themselves for other wheels. */
+    @Test
+    public void lightWheelsKeepTheirSpeed() {
+        for (day = 1; day <= 8; day++) {
+            build(0.15 + 0.01 * day);
+            double top = 4000 + 300 * day;
+            motor.freeSpeed = top / 60 * ticksPerTurn;
+            robot.launcher.set(0.45 * top);
+            runFor(2);
+            holds(0.45 * top, 30);
+        }
+    }
+
+    /** The driver starts the next program while the wheel still turns. */
+    @Test
+    public void goesOnFromTheSpeedThatItHas() {
+        for (double slowness : new double[] {0.25, 0.6, 1.3}) {
+            for (double before : new double[] {1500, 2700, 3300, 4500}) {
+                rpmBefore = before;
+                build(slowness);
+                double seconds = secondsFor(robot.launcher.spinUp(3000));
+                assertEquals("slowness " + slowness + " from " + before + " RPM", 0, seconds, 0.15 + 0.4 * slowness);
+                holds(3000, 5, 60);
+            }
         }
     }
 

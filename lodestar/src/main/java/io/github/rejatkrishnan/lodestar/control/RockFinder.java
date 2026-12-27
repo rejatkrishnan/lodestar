@@ -61,10 +61,11 @@ final class RockFinder {
      * @param accel what the motors do to the robot, forward and to the left
      * @param c cosine and
      * @param s sine of how far the robot turned the other way since the last reading
+     * @param blurs how far off this reading may be in each direction, because nobody knows exactly when it was taken
      */
-    void listen(double vx, double vy, double[] accel, double c, double s, double dt) {
+    void listen(double vx, double vy, double[] accel, double c, double s, double dt, double[] blurs) {
         boolean moves = vx * vx + vy * vy > 4;
-        double keep = 1 - dt / MEMORY;
+        double keep = 1 - dt / MEMORY, blur = Math.max(Math.abs(blurs[0]), Math.abs(blurs[1]));
         if (moves) heard = heard * keep + 1;
         for (int k = 0; k < RATES.length; k++) {
             AxisFilter f = filters[k];
@@ -72,6 +73,7 @@ final class RockFinder {
             double forward = x[0] * c - y[0] * s;
             y[0] = x[0] * s + y[0] * c;
             x[0] = forward;
+            f.blur = blur;
             f.moveOn(dt);
             double offX = f.foretell(x, vx, accel[0], dt), offY = f.foretell(y, vy, accel[1], dt);
             double squareX = offX * offX, squareY = offY * offY;

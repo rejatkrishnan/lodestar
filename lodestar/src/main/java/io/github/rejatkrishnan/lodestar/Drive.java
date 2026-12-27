@@ -79,6 +79,9 @@ public final class Drive {
     /** A hub switches its motors off when it has heard nothing for so many seconds. */
     private static final double SWITCHES_OFF = 2.5;
 
+    /** A loop that takes longer than so many seconds is held up by something. A robot that got nowhere meanwhile isn't stuck. */
+    private static final double HELD_UP = 0.1;
+
     /** What the robot does while some motors don't hear it, and until so many seconds after that, says nothing about its wheels. */
     private static final double LEARNS_AFTER = 0.15;
 
@@ -95,7 +98,7 @@ public final class Drive {
     private static final double CLEAR = 0.5, CLEAR_AT_MOST = 2.5, OUTSIDE = 12;
 
     private final WheelSolver byStick; // works out what the wheels have to do for a driver
-    private final MotorDriver[] drivers = {new MotorDriver(), new MotorDriver(), new MotorDriver(), new MotorDriver()};
+    private final MotorDriver[] drivers = MotorDriver.forWheels();
 
     private final SpareGyro spare;
     final WiringCheck cables;
@@ -996,6 +999,7 @@ public final class Drive {
     /** Looks whether the robot goes where its motors push it, see {@link WiringCheck}. */
     private void checkCables(double now, double seconds) {
         if (cables.isTesting() || now - deafSince < SWITCHES_OFF) follower.waited(seconds);
+        else if (seconds > HELD_UP) follower.waited(seconds - HELD_UP);
         cables.doesNothing(follower.deadMotor());
         boolean drives = byHand ? now - stickMovedAt < LET_GO : follower.mode() != PathFollower.Mode.IDLE;
         WiringCheck.Finding found = null;
@@ -1101,6 +1105,7 @@ public final class Drive {
 
     private double[] powers(double now) {
         if (cables.isTesting()) return cables.powers(now, voltsNow);
+        follower.blurs(arrives == null ? odometry.blur() : 0);
         double[] p = follower.update(sensedAt, now, estimator.pose(), arrives == null ? odometry.velocity() : arrives, volts);
         arrives = null;
         if (byHand && (!trusted || isBlind() || now - deafSince > SWITCHES_OFF)) handPowers(p);

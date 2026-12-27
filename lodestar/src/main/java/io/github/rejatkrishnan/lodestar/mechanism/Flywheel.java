@@ -218,6 +218,7 @@ public final class Flywheel extends Mechanism {
     private void startsCounting() {
         countsFromHere();
         wheel.begin(readAt, turns() * 60, modelled ? 0 : maxWritten || isMotorsOwn() ? KNOWN : UNKNOWN);
+        if (motors[0].ticksPerSecond() != 0) comesBack(); // it turns already
     }
 
     private void countsFromHere() {
@@ -393,7 +394,6 @@ public final class Flywheel extends Mechanism {
             maxRpm = USUAL;
             guess();
             startsCounting();
-            comesBack(); // it may turn already
         }
         if (noPower) {
             waitForPower();

@@ -39,6 +39,9 @@ public final class MotionObserver {
     private double lastTime = Double.NaN;
     private final double[] accel = new double[3];
 
+    /** How far off the last reading may have been in each direction, because nobody knows exactly when it was taken. */
+    private final double[] blurs = new double[3];
+
     /** No command reaches the wheels in less than so many seconds. */
     private static final double SOONEST = 0.004;
 
@@ -194,6 +197,11 @@ public final class MotionObserver {
 
     /** The same for a robot that knows where it was at that time. */
     public void measure(double time, Twist measured, Pose pose) {
+        measure(time, measured, pose, 0);
+    }
+
+    /** @param blur by what share of itself that speed may be wrong, because nobody knows exactly when it was measured */
+    void measure(double time, Twist measured, Pose pose, double blur) {
         if (time == lastTime) return; // the sensors had nothing new to say
         double measuredX = measured.vx - measured.omega * model.pivotLeft;
         double measuredY = measured.vy + measured.omega * model.pivotForward;
@@ -228,12 +236,16 @@ public final class MotionObserver {
         double turn = -w * dt;
         double c = Math.cos(turn), s = Math.sin(turn);
         double rx = vx * c - vy * s, ry = vx * s + vy * c;
-        finder.listen(measuredX, measuredY, accel, c, s, dt);
+        blurs[0] = fx.blur = blur * rx;
+        blurs[1] = fy.blur = blur * ry;
+        blurs[2] = fw.blur = blur * w;
+        finder.listen(measuredX, measuredY, accel, c, s, dt, blurs);
         fx.rocks = finder.rate(0);
         fy.rocks = finder.rate(1);
-        loadFinder.listen(measuredX, measuredY, measured.omega, push, earlier, leanX, leanY, c, s, dt, fx.rocks, fy.rocks,
+        loadFinder.listen(measuredX, measuredY, measured.omega, push, earlier, leanX, leanY, c, s, dt, fx.rocks, fy.rocks, blurs,
                 driven && blockedFor + doubtful == 0);
-        motors.listen(lastTime, time, measuredX, measuredY, measured.omega, driven ? push : null, leanX, leanY, c, s, fx.rocks, fy.rocks);
+        motors.listen(lastTime, time, measuredX, measuredY, measured.omega, driven ? push : null, leanX, leanY, c, s, fx.rocks, fy.rocks,
+                blurs);
         fx.speed = rx;
         fy.speed = ry;
         fx.update(measuredX, accel[0], dt);
@@ -351,7 +363,7 @@ public final class MotionObserver {
         if (thrownBack) speed = 0;
         double gets = thrownBack ? 0 : moves(x / push, y / push);
         boolean learns = blockedFor + doubtful == 0 && (along > 0 || use < SLIDES);
-        floors.listen(measuredX, measuredY, this.push, x, y, leanX, leanY, c, s, dt, fx.rocks, fy.rocks, gets, speed, learns);
+        floors.listen(measuredX, measuredY, this.push, x, y, leanX, leanY, c, s, dt, fx.rocks, fy.rocks, blurs, gets, speed, learns);
     }
 
     /**

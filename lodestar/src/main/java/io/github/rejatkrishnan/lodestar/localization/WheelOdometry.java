@@ -43,6 +43,7 @@ public final class WheelOdometry implements Odometry {
     private int wrongSide, mistakes;
 
     private double lastTime = Double.NaN;
+    private final ReadTime time = new ReadTime();
     private final Speedometer speedometer = new Speedometer();
     private Twist velocity = Twist.ZERO;
     private final Speedometer wheels; // how fast three wheels say it is, without the gyro
@@ -62,6 +63,9 @@ public final class WheelOdometry implements Odometry {
     private static final double TURNS = 0.1, TURNS_IN_A_SECOND = 20;
 
     private double silentSince = Double.NaN; // since when the gyro of two wheels has not answered
+
+    /** Somebody else has read the wheels for this one, and may be wrong by so many seconds about when that was. */
+    double unsure;
 
     private WheelOdometry(
             DoubleSupplier forward, DoubleSupplier forwardRight, DoubleSupplier strafe,
@@ -108,12 +112,14 @@ public final class WheelOdometry implements Odometry {
     @Override
     public void update() {
         unseen = null;
-        double now = clock.seconds();
+        double asked = clock.seconds();
         PodCalibration c = calibration;
         double rolledForward = forward.getAsDouble(), rolledLeft = strafe.getAsDouble();
         double f = rolledForward * (c.forwardReversed ? -1 : 1);
         double s = rolledLeft * (c.strafeReversed ? -1 : 1);
         double r = forwardRight == null ? 0 : forwardRight.getAsDouble() * (c.forwardRightReversed ? -1 : 1);
+        time.read(asked, clock.seconds());
+        double now = time.at();
         double h = forwardRight == null ? gyro.getAsDouble() : 0;
         if (!Double.isNaN(h)) silentSince = Double.NaN;
         else if (Double.isNaN(silentSince)) silentSince = now;
@@ -157,9 +163,10 @@ public final class WheelOdometry implements Odometry {
         y += ahead * sin + left * cos;
         heading += turn;
         remember(f, r, s, h, now);
-        if (wheels != null) unchecked = wheels.moved(now, dx, dy, turn);
+        double unsureNow = time.unsure() + unsure;
+        if (wheels != null) unchecked = wheels.moved(now, unsureNow, dx, dy, turn);
         if (filter != null && Math.abs(c.forwardLeft - c.forwardRightLeft) >= 0.5) correct(now, dt, df, dr);
-        velocity = speedometer.moved(now, dx, dy, turn);
+        velocity = speedometer.moved(now, unsureNow, dx, dy, turn);
         if (unseen != null) startAt(now); // that was only how fast it went on average
         if (filter == null) {
             pose = new Pose(x, y, heading);
@@ -356,6 +363,11 @@ public final class WheelOdometry implements Odometry {
     @Override
     public Twist unchecked() {
         return wheels == null ? velocity : unchecked;
+    }
+
+    @Override
+    public double blur() {
+        return speedometer.blur();
     }
 
     @Override

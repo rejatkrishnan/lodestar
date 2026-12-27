@@ -21,7 +21,7 @@ Each bar is the furthest point of a drive, averaged over all drives. On a normal
 
 ![Share of drives that stayed this close to the path](../benchmarks/results/every-drive.svg)
 
-The furthest any Lodestar drive strayed on a match day was 0.36 inches. For Pedro it was 1.18 inches.
+The furthest any Lodestar drive strayed on a match day was 0.34 inches. For Pedro it was 1.18 inches.
 
 ![One BIOBUZZ drive](../benchmarks/results/along-one-route.svg)
 
@@ -66,10 +66,10 @@ from the end of its path the robot ended up, on average and at most:
 
 | | Lodestar | Pedro Pathing |
 |---|---|---|
-| The Pinpoint stops answering, firmware 1 or 2 | 0.7, at most 1.4 | 51, at most 110 |
-| The same with newer firmware | 0.7, at most 1.4 | 44, at most 122 |
-| The forward odometry wheel jams | 0.7, at most 3.3 | 34, at most 106 |
-| The strafe odometry wheel jams | 0.6, at most 3.7 | 42, at most 99 |
+| The Pinpoint stops answering, firmware 1 or 2 | 0.7, at most 1.3 | 51, at most 110 |
+| The same with newer firmware | 0.7, at most 1.3 | 44, at most 122 |
+| The forward odometry wheel jams | 0.7, at most 3.1 | 34, at most 106 |
+| The strafe odometry wheel jams | 0.5, at most 3.9 | 42, at most 99 |
 
 Lodestar notices that the readings fail, or that a wheel no longer rolls along with the robot. Then it lets the encoders of the drive motors
 and the Control Hub's gyro [stand in](how-it-works.md#where-am-i). So their cables have to be plugged in. Without them it stops on the way
@@ -101,7 +101,7 @@ start, in 378 drives on normal match days, seven for each two of the four motors
 | | Lodestar | Pedro, best settings | Pedro, as its tuner leaves it |
 |---|---|---|---|
 | Arrived | 378 of 378 | 60 of 378 | 61 of 378 |
-| Ended this far from the end of the path, in | 0.1, at most 0.5 | 58, at most 137 | 57, at most 146 |
+| Ended this far from the end of the path, in | 0.1, at most 1.3 | 58, at most 137 | 57, at most 146 |
 | Furthest from the path, in | 1.6 | 14.2 | 18.5 |
 
 Lodestar notices within a few inches that it goes somewhere else than its motors push it. It stops, tries its wheels for about a second,
@@ -120,11 +120,11 @@ normal match days. This is how many inches from the end of its path the robot en
 
 | Plugged into the Expansion Hub | Lodestar | Pedro Pathing |
 |---|---|---|
-| A Pinpoint | 0.7, at most 2.5 | 41, at most 75 |
-| Two odometry wheels | 0.5, at most 1.7 | 25, at most 39 |
+| A Pinpoint | 0.7, at most 2.1 | 41, at most 75 |
+| Two odometry wheels | 0.4, at most 1.3 | 25, at most 39 |
 
 Lodestar notices that the hub [has started again](how-it-works.md#where-am-i), works out how far the robot has rolled in the meantime, and
-drives on. With the Pinpoint, 105 of the 360 robots didn't get within an inch, because its gyro has to calibrate again.
+drives on. With the Pinpoint, 103 of the 360 robots didn't get within an inch, because its gyro has to calibrate again.
 
 Pedro's classes for these wheels take the count as it comes. So the robot thinks that it is back where it began, or at (0, 0), and drives on
 from there. We were kind to it here: a real Pinpoint without power also forgets where its wheels sit.
@@ -133,7 +133,7 @@ You can rule this out with both libraries: **plug your odometry into the Control
 
 ## Why Lodestar follows more closely
 
-| | Lodestar 0.26.0 | Pedro Pathing 3.0.2 |
+| | Lodestar 0.27.0 | Pedro Pathing 3.0.2 |
 |---|---|---|
 | In a bend | Calculates the sideways push the bend needs and gives it to the wheels first | Corrects once the robot is already off the line |
 | Speed in a bend | Slows down exactly as much as the tires need | Full power, unless you set a limit |
@@ -157,9 +157,9 @@ The Pedro column describes the source code of version 3.0.2 and its Quickstart, 
 ## Where Pedro Pathing is as good or better
 
 - **It is proven.** Teams have won matches with it. Lodestar is new.
-- **It is a little faster on short straight routes**: 1.23 seconds for 48 inches on a normal day, and 1.27 for Lodestar.
-- **After a shove** it is as good: its best settings stray 1.9 inches and Lodestar 1.8, and it arrives 1% later. The worst single drive
-  was 3.2 inches, and 3.6 for Lodestar.
+- **It is a little faster on short straight routes**: 1.23 seconds for 48 inches on a normal day, and 1.26 for Lodestar.
+- **After a shove** it is as good: its best settings stray 1.9 inches and Lodestar 1.8, and it arrives 2% later. The worst single drive
+  was 3.2 inches, and 3.7 for Lodestar.
 - **Heading at the end** is as exact on a rough day, 0.07 degrees for both.
 - **More hardware.** It also drives swerve, and reads an OctoQuad. Lodestar only drives mecanum, with the odometry listed in
   [Setup](setup.md#describe-your-robot).
@@ -176,29 +176,29 @@ best six drive on the very days of the normal match day here, all 360 drives, an
 | | Lodestar, as its tuner leaves it | Lodestar with `grip` 0.8 | Pedro, as its tuner leaves it | Pedro, best settings we found |
 |---|---|---|---|---|
 | **As it was tuned** | | | | |
-| Seconds to arrive | 1.76 | 1.73 | 1.79 | 1.79 |
+| Seconds to arrive | 1.75 | 1.73 | 1.79 | 1.79 |
 | Furthest from the path, in | 0.11 | 0.11 | 0.43 | 0.45 |
 | Past the end, in | 0.06 | 0.07 | 0.26 | 0.19 |
 | Stops this far from the end, in | 0.12 | 0.12 | 0.23 | 0.23 |
 | **Normal match day** | | | | |
-| Seconds to arrive | 1.79 | 1.77 | 1.87 | 1.85 |
-| Furthest from the path, in | 0.12 | 0.12 | 0.43 | 0.45 |
+| Seconds to arrive | 1.79 | 1.76 | 1.87 | 1.85 |
+| Furthest from the path, in | 0.12 | 0.13 | 0.43 | 0.45 |
 | Past the end, in | 0.07 | 0.07 | 0.51 | 0.35 |
 | Stops this far from the end, in | 0.14 | 0.14 | 0.28 | 0.27 |
 | **Shoved on the way** | | | | |
-| Seconds to arrive | 1.86 | 1.83 | 2.04 | 1.89 |
-| Furthest from the path, in | 1.77 | 1.77 | 2.42 | 1.86 |
-| Past the end, in | 0.08 | 0.09 | 1.46 | 0.40 |
-| Stops this far from the end, in | 0.13 | 0.14 | 0.27 | 0.28 |
+| Seconds to arrive | 1.84 | 1.83 | 2.04 | 1.89 |
+| Furthest from the path, in | 1.78 | 1.78 | 2.42 | 1.86 |
+| Past the end, in | 0.09 | 0.11 | 1.46 | 0.40 |
+| Stops this far from the end, in | 0.13 | 0.13 | 0.27 | 0.28 |
 | **Rough day** | | | | |
 | Seconds to arrive | 1.99 | 1.96 | 2.42 | 2.30 |
-| Furthest from the path, in | 0.14 | 0.14 | 0.45 | 0.47 |
+| Furthest from the path, in | 0.14 | 0.15 | 0.45 | 0.47 |
 | Past the end, in | 0.07 | 0.09 | 1.99 | 1.43 |
 | Stops this far from the end, in | 0.13 | 0.13 | 0.28 | 0.32 |
 | **Tall robot that rocks** | | | | |
 | Seconds to arrive | 1.80 | 1.80 | 1.96 | 1.89 |
-| Furthest from the path, in | 0.13 | 0.14 | 0.45 | 0.52 |
-| Past the end, in | 0.06 | 0.08 | 0.69 | 0.33 |
+| Furthest from the path, in | 0.13 | 0.15 | 0.45 | 0.52 |
+| Past the end, in | 0.06 | 0.10 | 0.69 | 0.33 |
 | Stops this far from the end, in | 0.13 | 0.13 | 0.32 | 0.31 |
 
 On a normal match day, route by route:
@@ -208,12 +208,12 @@ On a normal match day, route by route:
 | BIOBUZZ: start to launching spot | 0.72 | 0.72 | 0.04 | 0.10 |
 | BIOBUZZ: launching spot to LOADING ZONE | 2.85 | 3.07 | 0.17 | 0.75 |
 | BIOBUZZ: LOADING ZONE to far launching spot | 1.58 | 1.63 | 0.17 | 0.54 |
-| BIOBUZZ: launching spot to parking | 1.57 | 1.66 | 0.19 | 0.38 |
-| 48 inches straight | 1.27 | 1.23 | 0.05 | 0.15 |
+| BIOBUZZ: launching spot to parking | 1.57 | 1.66 | 0.20 | 0.38 |
+| 48 inches straight | 1.26 | 1.23 | 0.05 | 0.15 |
 | 48 inches sideways | 1.31 | 1.29 | 0.06 | 0.18 |
-| S-curve | 2.42 | 2.43 | 0.10 | 0.62 |
+| S-curve | 2.43 | 2.43 | 0.10 | 0.62 |
 | Tight curve | 1.64 | 1.75 | 0.09 | 0.90 |
-| S-curve while turning half way around | 2.74 | 2.85 | 0.24 | 0.47 |
+| S-curve while turning half way around | 2.73 | 2.85 | 0.24 | 0.47 |
 
 Every drive, 1,485 for each of the four columns, is in [`runs.csv`](../benchmarks/results/runs.csv).
 
@@ -258,7 +258,7 @@ On Windows, write `.\gradlew` instead. It takes about a minute and needs Java 17
 `./gradlew -p benchmarks lostPinpoint` repeats the drives in which the Pinpoint, one of its wheels or a drive motor fails, two motors have
 each other's cables, or a hub has no power for a moment. That takes about a minute, too.
 
-The numbers here were measured with version 0.13.0, and 0.26.0 gives the same ones to within a hundredth. Version 0.9.0 strays a little
+The numbers here were measured with version 0.27.0. Those of 0.13.0 to 0.26.0 were the same to within two hundredths. Version 0.9.0 strays a little
 further in the same simulator: 0.13 inches on a match day instead of 0.12, 0.18 on a rough day instead of 0.14, and 0.15 with the tall robot
 instead of 0.13.
 

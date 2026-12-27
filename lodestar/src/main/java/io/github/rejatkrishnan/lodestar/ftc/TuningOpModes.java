@@ -87,14 +87,12 @@ public final class TuningOpModes {
         return isInJava() ? maker.get() : BlocksRobot.saved();
     }
 
-    /** Waits for START, and warms up meanwhile. */
+    /** Waits for START, and practices meanwhile. If the app still loads something after that, these programs would measure something wrong. */
     private static void waitForStart(LinearOpMode program) {
         WarmUp.begin();
-        try {
-            program.waitForStart();
-        } finally {
-            WarmUp.end();
-        }
+        program.waitForStart();
+        WarmUp.end();
+        for (int i = 0; i < 250 && WarmUp.isLoading() && !program.isStopRequested(); i++) program.sleep(20);
     }
 
     /** Tells which buttons somebody has just pressed. */

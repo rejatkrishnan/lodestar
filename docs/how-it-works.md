@@ -196,6 +196,14 @@ knows after the first path.
 
 A small observer also estimates pushes the model does not explain, such as a sloped floor or a dragging wheel, and cancels them.
 
+**A reading that comes late.** The hub counts how far the odometry wheels roll, and the robot's app asks for that in every loop. The answer
+takes 2 to 4 milliseconds, and when Android is busy with something else, 5 or 10 more. In the logs of a real robot, that happened almost
+three times a second. Nobody knows then when in that time the hub has looked at its encoders. At 60 inches per second, 3 milliseconds are
+a fifth of an inch, so the speed seems to be wrong by 15 inches per second for one loop. A robot that corrects that makes its motors jump.
+So Lodestar notes how long each answer took. After a long one, it knows by how much the speed may be wrong, and believes it only that
+much. Together with the way in which the wheels [brake](#what-must-each-wheel-do), this made the motors go back and forth a third less often
+in simulation. A Pinpoint measures its speed by itself, so it doesn't have this problem.
+
 **Tall robots rock.** A robot that is pushed leans, and swings back and forth about ten times a second until that dies out.
 The odometry wheels are on the floor, so they feel every swing. Correcting that as if the robot drove wrong comes half a swing
 too late, and keeps the robot shaking. So the observer splits the measured speed in two, with a Kalman filter in each direction.
@@ -277,8 +285,10 @@ is, it moves away from the wall while it turns, by as much as they need.
 
 **Braking.** A motor driver in a REV hub does not brake a wheel that gets a little power in the direction it is turning
 already. The wheel just coasts. Only zero power and reverse power brake it. When a wheel needs less braking than zero power
-gives, Lodestar takes turns between coasting and braking from loop to loop, so that the average is right. It always begins with
-braking, because a robot that brakes too late goes too far. The model of the robot knows all this too.
+gives, Lodestar takes turns between coasting and braking from loop to loop, so that the average is right. It begins with braking,
+because a robot that brakes too late goes too far. Only the tiny corrections of every loop wait until they add up to something that is
+worth a brake. At full speed, a brake is almost as much as the tires can hold, so the motors would twitch all the time. The model of the
+robot knows all this too.
 
 **The battery.** Its voltage drops by a volt or two whenever the robot speeds up, and comes back right after. Reading it takes 2 to
 3 milliseconds, a quarter of a fast loop. So Lodestar reads it five times a second. In between it works the voltage out from what
@@ -364,7 +374,8 @@ corrects that, the correction goes the wrong way, too, and so it runs away.
 
 There are 24 ways to plug in four motors. So Lodestar lets 24 more robots drive along that only exist in numbers, one for each of them. All
 get the same commands as the real robot. Those that soon move in another way than the real one are out, and once only the one with the right
-cables is left, the check is over. That takes about two seconds of driving.
+cables is left, the check is over. That takes about two seconds of driving. When a loop takes much longer than the others, nobody knows
+exactly when the motors heard what to do, so then it begins to compare them anew.
 
 If the real robot moves like one of the others instead, it stops and tries its wheels. The front wheels push ahead and the back wheels push
 back, for an eighth of a second, and then the other way round. With the right cables, a robot does not move from that. With others it
@@ -481,21 +492,25 @@ nine of ten to within 1.1%. For arms it was 0.9% and 2.7%.
 ## Why is it quick from the first loop?
 
 Android translates code for the robot's processor only after it has run thousands of times. Until then, the same code takes two to three
-times as long. And a robot is switched on right before its match, so everything that its autonomous does is new to Android.
+times as long. The very first time takes longest, because the app has to load the code, and with FTC Blocks and OnBot Java it also checks all of
+it. And a robot is switched on right before its match, so everything that its autonomous does is new to Android.
 
-That is why Lodestar practices between INIT and START.
+That is why Lodestar practices, as soon as the robot is switched on.
 
 - **A simulated robot drives in the background,** with the same code as the real one: 200 programs of about a second each, with paths,
   turns, a driver's sticks, a lift and a launcher. They are so short because most of the new things happen right after START. This robot has
-  a world of its own, so it never touches a real motor, and nothing that it does is kept. It only gets the time that nothing else needs,
-  and it stops when you press START.
-- **The real robot tells its drive motors to stay off,** on every loop. They are off already, so nothing moves. But the way from your code to
-  a motor leads through a lot of FIRST's code, and that has to get quicker, too.
+  a world of its own, so it never touches a real motor, and nothing that it does is kept. It only gets the time that nothing else needs. It
+  stops when you press START, for any program, and goes on after STOP.
+- **The real robot tells its drive motors to stay off,** on every loop between INIT and START. They are off already, so nothing moves. But the
+  way from your code to a motor leads through a lot of FIRST's code, and that has to get quicker, too.
+- **An autonomous waits for the first of these programs.** Until that is over, the app stops again and again to load something, and a robot that
+  drives meanwhile gets far off its path. So right after the robot has been switched on, the Driver Station may say WAIT for a few seconds
+  more. If you press START anyway, the robot begins to drive a moment later, after 5 seconds at most. A driver never has to wait.
 
 On a computer with the Android version of a Control Hub, a whole autonomous ran with FIRST's own code and make-believe hubs. In its first half
 second, everything besides waiting for the hubs took 1.4 milliseconds in each loop, and 0.9 with 20 seconds of practice. With a lift and a
 launcher it was 1.8 and 1.3. A Control Hub is several times slower, so it should save several times as much there. Nobody has measured that on
-a robot yet. If you press START early, the practice goes on at the next INIT.
+a robot yet.
 
 ## What if your code takes its time?
 

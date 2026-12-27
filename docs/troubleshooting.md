@@ -17,6 +17,7 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | You see | Do this |
 |---|---|
 | WAIT. Hands off the robot, so that its gyro can calibrate | Let go of the robot. After about a second and a half without a touch it says READY. You can load it and move it before that, as often as you like. |
+| WAIT a moment. The robot has just been switched on, and its app is still loading | It says READY a few seconds later. If you press START anyway, an autonomous waits a little before it drives, and a driver can drive right away. [Why](how-it-works.md#why-is-it-quick-from-the-first-loop) |
 | It never says READY | Something shakes the robot, such as a servo that hums, a wobbly table, or people walking on a soft floor. You can press START anyway: an autonomous then calibrates for a third of a second first. |
 | There is no motor called "...", no servo called "..." | These names in `Robot.java` are not in the robot configuration. The message says which names are there instead. Capital letters and spaces count. If it says that something else has the name, such as "claw" is a Motor, then its type is wrong in Configure Robot. |
 | This robot has not been tuned, or was tuned with other odometry | Run **Lodestar 1: Auto Tune**. Until then only the sticks move the robot. |

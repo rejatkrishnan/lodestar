@@ -38,7 +38,7 @@ public final class PathFollower {
     final WallFinder wall;
     private final PathSample at = new PathSample();
     private final double[] out = new double[4];
-    private final MotorDriver[] drivers = {new MotorDriver(), new MotorDriver(), new MotorDriver(), new MotorDriver()};
+    private final MotorDriver[] drivers = MotorDriver.forWheels();
     private final BatteryModel battery;
     private final Memory untouched = new Memory();
 
@@ -153,6 +153,7 @@ public final class PathFollower {
     private double blindSince = Double.NaN; // when the robot stopped because its odometry had failed, or NaN
     private double lastSensed = Double.NaN;
     private boolean silent; // the odometry has not said anything new
+    private double blur; // by what share of itself its speed may be wrong
 
     private boolean steered, onField; // what the driver wants in the next loop
     private boolean steers; // there was a driver in the last one
@@ -332,6 +333,11 @@ public final class PathFollower {
         return all;
     }
 
+    /** By what share of itself the speed in the next {@link #update} may be wrong, because nobody knows exactly when it was measured. */
+    public void blurs(double share) {
+        blur = share;
+    }
+
     /**
      * Computes the next wheel powers. Call {@link #sent} afterwards, with the powers that the wheels really got.
      *
@@ -350,7 +356,7 @@ public final class PathFollower {
         lastTime = now;
         silent = sensed == lastSensed && now > sensed;
         lastSensed = sensed;
-        observer.measure(sensed, measured, pose);
+        observer.measure(sensed, measured, pose, blur);
         // The motors still run on the powers of the last loop.
         double load = observer.load(out, volts);
         battery.read(now, volts, load);

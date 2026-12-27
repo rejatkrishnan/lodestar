@@ -125,7 +125,8 @@ public abstract class LodestarRobot {
     private Odometry itself; // the odometry, without anything that stands in for it
     boolean practices; // it only warms up for the real robot, which must not hear about it, see WarmUp
     private double odometryWorkedAt;
-    private boolean started, waiting, ready, beingPlaced;
+    private boolean started, waiting, rests, ready, beingPlaced; // it rests once its gyro has calibrated and nobody touches it
+    private boolean isAuto; // what comes after START is an autonomous
     private double startedAt;
     private Throwable crash; // that has ended the program
     private OwnOpMode own; // what runs the robot in an OpMode of the team's own, or null
@@ -133,6 +134,14 @@ public abstract class LodestarRobot {
     private Drive.StickDrive sticks;
     private String statusLine;
     private double statusAt = Double.NEGATIVE_INFINITY;
+
+    /**
+     * The first loops of a program may take ten times as long as later ones, because the app still loads what they need. A robot that drives by
+     * itself would get far off its path meanwhile. So an autonomous waits for so many loops, and until the robot has practiced once, see
+     * {@link WarmUp}. If START comes before that, it waits at most so many seconds longer.
+     */
+    private static final int FIRST_LOOPS = 25;
+    private static final double WAITS_FOR_THEM = 5;
 
     /** When the team's code is busy with something else for so many seconds, nobody asks the sticks any more. Then a driver has let go. */
     private static final double LETS_GO = 0.3;
@@ -454,7 +463,10 @@ public abstract class LodestarRobot {
      */
     public final String status() {
         if (notReady != null) return notReady;
-        if (!started) return ready ? "READY. Press START." : "WAIT. Hands off the robot, so that its gyro can calibrate.";
+        if (!started) {
+            return ready ? "READY. Press START." : rests ? "WAIT a moment. The robot has just been switched on, and its app is still loading."
+                    : "WAIT. Hands off the robot, so that its gyro can calibrate.";
+        }
         if (drive.isLost()) return "The robot does not know where it is" + (drive.cameras().isEmpty() ? "." : " until its camera sees tags.");
         double now = clock.seconds();
         if (now - statusAt > 0.1) { // putting a line together takes a hub a while, and nobody reads more of them
@@ -565,7 +577,7 @@ public abstract class LodestarRobot {
         });
         drive.lock = working;
         open = true;
-        started = waiting = ready = beingPlaced = false;
+        started = waiting = rests = ready = beingPlaced = isAuto = false;
         said.clear();
         saidOfCables = null;
         saidOfDrive = false;
@@ -1049,7 +1061,8 @@ public abstract class LodestarRobot {
         synchronized (working) {
             if (started) return ready; // somebody has pressed START while the program was busy in the middle of this loop
             readyCheck = readyCheck.of(standIn.driveWheels() != null ? standIn.driveWheels() : gyro);
-            ready = readyCheck.update(lastLoop, mayMove);
+            rests = readyCheck.update(lastLoop, mayMove);
+            ready = rests && hasLoaded();
             beingPlaced = mayMove && !ready;
             if (log != null) log.waits(ready);
             return ready;
@@ -1131,12 +1144,13 @@ public abstract class LodestarRobot {
     /**
      * Says that START has been pressed, so the dashboard may move things.
      *
-     * @param exact true if the gyro should calibrate now, in case it could not before. Wait until {@link #isCalibrating}
+     * @param exact true for an autonomous. Its gyro should calibrate now, in case it could not before. Wait until {@link #isCalibrating}
      *     is false before anything moves.
      */
     public final void started(boolean exact) {
         synchronized (working) {
             started = true;
+            isAuto = exact;
             startedAt = clock.seconds();
             aloneFor = 0; // before START, the program may take its time
             waiting = beingPlaced = false;
@@ -1148,9 +1162,16 @@ public abstract class LodestarRobot {
         }
     }
 
-    /** True while the gyro calibrates, which takes a third of a second. The robot must stand still. */
+    /**
+     * True while the robot must stand still, because its gyro calibrates, which takes a third of a second. If START comes right after the robot
+     * has been switched on, an autonomous also waits until the app has loaded what it takes to drive.
+     */
     public final boolean isCalibrating() {
-        return gyro.isCalibrating();
+        return gyro.isCalibrating() || isAuto && !hasLoaded() && clock.seconds() < startedAt + WAITS_FOR_THEM;
+    }
+
+    private boolean hasLoaded() {
+        return loops > FIRST_LOOPS && !WarmUp.isLoading();
     }
 
     public final boolean isStarted() {
@@ -1159,7 +1180,7 @@ public abstract class LodestarRobot {
 
     /** Where the program is, in a few words, for people who watch it on a laptop. */
     public final String stage() {
-        return !waiting ? "Running" : notReady != null ? "Not ready" : ready ? "Ready for START" : "WAIT, hands off";
+        return !waiting ? "Running" : notReady != null ? "Not ready" : ready ? "Ready for START" : rests ? "WAIT, still loading" : "WAIT, hands off";
     }
 
     /** Also shows the {@code @Live} fields of another object, such as an OpMode, on the dashboard. */

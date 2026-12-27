@@ -144,15 +144,17 @@ final class FloorFinder {
      * @param c cosine and
      * @param s sine of how far the robot turned the other way since the last reading
      * @param rocksX how often the robot rocks per second when it drives ahead, and {@code rocksY} to the side
+     * @param blurs how far off this reading may be in each direction, because nobody knows exactly when it was taken
      * @param along how fast the robot moves in the direction of that push, for certain. Below 0 while it brakes, and 0 while it only gets
      *     back to where it was.
      * @param speed how fast it moves at all, or 0 in that case
      * @param learns false if this says nothing about the floor
      */
     void listen(double vx, double vy, WheelLoads.Push push, double pushX, double pushY, double leanX, double leanY,
-            double c, double s, double dt, double rocksX, double rocksY, double along, double speed, boolean learns) {
+            double c, double s, double dt, double rocksX, double rocksY, double[] blurs, double along, double speed, boolean learns) {
         shared[0].rocks = rocksX;
         shared[1].rocks = rocksY;
+        for (int axis = 0; axis < 2; axis++) shared[axis].blur = blurs[axis];
         for (AxisFilter f : shared) {
             f.moveOn(dt);
             f.settle(0); // what one floor gets wrong says nothing about the others

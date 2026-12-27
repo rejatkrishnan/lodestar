@@ -849,7 +849,13 @@ public class RunCheckTest {
             void atInit() {
                 hardware.simMotor("arm").timeConstant = 0.06;
             }
-        }, "BAD 4.2 arm shook for ... s: its motor went back and forth about ... times a second. Run \"Lodestar 5: Tune");
+
+            /** It may not come to rest in time, so nobody waits for that. */
+            @Override
+            Command program() {
+                return sequence(robot.drive.follow(out), together(robot.drive.follow(back), robot.arm.to(70)), waitSeconds(1), robot.arm.to(10));
+            }
+        }, "BAD 2.5 arm shook for ... s: its motor went back and forth about ... times a second. Run \"Lodestar 5: Tune");
     }
 
     /** To slow down gently, a motor brakes in one loop and coasts in the next. The hubs cannot brake it a little. */

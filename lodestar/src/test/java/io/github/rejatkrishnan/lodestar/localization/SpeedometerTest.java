@@ -43,6 +43,23 @@ public class SpeedometerTest {
     }
 
     @Test
+    public void saysHowFarOffItMayBe() {
+        Speedometer speedometer = new Speedometer();
+        speedometer.start(0);
+        assertEquals(0, speedometer.blur(), 0);
+        for (int i = 1; i <= 10; i++) {
+            speedometer.moved(i * 0.010, 1, 0, 0);
+            if (i > 1) assertEquals("two readings, 12 ms apart, and each up to 1 ms off", 0.118, speedometer.blur(), 0.001);
+        }
+        speedometer.moved(0.110, 0.005, 1, 0, 0);
+        assertEquals("nobody knows when the last reading was", 0.43, speedometer.blur(), 0.01);
+        speedometer.moved(0.122, 1, 0, 0);
+        assertEquals("it still counts from that one", 0.43, speedometer.blur(), 0.01);
+        speedometer.moved(0.134, 1, 0, 0);
+        assertEquals("that is long ago", 0.118, speedometer.blur(), 0.001);
+    }
+
+    @Test
     public void forgetsWhatWasBeforeItBegan() {
         Speedometer speedometer = new Speedometer();
         speedometer.start(0);

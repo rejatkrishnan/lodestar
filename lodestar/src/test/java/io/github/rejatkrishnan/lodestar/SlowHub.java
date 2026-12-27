@@ -23,15 +23,21 @@ import java.util.Random;
 public final class SlowHub {
     public final RobotHardware hardware;
     private final SimHardware world;
-    private final Random random = new Random(11);
+    private final Random random;
     private double thinking, pauseChance, longestPause;
     private boolean asked;
     private final List<SlowMotor> motors = new ArrayList<>();
     private boolean slowEncoders, encodersRead, onTime, slowMotors;
-    private double readAt;
+    private double readAt, hangs;
 
     public SlowHub(SimHardware world) {
+        this(world, 11);
+    }
+
+    /** @param day on another day, other readings take longer */
+    public SlowHub(SimHardware world, int day) {
         this.world = world;
+        random = new Random(day);
         hardware = (RobotHardware) Proxy.newProxyInstance(
                 SlowHub.class.getClassLoader(), new Class<?>[] {RobotHardware.class}, (proxy, method, args) -> {
                     if (method.getName().equals("clock")) return (Clock) this::seconds;
@@ -75,11 +81,19 @@ public final class SlowHub {
         slowMotors = true;
     }
 
+    /** The next time that the robot tells its motors something, the whole app hangs for so many seconds before they hear it. */
+    void hangBeforePowers(double seconds) {
+        hangs = seconds;
+    }
+
     private Drivetrain slowToDrive(Drivetrain real) {
         double[] sent = new double[4];
         return new Drivetrain() {
             @Override
             public void setPowers(double frontLeft, double frontRight, double backLeft, double backRight) {
+                double late = hangs;
+                hangs = 0;
+                if (late > 0) world.advance(late);
                 double[] powers = {frontLeft, frontRight, backLeft, backRight};
                 for (int i = 0; i < 4 && slowMotors; i++) {
                     if (powers[i] == sent[i]) continue;

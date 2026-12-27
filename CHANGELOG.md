@@ -4,6 +4,34 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.27.0, December 27, 2026
+
+- **Calmer motors with odometry wheels on a hub.** Now and then the robot's app is busy for a few milliseconds while it reads them. The speed was
+  wrong for one loop then, and all four motors jumped, at worst from full power ahead to full power back. Lodestar now notices when a reading
+  took long, and [believes it less](docs/how-it-works.md#where-will-i-be). That goes for two and three odometry wheels and for the encoders of the
+  drive motors. In simulation, the motors go back and forth a third less often.
+- **Uneven readings cost less time.** When many of them came 2 milliseconds early or late, the robot took a good floor for a slippery one and drove
+  4% slower. Now it loses less than 2%.
+- **Calmer motors with a Pinpoint, too.** A hub can't brake a motor just a little. So at full speed, a correction that hardly mattered could cost a
+  hard brake for one loop. Such a correction now waits until it is worth that. The robot drives as exactly as before: in the
+  [comparison with Pedro Pathing](docs/comparison.md) nearly all numbers are the same.
+- **Launchers that nobody has tuned keep their speed.** A launcher finds out by itself how fast its motor can turn it. But after 10 to 30 seconds at
+  one speed, a light wheel could suddenly believe in a wrong answer, and be hundreds of RPM off for a moment. That happened to 95 of 400 simulated
+  launchers with light wheels, and now to none. Launchers that you have tuned never had this problem.
+- **A launcher that still turns when a program starts** goes on from the speed that it has, such as from the autonomous to driver control. It gets
+  to its new speed a fifth sooner. Before, `ready()` could also be true for a moment while it was still 150 RPM off.
+- **The robot practices as soon as it is switched on,** and not only between INIT and START. So its
+  [first loops are quick](docs/how-it-works.md#why-is-it-quick-from-the-first-loop), also when START comes right after INIT. It matters most with FTC
+  Blocks and OnBot Java. In the first program after the robot had been switched on, the app still loaded parts of the library while the robot was
+  driving already. On an emulated Control Hub, which is slower than a real one, the robot went far past its goal then. Now an autonomous waits
+  until that is over.
+- **One long loop doesn't look like mixed-up cables any more.** When the app hung for 0.1 to 0.6 seconds just as the robot set off, in every fourth
+  simulated drive it stopped for three seconds and tested its motors, although nothing was wrong with them. And if the app hung for a whole second,
+  the robot gave up its path. Now it does neither.
+- **Tested in simulation:** 5,940 drives of the comparison, 6,000 random programs with healthy robots and robots with broken parts, 52 logs of a real
+  robot, and all tests. Not on a real robot yet.
+- You don't have to tune again.
+
 ## 0.26.0, December 26, 2026
 
 - **Dry run: the program drives a simulated robot, and the real one stands still.** Open the [dashboard](docs/dashboard.md#dry-run) on the robot's Wi-Fi,

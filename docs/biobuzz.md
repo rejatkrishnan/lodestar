@@ -38,7 +38,7 @@ with [`ExampleOwnAuto.java`](../TeamCode/src/main/java/org/firstinspires/ftc/tea
 
 ### Before every match
 
-1. Press INIT, as soon as the robot stands on the field. It uses the time until START to
+1. Switch the robot on early, and press INIT as soon as it stands on the field. It uses the time until START to
    [practice](how-it-works.md#why-is-it-quick-from-the-first-loop).
 2. Load the robot and put it exactly in its starting place. You can take your time.
 3. Let go. After about a second and a half the screen says **READY**: the gyro has calibrated, and the robot takes this place as

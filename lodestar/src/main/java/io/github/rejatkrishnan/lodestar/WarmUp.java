@@ -19,7 +19,8 @@ import java.util.List;
  *
  * <p>Android runs new code slowly, and only translates what has run thousands of times. A robot is switched on right before its match, so
  * without this its autonomous would have the slowest loops of all. That is why a simulated robot drives {@value #PROGRAMS} very short
- * programs in the background while the real one waits for START. It has a world of its own, and nothing that it does is kept.
+ * programs in the background, from the moment when the robot has been switched on, and whenever no program runs. It has a world of its own,
+ * and nothing that it does is kept.
  */
 public final class WarmUp {
     /** After so many programs, nothing gets any quicker. */
@@ -67,15 +68,16 @@ public final class WarmUp {
 
     private static int done; // programs since the app has started
     private static WarmUp now;
+    private static boolean wanted; // false from START to STOP
 
     private volatile boolean over;
 
     WarmUp() {}
 
-    /** Begins, or goes on where it was last interrupted. Call this once INIT has been pressed and the robot has found its hardware. */
+    /** Begins, or goes on where it was last interrupted, unless it does that already. Call this while no program is between START and STOP. */
     public static synchronized void begin() {
-        end();
-        if (done >= PROGRAMS) return;
+        wanted = true;
+        if (done >= PROGRAMS || now != null && !now.over) return;
         now = new WarmUp();
         Thread thread = new Thread(now::run, "Lodestar warm-up");
         thread.setDaemon(true);
@@ -83,38 +85,55 @@ public final class WarmUp {
         thread.start();
     }
 
-    /** Stops within one loop. Call this when START is pressed, because then the robot needs the whole processor. */
+    /**
+     * Stops within one loop. Call this when START is pressed, because then the robot needs the whole processor. But the very first program goes
+     * on to its end, because that is when the app loads everything that driving takes, see {@link #isLoading}.
+     */
     public static synchronized void end() {
-        if (now != null) now.over = true;
-        now = null;
+        wanted = false;
+        if (now != null && done > 0) now.over = true;
+    }
+
+    /** True while the app still loads what driving takes. A robot that drives meanwhile would have to wait in the middle of it, over and over. */
+    public static synchronized boolean isLoading() {
+        return now != null && !now.over && done == 0;
     }
 
     /** As if the app had just started. For tests. */
     static synchronized void startOver() {
-        end();
+        if (now != null) now.over = true;
+        now = null;
         done = 0;
     }
 
+    /** As if the app loaded something that takes very long, until {@link #startOver}. For tests. */
+    static synchronized void loadsForever() {
+        startOver();
+        now = new WarmUp();
+    }
+
     /** How much of it is done, from 0 to 1. */
-    public static synchronized double share() {
-        return (double) done / PROGRAMS;
+    public static double share() {
+        return (double) programs() / PROGRAMS;
+    }
+
+    private static synchronized int programs() {
+        return done;
     }
 
     private void run() {
         try {
+            int next = programs();
             while (!over) {
-                int next;
-                synchronized (WarmUp.class) {
-                    next = done;
-                }
-                if (next >= PROGRAMS) return;
                 drive(next);
                 synchronized (WarmUp.class) {
-                    if (!over) done++;
+                    if (over) return;
+                    next = ++done;
+                    over = !wanted || done >= PROGRAMS;
                 }
             }
         } catch (RuntimeException | Error e) { // anything that nobody catches would end the whole app
-            // Then the first seconds are a little slower, and nothing else.
+            over = true; // then the first seconds are a little slower, and nothing else
         }
     }
 

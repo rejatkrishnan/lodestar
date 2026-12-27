@@ -108,6 +108,11 @@ public final class HeadingCorrection implements Odometry {
     }
 
     @Override
+    public double blur() {
+        return sensor.blur();
+    }
+
+    @Override
     public double driftPerInch() {
         return sensor.driftPerInch();
     }

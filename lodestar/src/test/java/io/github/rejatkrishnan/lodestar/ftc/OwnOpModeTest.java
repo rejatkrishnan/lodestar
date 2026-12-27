@@ -316,7 +316,7 @@ public class OwnOpModeTest {
         runLinear(auto, 0, 20);
         assertTrue(auto.done);
         assertEquals(0, hardware.truePose().distanceTo(BACK.end()), 0.5);
-        assertTrue(auto.robot.problems().toString(), auto.robot.problems().toString().contains("Call robot.init(...) before waitForStart()."));
+        assertTrue(auto.robot.problems().toString(), auto.robot.problems().toString().contains("call robot.init(...) before waitForStart()."));
     }
 
     // ---- Driver control --------------------------------------------------------------------------------------

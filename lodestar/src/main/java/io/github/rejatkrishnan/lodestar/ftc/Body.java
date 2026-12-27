@@ -2,7 +2,6 @@ package io.github.rejatkrishnan.lodestar.ftc;
 
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
-import io.github.rejatkrishnan.lodestar.WarmUp;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 
@@ -36,7 +35,7 @@ class Body {
 
     /** The robot is ready for its first loop. From now on, somebody looks after it whenever the program is busy with something else. */
     void begin(LodestarRobot robot) {
-        WarmUp.begin();
+        FirstApp.practises();
         Guard.watch(robot, opMode);
     }
 

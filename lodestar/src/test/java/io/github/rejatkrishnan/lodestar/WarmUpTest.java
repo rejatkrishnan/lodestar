@@ -32,7 +32,6 @@ public class WarmUpTest {
     @Before
     @After
     public void restartTheApp() {
-        WarmUp.startOver();
         TestRobot.restartApp();
     }
 
@@ -134,5 +133,88 @@ public class WarmUpTest {
         if (thread != null) thread.join(2000);
         WarmUp.begin();
         assertNull("there is nothing left to do", itsThread());
+    }
+
+    @Test
+    public void goesOnIfSomebodyAsksAgain() throws InterruptedException {
+        WarmUp.begin();
+        waitFor(0.01);
+        Thread thread = itsThread();
+        WarmUp.begin();
+        assertTrue("it has begun anew", itsThread() == thread);
+    }
+
+    /** That is when the app loads everything, so the first program that it is asked for is worth more than all others together. */
+    @Test
+    public void theFirstProgramIsDrivenToItsEnd() throws InterruptedException {
+        assertFalse(WarmUp.isLoading());
+        WarmUp.begin();
+        WarmUp.end(); // START comes right after INIT
+        assertTrue(WarmUp.isLoading());
+        Thread thread = itsThread();
+        if (thread != null) thread.join(20000);
+        assertEquals("one program, and no more", 1.0 / WarmUp.PROGRAMS, WarmUp.share(), 0);
+        assertFalse(WarmUp.isLoading());
+    }
+
+    private static Robot ready(SimHardware hardware) {
+        Robot robot = new Robot();
+        hardware.saveCalibration(TestRobot.tunedOnce());
+        robot.connect(hardware);
+        hardware.matchMechanisms(robot);
+        return robot;
+    }
+
+    private static boolean loops(Robot robot, SimHardware hardware, double seconds, boolean isAuto) {
+        boolean ready = false;
+        for (double t = 0; t < seconds; t += 0.010) {
+            ready = robot.loopBeforeStart(isAuto);
+            hardware.advance(0.010);
+        }
+        return ready;
+    }
+
+    @Test
+    public void nobodyIsReadyWhileTheAppStillLoads() {
+        WarmUp.loadsForever();
+        SimHardware hardware = new SimHardware(new SimConfig(), 7);
+        Robot robot = ready(hardware);
+        loops(robot, hardware, 0.1, true);
+        assertTrue(robot.status(), robot.status().contains("Hands off"));
+        assertFalse(loops(robot, hardware, 5, true));
+        assertTrue(robot.status(), robot.status().contains("still loading"));
+        WarmUp.startOver(); // now it has
+        assertTrue(loops(robot, hardware, 0.1, true));
+        assertEquals("READY. Press START.", robot.status());
+    }
+
+    /** Seconds from START until an autonomous begins to drive. */
+    private static double waitsAfterStart(boolean isAuto, double beforeStart, double secondsPerLoop) {
+        SimHardware hardware = new SimHardware(new SimConfig(), 8);
+        Robot robot = ready(hardware);
+        loops(robot, hardware, beforeStart, isAuto);
+        robot.started(isAuto);
+        double t = 0;
+        while (robot.isCalibrating()) {
+            robot.loop();
+            hardware.advance(secondsPerLoop);
+            t += secondsPerLoop;
+            assertTrue("it never drives", t < 20);
+        }
+        return t;
+    }
+
+    @Test
+    public void anAutonomousWaitsForTheAppButNotForever() {
+        assertEquals("one that was ready", 0, waitsAfterStart(true, 3, 0.010), 0);
+        double calibrates = waitsAfterStart(true, 0.4, 0.010);
+        assertTrue("START came too early, so its gyro calibrates now: " + calibrates, calibrates > 0.2 && calibrates < 0.6);
+        assertEquals("START came with INIT, and the first loops are slow", 26 * 0.080, waitsAfterStart(true, 0, 0.080), 0.081);
+
+        WarmUp.loadsForever();
+        assertEquals(5, waitsAfterStart(true, 3, 0.010), 0.02);
+        assertEquals(5, waitsAfterStart(true, 0, 0.080), 0.09);
+        assertEquals("a driver steers, and does not have to wait", 0, waitsAfterStart(false, 3, 0.010), 0);
+        assertEquals(0, waitsAfterStart(false, 0, 0.080), 0);
     }
 }
