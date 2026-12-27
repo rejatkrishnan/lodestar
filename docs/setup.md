@@ -9,7 +9,8 @@ This page is for Android Studio. If you program in the browser, set Lodestar up 
 2. Clone `https://github.com/rejatkrishnan/lodestar`, or press **Code > Download ZIP** on GitHub and unpack it.
 3. In Android Studio, choose **File > Open** and pick the folder. Wait for the sync to finish. The first one takes a
    few minutes, because it downloads the FTC SDK.
-4. Edit `Robot.java`, then press Run, with **TeamCode** chosen next to the button.
+4. Edit `Robot.java`, then press Run, with **TeamCode** chosen next to the button. From the second time on, choose [**Push**](push.md) there. It
+   only sends your own code to the robot, so an edit is there within seconds.
 
 Android Studio may ask a few things the first time:
 
@@ -20,7 +21,8 @@ Android Studio may ask a few things the first time:
 | Project update recommended: Android Gradle plugin | Ignore it. FIRST chose this version. |
 | Migrate to Gradle Daemon toolchain | Press **Ignore**. |
 
-It is FIRST's own FTC SDK 12 project with two folders added: `lodestar`, the library, and `simulator`.
+It is FIRST's own FTC SDK 12 project with a few folders added. `lodestar` is the library, `simulator` is for your computer, and `push` is what is
+behind the button.
 
 ## Add Lodestar to a project you already have
 
@@ -37,7 +39,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.28.0'                              // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.29.0'                              // and this
    }
    ```
 
@@ -45,6 +47,8 @@ Your project must use FTC SDK 12.0 or newer.
    [`Tuning.java`](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Tuning.java) into your TeamCode folder.
    `Tuning.java` puts the tuning programs on the Driver Station.
 3. Press **Sync Now**, then Run.
+4. Do you want your later edits on the robot within seconds? [Two more pieces in `TeamCode/build.gradle`](push.md#add-it-to-your-own-project) add
+   the **Push** button.
 
 If you want the [simulator](dashboard.md#the-simulator) too, copy the `simulator` folder next to `TeamCode` and add
 `include ':simulator'` to `settings.gradle`.
@@ -74,7 +78,8 @@ has never seen your field or your robot.
 ## Describe your robot
 
 `Robot.java` is the only file to edit before tuning. Names in quotes are the ones in the robot configuration on the
-Driver Station.
+Driver Station. Capital letters, spaces and signs may differ: `"leftFront"` also finds a motor that is called `Left_Front` there. If the robot has
+only one Pinpoint, OTOS, webcam or Limelight, it is found under any name.
 
 ```java
 public class Robot extends LodestarRobot {
@@ -93,7 +98,7 @@ public class Robot extends LodestarRobot {
 
 | Line | What it says |
 |---|---|
-| `motors(fl, fr, bl, br)` | The four drive motors. Their directions are found by Auto Tune. |
+| `motors(fl, fr, bl, br)` | The four drive motors. Auto Tune finds out which way each one turns. If the robot has odometry wheels, it also finds out [which one sits at which wheel](tuning.md#if-the-motor-names-are-in-another-order), so they may be in any order. |
 | `pinpoint(name, wheel)` | A goBILDA Pinpoint with two odometry wheels. |
 | `otos(name)` | A SparkFun OTOS. It looks at the floor and needs no wheels. See [below](#sparkfun-otos). |
 | `twoWheels(forward, strafe, wheel)` | Two odometry wheels in motor encoder ports. The Control Hub's gyro gives the heading, and Lodestar takes out how much it creeps. |
@@ -101,9 +106,10 @@ public class Robot extends LodestarRobot {
 | `driveEncoders()` | No odometry wheels. The robot counts how far its drive motors turn. See [below](#no-odometry-wheels). |
 | `odometryWheelsAt(left, inFront)`, or `otosAt(inFront, left)` | Only if the drive wheels are not centered in the frame. See [below](#if-the-drive-wheels-are-not-centered-in-the-frame). |
 | `webcam(name, mount)`, `limelight(name, mount)` | A camera. You can have several. See [Cameras](cameras.md). |
-| `game(new Biobuzz())` | This season's AprilTags and field picture. |
-| `size(length, width)` | Inches, measured to the outside. The dashboard draws it, and the robot goes by it [at walls](paths.md#take-the-exact-place-from-a-wall). |
+| `game(new Biobuzz())` | This season's AprilTags, and what stands on the field. `new Biobuzz().launchesFrom(44, -12.75, 180)` also says [where your robot launches from](teleport.md#your-own-launch-place). |
+| `size(length, width)` | Inches, measured to the outside, with everything that sticks out. The robot goes by it [between obstacles](paths.md#let-the-robot-find-its-own-way) and [at walls](paths.md#take-the-exact-place-from-a-wall). `size(length, width, height)` is only for a robot that is taller than 29 inches, more than FIRST allows. |
 | `add(...)` | A mechanism. See [Mechanisms](mechanisms.md). |
+| `implements BiobuzzRobot`, in the first line of the class | Only if your robot collects or launches in [a way of its own](smart-auto.md#if-your-robot-works-differently). |
 | `noDashboard()` | Turns the dashboard and the other web pages off for good. For a competition, [Lodestar 6 on the Driver Station](dashboard.md#open-the-dashboard) does that without a change in the code. |
 | `noCableCheck()` | Never stops the robot to find out whether its cables are mixed up. Only if it does that [without a reason](troubleshooting.md#it-drives-but-not-well). |
 | `tuning().grip = 0.5` | One of the few numbers you may want to set yourself. See [Tuning](tuning.md#if-you-want-to-change-how-it-drives). |

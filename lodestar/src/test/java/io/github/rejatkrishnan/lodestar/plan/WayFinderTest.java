@@ -25,6 +25,10 @@ import org.junit.Test;
 public class WayFinderTest {
     private static final double WALL = Game.FIELD_WALL;
     private static final List<Obstacle> FIELD = new Biobuzz().obstacles(), NOTHING = Collections.emptyList();
+
+    /** For a robot that is too tall to drive through under the HIVEs. */
+    private static final List<Obstacle> CLOSED = new Biobuzz().obstacles(30);
+
     private static final DriveModel MODEL = RobotCalibration.usual().model;
 
     private double length = 17, width = 15;
@@ -82,10 +86,32 @@ public class WayFinderTest {
     @Test
     public void passesCloseToTheHive() {
         length = width = 18;
+        things = CLOSED;
         Path way = find(Pose.of(44, -12.75, 180), Pose.of(-44, -12.75, 0));
         assertEquals(1, way.legs().size());
         assertEquals(2, room(way), 0.5);
         assertTrue(way.length() + " in", way.length() < 112);
+    }
+
+    /** No robot may be so tall that it doesn't fit there. The lower it is, the closer it can pass the legs, because they lean inward. */
+    @Test
+    public void drivesThroughUnderTheHive() {
+        length = width = 18;
+        Pose from = Pose.of(44, -12.75, 180), to = Pose.of(-44, -12.75, 0);
+        Path tall = find(from, to);
+        assertEquals(1, tall.legs().size());
+        assertTrue("with " + room(tall) + " in of room", room(tall) > 1.5);
+        assertTrue(tall.length() + " in", tall.length() < 94);
+        things = new Biobuzz().obstacles(14);
+        Path low = find(from, to);
+        assertTrue("with " + room(low) + " in of room", room(low) > 1.5);
+        assertTrue(low.length() + " in instead of " + tall.length(), low.length() < tall.length() - 1);
+        // The largest robot that the rules allow after the start.
+        length = 24;
+        things = FIELD;
+        Path large = find(from, to);
+        assertTrue("with " + room(large) + " in of room", room(large) > 0.6);
+        assertTrue(large.length() + " in", large.length() < 100);
     }
 
     /** Exactly ahead, back or to a side it is the quickest. */
@@ -142,16 +168,16 @@ public class WayFinderTest {
 
     @Test
     public void goesAroundMoreThings() {
-        things = new ArrayList<>(FIELD);
+        things = new ArrayList<>(CLOSED);
         things.add(Obstacle.box("partner", -10, -70, 10, -52));
         things.add(Obstacle.circle("balls", 44, -36, 6));
         Pose from = Pose.of(58, -55, 90), to = Pose.of(-50, -50, 0);
         assertEquals(2, room(find(from, to)), 0.5);
         // The same if somebody only finds out about them later.
-        List<Obstacle> all = things, more = things.subList(FIELD.size(), all.size());
-        Path later = find(new WayFinder(length, width, WALL, FIELD, NOTHING).besides(more), from, Twist.ZERO, to);
+        List<Obstacle> all = things, more = things.subList(CLOSED.size(), all.size());
+        Path later = find(new WayFinder(length, width, WALL, CLOSED, NOTHING).besides(more), from, Twist.ZERO, to);
         assertEquals(2, room(later), 0.5);
-        things = FIELD;
+        things = CLOSED;
         assertTrue("without them, there is a shorter one", find(from, to).length() < later.length() - 3);
     }
 
@@ -161,7 +187,7 @@ public class WayFinderTest {
         length = 14;
         width = 18;
         List<Obstacle> gap = Collections.singletonList(Obstacle.box("something", -24, -51.6, -12, -25)); // 19 in away from the wall
-        things = new ArrayList<>(FIELD);
+        things = new ArrayList<>(CLOSED);
         things.addAll(gap);
         Pose from = Pose.of(-55, -45, 45), to = Pose.of(45, -45, 0);
         Path through = find(from, to);
@@ -170,7 +196,7 @@ public class WayFinderTest {
         assertEquals("with its short side", 90, Math.abs(Math.IEEEremainder(through.poseAt(0.35).headingDegrees(), 180)), 10);
 
         // If nobody knows exactly where these things are, it rather goes all the way around the HIVE.
-        WayFinder careful = new WayFinder(length, width, WALL, FIELD, NOTHING).besides(gap);
+        WayFinder careful = new WayFinder(length, width, WALL, CLOSED, NOTHING).besides(gap);
         Path around = find(careful, from, Twist.ZERO, to);
         assertTrue(around.length() + " in", around.length() > 150);
         assertTrue(room(around) > 1);
@@ -178,7 +204,7 @@ public class WayFinderTest {
         // Unless there is no other way.
         List<Obstacle> closed = new ArrayList<>(gap);
         closed.add(Obstacle.box("fence", -24, 25, -12, 71));
-        Path only = find(new WayFinder(length, width, WALL, FIELD, NOTHING).besides(closed), from, Twist.ZERO, to);
+        Path only = find(new WayFinder(length, width, WALL, CLOSED, NOTHING).besides(closed), from, Twist.ZERO, to);
         assertTrue(only.length() + " in", only.length() < 110);
         assertTrue(room(only) > 0);
     }
@@ -193,7 +219,7 @@ public class WayFinderTest {
             things.add(blue ? partner.rotated() : partner);
             offLimits = NOTHING;
             Path anywhere = blue ? find(from.rotated(), to.rotated()).rotated() : find(from, to);
-            assertTrue("around the other end of the HIVE", anywhere.poseAt(0.5).y > 25);
+            assertEquals("through under the HIVE", 0, anywhere.poseAt(0.5).y, 5);
             offLimits = new Biobuzz().offLimits(blue ? from.rotated() : from);
             assertNull(blue ? find(from.rotated(), to.rotated()) : find(from, to));
             // Its program may send it there, and back again.
@@ -208,6 +234,7 @@ public class WayFinderTest {
     public void hasRoomEnoughOnItsOwnSide() {
         Random random = new Random(4);
         for (int i = 0; i < 300; i++) {
+            things = CLOSED;
             Pose from = anywhere(random), to = anywhere(random);
             from = from.y > 0 ? from.rotated() : from;
             to = to.y > 0 ? to.rotated() : to;
@@ -215,6 +242,7 @@ public class WayFinderTest {
             offLimits = NOTHING;
             double shortest = find(from, to).length();
             offLimits = new Biobuzz().offLimits(from);
+            things = FIELD; // but it doesn't drive through under the HIVE, where it couldn't stay on its own side
             Path way = find(from, to);
             assertEquals(shortest, way.length(), 0.05 * shortest + 2);
             for (int k = 0; k <= 100; k++) {
@@ -229,10 +257,12 @@ public class WayFinderTest {
     public void saysWhatIsAlreadyThere() {
         WayFinder finder = new WayFinder(length, width, WALL, FIELD, NOTHING);
         assertNull(finder.whatIsAt(Pose.of(44, -12.75, 180)));
-        assertEquals("the HIVE frame", finder.whatIsAt(Pose.of(20, -12.75, 180)));
+        assertNull("there is room under the HIVE", finder.whatIsAt(Pose.of(0, 0, 180)));
+        assertEquals("the HIVE frame", finder.whatIsAt(Pose.of(0, -20, 180)));
+        assertEquals("the HIVE frame", new WayFinder(length, width, WALL, CLOSED, NOTHING).whatIsAt(Pose.of(20, -12.75, 180)));
         assertEquals("the FLOWER", finder.whatIsAt(Pose.of(-62, -23, 0)));
         assertEquals("the wall", finder.whatIsAt(Pose.of(68, 0, 0)));
-        assertNull(find(Pose.of(50, 0, 0), Pose.of(5, 5, 0)));
+        assertNull(find(Pose.of(50, 0, 0), Pose.of(0, 25, 0)));
         // A place that is only a little too close is no mistake. Fields and measuring tapes differ by an inch.
         Pose atWall = Pose.of(WALL - length / 2 + 1, -45, 0);
         assertNull(finder.whatIsAt(atWall));

@@ -365,6 +365,18 @@ of ten within 1.1 seconds. All of them together gave up 31 steps of their progra
 which simulated drivers rammed walls, slipped and got shoved, it took three good motors for dead: two for a moment, and one as long as
 the robot leaned on a wall. It needs no other cables than the ones that are there anyway, and works with every kind of odometry.
 
+### Which motor sits at which wheel?
+
+A robot with odometry wheels finds that out in [Auto Tune](tuning.md#if-the-motor-names-are-in-another-order), whatever the names in `Robot.java` say.
+It turns one wheel at a time. If it pushes the robot around to the left, a wheel on the right side also pushes it ahead a little, and one on the left
+side pulls it back. A wheel at the front pushes it to its left, and one at the back to its right. The two odometry wheels see that. So Lodestar
+knows which two motors belong to the same side, and which two to the same end.
+
+What it can't see is which side is the left one, and which end is the front one. That leaves four orders. It takes the one that changes the fewest
+names, drives 6 inches, and asks you which way it went, first ahead and then to the side. After that there is only one order left. We gave 192
+simulated robots their names in all 24 orders. 184 of them drove as they should. The other 8 had the one order that nobody but you can notice,
+and took their back for their front.
+
 ### When cables are mixed up
 
 **The motors.** Somebody repairs the robot, and afterwards two of its drive motors have each other's cables. Such a robot still
@@ -398,6 +410,10 @@ so they stopped and said that.
 With the right cables, no robot ever believed in other ones, in 8,400 random programs and drives. Many of those had walls, shoves, slippery
 floors, dead motors or jammed wheels. But a robot that something holds may stop once and try its wheels, for example on a stand. In 24
 recordings of a real robot, the check never suspected anything, and it was over after 13 to 15 inches.
+
+In driver control, other robots push yours all the time. So there it looks for longer before it suspects anything, it tries its wheels only once,
+and never while it only holds its place. After an autonomous with a few curves, the check is over before the match goes on. Without one, and with
+three other robots that drove around everywhere, 12 of 400 simulated robots stopped for that second once.
 
 **Without odometry wheels** the robot has nothing but the encoders of its drive motors, and their cables may be mixed up, too. So robots
 with mixed-up encoder cables drive along as well. To tell all of them apart, the real one looks at something else: wherever a robot goes,
@@ -443,6 +459,11 @@ How good is that? For 40 ways around corners we let a search try 24,000 random c
 on average than what Lodestar finds in half a millisecond on the same computer. For 8 of them it found nothing better, and in the worst case
 something 11% quicker.
 
+**Through underneath the HIVE.** Its frame has two sides, with 45 inches between them, and hangs higher than any legal robot. So on the map,
+each side is a thing of its own. Its legs lean inward, so the taller a robot is, the closer it gets to them. That is why the map uses the place
+where the legs are at a height of 29 inches, the most that FIRST allows. From one launch side to the other, the robot needs 2.6 seconds on
+average, instead of 2.9 around the frame.
+
 **While it looks for a way,** the robot must not drive on blindly. A Control Hub should need about 0.03 seconds for one, or two to three loops. That is
 an estimate, from how long the first real robot took to plan its paths. Meanwhile a [second thread](#what-if-your-code-takes-its-time) runs the robot's
 loops. If the robot is on another path, it goes on along that one, and if a driver has moved it until now, it brakes. The very first time takes much
@@ -460,6 +481,12 @@ program names it with `avoid(...)` while they drive, they don't touch it.
 
 In 3,200 more drives between random places, half of them begun while the robot was driving somewhere else, all robots arrived. They were a quarter
 of an inch off on average. One of them touched something on its way, by 0.3 inches.
+
+**In safe mode** it also looks out for other robots. A webcam that sees the floor finds things that stand on it and are taller than a ball. The robot
+remembers where it has seen one, how that one moves, and which parts of the floor it has seen empty in the last moments. In every loop it asks itself:
+if I brake now, do I still stop in front of everything? As long as the answer is yes, it drives at full speed. Where nothing has looked at the floor,
+somebody could stand, so it goes at 25 inches per second at most. When somebody is in the way, it looks for a way around them, or waits.
+[What that is worth](teleport.md#safe-or-aggressive)
 
 ## Mechanisms
 

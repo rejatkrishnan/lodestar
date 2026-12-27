@@ -34,6 +34,9 @@ import io.github.rejatkrishnan.lodestar.localization.SteadyGyro;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
+import io.github.rejatkrishnan.lodestar.plan.Traffic;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -46,6 +49,7 @@ import java.util.Objects;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
 
 /**
@@ -89,18 +93,23 @@ public abstract class LodestarRobot {
     /** The drivers hear about a drive motor once it has done nothing for so many seconds, but not about a plug that slips for a moment. */
     private static final double DEAD_FOR = 2;
 
-    private String[] motorNames;
+    /** Milliseconds. One of several short buzzes takes 200. */
+    private static final int LONG_BUZZ = 700;
+
+    private String[] motorNames, motorNamesInCode;
     private OdometryMaker odometryMaker;
     private String odometryKind = "none";
     private int odometryWheels = -1; // how many, or 0 for a sensor that looks at the floor, or -1 if only the team knows how it works
     private boolean checksCables = true;
     private final List<CameraMaker> cameraMakers = new ArrayList<>();
     private final Map<String, CameraMount> camerasInCode = new HashMap<>();
+    private final List<RobotWatcher> ownWatchers = new ArrayList<>(), watchers = new ArrayList<>();
+    private Traffic traffic;
     private final List<Mechanism> mechanisms = new ArrayList<>();
     private final Tuning tuning = new Tuning();
     private TagMap map = new TagMap();
     private Game game;
-    private double length = 18, width = 18;
+    private double length = 18, width = 18, height; // 0 if nobody has said it
     private boolean measured; // somebody has said how large the robot is
     private boolean hasPages = true; // the team wants to have the dashboard and the other web pages
     private boolean hidden; // the dashboard never hears of this robot, and numbers that somebody has saved there are not for it
@@ -113,6 +122,7 @@ public abstract class LodestarRobot {
     private HeadingCorrection heading;
     private StandIn standIn;
     private String notReady;
+    private volatile String notSaved; // why some numbers could not be saved, or null
     private RunLog log;
     private final List<Object> liveOwners = new ArrayList<>();
     private final List<String> warnings = new CopyOnWriteArrayList<>();
@@ -132,6 +142,7 @@ public abstract class LodestarRobot {
     private OwnOpMode own; // what runs the robot in an OpMode of the team's own, or null
     private Object driver; // the gamepad with the sticks, see driveWith. On a laptop there may be no class for that.
     private Drive.StickDrive sticks;
+    private IntConsumer blips, buzzes; // on that gamepad: so many short ones, and one of so many milliseconds. Or null
     private String statusLine;
     private double statusAt = Double.NEGATIVE_INFINITY;
 
@@ -171,9 +182,12 @@ public abstract class LodestarRobot {
 
     // ---- Describing the robot ------------------------------------------------------------------------
 
-    /** The four drive motors. */
+    /**
+     * The four drive motors, by their names in the robot configuration. If you are not sure which one is where, guess: with odometry wheels,
+     * Auto Tune finds that out.
+     */
     protected final void motors(String frontLeft, String frontRight, String backLeft, String backRight) {
-        motorNames = new String[] {frontLeft, frontRight, backLeft, backRight};
+        motorNames = motorNamesInCode = new String[] {frontLeft, frontRight, backLeft, backRight};
     }
 
     /** Odometry from a goBILDA Pinpoint with two odometry wheels plugged into it. */
@@ -276,6 +290,39 @@ public abstract class LodestarRobot {
         cameraMakers.add((h, c, m) -> h.limelight(name, calibrated(c, name, mount), m));
     }
 
+    /** Something that sees other robots, such as a distance sensor. A webcam that sees the floor needs no line of its own for that. */
+    protected final void robotWatcher(RobotWatcher own) {
+        ownWatchers.add(own);
+    }
+
+    /** Everything that can see other robots right now: the cameras that see the floor, and what the team has added. */
+    public final List<RobotWatcher> robotWatchers() {
+        List<RobotWatcher> all = new ArrayList<>();
+        findWatchers(all);
+        return all;
+    }
+
+    private void findWatchers(List<RobotWatcher> all) {
+        all.clear();
+        all.addAll(ownWatchers);
+        if (drive == null) return;
+        List<TagCamera> cameras = drive.cameras();
+        for (int i = 0; i < cameras.size(); i++) {
+            RobotWatcher w = cameras.get(i).robots();
+            if (w != null && w.sees()) all.add(w);
+        }
+    }
+
+    /**
+     * The other robots that this one has seen, for example with a webcam that also sees the floor. Without anything that sees them, it stays
+     * empty. This keeps a robot out of their way:
+     *
+     * <pre>{@code robot.drive.avoid(robot.traffic().soon(0.6));}</pre>
+     */
+    public final Traffic traffic() {
+        return traffic;
+    }
+
     /** Any other camera. */
     protected final void camera(TagCamera camera) {
         cameraMakers.add((h, c, m) -> camera);
@@ -306,6 +353,15 @@ public abstract class LodestarRobot {
         length = lengthInches;
         width = widthInches;
         measured = true;
+    }
+
+    /**
+     * The same, with the height of the highest part of the robot while it drives. The lower it is, the more room it has where it drives
+     * through under something, such as the HIVEs of BIOBUZZ. Without a height, it takes itself for as tall as the rules allow.
+     */
+    protected final void size(double lengthInches, double widthInches, double heightInches) {
+        size(lengthInches, widthInches);
+        height = heightInches;
     }
 
     /** Adds a mechanism. Use it where you declare the mechanism as a field. */
@@ -494,10 +550,28 @@ public abstract class LodestarRobot {
                     Command busy = scheduler.using(drive);
                     if (busy != null && !(busy instanceof Drive.StickDrive)) scheduler.takeOverFrom(busy);
                 });
+        blips = gamepad::rumbleBlips;
+        buzzes = gamepad::rumble;
         // The driver feels it when the odometry fails. The Driver Station says what to do.
-        scheduler.when(() -> odometryProblem() != null).onPress(() -> gamepad.rumbleBlips(3));
-        scheduler.when(drive::hasRefused).onPress(() -> gamepad.rumbleBlips(1));
+        scheduler.when(() -> odometryProblem() != null).onPress(() -> buzz(3));
+        scheduler.when(drive::hasRefused).onPress(() -> buzz(1));
+        scheduler.when(drive::isWaiting).onPress(() -> buzz(2)); // somebody is in the way, see FindWay.safe
         return sticks;
+    }
+
+    /** Lets the gamepad of {@link #driveWith} buzz so many times. In an autonomous, nothing happens. */
+    public final void buzz(int times) {
+        if (blips != null) blips.accept(times);
+    }
+
+    /** One long buzz in the gamepad of {@link #driveWith}, for good news: the intake is full, or all balls are launched. */
+    public final void longBuzz() {
+        if (buzzes != null) buzzes.accept(LONG_BUZZ);
+    }
+
+    /** Seconds since START, or 0 before that. */
+    public final double secondsSinceStart() {
+        return started ? clock.seconds() - startedAt : 0;
     }
 
     // ---- Running -------------------------------------------------------------------------------------
@@ -546,7 +620,10 @@ public abstract class LodestarRobot {
             drive.length = length;
             drive.width = width;
         }
-        if (game != null) drive.obstacles = game.obstacles();
+        drive.obstacles = obstacles();
+        traffic = new Traffic(drive.obstacles, Game.FIELD_WALL);
+        drive.traffic = traffic;
+        drive.watchers = this::robotWatchers;
         notReady = from.isSimulated() ? null : whyNotReady(calibration);
         drive.trusted = notReady == null;
         if (notReady == null && calibration.outdated && !from.isSimulated()) {
@@ -595,6 +672,7 @@ public abstract class LodestarRobot {
         calibration = from.loadCalibration();
         if (calibration == null) calibration = written != null ? written : RobotCalibration.untuned();
         tuning.staysDownUpTo(calibration.hardestPush);
+        if (motorNamesInCode != null) motorNames = calibration.motorsOf(motorNamesInCode);
     }
 
     /** The same devices, with the battery's voltage at every moment. The wheels change it long before it is read again. */
@@ -690,6 +768,7 @@ public abstract class LodestarRobot {
         if (!hardware.remembers()) return; // this one stands in for the robot that has run the last program
         drive.resume(seconds);
         for (Mechanism m : mechanisms) m.doResume(seconds);
+        if (game != null) game.resume(seconds);
     }
 
     /** Reads the sensors, runs the commands and moves the robot. Called over and over. */
@@ -752,6 +831,9 @@ public abstract class LodestarRobot {
         if (Thread.currentThread().isInterrupted()) return false;
         sayWhatIsWrong();
         double now = clock.seconds();
+        if (game != null) game.sees(drive.sightings(), now);
+        findWatchers(watchers);
+        traffic.look(watchers, now, drive.pose());
         double dt = now - lastLoop;
         lastLoop = now;
         if (loops++ > 5) {
@@ -941,6 +1023,11 @@ public abstract class LodestarRobot {
                     + " and that its wheel sits tight. Until it works again, the robot drives with the other three.";
             sayOnce(problem, problem);
         }
+        String why = notSaved;
+        if (why != null) {
+            notSaved = null;
+            sayOnce(why, "Not saved: " + why);
+        }
         if (drive.headingLost) {
             problem = "Lodestar no longer knows which way the robot faces. \"Forward\" on the stick is now the robot's own front.";
             sayOnce(problem, problem);
@@ -1021,6 +1108,14 @@ public abstract class LodestarRobot {
         if (!gyro.readFailed()) return;
         String problem = gyro.problem();
         throw new IllegalStateException(problem != null ? problem : "The odometry does not answer. Check its cables.");
+    }
+
+    /**
+     * Keeps the numbers of a mechanism as they are now, also while the robot is switched off, just as "Save on robot" does on the dashboard.
+     * They count until somebody changes them there or in the code.
+     */
+    public final void saveNumbers(Mechanism its) {
+        Dashboard.save(this, its.name(), why -> notSaved = why);
     }
 
     /** Everything that is wrong right now, in words. */
@@ -1152,6 +1247,7 @@ public abstract class LodestarRobot {
             started = true;
             isAuto = exact;
             startedAt = clock.seconds();
+            for (RobotWatcher w : robotWatchers()) w.matchStarted();
             aloneFor = 0; // before START, the program may take its time
             waiting = beingPlaced = false;
             if (log != null) {
@@ -1159,7 +1255,10 @@ public abstract class LodestarRobot {
                 if (WarmUp.share() > 0) log.note("warmed up to " + Math.round(100 * WarmUp.share()) + "%", "");
             }
             readyCheck.started(exact);
-            if (exact && game != null) drive.staysOutOf(game.offLimits(drive.pose()));
+            if (exact && game != null) {
+                drive.staysOutOf(game.offLimits(drive.pose()));
+                game.matchBegins();
+            }
         }
     }
 
@@ -1284,14 +1383,29 @@ public abstract class LodestarRobot {
         return width;
     }
 
+    /** How tall it is in inches, or 0 if nobody has said that. */
+    public final double height() {
+        return height;
+    }
+
+    /** What stands on the field, as far as it is in the way of a robot of this height. */
+    public final List<Obstacle> obstacles() {
+        return game == null ? Collections.emptyList() : height > 0 ? game.obstacles(height) : game.obstacles();
+    }
+
     /** What kind of odometry the robot has. */
     public final String odometryKind() {
         return odometryKind;
     }
 
-    /** The drive motors' names, in the order front left, front right, back left, back right. */
+    /** The drive motors' names, in the order front left, front right, back left, back right, as far as Auto Tune knows. */
     public final String[] motorNames() {
         return motorNames.clone();
+    }
+
+    /** The order in which Robot.java says them. */
+    public final String[] motorNamesInCode() {
+        return motorNamesInCode.clone();
     }
 
     /** Loops per second. */

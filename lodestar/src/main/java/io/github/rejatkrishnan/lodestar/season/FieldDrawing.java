@@ -1,12 +1,14 @@
 package io.github.rejatkrishnan.lodestar.season;
 
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 /** Shapes that make up a picture of the field. Everything is in inches from the center of the field. */
 public final class FieldDrawing {
-    /** One shape. {@code kind} is "box", "line", "circle" or "text". */
+    /** One shape. {@code kind} is "box", "line", "circle", "shape" or "text". */
     public static final class Shape {
         public final String kind, color, text;
         public final double[] numbers;
@@ -35,6 +37,24 @@ public final class FieldDrawing {
     public FieldDrawing circle(String color, double x, double y, double radius) {
         shapes.add(new Shape("circle", color, "", x, y, radius));
         return this;
+    }
+
+    /** Something with any number of corners: x and y of the first one, then of the next one, and so on. */
+    public FieldDrawing shape(String color, double... corners) {
+        shapes.add(new Shape("shape", color, "", corners));
+        return this;
+    }
+
+    /** Something that stands on the field, as it is on the robot's map. */
+    public FieldDrawing obstacle(String color, Obstacle o) {
+        if (o.radius > 0) return circle(color, o.x, o.y, o.radius);
+        Vec2[] corners = o.corners();
+        double[] numbers = new double[2 * corners.length];
+        for (int i = 0; i < corners.length; i++) {
+            numbers[2 * i] = corners[i].x;
+            numbers[2 * i + 1] = corners[i].y;
+        }
+        return shape(color, numbers);
     }
 
     public FieldDrawing text(String color, double x, double y, String text) {

@@ -6,11 +6,13 @@ import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.localization.PodCalibration;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import io.github.rejatkrishnan.lodestar.sim.SimRobot;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -624,6 +626,41 @@ public class MixedUpCablesTest {
             assertFalse(robot.scheduler().isRunning(command));
             assertEquals(may ? 1 : 0, robot.drive.cables.tests());
             assertEquals(Collections.emptyList(), robot.problems());
+        }
+    }
+
+    /** In a match, other robots push this one all the time. It must not take itself out of the match again and again to try its wheels. */
+    @Test
+    public void inAMatchItTriesItsWheelsOnceAtMost() {
+        for (int day = 1; day <= 12; day++) {
+            TestRobot.restartApp();
+            begin("Pinpoint", TestRobot.tunedOnce(), day);
+            robot.run(robot.drive.sticks(() -> 0, () -> 0, () -> 0));
+            drive(0.2);
+            robot.run(robot.drive.holdPosition());
+            SimRobot other = new SimRobot(new Vec2[] {new Vec2(START.x, START.y + 30), new Vec2(START.x + 2, START.y)}, new double[] {0, 0.5});
+            hardware.others.add(other);
+            drive(3);
+            assertTrue("day " + day + ": it was pushed", other.hits > 0);
+            assertEquals("day " + day + ": tests while it holds its place", 0, robot.drive.cables.tests());
+
+            // Now it wants to go somewhere, and three of them drive around where it has to go through.
+            for (int i = 0; i < 3; i++) {
+                Vec2[] route = new Vec2[12];
+                for (int k = 0; k < route.length; k++) {
+                    Pose p = OUT.poseAt(random.nextDouble());
+                    route[k] = new Vec2(p.x + 40 * random.nextDouble() - 20, p.y + 40 * random.nextDouble() - 20);
+                }
+                hardware.others.add(new SimRobot(route, new double[route.length]));
+            }
+            for (int i = 0; i < 4; i++) {
+                robot.run(robot.drive.follow(OUT));
+                drive(1.5);
+                robot.run(robot.drive.follow(BACK));
+                drive(1.5);
+            }
+            assertTrue("day " + day + ": " + robot.problems(), robot.problems().isEmpty() && robot.drive.trusted);
+            assertTrue("day " + day + ": " + robot.drive.cables.tests() + " tests", robot.drive.cables.tests() <= 1);
         }
     }
 

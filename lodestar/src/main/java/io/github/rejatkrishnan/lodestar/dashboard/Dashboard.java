@@ -9,6 +9,7 @@ import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.hardware.Background;
 import io.github.rejatkrishnan.lodestar.hardware.CodeFiles;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
@@ -30,6 +31,7 @@ import java.util.Properties;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * A web page that shows the robot live and changes its numbers while it runs. Two more pages draw paths and show the last runs.
@@ -268,6 +270,20 @@ public final class Dashboard {
         hub.publish("state", state(shown, now));
     }
 
+    /**
+     * Saves the numbers of one mechanism as they are now, just as the page does it for all of them. It doesn't make the robot wait for that.
+     *
+     * @param failed hears in words why they could not be saved, or null, from another thread
+     */
+    public static void save(LodestarRobot shown, String mechanism, Consumer<String> failed) {
+        if (shown != robot) return;
+        Panel its = panel;
+        Properties changed = its.changed();
+        Storage storage = shown.hardware();
+        Background.run(() -> storage.changeValues(file -> its.write(changed, mechanism, file)), failed);
+        hub.publishInfo(describe());
+    }
+
     /** The OpMode has ended. */
     public static void detach(LodestarRobot shown) {
         synchronized (inbox) {
@@ -384,7 +400,7 @@ public final class Dashboard {
     private static String save(Message message, Storage storage) {
         try {
             if (!message.done.await(PATIENCE, TimeUnit.SECONDS)) return "Not saved, because the program is busy with something else. Try again.";
-            storage.saveValues(message.its.withOthers(message.changed, storage.loadValues()));
+            storage.changeValues(file -> message.its.write(message.changed, null, file));
             return null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -657,9 +673,7 @@ public final class Dashboard {
         if (!avoided.isEmpty()) {
             FieldDrawing drawing = new FieldDrawing();
             for (Obstacle o : avoided) {
-                if (o.radius > 0) drawing.circle("gray", o.x, o.y, o.radius);
-                else drawing.box("gray", o.x - o.halfX, o.y - o.halfY, o.x + o.halfX, o.y + o.halfY);
-                drawing.text("ink", o.x, o.y, o.name);
+                drawing.obstacle("gray", o).text("ink", o.x, o.y, o.name);
             }
             shapes(j.key("avoids"), drawing);
         }

@@ -34,7 +34,7 @@ public class RunLogTest {
         Robot() {
             motors("fl", "fr", "bl", "br");
             pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
-            size(16, 14.875);
+            size(16, 15.125);
             add(new Mechanism("lights") {
                 @Override
                 protected void connect(Devices devices) {}
@@ -126,7 +126,7 @@ public class RunLogTest {
 
         assertEquals(200, rows.size());
         assertEquals("launcher,launcher goal,launcher power,launcher ready,gate,intake power,event,Lodestar " + Lodestar.VERSION
-                + ",RED  far side,16.00 x 14.88 in,launcher: wheel; gate: servo; intake: roller",
+                + ",RED  far side,16.00 x 15.13 in,launcher: wheel; gate: servo; intake: roller",
                 String.join(",", Arrays.copyOfRange(titles, column("realHeading") + 1, titles.length)));
         assertEquals(20, number(199, "y"), 0.5);
         assertEquals(hardware.truePose().y, number(199, "realY"), 0.2);
@@ -259,7 +259,7 @@ public class RunLogTest {
 
     @Test
     public void saysWhenARobotGaveUp() {
-        hardware.sim.walls(20, 16, 14.875);
+        hardware.sim.walls(20, 16, 15.125);
         robot.started(false);
         robot.run(robot.drive.follow(Path.from(0, 0, 90).lineTo(0, 40).build()));
         loops(600);
@@ -270,7 +270,7 @@ public class RunLogTest {
     /** What the robot finds out at a wall tells how good its odometry was. */
     @Test
     public void saysHowFarOffTheRobotWasAtTheWall() {
-        hardware.sim.walls(70.67, 16, 14.875);
+        hardware.sim.walls(70.67, 16, 15.125);
         hardware.place(Pose.of(20, -56.2, 88));
         while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
         robot.drive.setPose(Pose.of(20, -55, 90));

@@ -27,7 +27,8 @@ The people here are mostly high school students. Explain what you change in plai
 9. **`plan()` and `bindings()` run once, at INIT.** What may change later goes into a lambda: `waitSeconds(() -> delay)`,
    `.onlyIf(() -> parks)`, `when(() -> gamepad1.a)`.
 10. **Java 8.** No `var`, `List.of`, records, text blocks or `switch` expressions.
-11. **Names in quotes** are those of the robot configuration on the Driver Station. Ask for them. Don't invent them.
+11. **Names in quotes** are those of the robot configuration on the Driver Station. Ask for them. Don't invent them. Capital letters, spaces and
+    signs may differ.
 
 ## Robot.java: what the robot has
 
@@ -57,11 +58,11 @@ public class Robot extends LodestarRobot {
     public final Positions claw = add(new Positions("claw").at("open", 0.20).at("closed", 0.55));   // servos
 
     public Robot() {
-        motors("frontLeft", "frontRight", "backLeft", "backRight");      // always in this order
+        motors("frontLeft", "frontRight", "backLeft", "backRight");      // with odometry wheels, any order works: Auto Tune sorts them out
         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);                  // exactly one kind of odometry, see below
         webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));         // optional. In front of the middle, left of it, above the floor
         game(new Biobuzz());
-        size(17, 17);                                                    // length and width in inches, to the outside
+        size(17, 17);                                                    // length and width in inches, with everything that sticks out
     }
 
     /** Actions that several OpModes need belong here. */
@@ -73,9 +74,10 @@ public class Robot extends LodestarRobot {
 
 - Odometry, one of: `pinpoint(name, pod)`, `otos(name)`, `twoWheels(forward, strafe, pod)`, `threeWheels(left, right, strafe, pod)`,
   `driveEncoders()`. Pods: `OdometryPod.GOBILDA_4_BAR`, `GOBILDA_SWINGARM`, `REV_35_MM`, `OdometryPod.wheel(diameterInInches, ticksPerTurn)`.
-- `limelight(name, mount)` instead of `webcam(...)`.
+- `limelight(name, mount)` instead of `webcam(...)`. A second webcam that looks down a little, `.pitchUp(-10)`, sees other robots.
 - `Roller`: `.servo()` for continuous servos, `.reversed()`, `.power(in, out)`.
-- `Flywheel`: `.maxRpm(rpm)`, `.ticksPerTurn(ticks)`, `.tolerance(rpm)`, `.reversed()`.
+- `Flywheel`: `.maxRpm(rpm)`, `.ticksPerTurn(ticks)`, `.tolerance(rpm)`, `.reversed()`. Nobody knows how fast it has to be? Leave out the
+  `.shot(...)`. It then begins with a guess, and the drivers correct it (see driver control).
 - `PositionMotor`: `.ticksPerUnit(ticks)`, `.limits(lowest, highest)`, `.startsAt(value)`, `.speed(0.5)` (half as fast), `.gravity(power)` for a
   lift, `.armGravity(power)` for an arm, `.tolerance(value)`, `.reversed()`. Tuning measures most of that. `.opposed(1)`: the second motor turns the
   other way.
@@ -159,12 +161,21 @@ public class MyDriverControl extends LodestarTeleOp {
         when(() -> gamepad1.b).toggle(robot.launcher.spin(2600));
         when(() -> gamepad1.x).onPress(sequence(robot.drive.findWayTo(44, -12.75, 180), robot.launch()));
         when(() -> gamepad1.dpad_up).onPress(robot.lift.to(18));
+        when(() -> robot.launcher.ready()).onPress(() -> robot.buzz(1));           // the driver's gamepad buzzes once
     }
 }
 ```
 
 `bindings()` runs once, so no `if (gamepad1.a)` in it. After `driveWith(gamepad1)` you may add `.driverFacing(alliance.driverFacing())`,
-`.robotCentric()`, `.aimAt(new Vec2(x, y))` and `.speed(...)`. Moving a stick ends a drive that a button has started.
+`.robotCentric()`, `.aimAt(new Vec2(x, y))`, `.speed(...)` and `.brakesForObstacles()`, which slows down right before the HIVE's frame and the
+FLOWERs. Moving a stick ends a drive that a button has started.
+
+The repository's own `DriverControl.java` already has a button that drives to the HIVE and launches, see BIOBUZZ below. Change that file rather than
+writing a new one. A button that makes the launcher 50 RPM faster for good:
+
+```java
+when(() -> gamepad2.dpad_up).onPress(() -> { robot.launcher.correct(50); robot.saveNumbers(robot.launcher); });
+```
 
 ## An OpMode that the team already has
 
@@ -207,12 +218,15 @@ worked out by the library. To turn on the spot, use `robot.drive.turnTo(...)` an
 `follow`, `findWayTo` and `goTo` the robot holds its place.
 
 `findWayTo` finds a quick way by itself, around everything that stands on the field, from wherever the robot is. So it is the right one for a button.
-It goes by `size(...)` in `Robot.java`. `goTo` goes straight, even through the HIVE. Both also take a `Pose`, or a `Supplier<Pose>` for a place that
-the program only finds out later. `robot.drive.avoid(Obstacle.box("partner", x0, y0, x1, y1))`, or `Obstacle.circle("partner", x, y, radius)`,
-names more things that `findWayTo` stays away from. That is no command. Each call replaces the one before, and it may come in every loop.
+It goes by `size(...)` in `Robot.java`. In driver control, `findWayTo(...).safe()` stops for other robots that a camera sees, and
+`findWayTo(...).aggressive()` pushes them aside. Never use `aggressive()` in an autonomous (rule G402). `goTo` goes straight, even through the
+HIVE's frame. Both also take a `Pose`, or a `Supplier<Pose>` for a place that the program only finds out later.
+`robot.drive.avoid(Obstacle.box("partner", x0, y0, x1, y1))`, or `Obstacle.circle("partner", x, y, radius)`, names more things that `findWayTo`
+stays away from. That is no command. Each call replaces the one before, and it may come in every loop.
 
-To ask: `robot.drive.pose()` (`.x`, `.y`, `.headingDegrees()`), `robot.drive.isBusy()`, `robot.drive.distanceTo(new Vec2(x, y))`. To say where the
-robot is: `robot.drive.setPose(pose)`, `robot.drive.setHeading(degrees)`.
+To ask: `robot.drive.pose()` (`.x`, `.y`, `.headingDegrees()`), `robot.drive.isBusy()`, `robot.drive.distanceTo(new Vec2(x, y))`,
+`robot.drive.secondsTo(pose)` (how long `findWayTo` would take). To say where the robot is: `robot.drive.setPose(pose)`,
+`robot.drive.setHeading(degrees)`.
 
 ## Commands of the mechanisms
 
@@ -294,9 +308,24 @@ paths, `tuning().grip = 0.5;` helps.
 ## BIOBUZZ 2026-27, for red
 
 Start at the audience side `Pose.of(61.6, -12.75, 180)` (18 inch robot, its back at the wall), launch from `(44, -12.75, 180)`, or from
-`(-44, -12.75, 0)` on the far side, LOADING ZONE `(-35, -57, -90)`. The frame of the HIVE stands from x -19.5 to 19.5 and y -25 to 25, so paths go
-around it, and `findWayTo` does that by itself. FLOWERs, with a radius of 3 inches: (23.4, -68), (-68, -23.4), (-23.4, 68), (68, 23.4). The walls are at ±70.6.
+`(-44, -12.75, 0)` on the far side, LOADING ZONE `(-35, -57, -90)`. The two sides of the HIVE's frame stand from x -19.5 to 19.5, one from y -24.8 to
+-15.4 and one from y 15.4 to 24.8. A path may lead through between them in driver control, because nothing hangs lower than 30 inches there. In an
+autonomous it goes around, because of rule G402. `findWayTo` does all of that by itself. FLOWERs, with a radius of 3 inches: (23.4, -68),
+(-68, -23.4), (-23.4, 68), (68, 23.4). The walls are at ±70.6.
 `Biobuzz.hive(alliance, audienceSide)` is the opening to aim at. The Competition Manual is right wherever it says something else.
+
+These do whole jobs, and need nothing but the intake and the launcher in `Robot.java`. Use them before you write something of your own:
+
+- **Driver control, `Teleport`:** `Teleport teleport = new Teleport(robot, alliance);` in `bindings()`. Then `teleport.safe()` and
+  `teleport.aggressive()` drive to the opening that is up, and launch. `back()`, `park()`, and `teleport.status()` for a line on the Driver Station.
+  Without a camera, `teleport.leftIsUp()` and `teleport.rightIsUp()` say which opening is up. `teleport.launchFaster()` and `teleport.launchSlower()`
+  correct the launcher. More: `docs/teleport.md`
+- **A whole autonomous, `BiobuzzAuto`:** `new BiobuzzAuto(robot, alliance, startPose(), settings)` is a command that plans by itself. It is in
+  `autos/SmartAuto.java`, with all of its settings. More: `docs/smart-auto.md`
+- **Which opening is up:** `Hives.of(robot).opening(alliance)`
+
+Does the robot launch in a way of its own, for example with a gate? Then write `public class Robot extends LodestarRobot implements BiobuzzRobot`, and
+give it `collect()`, `getReady(DoubleSupplier inchesToHive)` and `launch(int balls)`. Both of the above use these.
 
 ## Try it before you say that it works
 
@@ -304,6 +333,7 @@ around it, and `findWayTo` does that by itself. FLOWERs, with a radius of 3 inch
 ./gradlew :TeamCode:assembleDebug        does it compile?
 ./gradlew simulator:autos                drives every autonomous once on this computer, without a robot, and says where each one ends
 ./gradlew simulator:run                  the same robot on a page in the browser: http://localhost:8888
+./gradlew push                           puts the code on the robot within seconds, if one is connected. Ask first. See docs/push.md
 ```
 
 On Windows it is `.\gradlew`. The simulator only knows the project if the folder `simulator` is in it. It has no game pieces, and it can't tell
@@ -323,7 +353,8 @@ what went wrong. **Save as CSV** there gives a file with everything that happene
 
 Only in a copy of Lodestar's own repository. A team that uses Lodestar never changes anything in `lodestar/`.
 
-- The library is in `lodestar/`, the simulator's page and programs in `simulator/`, the race against Pedro Pathing in `benchmarks/`.
+- The library is in `lodestar/`, the simulator's page and programs in `simulator/`, the race against Pedro Pathing and Road Runner in `benchmarks/`,
+  and the quick push for Android Studio in `push/`, which has a version of its own.
 - `./gradlew lodestar:test` runs all tests in a few minutes. Every change of what the robot does gets a test.
 - It runs on Android 7.1: no `java.time`, `java.nio.file`, `String.join` or anything else that came after API level 24. And no static methods of
   Java's own interfaces, such as `Comparator.naturalOrder()`, because FIRST's page for uploaded libraries can't translate them.

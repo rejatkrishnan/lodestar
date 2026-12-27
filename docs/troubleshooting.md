@@ -10,6 +10,8 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | "Unsupported class file" or a Java version message | In **Settings > Build Tools > Gradle**, choose the JDK that came with Android Studio. |
 | "Could not find io.github.rejatkrishnan:lodestar" | Check the `maven { url = ... }` line in `build.dependencies.gradle`. |
 | The Lodestar programs are not on the Driver Station | `Tuning.java` is missing from TeamCode. |
+| Something while you **Push** | [What it means](push.md#if-something-goes-wrong) |
+| "..." still has the code from before your push | This program was waiting for START when your new code came. Press STOP, then INIT. |
 | Something else, with FTC Blocks or OnBot Java | [What it means with Blocks](blocks.md#if-it-does-not-work), and [with OnBot Java](onbot-java.md#if-it-does-not-work) |
 
 ## When you press INIT
@@ -19,7 +21,7 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | WAIT. Hands off the robot, so that its gyro can calibrate | Let go of the robot. After about a second and a half without a touch it says READY. You can load it and move it before that, as often as you like. |
 | WAIT a moment. The robot has just been switched on, and its app is still loading | It says READY a few seconds later. If you press START anyway, an autonomous waits a little before it drives, and a driver can drive right away. [Why](how-it-works.md#why-is-it-quick-from-the-first-loop) |
 | It never says READY | Something shakes the robot, such as a servo that hums, a wobbly table, or people walking on a soft floor. You can press START anyway: an autonomous then calibrates for a third of a second first. |
-| There is no motor called "...", no servo called "..." | These names in `Robot.java` are not in the robot configuration. The message says which names are there instead. Capital letters and spaces count. If it says that something else has the name, such as "claw" is a Motor, then its type is wrong in Configure Robot. |
+| There is no motor called "...", no servo called "..." | These names in `Robot.java` are not in the robot configuration. The message says which names are there instead. Capital letters, spaces and signs may differ, but nothing else. If it says that something else has the name, such as "claw" is a Motor, then its type is wrong in Configure Robot. |
 | This robot has not been tuned, or was tuned with other odometry | Run **Lodestar 1: Auto Tune**. Until then only the sticks move the robot. |
 | The Pinpoint cannot see the odometry wheel on its X (or Y) port | Check that cable. |
 | The Pinpoint, or the OTOS, does not answer | Check its cable, and that it is on the right I2C port in the robot configuration. It may be plugged in now: a moment later, the message is gone. If you have to play without it, press START anyway. The robot goes by its [drive wheels](setup.md#odometry-wheels). |
@@ -34,9 +36,11 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | The heading is changing while the robot sits still | Someone touched it during INIT. Press INIT again and leave it alone. |
 | The ... motor did not move the robot | That motor's power cable, or its name. |
 | The ... motor stopped working | Its power cable came off while the robot tuned itself, or its wheel is loose. Check both ends of the cable and the set screws. |
-| The robot spun instead of driving forward | Two motors have each other's names. |
-| The names in motors(...) are in the wrong order | All four motors have another one's name, left and right or front and back. The robot then drives like its own mirror image. The message says how to find out which of the two it is. |
+| WHICH WAY DID IT GO? | The names in `motors(...)` are in another order than the wheels. That is no mistake: the robot sorts it out, and only you can see where its front is. [What to press](tuning.md#if-the-motor-names-are-in-another-order) |
+| The robot spun instead of driving forward | Two mecanum wheels are swapped. Seen from above, the rollers have to form an X. With an OTOS or without odometry wheels, it can also be two motors that have each other's names. |
+| The names in motors(...) are in the wrong order | Only without odometry wheels, or with an OTOS. All four motors have another one's name, left and right or front and back. The robot then drives like its own mirror image. The message says how to find out which of the two it is. |
 | The forward odometry wheel did not turn | It is off the floor, unplugged, or swapped with the strafe wheel. |
+| The two kinds of odometry wheels are mixed up | The wheel that rolls when the robot drives ahead belongs into the Pinpoint's X port, and the other one into its Y port. For wheels at a hub, swap their names in `Robot.java`. |
 | The odometry wheels seem to be ... inches from the center, which is too far | The wrong wheel type in `Robot.java`. |
 | The OTOS did not see the robot move, or seems to be ... inches from the center | If the robot moved, the [OTOS](setup.md#sparkfun-otos) is not 10 mm above the tiles, its lens is dirty, or the yellow tape is still on it. If the robot did not move, two motors have each other's names. |
 | The encoder of the ... motor does not count | Without odometry wheels, all four drive motors need their thin encoder cable, in the port with the same number as the motor. |
@@ -86,7 +90,12 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 | was good last week | Tune again. A new battery, wheel or 5 more pounds changes the numbers. |
 | starts an autonomous by driving the wrong way | The robot is not where `startPose()` says. |
 | drives sideways when the driver pushes the stick forward | Press BACK with the robot facing away from your wall. |
-| does not drive to a spot, and the gamepad buzzes once | It does not know yet where it is. Let its camera see a HIVE, or run an autonomous first. |
+| does not drive to a spot, and the gamepad buzzes once | It does not know yet where it is. Let its camera see a HIVE, run an autonomous first, or [put it into the corner and hold BACK](teleport.md#it-has-to-know-where-it-is). |
+| launches into the opening that is down | It has not seen that the HIVE has tipped. Without a camera, [tell it with the D-pad](teleport.md#which-opening-is-up). |
+| launches too short or too far | Press up or down on the D-pad of the second gamepad until the balls go in. [How that works](teleport.md#how-fast-the-launcher-turns) |
+| waits on its way with `safe()`, and the gamepad buzzes twice | Its camera has seen another robot in the way. Move a stick to take over, or press the button for the aggressive mode. If nobody is there, the camera may be set up wrong: [the dashboard](dashboard.md) shows where the robot sees others. |
+| drives slowly with `safe()` although nobody is in the way | No camera has seen the floor there, so somebody could stand on it. [Which camera that takes](teleport.md#safe-or-aggressive) |
+| slows down where there is nothing while you drive by hand | That is `brakesForObstacles()` in [your driver control](paths.md#driver-control). The robot takes itself for somewhere else, right in front of the HIVE's frame or a FLOWER. Put its place right, with a [wall](paths.md#take-the-exact-place-from-a-wall) or a [camera](cameras.md), or take the line out. |
 | does not drive with `findWayTo(...)`, and the Driver Station says that it found no way | There is no room for the robot, either on the way or at the place itself. Check `size(length, width)` in `Robot.java`, and what you have given to `avoid(...)`. In an autonomous it [stays on your side of the field](paths.md#let-the-robot-find-its-own-way). |
 | does the same, and the Driver Station says that the place to drive to is in the HIVE frame, in the FLOWER or in the wall | Check the numbers of that place. They are for the middle of the robot, so the other half of it needs room there, too. |
 | drives a long way around with `findWayTo(...)`, or around nothing | It ran into something and tried to get around it, or it is somewhere else than it thinks. Then [the page of that run](runs.md) shows a jump, or how far off it was. A thing in `avoid(...)` that has gone in the meantime does the same. |
@@ -119,6 +128,8 @@ Did something go wrong while the robot drove? First [see what the robot did](#se
 
 | You see | Do this |
 |---|---|
+| It launches with 3000 RPM, which is only a guess | Nobody has said yet how fast the launcher has to turn. [Find it out once](teleport.md#how-fast-the-launcher-turns), and the robot remembers it. |
+| Not saved: ... | The robot could not write to its storage. The numbers count until it is switched off. The rest of the sentence says why. |
 | NOT SET UP | Run **Lodestar 5: Tune Mechanisms**. It will not move until then. |
 | The encoder did not count | The encoder cable must be in the port of the first motor you list. |
 | lift's encoder does not count | Check its thin cable at both ends. Until then the lift goes by what it knows about its motor. [What that means](mechanisms.md#when-a-cable-comes-off) |

@@ -267,6 +267,11 @@ public final class Scheduler {
         return answer;
     }
 
+    /** The command that somebody has started and whose code runs at this very moment. It may consist of others. */
+    Command whole() {
+        return stepping;
+    }
+
     /** Which command's code runs at this very moment, or null. Another thread may ask, to find out what takes so long. */
     public String working() {
         Command whole = stepping, part = innermost;

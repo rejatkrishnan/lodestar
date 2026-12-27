@@ -20,7 +20,7 @@ import io.github.rejatkrishnan.lodestar.mechanism.TuningConsole;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
 import io.github.rejatkrishnan.lodestar.tuning.CameraCalibrator;
-import io.github.rejatkrishnan.lodestar.tuning.TapeQuestion;
+import io.github.rejatkrishnan.lodestar.tuning.Question;
 import io.github.rejatkrishnan.lodestar.tuning.TurnCheck;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,6 +31,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
+import org.firstinspires.ftc.robotcore.internal.opmode.RegisteredOpModes;
 
 /**
  * The tuning programs, which appear on the Driver Station under "Lodestar". Add them to a project once:
@@ -61,12 +62,23 @@ public final class TuningOpModes {
     }
 
     static void addAll(OpModeManager manager) {
+        if (!(manager instanceof TeamCode.Listing) && areThere()) return;
         manager.register(meta(AUTO_TUNE), AutoTune.class);
         manager.register(meta("Lodestar 2: Test Drive"), TestDrive.class);
         manager.register(meta("Lodestar 3: Test Path"), TestPath.class);
         manager.register(meta(CALIBRATE_CAMERA), CalibrateCamera.class);
         manager.register(meta(TUNE_MECHANISMS), TuneMechanisms.class);
         manager.register(meta(WEB_PAGES), WebPages.class);
+    }
+
+    /** A robot that somebody has once described with blocks has them, too. If they came twice, FIRST's app would complain. */
+    private static boolean areThere() {
+        if (OwnOpMode.elsewhere != null) return false;
+        try {
+            return RegisteredOpModes.getInstance().getOpModeMetadata(AUTO_TUNE) != null;
+        } catch (RuntimeException | LinkageError e) {
+            return false; // this is a laptop
+        }
     }
 
     private static OpModeMeta meta(String name) {
@@ -158,7 +170,7 @@ public final class TuningOpModes {
                 try {
                     while (opModeIsActive() && !tuner.step()) {
                         TuningConsole.Keys pressed = buttons.read(gamepad1);
-                        TapeQuestion question = tuner.question();
+                        Question question = tuner.question();
                         if (question != null) question.press(pressed);
                         List<String> lines = question != null ? question.lines() : Collections.singletonList(tuner.label());
                         if (lines.equals(shown)) continue;

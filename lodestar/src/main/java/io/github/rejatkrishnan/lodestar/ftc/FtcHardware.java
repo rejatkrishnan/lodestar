@@ -221,13 +221,13 @@ public final class FtcHardware extends FtcStorage implements RobotHardware {
 
     @Override
     public Odometry pinpoint(String name, OdometryPod pod, RobotCalibration calibration) {
-        GoBildaPinpointDriver pinpoint = configuration.find(GoBildaPinpointDriver.class, "goBILDA Pinpoint", name);
+        GoBildaPinpointDriver pinpoint = configuration.findSensor(GoBildaPinpointDriver.class, "goBILDA Pinpoint", name);
         return new PinpointOdometry(pinpoint, pod, calibration.pods, Clock.SYSTEM).at(find(pinpoint).hub);
     }
 
     @Override
     public Odometry otos(String name, RobotCalibration calibration) {
-        SparkFunOTOS otos = configuration.find(SparkFunOTOS.class, "SparkFun OTOS", name);
+        SparkFunOTOS otos = configuration.findSensor(SparkFunOTOS.class, "SparkFun OTOS", name);
         OtosIO sensor = new FtcOtos(otos, Clock.SYSTEM);
         OtosIO.Reading reading = new OtosIO.Reading();
         if (lastOtos != null) RollsOut.until(() -> sensor.read(reading) ? new Pose(reading.x, reading.y, reading.heading) : null);
@@ -334,12 +334,12 @@ public final class FtcHardware extends FtcStorage implements RobotHardware {
 
     @Override
     public TagCamera webcam(String name, CameraMount mount, TagMap tags) {
-        return new WebcamTags(configuration.find(WebcamName.class, "webcam", name), name, mount);
+        return new WebcamTags(configuration.findSensor(WebcamName.class, "webcam", name), name, mount);
     }
 
     @Override
     public TagCamera limelight(String name, CameraMount mount, TagMap tags) {
-        return new LimelightTags(configuration.find(Limelight3A.class, "Limelight", name), name, mount);
+        return new LimelightTags(configuration.findSensor(Limelight3A.class, "Limelight", name), name, mount);
     }
 
     // ---- The Driver Station ----------------------------------------------------------------------------------

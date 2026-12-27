@@ -16,8 +16,16 @@ import java.util.List;
 final class Net {
     private static final double TINY = 1e-6;
 
-    /** An edge of a post is looked at in so many pieces. */
+    /** An edge of a post is looked at in so many pieces. This is where the middle of each one is. */
     private static final int PIECES = 120;
+    private static final double[] PIECE_X = new double[PIECES], PIECE_Y = new double[PIECES];
+
+    static {
+        for (int k = 0; k < PIECES; k++) {
+            PIECE_X[k] = Math.cos((k + 0.5) * 2 * Math.PI / PIECES);
+            PIECE_Y[k] = Math.sin((k + 0.5) * 2 * Math.PI / PIECES);
+        }
+    }
 
     /**
      * Where a robot can't turn because it stands next to something, it first goes straight to where it can, in one of so many directions and
@@ -31,6 +39,9 @@ final class Net {
 
     /** A bend at such a place costs time like so many inches for a quarter turn. */
     private static final double BEND = 4;
+
+    /** Where a rope lies against several posts in a row, it counts only those that it needs, because each one costs it so many inches. */
+    private static final double POST = 1e-3;
 
     private static final class Line {
         int from = -1, to = -1; // the posts, or -1 for an end of the rope
@@ -53,13 +64,16 @@ final class Net {
     /** So many inches the robot stays away from everything. */
     final double room;
 
-    private final double length, width, wall, reach, turns, field;
-    private final List<Obstacle> things;
+    private final double length, width, wall, reach, turns, field, corner;
+    private final Obstacle[] things;
 
     private final int posts;
     private final double[] x, y, thick;
+    private final boolean[] round; // whether a post is a round thing. Otherwise it is a corner, where two sides meet that look
+    private final double[] beforeX, beforeY, afterX, afterY; // this way and that way
     private final boolean[][] free; // at which pieces of its edge the robot can be
     private final List<Line> lines = new ArrayList<>();
+    private final List<List<Line>> leaving = new ArrayList<>(); // those that begin at each post, on its right and on its left
 
     /**
      * @param narrow true for ways through gaps where the robot only fits if it doesn't turn
@@ -70,42 +84,63 @@ final class Net {
         this.width = width;
         this.room = room;
         this.wall = wall;
-        this.things = things;
-        turns = Math.hypot(length, width) / 2 + room;
+        this.things = things.toArray(new Obstacle[0]);
+        corner = Math.hypot(length, width) / 2;
+        turns = corner + room;
         reach = narrow ? Math.min(length, width) / 2 + room : turns;
         field = wall - reach;
         int n = 0;
-        for (Obstacle o : things) n += o.radius > 0 ? 1 : 4;
+        for (Obstacle o : things) n += o.cornersX.length;
         posts = n;
         x = new double[n];
         y = new double[n];
         thick = new double[n];
+        round = new boolean[n];
+        beforeX = new double[n];
+        beforeY = new double[n];
+        afterX = new double[n];
+        afterY = new double[n];
         free = new boolean[n][PIECES];
         n = 0;
         for (Obstacle o : things) {
-            for (int i = 0; i < (o.radius > 0 ? 1 : 4); i++) {
-                x[n] = o.x + (i < 2 ? o.halfX : -o.halfX);
-                y[n] = o.y + (i % 2 == 0 ? o.halfY : -o.halfY);
-                thick[n++] = o.radius;
+            for (int i = 0, corners = o.cornersX.length; i < corners; i++, n++) {
+                x[n] = o.cornersX[i];
+                y[n] = o.cornersY[i];
+                thick[n] = o.radius;
+                round[n] = o.isRound();
+                beforeX[n] = o.looksX[(i + corners - 1) % corners];
+                beforeY[n] = o.looksY[(i + corners - 1) % corners];
+                afterX[n] = o.looksX[i];
+                afterY[n] = o.looksY[i];
             }
         }
         for (int i = 0; i < posts; i++) {
             for (int k = 0; k < PIECES; k++) {
-                double at = (k + 0.5) * 2 * Math.PI / PIECES;
-                free[i][k] = isAway(x[i] + round(i) * Math.cos(at), y[i] + round(i) * Math.sin(at), reach);
+                free[i][k] = isOutside(i, PIECE_X[k], PIECE_Y[k]) && isAway(x[i] + around(i) * PIECE_X[k], y[i] + around(i) * PIECE_Y[k], reach);
             }
+            leaving.add(new ArrayList<>());
+            leaving.add(new ArrayList<>());
         }
         for (int i = 0; i < posts; i++) {
             for (int k = 0; k < posts; k++) {
                 if (i == k) continue;
-                for (int sides = 0; sides < 4; sides++) add(lines, line(null, i, sides < 2, null, k, sides % 2 == 0));
+                for (int sides = 0; sides < 4; sides++) {
+                    Line l = line(null, i, sides < 2, null, k, sides % 2 == 0);
+                    if (l == null) continue;
+                    lines.add(l);
+                    leaving(i, sides < 2).add(l);
+                }
             }
         }
-        for (Line l : lines) join(l, lines);
+        for (Line l : lines) join(l);
+    }
+
+    private List<Line> leaving(int post, boolean left) {
+        return leaving.get(2 * post + (left ? 1 : 0));
     }
 
     /** How far the middle of the robot stays away from the middle of a post. */
-    private double round(int post) {
+    private double around(int post) {
         return thick[post] + reach;
     }
 
@@ -117,8 +152,13 @@ final class Net {
     /** Whether everything is at least so many inches away from a place. */
     private boolean isAway(double px, double py, double inches) {
         if (wall - Math.max(Math.abs(px), Math.abs(py)) < inches - TINY) return false;
-        for (int i = 0; i < things.size(); i++) if (things.get(i).distanceTo(px, py) < inches - TINY) return false;
+        for (Obstacle o : things) if (!o.isAway(px, py, inches - TINY)) return false;
         return true;
+    }
+
+    /** Whether the rope can touch a post on this side, seen from its middle. At a corner, the thing itself is in the way on most sides. */
+    private boolean isOutside(int post, double toX, double toY) {
+        return round[post] || beforeX[post] * toY - beforeY[post] * toX > -TINY && toX * afterY[post] - toY * afterX[post] > -TINY;
     }
 
     private static void add(List<Line> all, Line one) {
@@ -129,15 +169,19 @@ final class Net {
     private Line line(Place start, int from, boolean fromLeft, Place end, int to, boolean toLeft) {
         double ax = start != null ? start.x : x[from], ay = start != null ? start.y : y[from];
         double bx = end != null ? end.x : x[to], by = end != null ? end.y : y[to];
-        double a = start != null ? 0 : fromLeft ? round(from) : -round(from), b = end != null ? 0 : toLeft ? round(to) : -round(to);
-        if (Math.abs(b - a) > Math.hypot(bx - ax, by - ay)) return null; // one of these posts is inside the other
-        Line l = new Line();
-        l.way = Rope.tangent(ax, ay, a, bx, by, b);
-        double leftX = -Math.sin(l.way), leftY = Math.cos(l.way);
+        double a = start != null ? 0 : fromLeft ? around(from) : -around(from), b = end != null ? 0 : toLeft ? around(to) : -around(to);
+        double dx = bx - ax, dy = by - ay, far = Math.sqrt(dx * dx + dy * dy);
+        if (Math.abs(b - a) > far) return null; // one of these posts is inside the other
+        double lean = far > 0 ? (b - a) / far : 0, straight = Math.sqrt(1 - lean * lean); // the same as in Rope.tangent
+        double leftX = far > 0 ? (dx * lean - dy * straight) / far : 0, leftY = far > 0 ? (dx * straight + dy * lean) / far : 1;
+        if (start == null && !isOutside(from, fromLeft ? -leftX : leftX, fromLeft ? -leftY : leftY)) return null;
+        if (end == null && !isOutside(to, toLeft ? -leftX : leftX, toLeft ? -leftY : leftY)) return null;
         double x0 = ax - a * leftX, y0 = ay - a * leftY, x1 = bx - b * leftX, y1 = by - b * leftY;
         double farthest = Math.max(Math.max(Math.abs(x0), Math.abs(y0)), Math.max(Math.abs(x1), Math.abs(y1)));
         if (farthest > field + TINY) return null;
-        for (int i = 0; i < things.size(); i++) if (things.get(i).distanceToLine(x0, y0, x1, y1) < reach - TINY) return null;
+        for (Obstacle o : things) if (!o.isAwayFromLine(x0, y0, x1, y1, reach - TINY)) return null;
+        Line l = new Line();
+        l.way = Math.atan2(-leftX, leftY);
         l.from = from;
         l.fromLeft = fromLeft;
         l.to = to;
@@ -146,15 +190,15 @@ final class Net {
         return l;
     }
 
-    /** Notes with which of these lines the rope can go on after a line. */
-    private void join(Line line, List<Line> all) {
+    /** Notes with which lines the rope can go on after this one. */
+    private void join(Line line) {
+        List<Line> all = leaving(line.to, line.toLeft);
         for (int i = 0; i < all.size(); i++) {
             Line next = all.get(i);
-            if (next.from != line.to || next.fromLeft != line.toLeft) continue;
             double turn = Rope.turned(line.way, next.way, line.toLeft ? 1 : -1);
             if (!isFree(line, turn)) continue;
             line.next.add(next);
-            line.bends.add(turn * round(line.to));
+            line.bends.add(turn * around(line.to));
         }
     }
 
@@ -179,8 +223,16 @@ final class Net {
      * corners points at another one, it may be a little farther away.
      */
     double clearance(double px, double py, double c, double s) {
-        double least = toWall(px, py, c, s);
-        for (int i = 0; i < things.size(); i++) least = Math.min(least, things.get(i).clearance(px, py, c, s, length / 2, width / 2));
+        return clearance(px, py, c, s, Double.MAX_VALUE);
+    }
+
+    /** The same, or {@code most} if everything is farther away than that. */
+    double clearance(double px, double py, double c, double s, double most) {
+        double least = Math.min(most, toWall(px, py, c, s));
+        for (Obstacle o : things) {
+            double dx = o.x - px, dy = o.y - py, far = least + o.farthest + corner;
+            if (far < 0 || dx * dx + dy * dy < far * far) least = Math.min(least, o.clearance(px, py, c, s, length / 2, width / 2));
+        }
         return least;
     }
 
@@ -193,7 +245,7 @@ final class Net {
         for (int i = 0; i < 4; i++) { // back right to front right, front left, back left and back right
             double go = i % 2 == 0 ? length : width, wx = i % 2 == 0 ? c : -s, wy = i % 2 == 0 ? s : c, sign = i < 2 ? 1 : -1;
             double x1 = x0 + sign * go * wx, y1 = y0 + sign * go * wy;
-            for (int k = 0; k < things.size(); k++) least = Math.min(least, things.get(k).distanceToLine(x0, y0, x1, y1));
+            for (Obstacle o : things) if (!o.isAwayFromLine(x0, y0, x1, y1, least)) least = Math.min(least, o.distanceToLine(x0, y0, x1, y1));
             x0 = x1;
             y0 = y1;
         }
@@ -276,7 +328,7 @@ final class Net {
                 Line l = first.get(k);
                 l.place = start;
                 l.cost = start.inches + bend(start.way, l.way) + l.length;
-                join(l, lines);
+                join(l);
             }
             for (int k = 0; k < ends.size(); k++) { // straight there
                 Place end = ends.get(k);
@@ -300,7 +352,7 @@ final class Net {
                 if (l.cost >= least) continue;
                 for (int k = 0; k < l.next.size(); k++) {
                     Line next = l.next.get(k);
-                    double cost = l.cost + l.bends.get(k) + next.length;
+                    double cost = l.cost + l.bends.get(k) + next.length + POST;
                     if (cost >= next.cost - TINY) continue;
                     next.cost = cost;
                     next.before = l;
@@ -314,7 +366,7 @@ final class Net {
                 Line before = all.get(k);
                 if (before.to != l.from || before.toLeft != l.fromLeft || before.cost >= least) continue;
                 double turn = Rope.turned(before.way, l.way, l.fromLeft ? 1 : -1);
-                double cost = before.cost + turn * round(l.from) + l.length + bend(l.way, l.place.way + Math.PI) + l.place.inches;
+                double cost = before.cost + turn * around(l.from) + l.length + POST + bend(l.way, l.place.way + Math.PI) + l.place.inches;
                 if (cost >= least || !isFree(before, turn)) continue;
                 least = cost;
                 best = l;
@@ -334,7 +386,7 @@ final class Net {
         if (start.inches > 0) rope.add(start.x, start.y, 0, 0);
         for (int i = 1; i < way.size(); i++) {
             int post = way.get(i).from;
-            rope.add(x[post], y[post], way.get(i).fromLeft ? round(post) : -round(post), thick[post]);
+            rope.add(x[post], y[post], way.get(i).fromLeft ? around(post) : -around(post), thick[post]);
         }
         if (end.inches > 0) rope.add(end.x, end.y, 0, 0);
         rope.add(to.x, to.y, 0, 0);

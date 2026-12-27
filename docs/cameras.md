@@ -7,6 +7,8 @@ You can use a USB webcam, a Limelight 3A, or several of them. Measure where the 
 there is nothing to tune. The robot learns the rest by itself while it drives. That includes how the camera is really turned
 and tilted, how late its pictures are, and where each HIVE really rests.
 
+**It also tells which way each HIVE is tipped,** and a webcam that sees the floor finds other robots. [Which camera does what](smart-auto.md#cameras)
+
 ## BIOBUZZ's tags move
 
 All sixteen AprilTags are on the two HIVEs, and the HIVEs tip over. FIRST's notes for SDK 12 say:
@@ -44,7 +46,11 @@ phone tells you the tilt. Write it in `Robot.java`:
 ```java
 webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));
 limelight("limelight", CameraMount.at(-6, 3, 10).pitchUp(40).yawLeft(180));   // looks backward
+webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));                     // a second one looks down a little, and finds other robots
 ```
+
+If you have only one webcam, or only one Limelight, its name doesn't matter. With two webcams, the names have to be those of your robot
+configuration.
 
 **3. For a Limelight,** open its web page. Make pipeline 0 an AprilTag pipeline for family 36h11, set the tag size to
 82.55 mm, and turn on Full 3D.

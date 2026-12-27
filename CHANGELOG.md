@@ -4,6 +4,59 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.29.0, December 27, 2026
+
+For BIOBUZZ:
+
+- **One button to launch.** The driver picks up balls and presses X. From wherever the robot is, it drives to its launch place, on the side where
+  the HIVE is open now, and launches. If the HIVE tips on the way, it turns to the other side. A drives back for the next balls. When it is time to
+  park, the gamepad buzzes four times, and the left trigger does that, too. All of it is in the ready-made `DriverControl.java`.
+  [How to use it](docs/teleport.md)
+- **Safe and aggressive.** With X, the robot stops for other robots that its camera sees, or goes around them. With B, it pushes them aside at full
+  speed, and lets go after 2 seconds, so that it never pins anybody (rule G421). Both also work for any other place on the field:
+  `findWayTo(...).safe()` and `findWayTo(...).aggressive()`
+- **An autonomous that plans for itself.** There is nothing to write. The four programs that begin with **SMART** take the intake, the launcher and the
+  cameras from `Robot.java`, and decide what to collect, where to launch and how to get there. A camera that looks up at the HIVE tells them which
+  opening is really up. A second one, which looks at the floor, sees other robots. [How to use it, and what it scores in simulation](docs/smart-auto.md)
+- **The frame of the HIVE is on the map exactly.** In driver control the robot now drives through underneath the HIVE when that is quicker, between the
+  two sides of the frame. In an autonomous it goes around, because of rule G402.
+- **When you drive by hand, it doesn't ram the HIVE any more.** It slows down right before the frame and the FLOWERs, and only in that direction.
+  In your own driver control, `brakesForObstacles()` [does that](docs/paths.md#driver-control).
+
+Less to set up:
+
+- **Push: your edit is on the robot within seconds.** The new button in Android Studio only sends your own code, and the robot's app doesn't have to
+  start again. On an emulated Control Hub, which is slower than a real one, an edit took 10 to 13 seconds instead of 90.
+  [How to use it](docs/push.md)
+- **Motor names in any order.** With odometry wheels, Auto Tune finds out which motor sits at which wheel. If the names in `Robot.java` are in another
+  order, it only asks you twice which way it has just driven. Before, it stopped, and you had to try. [How that works](docs/tuning.md#if-the-motor-names-are-in-another-order)
+- **Names don't have to match letter by letter.** `"leftFront"` also finds a motor that is called `Left_Front` in the robot configuration. If the
+  robot has only one Pinpoint, OTOS, webcam or Limelight, any name finds it.
+- **No launcher speeds to write down.** Without a `.shot(...)`, a launcher begins with a guess. Press up or down on the second gamepad's D-pad until the
+  balls go in, and the robot remembers it, for the autonomous as well. [How that works](docs/teleport.md#how-fast-the-launcher-turns)
+- **Whatever you have changed last counts.** If you change a number in your code, the robot forgets the one that you had saved for it on the dashboard.
+  Before, the saved one won forever, and the change in the code did nothing.
+
+Better in a match:
+
+- **Other robots no longer make it doubt its cables.** When one pushed yours in the first seconds of driver control, and no autonomous had run
+  before, yours could stop for a second to [try its motors](docs/how-it-works.md#when-cables-are-mixed-up). In simulated matches full of contact, that
+  happened in 10 of 100, now in 3 of 100, and never twice. While it only holds its place, it doesn't do that at all any more.
+- **The page after a run knows a match.** Two robots that push each other looked like a robot that shakes, and the page told you to lower its
+  responsiveness. Now it knows the difference, and it says when a drive took longer because safe mode waited for somebody.
+
+Also new:
+
+- **Compared with Road Runner, too.** The [comparison](docs/comparison.md) now has Road Runner 1.0.1 next to Pedro Pathing. [Performance](PERFORMANCE.md)
+  has the most important numbers on one page, with what a real robot has done so far.
+- **For your own programs:** `robot.drive.secondsTo(place)` says how long a drive would take. `robot.buzz(2)` and `robot.longBuzz()` tell the driver
+  something. `robot.launcher.correct(50)` and `robot.saveNumbers(robot.launcher)` make a launcher faster for good. `Hives.of(robot)` knows how the
+  HIVEs are tipped, and `robot.traffic()` where other robots are.
+- **The simulator on your laptop goes on** when an autonomous has used up its 30 seconds. Since 0.24.0, it ended with an error then.
+- **Tested in simulation:** 7,500 matches of the smart autonomous, 800 minutes of driver control with buttons pressed at random, 8,910 drives of
+  the comparison, and all tests. Push ran with FIRST's own Robot Controller app on an emulated Control Hub. Nothing of this has been on a real robot yet.
+- You don't have to tune again.
+
 ## 0.28.0, December 27, 2026
 
 - **The robot finds its own way.** With `robot.drive.findWayTo(44, -12.75, 180)` on a button, it drives to its launching place from wherever it is:

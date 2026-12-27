@@ -1420,9 +1420,10 @@ public final class PositionMotor extends Mechanism {
     }
 
     @Override
-    protected void panel(Panel panel) {
+    protected void panel(Panel all) {
         double low = Math.max(min, -1e5), high = Math.min(max, 1e5);
         if (!isSetUp()) return;
+        Panel panel = tuned ? all.measured() : all;
         panel.slider("Go to", low, high, () -> goal, this::aim);
         // Nothing here may change by itself, because "Save" would keep that. And it finds out by itself how fast and how heavy it is.
         if (tuned || speedWritten) {

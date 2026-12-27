@@ -5,12 +5,13 @@ import io.github.rejatkrishnan.lodestar.season.FieldDrawing;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Draws the pictures for the analysis as SVG files, with nothing but text output. */
 final class Charts {
     /** Each library keeps its color in every picture. Gray is for things that are neither. */
-    static final String LODESTAR = "#257de0", PEDRO = "#f47230", OTHER = "#8a8a8a";
+    static final String LODESTAR = "#257de0", PEDRO = "#f47230", ROAD_RUNNER = "#00b894", OTHER = "#8a8a8a";
     private static final String TEXT = "#191919", SECOND = "#666666", GRID = "#e8e8e8", AXIS = "#b8b8b8";
     private static final int WIDTH = 760;
 
@@ -89,14 +90,13 @@ final class Charts {
     }
 
     /** Bars lying down, in groups, with the number at the end of each. */
-    void bars(String file, String title, String about, String[] groups, String[] series, double[][] values,
+    void bars(String file, String title, String about, String[] groups, String[] series, String[] colors, double[][] values,
             String unit) throws IOException {
         int bar = 15, gap = 2, between = 22, left = 168, right = 84, y = 100;
         int height = y + groups.length * (series.length * (bar + gap) + between) + 34;
         double max = 0;
         for (double[] g : values) for (double v : g) max = Math.max(max, v);
         double step = step(max), scale = (WIDTH - left - right) / max;
-        String[] colors = {LODESTAR, PEDRO};
         StringBuilder s = new StringBuilder(top(height, title, about, series, colors));
         double bottom = height - 40;
         for (double v = 0; v <= max * 1.0001; v += step) {
@@ -113,7 +113,7 @@ final class Charts {
                 double w = Math.max(1, values[g][i] * scale), at = top + i * (bar + gap), r = Math.min(4, w);
                 s.append(f("<path d=\"M%d %.1fh%.1fa%.1f %.1f 0 0 1 %.1f %.1fv%.1fa%.1f %.1f 0 0 1 -%.1f %.1fh-%.1fz\" fill=\"%s\"/>%n",
                         left, at, w - r, r, r, r, r, bar - 2 * r, r, r, r, r, w - r, colors[i]));
-                s.append(text(left + w + 7, at + bar - 3, 12, TEXT, "start", false, f("%.2f", values[g][i])));
+                s.append(text(left + w + 7, at + bar - 3, 12, TEXT, "start", false, f(max < 10 ? "%.2f" : "%.1f", values[g][i])));
             }
         }
         save(file, s + "</svg>\n");
@@ -181,6 +181,10 @@ final class Charts {
                         x, y, 20 + (n[2] - x0) * scale, top + (y1 - n[3]) * scale, color));
             } else if (shape.kind.equals("circle")) {
                 s.append(f("<circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"%s\" fill-opacity=\"0.5\"/>%n", x, y, n[2] * scale, color));
+            } else if (shape.kind.equals("shape")) {
+                List<double[]> corners = new ArrayList<>();
+                for (int i = 0; i < n.length; i += 2) corners.add(new double[] {n[i], n[i + 1]});
+                s.append(f("<path d=\"%sZ\" fill=\"%s\" fill-opacity=\"0.5\"/>%n", trail(corners, x0, y1, scale, top), color));
             } else if (!shape.text.equals("LOADING")) {
                 s.append(text(x, y, 11, SECOND, "middle", false, shape.text));
             }

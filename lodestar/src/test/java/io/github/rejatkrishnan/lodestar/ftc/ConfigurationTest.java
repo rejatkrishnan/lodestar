@@ -1,0 +1,120 @@
+package io.github.rejatkrishnan.lodestar.ftc;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.HardwareDevice;
+import com.qualcomm.robotcore.hardware.Servo;
+import io.github.rejatkrishnan.lodestar.hardware.DeviceSearch;
+import io.github.rejatkrishnan.lodestar.hardware.MissingDevices;
+import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import io.github.rejatkrishnan.lodestar.sim.SimConfig;
+import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.junit.Test;
+
+/** The names in Robot.java and those in the robot configuration are often not quite the same. */
+public class ConfigurationTest {
+    private final RealDevices real = new RealDevices();
+    private Configuration configuration = new Configuration(real);
+
+    private <T extends HardwareDevice> T has(Class<T> type, String name) {
+        T device = real.device(type);
+        real.put(name, device);
+        return device;
+    }
+
+    private DcMotorEx motor(String name) {
+        return configuration.find(DcMotorEx.class, "motor", name);
+    }
+
+    private WebcamName webcam(String name) {
+        return configuration.findSensor(WebcamName.class, "webcam", name);
+    }
+
+    private static String missing(Runnable search) {
+        try {
+            search.run();
+        } catch (MissingDevices e) {
+            return e.getMessage();
+        }
+        fail("It has found something.");
+        return null;
+    }
+
+    @Test
+    public void theSpellingDoesNotMatter() {
+        DcMotorEx left = has(DcMotorEx.class, "Left_Front"), lift = has(DcMotorEx.class, "lift 2");
+        assertSame(left, motor("leftFront"));
+        assertSame(left, motor("left front "));
+        assertSame(left, motor("Left_Front"));
+        assertSame(lift, motor("Lift2"));
+        assertTrue(missing(() -> motor("leftRear")).startsWith("There is no motor called \"leftRear\" in the robot configuration."
+                + " Its motors: Left_Front, lift 2."));
+    }
+
+    /** Nobody can know which one is meant then, unless one of them has exactly this name. */
+    @Test
+    public void twoNamesThatAreAlmostTheSameAreNotMixedUp() {
+        DcMotorEx small = has(DcMotorEx.class, "arm"), large = has(DcMotorEx.class, "ARM");
+        assertSame(small, motor("arm"));
+        assertSame(large, motor("ARM"));
+        assertTrue(missing(() -> motor("Arm")).startsWith("There is no motor called \"Arm\""));
+        WebcamName front = has(WebcamName.class, "webcam 1"), back = has(WebcamName.class, "Webcam-1");
+        assertSame(front, webcam("webcam 1"));
+        assertSame(back, webcam("Webcam-1"));
+    }
+
+    @Test
+    public void aServoIsNoMotor() {
+        real.put("claw", real.device(Servo.class, "getDeviceName", "Servo"));
+        has(DcMotorEx.class, "lift");
+        assertTrue(missing(() -> motor("claw")).contains("There, \"claw\" is something else: Servo."));
+        assertTrue("one motor is not as good as any other", missing(() -> motor("intake")).contains("no motor called \"intake\""));
+    }
+
+    @Test
+    public void theOnlyWebcamIsMeantWhateverItsName() {
+        WebcamName camera = has(WebcamName.class, "Webcam 1");
+        assertSame(camera, webcam("camera"));
+        assertSame("again", camera, webcam("camera"));
+        configuration = new Configuration(real);
+        assertSame(camera, webcam("webcam1"));
+        has(WebcamName.class, "Webcam 2");
+        configuration = new Configuration(real);
+        assertTrue(missing(() -> webcam("camera")).contains("Its webcams: Webcam 1, Webcam 2."));
+    }
+
+    /** Robot.java has two webcams, but somebody has forgotten to add the second one to the robot configuration. */
+    @Test
+    public void oneWebcamIsNotTwo() {
+        WebcamName camera = has(WebcamName.class, "Webcam 1");
+        assertSame(camera, webcam("Webcam 1"));
+        assertTrue(missing(() -> webcam("Webcam 2")).startsWith("There is no webcam called \"Webcam 2\""));
+        configuration = new Configuration(real);
+        assertSame("nobody knows better yet", camera, webcam("Webcam 2"));
+        assertTrue(missing(() -> webcam("Webcam 1")).startsWith("There is no webcam called \"Webcam 2\""));
+    }
+
+    /** In a dry run, nothing is started, but the names are checked in the same way. */
+    @Test
+    public void aDryRunFindsTheSameNames() {
+        has(DcMotorEx.class, "Lift");
+        has(WebcamName.class, "Webcam 1");
+        DeviceSearch search = new DeviceSearch();
+        SimHardware simulated = new SimHardware(new SimConfig(), 1);
+        RobotHardware both = configuration.lookUpFor(simulated, search);
+        both.motor("lift");
+        both.webcam("camera", CameraMount.at(7, 0, 9), new TagMap());
+        search.end();
+        both.motor("arm");
+        both.webcam("second camera", CameraMount.at(-7, 0, 9), new TagMap());
+        assertTrue(missing(search::end).startsWith("There is no motor called \"arm\" and no webcam called \"camera\" in the robot configuration."));
+        assertEquals("nothing has been started", "[]", real.started.toString());
+    }
+}

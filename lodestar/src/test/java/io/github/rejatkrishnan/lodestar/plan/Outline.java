@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.plan;
 
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.List;
@@ -30,8 +31,8 @@ public final class Outline {
         }
         for (Obstacle o : things) {
             if (o.touches(at, length - 0.3, width - 0.3, 0)) return -1;
-            for (int i = 0; i < 4; i++) { // corners of the other thing, or its middle
-                double dx = o.x + (i < 2 ? o.halfX : -o.halfX) - at.x, dy = o.y + (i % 2 == 0 ? o.halfY : -o.halfY) - at.y;
+            for (Vec2 corner : o.radius > 0 ? new Vec2[] {new Vec2(o.x, o.y)} : o.corners()) {
+                double dx = corner.x - at.x, dy = corner.y - at.y;
                 double ahead = Math.abs(dx * c + dy * s) - length / 2, left = Math.abs(dy * c - dx * s) - width / 2;
                 least = Math.min(least, Math.hypot(Math.max(0, ahead), Math.max(0, left)) - o.radius);
             }

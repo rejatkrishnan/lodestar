@@ -28,6 +28,9 @@ import java.util.function.DoubleSupplier;
  */
 public abstract class Command {
     private final List<Object> needs = new ArrayList<>(2);
+    private int extra; // so many of them at the end are only for now, see takes
+    private List<Object> taken; // the ones that this command has taken, or null
+    private Command takenFor; // the command that has them as long as this one runs: itself, or the one that it is a part of
     private String name;
     private Scheduler scheduler;
     private double startTime;
@@ -136,6 +139,35 @@ public abstract class Command {
         return this;
     }
 
+    /**
+     * From now on until it ends, this command also uses these mechanisms. Whatever else uses them now stops at the end of this loop, so begin
+     * with them in the next one. This is for a command that needs a mechanism only for a part of its time: a driver may use it until then.
+     */
+    protected final void takes(Object... mechanisms) {
+        Command whole = scheduler.whole() == null ? this : scheduler.whole();
+        for (Object m : mechanisms) {
+            if (m == null || whole.needs.contains(m)) continue;
+            scheduler.cancel(scheduler.using(m));
+            whole.needs.add(m);
+            whole.extra++;
+            if (taken == null) taken = new ArrayList<>(2);
+            taken.add(m);
+            takenFor = whole;
+        }
+    }
+
+    private void givesBack() {
+        if (takenFor == null) return;
+        for (Object m : taken) if (takenFor.needs.remove(m)) takenFor.extra--;
+        taken.clear();
+        takenFor = null;
+    }
+
+    private boolean needsTheSameAs(Command other) {
+        int n = needs.size() - extra;
+        return n == other.needs.size() - other.extra && needs.subList(0, n).equals(other.needs.subList(0, n));
+    }
+
     /** The mechanisms this command uses. */
     public final List<Object> needs() {
         return Collections.unmodifiableList(needs);
@@ -166,7 +198,7 @@ public abstract class Command {
     public final boolean doesTheSameAs(Command other) {
         if (other == this) return true;
         if (what == null || other.what == null || what.length != other.what.length) return false;
-        if (getClass() != other.getClass() || !name().equals(other.name()) || !needs.equals(other.needs)) return false;
+        if (getClass() != other.getClass() || !name().equals(other.name()) || !needsTheSameAs(other)) return false;
         for (int i = 0; i < what.length; i++) {
             Object mine = what[i], its = other.what[i];
             if (mine instanceof Command && its instanceof Command) {
@@ -198,6 +230,11 @@ public abstract class Command {
     final void groupNamed(String kind) {
         name = kind;
         group = nameless = true;
+    }
+
+    /** For a command that only runs others. The log then takes it for the whole of them, and not for a drive of its own. */
+    protected final void runsOthers() {
+        group = true;
     }
 
     /** What this command is doing, with the name in front that the team gave it, if there is one. */
@@ -303,6 +340,7 @@ public abstract class Command {
         boolean ours = scheduler.beginsCode(this);
         end(interrupted);
         scheduler.endsCode(ours);
+        givesBack();
         if (!nameless && !quiet) scheduler.tellEnded(this, group, how);
     }
 

@@ -4,9 +4,11 @@ import io.github.rejatkrishnan.lodestar.Alliance;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.sim.SimField;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -41,12 +43,46 @@ public final class Biobuzz implements Game {
     private static final double OPENING_X = 16.46, OPENING_Z = 58.23;
     private static final double[] ALONG = {-6.5, -2.75, 2.75, 6.5};
 
+    /**
+     * The HIVEs hang in a frame on two bars, 45 inches apart. Between them, a robot can drive through from one launching side to the other.
+     * The lowest part above the floor hangs so high, and no robot may ever be taller than the second number (rule R105).
+     */
+    private static final double HANGS = 30.6, TALLEST = 29;
+
+    // Each bar lies this far from the middle of the field, inside and outside, and it ends there along x.
+    private static final double BAR_INSIDE = 22.7, BAR_OUTSIDE = 24.8, BAR_END = 19.5;
+
+    // Two legs stand on each bar, and they lean towards the middle. For each inch above the floor they come so much closer, in x and in y.
+    private static final double LEG_X = 20.05, LEG_Y = 23.36, LEANS_X = 0.4453, LEANS_Y = 0.2735;
+
     /** So many inches of a robot may reach over the middle of the field when it finds its way during autonomous. */
     private static final double REACHES_OVER = 5;
+
+    final Hives hives = new Hives();
+    private Pose launchPlace; // or null if nobody has said it
 
     @Override
     public String name() {
         return "BIOBUZZ 2026-27";
+    }
+
+    /**
+     * Where your robot stands when it launches: its middle and its heading in front of the opening of the red HIVE that is on the side of the
+     * audience. The robot works out the same place at the other opening and for blue. {@link Teleport} and {@link BiobuzzAuto} drive there.
+     *
+     * <pre>{@code game(new Biobuzz().launchesFrom(44, -12.75, 180)); // in Robot.java}</pre>
+     *
+     * <p>Without this, the robot faces the HIVE as far away as the launcher's nearest {@code .shot(inches, rpm)} says. You don't have to
+     * measure anything either way: a driver can show the robot its place, see {@link Teleport#learnsThisPlace}.
+     */
+    public Biobuzz launchesFrom(double x, double y, double heading) {
+        launchPlace = Pose.of(x, y, heading);
+        return this;
+    }
+
+    /** What {@link #launchesFrom} has said, or null. */
+    public Pose launchPlace() {
+        return launchPlace;
     }
 
     @Override
@@ -112,11 +148,57 @@ public final class Biobuzz implements Game {
         field.setPlace(name, place);
     }
 
+    /** Which HIVE a tag is on, or null if it is on none. */
+    static Alliance hiveWith(String key) {
+        if (key.contains("AUDIENCE") || key.contains("SCORING")) return key.contains("RED") ? Alliance.RED : Alliance.BLUE;
+        int id = id(key);
+        return id < 30 || id > 45 ? null : id < 38 ? Alliance.RED : Alliance.BLUE;
+    }
+
+    /** Whether a tag of a HIVE is on its side towards the audience. */
+    static boolean isAtAudience(String key) {
+        int id = id(key);
+        return id < 0 ? key.contains("AUDIENCE") : id >= 34 && id < 42;
+    }
+
+    private static int id(String key) {
+        return key.matches("[0-9]{1,4}") ? Integer.parseInt(key) : -1;
+    }
+
+    @Override
+    public void sees(List<TagSighting> tags, double now) {
+        hives.see(tags, now);
+    }
+
+    @Override
+    public void matchBegins() {
+        hives.matchBegins();
+    }
+
+    @Override
+    public void resume(double seconds) {
+        hives.resume(seconds);
+    }
+
+    /** For a robot that is as tall as the rules allow. */
     @Override
     public List<Obstacle> obstacles() {
+        return obstacles(TALLEST);
+    }
+
+    /** The lower the robot is, the closer it can pass the legs of the HIVEs' frame when it drives through underneath. */
+    @Override
+    public List<Obstacle> obstacles(double height) {
         List<Obstacle> all = new ArrayList<>();
-        // The frame under the HIVEs. The gaps in it are too narrow to count on.
-        all.add(Obstacle.box("HIVE frame", -19.5, -25, 19.5, 25));
+        if (height > HANGS - 1) {
+            all.add(closed());
+        } else {
+            double legX = LEG_X - LEANS_X * height, legY = LEG_Y - LEANS_Y * height; // as high up as the robot reaches
+            Obstacle side = Obstacle.shape("HIVE frame", -BAR_END, -BAR_OUTSIDE, BAR_END, -BAR_OUTSIDE, BAR_END, -BAR_INSIDE,
+                    legX, -legY, -legX, -legY, -BAR_END, -BAR_INSIDE);
+            all.add(side);
+            all.add(side.rotated());
+        }
         all.add(Obstacle.circle("FLOWER", 23.4, -68, 3));
         all.add(Obstacle.circle("FLOWER", -68, -23.4, 3));
         all.add(Obstacle.circle("FLOWER", -23.4, 68, 3));
@@ -124,15 +206,21 @@ public final class Biobuzz implements Game {
         return all;
     }
 
+    /** The whole frame, with everything between its two sides. */
+    private static Obstacle closed() {
+        return Obstacle.box("HIVE frame", -BAR_END, -BAR_OUTSIDE, BAR_END, BAR_OUTSIDE);
+    }
+
     /**
      * During autonomous, a robot must not disturb the other alliance on its side of the field (rule G402). The middle of the field divides the
-     * two sides. A robot on its way may reach a few inches over it.
+     * two sides. A robot on its way may reach a few inches over it. But it doesn't drive through under the HIVEs then, because there is not
+     * enough room for it on its own side, and it might meet a robot of the other alliance there.
      */
     @Override
     public List<Obstacle> offLimits(Pose start) {
         if (start.y == 0) return Collections.emptyList();
         double other = start.y < 0 ? 1 : -1;
-        return Collections.singletonList(
+        return Arrays.asList(closed(),
                 Obstacle.box("other alliance's side", -FIELD_WALL, other * REACHES_OVER, FIELD_WALL, other * FIELD_WALL));
     }
 
@@ -166,10 +254,9 @@ public final class Biobuzz implements Game {
         f.box("blue", -68.1, WALL, -WALL, 47.4);
         f.circle("yellow", 23.4, -68, 3).circle("yellow", -68, -23.4, 3);
         f.circle("yellow", -23.4, 68, 3).circle("yellow", 68, 23.4, 3);
-        // The HIVE frame stands on two bars, and the HIVEs hang between them.
-        f.line("gray", -19.5, -24.5, 19.5, -24.5).line("gray", -19.5, 24.5, 19.5, 24.5);
-        f.line("gray", 0, -24.5, 0, 24.5);
+        // The HIVEs hang between the two sides of their frame, so high that robots drive through underneath.
         f.box("red", -20.6, -HIVE_Y - 9, 20.6, -HIVE_Y + 9).text("red", 0, -HIVE_Y, "RED HIVE");
         f.box("blue", -20.6, HIVE_Y - 9, 20.6, HIVE_Y + 9).text("blue", 0, HIVE_Y, "BLUE HIVE");
+        for (Obstacle o : obstacles()) if (o.radius == 0) f.obstacle("gray", o);
     }
 }

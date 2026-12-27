@@ -87,7 +87,8 @@ public class PathMakerTest {
     public void warnsAboutWhatTheRobotWouldTouch() {
         // The test robot is 18 by 18 inches.
         assertEquals("nothing in the way", 0, touches("Path.from(-61.6, -45, 0).lineTo(40, -45).build()").size());
-        List<Object> hive = touches("Path.from(-61, 0, 0).lineTo(-29.5, 0).lineTo(0, 0).build()");
+        assertEquals("through under the HIVE", 0, touches("Path.from(-61.6, 0, 0).lineTo(61.6, 0).build()").size());
+        List<Object> hive = touches("Path.from(-61, -20, 0).lineTo(-29.5, -20).lineTo(0, -20).build()");
         assertEquals("It would touch the HIVE frame", get(hive, "0", "text"));
         assertTrue(get(hive, "0", "bad"));
         assertTrue("from -28.5 on", PathMakerTest.<Double>get(hive, "0", "seconds") > 0.7);

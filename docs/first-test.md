@@ -27,7 +27,8 @@ Follow this at the robot. It takes about 30 minutes, and you need a charged batt
 
 Open `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Robot.java`.
 
-- [ ] The four motor names match the robot configuration on the Driver Station.
+- [ ] The four motor names are those of the robot configuration on the Driver Station. If the robot has odometry wheels, they may be in any order,
+      because Auto Tune finds out which motor sits at which wheel. Otherwise, front left comes first, then front right, back left and back right.
 - [ ] Only one of `pinpoint`, `otos`, `twoWheels`, `threeWheels` and `driveEncoders` is left, with your names.
 - [ ] The odometry wheel type is right: `GOBILDA_4_BAR`, `GOBILDA_SWINGARM`, or `REV_35_MM`.
       [Another wheel?](setup.md#odometry-wheels)
@@ -40,6 +41,8 @@ You do not need to know which motors run backward.
       [No cable?](#without-a-cable)
 - [ ] At the top of Android Studio, choose **TeamCode** and, next to it, the hub. Press the green Run button.
 - [ ] The Driver Station's TeleOp list now has a **Lodestar** group.
+- [ ] From now on, choose **Push** in the list where you have chosen TeamCode. It only sends your own code to the robot,
+      [within seconds](push.md). It also finds the robot by itself.
 
 If the Driver Station says that the apps do not match, update it to version 12.0, the version of this project.
 On a Driver Hub, connect to a Wi-Fi with internet and open **Software Manager**.
@@ -47,7 +50,9 @@ On a Driver Hub, connect to a Wi-Fi with internet and open **Software Manager**.
 
 ### Without a cable
 
-Connect the computer to the robot's Wi-Fi. In Android Studio open **View > Tool Windows > Terminal** and run
+Connect the computer to the robot's Wi-Fi, and use [**Push**](push.md). It finds the robot there, and the first time it installs the whole app.
+
+If you would rather use Run, open **View > Tool Windows > Terminal** in Android Studio first, and run
 
 | | |
 |---|---|
@@ -67,6 +72,8 @@ so build the project once before you switch.
       [without odometry wheels](tuning.md#without-odometry-wheels).
 - [ ] It turns each wheel, drives a little, spins, and then drives back and forth, faster and faster. Then it turns to the side and
       slides back and forth.
+- [ ] If it stops after the first few inches and asks **WHICH WAY DID IT GO?**, stand behind the robot, look the same way as its front, and press
+      that way on the D-pad. It asks twice at most. [Why](tuning.md#if-the-motor-names-are-in-another-order)
 - [ ] It ends with **DONE** and a list. Good numbers look like this:
 
 | Line | What to expect |
@@ -119,10 +126,12 @@ This number is the robot's own opinion, so the tape matters most. Write both dow
 
 ## 8. Mechanisms and cameras
 
-- [ ] Take away the `//` in front of the mechanisms you have in `Robot.java`, and press Run.
+- [ ] Take away the `//` in front of the mechanisms you have in `Robot.java`, and push.
 - [ ] Run **Lodestar 5: Tune Mechanisms** and pick one. [What it asks](tuning.md#mechanisms).
 - [ ] With a camera, measure where it sits and write that in `Robot.java`. [How](cameras.md#set-it-up). If the Driver Station
       asks for it, run **Lodestar 4: Calibrate Camera**.
+- [ ] With a launcher, on a real field: run **Drive RED** or **Drive BLUE**, and press **X**. The robot drives to its launch place and launches. Press up or down
+      on the D-pad of the second gamepad until the balls go in. [How that works](teleport.md)
 - [ ] Without a camera, but with a real field: measure the robot for `size(...)` in `Robot.java`, and take away the `//` in front of
       `squareUp()` in `DriverControl.java`. Near a wall, press down on the D-pad. The robot lays itself flat against the wall, and
       [knows its exact place again](paths.md#take-the-exact-place-from-a-wall).

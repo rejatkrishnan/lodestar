@@ -28,6 +28,8 @@ jobs:
           cache: gradle
       - name: Run the library's tests
         run: ./gradlew -p lodestar test --console=plain
+      - name: Run the tests of the quick push
+        run: ./gradlew -p push test --console=plain
 
   robot:
     name: Autonomous programs and robot app
@@ -44,3 +46,10 @@ jobs:
         run: ./gradlew simulator:autos --console=plain
       - name: Build the robot app
         run: ./gradlew TeamCode:assembleDebug --console=plain
+      - name: Check that an edit alone needs no new installation
+        run: |
+          PARTS=TeamCode/build/generated/assets/lodestarPartsDebug/lodestar/parts.txt
+          cp $PARTS before.txt
+          echo 'package org.firstinspires.ftc.teamcode; class Edit {}' > TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Edit.java
+          ./gradlew TeamCode:assembleDebug --console=plain
+          cmp before.txt $PARTS

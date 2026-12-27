@@ -219,10 +219,21 @@ public class TuningOpModesTest {
 
     @Test
     public void saysWhatIsWrong() throws Exception {
-        hub.motorNames = new int[] {1, 0, 2, 3};
+        hub.motorCables[2] = false;
         run(new TuningOpModes.AutoTune(), () -> new Robot(true), "TUNING STOPPED", () -> {});
-        assertTrue(screen, screen.contains("two drive motors have each other's names"));
+        assertTrue(screen, screen.contains("back left motor"));
         assertNull(hub.loadCalibration());
+    }
+
+    @Test
+    public void sortsOutTheMotorsNames() throws Exception {
+        hub.motorNames = new int[] {1, 0, 2, 3};
+        run(new TuningOpModes.AutoTune(), () -> new Robot(true), "DONE", () -> {
+            pad.dpad_up = screen.contains("D-pad up: AHEAD");
+            pad.dpad_left = screen.contains("D-pad left: to its LEFT");
+        });
+        assertTrue(screen, screen.contains("front left \"fr\", front right \"fl\", back left \"bl\" and back right \"br\""));
+        assertTrue(hub.loadCalibration() != null);
     }
 
     @Test

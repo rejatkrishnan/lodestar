@@ -14,11 +14,23 @@ import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 
-/** Finds devices in the robot configuration, or explains what is wrong in words that a team can act on. */
+/**
+ * Finds devices in the robot configuration, or explains what is wrong in words that a team can act on.
+ *
+ * <p>A name doesn't have to be spelled in the same way if nobody can take it for another one: "leftFront" also finds "Left_Front". And if a robot
+ * has only one Pinpoint, OTOS, webcam or Limelight, that one is meant, whatever its name is.
+ */
 final class Configuration {
     private final HardwareMap map;
+
+    /** Under which name somebody has asked for the webcams and the other sensors, by their name in the robot configuration. */
+    private final Map<String, String> sensors = new HashMap<>();
 
     Configuration(HardwareMap map) {
         this.map = map;
@@ -27,8 +39,50 @@ final class Configuration {
     /** @param kind what a team calls it, such as "motor" */
     <T extends HardwareDevice> T find(Class<T> type, String kind, String name) {
         T device = map.tryGet(type, name);
-        if (device == null) throw missing(type, kind, name);
-        return device;
+        return device != null ? device : map.tryGet(type, nameOf(type, kind, name));
+    }
+
+    /** The same for a sensor, if a robot usually has only one of that kind. */
+    <T extends HardwareDevice> T findSensor(Class<T> type, String kind, String name) {
+        return map.tryGet(type, nameOfSensor(type, kind, name));
+    }
+
+    /** What the robot configuration calls a device that Robot.java calls {@code name}. */
+    private String nameOf(Class<? extends HardwareDevice> type, String kind, String name) {
+        Collection<String> all = map.getAllNames(type);
+        if (all.contains(name.trim())) return name.trim();
+        String similar = null;
+        for (String each : all) {
+            if (!spelledAlike(each, name)) continue;
+            if (similar != null) throw missing(type, kind, name); // it could be either of them
+            similar = each;
+        }
+        if (similar == null) throw missing(type, kind, name);
+        return similar;
+    }
+
+    private String nameOfSensor(Class<? extends HardwareDevice> type, String kind, String name) {
+        String its;
+        try {
+            its = nameOf(type, kind, name);
+        } catch (MissingDevices e) {
+            Collection<String> all = map.getAllNames(type);
+            if (all.size() != 1) throw e;
+            its = all.iterator().next();
+        }
+        // Robot.java has two names, and there is only one of them. The one with the other name is missing.
+        String before = sensors.put(its, name);
+        if (before != null && !before.equals(name)) throw missing(type, kind, spelledAlike(its, before) ? name : before);
+        return its;
+    }
+
+    /** Capital letters, spaces and signs don't count. */
+    private static boolean spelledAlike(String a, String b) {
+        return plain(a).equals(plain(b));
+    }
+
+    private static String plain(String name) {
+        return name.toLowerCase(Locale.US).replaceAll("[^\\p{L}\\p{N}]", "");
     }
 
     private MissingDevices missing(Class<? extends HardwareDevice> type, String kind, String name) {
@@ -78,16 +132,16 @@ final class Configuration {
                 lookUp(CRServo.class, "continuous servo", args, search);
                 return;
             case "pinpoint":
-                lookUp(GoBildaPinpointDriver.class, "goBILDA Pinpoint", args, search);
+                lookUpSensor(GoBildaPinpointDriver.class, "goBILDA Pinpoint", args, search);
                 return;
             case "otos":
-                lookUp(SparkFunOTOS.class, "SparkFun OTOS", args, search);
+                lookUpSensor(SparkFunOTOS.class, "SparkFun OTOS", args, search);
                 return;
             case "webcam":
-                lookUp(WebcamName.class, "webcam", args, search);
+                lookUpSensor(WebcamName.class, "webcam", args, search);
                 return;
             case "limelight":
-                lookUp(Limelight3A.class, "Limelight", args, search);
+                lookUpSensor(Limelight3A.class, "Limelight", args, search);
                 return;
             default:
         }
@@ -97,11 +151,11 @@ final class Configuration {
     private void lookUp(Class<? extends HardwareDevice> type, String kind, Object[] args, DeviceSearch search) {
         for (Object each : args) {
             String[] names = each instanceof String[] ? (String[]) each : each instanceof String ? new String[] {(String) each} : new String[0];
-            for (String name : names) {
-                search.in(() -> {
-                    if (!map.getAllNames(type).contains(name.trim())) throw missing(type, kind, name);
-                });
-            }
+            for (String name : names) search.find(() -> nameOf(type, kind, name));
         }
+    }
+
+    private void lookUpSensor(Class<? extends HardwareDevice> type, String kind, Object[] args, DeviceSearch search) {
+        search.find(() -> nameOfSensor(type, kind, (String) args[0]));
     }
 }

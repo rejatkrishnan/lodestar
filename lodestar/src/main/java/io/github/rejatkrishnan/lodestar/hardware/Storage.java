@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.hardware;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import java.io.File;
 import java.util.Properties;
+import java.util.function.Consumer;
 
 /** What a robot's computer keeps from one program to the next, and while the robot is off. */
 public interface Storage {
@@ -11,13 +12,23 @@ public interface Storage {
 
     void saveCalibration(RobotCalibration calibration);
 
-    /** Numbers that were changed on the dashboard and saved, or null. */
+    /** What people have changed on the dashboard or with a gamepad, and saved, or null. */
     default Properties loadValues() {
         return null;
     }
 
-    /** Keeps numbers changed on the dashboard for the next time. If that is not possible, the message of the exception says why. */
+    /** Keeps all of that for the next time, instead of what was there. If that is not possible, the message of the exception says why. */
     default void saveValues(Properties values) {}
+
+    /** Changes something in there, and leaves the rest as it is. */
+    default void changeValues(Consumer<Properties> change) {
+        synchronized (Storage.class) { // or two at the same time would undo each other's changes
+            Properties all = new Properties(), before = loadValues();
+            if (before != null) all.putAll(before);
+            change.accept(all);
+            saveValues(all);
+        }
+    }
 
     /** False while the web pages are switched off. */
     default boolean hasPages() {

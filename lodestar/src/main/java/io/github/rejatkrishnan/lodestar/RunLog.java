@@ -111,8 +111,9 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         }
         columns = names.toString().split(",").length;
         // What happened comes last. The columns after that are empty: their titles say what wrote this.
-        header = names.append(",event,Lodestar ").append(Lodestar.VERSION).append(',').append(simple(opMode).replace(',', ' '))
-                .append(String.format(Locale.US, ",%.2f x %.2f in", robot.length(), robot.width())).append(sorts).append('\n').toString();
+        String size = String.format(Locale.US, robot.height() > 0 ? ",%.2f x %.2f x %.2f in" : ",%.2f x %.2f in", robot.length(), robot.width(), robot.height());
+        header = names.append(",event,Lodestar ").append(Lodestar.VERSION).append(',').append(simple(opMode).replace(',', ' ')).append(size)
+                .append(sorts).append('\n').toString();
         most = hardware.logs().rows();
         data = new float[columns * most];
     }

@@ -1,0 +1,197 @@
+# Teleport: one button to launch
+
+In driver control, you only pick up balls. Then you press one button, and the robot drives to its launch place by itself, gets the launcher up to
+speed on the way, and launches. It picks the opening of the HIVE that is up. When the last ball is gone, the gamepad gives one long buzz, and the
+robot is yours again.
+
+It is all in [`DriverControl.java`](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DriverControl.java) already, as **Drive RED** and
+**Drive BLUE**.
+
+> It has only run in simulation so far. Do [the first robot test](first-test.md) and tune the drivetrain before you use it, and try every
+> button at home before a match.
+
+## The buttons
+
+| Button | What the robot does |
+|---|---|
+| **X** | **Safe:** drives to the opening that is up, and launches. It stops for other robots that its camera sees, or goes around them |
+| **B** | **Aggressive:** the same at full speed, and it pushes other robots aside |
+| **A** | Drives back to where you pressed X or B, for the next balls |
+| **Left trigger** | Parks in the LOADING ZONE |
+| **Hold Y** | You drive, and the robot always points at the opening that is up |
+| **D-pad left or right** | "The opening on your left (or right) is up now." You need this if no camera sees the HIVE |
+| **Hold D-pad up for a second** | "Launch from here from now on" |
+| **Hold BACK for a second** | "You are in the corner at my left hand" |
+| **D-pad up or down, on the second gamepad** | "The balls fall short" or "They fly too far." The launcher turns 50 RPM faster or slower from now on |
+
+**A stick always wins.** Move one, and you drive.
+
+While you drive by hand, the robot [slows down right before the HIVE's frame and the FLOWERs](paths.md#driver-control), so that nobody rams them by
+mistake.
+
+Do you want it to come back by itself? Then write `when(() -> gamepad1.x).onPress(teleport.safe().then(teleport.back()));`
+
+## Set it up
+
+1. **`Robot.java` needs your intake and your launcher.** Take away the `//` in front of their lines, and put your names in. If a second roller
+   pushes the balls into the flywheel, add that one, too. Without a launcher, the robot only drives to the place.
+2. **Measure your robot** for `size(length, width)`, with everything that sticks out.
+3. **Find the speed of your launcher.** Press X and look where the balls go. The second driver presses up or down on the D-pad until they go in.
+
+That is all. The robot remembers the speed, also after it has been switched off, and the [smart autonomous](smart-auto.md) launches with it, too.
+
+### How fast the launcher turns
+
+Without any number in `Robot.java`, the robot begins with half of the launcher's top speed. That is only a guess, and the Driver Station says so
+until somebody has corrected it. The robot launches from 27.5 inches in front of the opening.
+
+If you already know a distance and a speed that go in, write them down as `.shot(inches, rpm)`, one or more. The inches are from the middle of the
+HIVE's opening to the middle of the robot. Then the robot launches from as far away as the nearest one says. The D-pad corrects these, too.
+
+Whatever was changed last counts: change a speed in `Robot.java`, and the robot forgets the correction. All speeds are also on the
+[dashboard](dashboard.md#change-numbers-while-the-robot-runs).
+
+### Your own launch place
+
+**Show it to the robot.** Drive to a place from which your shots go in, and hold up on the D-pad for a second. The gamepad buzzes twice. The robot
+works out the same place at the other opening and for the other alliance, and still knows it after it has been switched off.
+
+Or write it into `Robot.java`, as you would stand for red at the opening on the side of the audience:
+
+```java
+game(new Biobuzz().launchesFrom(44, -12.75, 180));   // x, y, and where the front points
+```
+
+Both together? The one that came last counts. The [smart autonomous](smart-auto.md) launches from the same places.
+
+### If your robot works differently
+
+Say in `Robot.java` what it does with the balls. This one has a gate in front of its flywheel:
+
+```java
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Commands;
+import io.github.rejatkrishnan.lodestar.season.BiobuzzRobot;
+import java.util.function.DoubleSupplier;
+
+public class Robot extends LodestarRobot implements BiobuzzRobot {
+    // ... your mechanisms, as always
+
+    @Override public Command collect() {            // the smart autonomous uses this one
+        return intake.in();
+    }
+
+    @Override public Command getReady(DoubleSupplier inchesToHive) {   // while the robot drives there, and while it launches
+        return launcher.trackDistance(inchesToHive);
+    }
+
+    @Override public Command launch(int balls) {    // the robot stands still by then
+        return Commands.sequence(
+                Commands.waitUntil(launcher::ready).timeout(1),
+                gate.to("open"),
+                intake.in().timeout(0.4 * balls),
+                gate.to("closed"));
+    }
+}
+```
+
+If a sensor counts your balls, also override `held()`. Then the robot knows how many it has to launch, and takes the rest to the other opening
+when the HIVE tips.
+
+You may use the intake until the robot arrives. It only takes the mechanisms of `launch` when it begins to launch.
+
+## Which opening is up?
+
+- **With a camera that looks up at the HIVE,** the robot sees it. [One webcam, tilted up by 40 degrees](smart-auto.md#cameras), is enough.
+- **Without one, you tell it** with the D-pad when a HIVE tips, as you see it from where you stand. A match begins with the opening at your right hand
+  up, for red and for blue. The robot also remembers what the autonomous knew.
+
+Does the HIVE tip while the robot is on its way? Then it turns to the other side. Does it tip while the robot launches? Then it stops launching
+at once, because balls may only go into the opening that is up (rule G417).
+
+The Driver Station always shows what the robot believes.
+
+## Safe or aggressive?
+
+**Safe (X).** When another robot is in the way, yours goes around it, or stops in front of it and waits. The gamepad buzzes twice then. If somebody
+stands on your launch place, it takes one beside it, as far from the opening.
+
+This needs a camera that sees the floor in front of the robot, a second one besides the one for the HIVE:
+
+```java
+webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));   // looks a little down
+```
+
+- **Where no camera has seen the floor, the robot goes at half speed,** so that it does no harm. Without a camera, that is everywhere.
+- **It is no promise.** A webcam sees about 53 degrees from left to right. In simulation, with three robots parked on the field, 187 of 400 drives
+  ran into one of them without safe mode. In safe mode it was 77 with one webcam, and 43 with a second one that looks back, at half the speed.
+  [What a camera can't see](smart-auto.md#seeing-other-robots)
+
+**Aggressive (B).** Full speed, whoever is in the way. The rules allow normal contact, and here is where they end:
+
+- **It never pins anybody.** Whoever holds a robot in its place for more than 3 seconds gets a major foul (G421). Yours lets go after 2 seconds and
+  goes around, or back.
+- **It never rams the HIVE** or a FLOWER (G417). It drives around them, or through underneath the HIVE.
+- **Damage is on you.** Ramming that breaks or tips another robot can cost a major foul and a yellow card (G419, G420). Use it to push through, not
+  to hit.
+
+Both modes are for driver control only. In an autonomous, a robot must not disturb the other alliance (G402).
+
+## Driving home
+
+In the last 20 seconds, the robot works out all the time how long the drive to the LOADING ZONE would take. When it is time to go, **the gamepad
+buzzes four times**, about 3 seconds before the last moment. Pull the left trigger, and it parks in the half of the zone that is free.
+
+It counts the 2 minutes from START. The clock on the field is the one that counts.
+
+## It has to know where it is
+
+After an autonomous it does. Driver control goes on from there. Before a practice without one, **put the robot into the corner at your left hand,
+its back against your wall and its left side against the other one, and hold BACK for a second.** With a camera, it is enough that the robot sees
+the HIVE once.
+
+If the robot does not know its place, it stays where it is, and the Driver Station says so.
+
+After a hard match, a [wall](paths.md#take-the-exact-place-from-a-wall) or a [camera](cameras.md) makes the place exact again.
+
+## What the gamepad says
+
+| Buzzes | |
+|---|---|
+| Once, long | All balls are launched, or the robot is there. Your turn |
+| Once | It can't do that. The Driver Station says why |
+| Twice | Another robot is in the way, or the new launch place is saved |
+| Three times | The odometry has failed. The sticks still work |
+| Four times | Time to park |
+
+In your own programs, `robot.buzz(2)` and `robot.longBuzz()` do that.
+
+## In your own driver control
+
+```java
+private Teleport teleport;
+
+@Override protected void bindings() {
+    teleport = new Teleport(robot, alliance);
+    when(() -> gamepad1.x).onPress(teleport.safe());
+    when(() -> gamepad1.b).onPress(teleport.aggressive());
+    when(() -> gamepad1.a).onPress(teleport.back());
+    when(() -> gamepad1.left_trigger > 0.5).onPress(teleport.park());
+}
+
+@Override protected void show(Telemetry telemetry) {
+    telemetry.addLine(teleport.status());
+}
+```
+
+| | |
+|---|---|
+| `new Teleport(robot, alliance).onlyDrives()` | It only drives there, and you launch with a button of your own |
+| `teleport.leftIsUp()`, `teleport.rightIsUp()` | A driver says which opening is up, as seen from where the drivers stand |
+| `teleport.launchFaster()`, `teleport.launchSlower()` | 50 RPM each. The robot remembers it |
+| `teleport.launchPlace()`, `teleport.opening()` | Where it would launch from now, and the opening that is up |
+| `teleport.secondsLeft()`, `teleport.isTimeToPark()` | For a light or a sound of your own |
+| `robot.drive.findWayTo(...).safe()`, `.aggressive()` | The two modes for any other place on the field |
+| `robot.drive.secondsTo(place)` | How long the drive to a place would take from here |
+
+In [an OpMode of your own](own-opmodes.md), use `robot.run(teleport.safe())` when a button is pressed.

@@ -1,0 +1,65 @@
+// What puts code edits on the robot within seconds, see docs/push.md. It is a plugin for the build of a robot app. This folder is a build of its own,
+// because the app's build needs the plugin before it can begin.
+//
+//   ./gradlew -p push test
+//   ./gradlew -p push publishToRepository   puts a new version into the maven folder, from where TeamCode/build.gradle takes it
+
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+group = 'io.github.rejatkrishnan'
+version = '1.0' // a version that is in the maven folder never changes again
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+java {
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
+
+dependencies {
+    compileOnly gradleApi()
+    compileOnly 'com.android.tools.build:gradle-api:8.13.2'
+    testImplementation gradleApi()
+    testImplementation 'junit:junit:4.13.2'
+}
+
+publishing {
+    publications {
+        release(MavenPublication) {
+            from components.java
+            pom {
+                name = 'Lodestar push'
+                description = 'Puts code edits on a FIRST Tech Challenge robot within seconds'
+                url = 'https://github.com/rejatkrishnan/lodestar'
+                licenses {
+                    license {
+                        name = 'MIT'
+                        url = 'https://opensource.org/license/mit'
+                    }
+                }
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = 'folder'
+            url = layout.projectDirectory.dir('../maven')
+        }
+    }
+}
+
+tasks.register('publishToRepository') {
+    group = 'publishing'
+    description = 'Writes this version into the maven folder.'
+    dependsOn 'publishReleasePublicationToFolderRepository'
+}

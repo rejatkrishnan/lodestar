@@ -456,7 +456,7 @@ public class BlocksTest {
                 assertEquals(0, Place.distanceTo(opMode, -44, -12.75), 0.5);
                 Auto.findWayTo(opMode, 44, -12.75, 180, true);
                 assertEquals(0, Place.distanceTo(opMode, 44, -12.75), 0.5);
-                Auto.findWayTo(opMode, 0, 0, 0, true); // it stays where it is
+                Auto.findWayTo(opMode, 0, -20, 0, true); // it stays where it is
             });
             assertEquals("inches left", 110, left[0], 10);
             assertEquals(0, hardware.truePose().distanceTo(blue ? turned(start) : start), 0.7);

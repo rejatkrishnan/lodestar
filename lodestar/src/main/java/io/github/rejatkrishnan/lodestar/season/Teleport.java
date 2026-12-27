@@ -1,0 +1,449 @@
+package io.github.rejatkrishnan.lodestar.season;
+
+import io.github.rejatkrishnan.lodestar.Alliance;
+import io.github.rejatkrishnan.lodestar.Drive;
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Commands;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
+import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.plan.Traffic;
+import java.util.List;
+import java.util.function.Supplier;
+
+/**
+ * Driver control for BIOBUZZ in which the driver only picks up balls and presses a button. The robot then drives to its launch place by itself,
+ * around everything that stands on the field, and launches. It goes to the opening of the HIVE that is up.
+ *
+ * <pre>{@code
+ * Teleport teleport = new Teleport(robot, alliance);              // in bindings()
+ * when(() -> gamepad1.x).onPress(teleport.safe());                // stops for other robots, or goes around them
+ * when(() -> gamepad1.b).onPress(teleport.aggressive());          // full speed, and pushes them aside
+ * when(() -> gamepad1.a).onPress(teleport.back());                // back to where the driver has pressed X or B
+ * when(() -> gamepad1.left_trigger > 0.5).onPress(teleport.park());
+ * }</pre>
+ *
+ * <p>Moving a stick ends all of that at once. A camera that looks up at the HIVE sees which opening is up. Without one, a driver tells the robot
+ * with {@link #leftIsUp} and {@link #rightIsUp}.
+ *
+ * <p>It launches with the launcher and the intake from Robot.java, see {@link BiobuzzRobot}, and stands where the launcher's nearest
+ * {@code .shot(inches, rpm)} says. Another place goes into Robot.java as {@code game(new Biobuzz().launchesFrom(x, y, heading))}, or a
+ * driver shows it to the robot, see {@link #learnsThisPlace}. How fast the launcher has to turn, drivers can find out, too, see
+ * {@link #launchFaster}.
+ */
+public final class Teleport {
+    /** Driver control takes so many seconds. The gamepad buzzes so many seconds before the last moment to drive home. */
+    private static final double LASTS = 120, EARLIER = 3;
+
+    /** With more seconds left than this, nobody has to think of driving home. After that, it works out every so often how long that takes. */
+    private static final double LONG = 20, ASKS = 0.5;
+
+    /** The robot is there if it is no more than so many inches away. */
+    private static final double THERE = 3;
+
+    /** While somebody is in the way, it looks every so many seconds for a launch place that is free. It keeps so many inches away from others. */
+    private static final double LOOKS = 0.5, ROOM = 2.5;
+
+    /** A button that changes something for good has to be held for so many seconds. */
+    private static final double HELD = 1;
+
+    /** Whoever makes the launcher faster or slower changes it by so many RPM each time. */
+    private static final double STEP = 50;
+
+    /** A robot may have so many balls (rule G407). It launches as often as that if nothing counts them. */
+    private static final int MOST = 4;
+
+    /** The middle of the LOADING ZONE along x, half its length, and where it ends along y. The robot reaches so many inches into it. */
+    private static final double ZONE = -35.25, HALF_ZONE = 11.35, ZONE_ENDS = -59.1, INTO = 4;
+
+    /** Two robots fit into the LOADING ZONE side by side. Each of them is so many inches away from its middle. */
+    private static final double BESIDE = 10.5;
+
+    private static final double LARGEST = 18;
+
+    private final LodestarRobot robot;
+    private final Alliance alliance;
+    private final BiobuzzRobot balls;
+    private final Hives hives;
+    private final LaunchPlaces places;
+    private final List<Flywheel> launchers;
+    private final double length, width;
+    private boolean launches;
+    private Pose cameFrom; // where the last trip began, or null
+    private boolean wasAggressive;
+    private double endedAt = Double.NEGATIVE_INFINITY, askedAt = Double.NEGATIVE_INFINITY, home;
+    private String says = "";
+
+    /** For most robots: Robot.java says what it does with the balls, see {@link BiobuzzRobot}. One without a launcher only drives. */
+    public Teleport(LodestarRobot robot, Alliance alliance) {
+        this(robot, alliance, Balls.ofAny(robot));
+    }
+
+    /** Make it after INIT, for example in {@code bindings()}. */
+    public Teleport(LodestarRobot robot, Alliance alliance, BiobuzzRobot balls) {
+        if (robot.drive == null) throw new IllegalStateException("Make the Teleport after INIT: in bindings(), or after robot.init(this).");
+        this.robot = robot;
+        this.alliance = alliance;
+        this.balls = balls;
+        hives = Hives.of(robot);
+        places = new LaunchPlaces(robot, balls.launchFrom());
+        length = robot.length() > 0 ? robot.length() : LARGEST;
+        width = robot.width() > 0 ? robot.width() : LARGEST;
+        launches = !(balls instanceof Balls.OnlyDrives);
+        launchers = Balls.launchers(balls);
+        robot.scheduler().when(this::isTimeToPark).onPress(() -> robot.buzz(4));
+    }
+
+    /** It drives to the launch place and gets the launcher ready, but the driver launches with another button. */
+    public Teleport onlyDrives() {
+        launches = false;
+        return this;
+    }
+
+    // ---- Buttons -----------------------------------------------------------------------------------------------------
+
+    /**
+     * Drives to the launch place and launches. It stops for other robots that a camera sees, or goes around them. If somebody stands on the
+     * launch place, it takes one beside it. See {@link Drive.FindWay#safe}: without a camera that sees the floor, it only drives slowly.
+     */
+    public Command safe() {
+        return new Trip(false);
+    }
+
+    /** The same at full speed, and it pushes other robots aside. See {@link Drive.FindWay#aggressive}. */
+    public Command aggressive() {
+        return new Trip(true);
+    }
+
+    /** Drives back to where the last trip began, to pick up the next balls. */
+    public Command back() {
+        return Commands.either(() -> cameFrom != null, drives(() -> cameFrom), Commands.run(() -> refuses("There was no trip yet to go back from.")))
+                .named("teleport, back");
+    }
+
+    /** Drives to the LOADING ZONE and parks: 5 points at the end of the match. */
+    public Command park() {
+        return drives(this::parkingPlace).named("teleport, park");
+    }
+
+    /** Robots that see others are careful with them. The others would only be slow. */
+    private Command drives(Supplier<Pose> to) {
+        return Commands.either(() -> robot.robotWatchers().isEmpty() || wasAggressive, robot.drive.findWayTo(to), robot.drive.findWayTo(to).safe());
+    }
+
+    /**
+     * Takes the place where the robot is now for its launch place, once a button has been held for a second. The robot knows it from then on,
+     * also after it has been switched off, and works out the same place at the other opening and for the other alliance.
+     *
+     * <pre>{@code when(() -> gamepad1.dpad_up).whileHeld(teleport.learnsThisPlace());}</pre>
+     */
+    public Command learnsThisPlace() {
+        return Commands.sequence(Commands.waitSeconds(HELD), Commands.run(() -> {
+            if (!knowsPlace()) return;
+            places.learn(alliance);
+            says = "Saved. The robot launches from here now, and from the same place at the other opening. In Robot.java, that is " + places.code();
+            robot.buzz(2);
+        })).named("save the launch place");
+    }
+
+    /**
+     * Tells the robot where it is, once a button has been held for a second: in the corner of the field at the driver's left hand, its back
+     * against the driver's wall and its left side against the other one. For practice without an autonomous before it.
+     *
+     * <pre>{@code when(() -> gamepad1.back).whileHeld(teleport.isInTheCorner());}</pre>
+     */
+    public Command isInTheCorner() {
+        return Commands.sequence(Commands.waitSeconds(HELD), Commands.run(() -> {
+            robot.drive.setPose(alliance.pose(-Biobuzz.WALL + width / 2, -Biobuzz.WALL + length / 2, 90));
+            says = "The robot is in the corner at your left hand.";
+            robot.buzz(2);
+        })).named("in the corner");
+    }
+
+    /** The opening at the driver's left hand is up now. For a robot without a camera, or if the camera can't see the HIVE. */
+    public void leftIsUp() {
+        hives.leans(alliance, alliance != Alliance.RED);
+    }
+
+    /** The opening at the driver's right hand is up now. */
+    public void rightIsUp() {
+        hives.leans(alliance, alliance == Alliance.RED);
+    }
+
+    /**
+     * The last balls fell short, so from now on the launcher turns 50 RPM faster for shots from there. The robot still knows that after it has
+     * been switched off, until somebody changes the speed in Robot.java. So a team needs no {@code .shot(inches, rpm)} to begin with: the
+     * launcher starts with a guess, and a driver presses this button or the other one until the balls go in.
+     *
+     * <pre>{@code when(() -> gamepad2.dpad_up).onPress(teleport::launchFaster);}</pre>
+     */
+    public void launchFaster() {
+        corrects(STEP);
+    }
+
+    /** The last balls flew too far, so the launcher turns 50 RPM slower from now on. */
+    public void launchSlower() {
+        corrects(-STEP);
+    }
+
+    private void corrects(double rpm) {
+        if (launchers.isEmpty()) refuses("Robot.java has no Flywheel with which this robot launches.");
+        for (Flywheel each : launchers) {
+            each.correct(rpm);
+            robot.saveNumbers(each);
+        }
+    }
+
+    // ---- To ask ------------------------------------------------------------------------------------------------------
+
+    /** Where it would launch from now. */
+    public Pose launchPlace() {
+        return places.at(alliance, hives.audienceIsOpen(alliance)).get(0);
+    }
+
+    /** The middle of the opening that is up, to aim at. */
+    public Vec2 opening() {
+        return hives.opening(alliance);
+    }
+
+    /** Seconds until the match ends, counted from START. The clock on the field is the one that counts. */
+    public double secondsLeft() {
+        return Math.max(0, LASTS - robot.secondsSinceStart());
+    }
+
+    /** True once the robot should drive home to park in time. The gamepad buzzes then. */
+    public boolean isTimeToPark() {
+        double left = secondsLeft(), now = robot.secondsSinceStart();
+        if (!robot.isStarted() || left <= 0 || left > LONG || isParked() || !isPlaceKnown()) return false;
+        if (now - askedAt > ASKS || now < askedAt) {
+            askedAt = now;
+            home = robot.drive.secondsTo(parkingPlace());
+            if (!robot.robotWatchers().isEmpty()) home *= 1.5; // it is careful then
+        }
+        return left < home + EARLIER;
+    }
+
+    /** Whether a part of the robot is in its LOADING ZONE. */
+    public boolean isParked() {
+        Pose p = alliance.pose(robot.pose()); // as red sees it
+        return Obstacle.box("LOADING ZONE", ZONE - HALF_ZONE, -Biobuzz.WALL, ZONE + HALF_ZONE, ZONE_ENDS).touches(p, length, width, -1);
+    }
+
+    private boolean isPlaceKnown() {
+        return !robot.drive.localization().isGuess() && !robot.drive.isLost();
+    }
+
+    /** For the Driver Station: which opening is up as far as the robot knows, and what else there is to say. */
+    public String status() {
+        boolean right = hives.audienceIsOpen(alliance) == (alliance == Alliance.RED);
+        double seconds = hives.secondsSinceSeen(alliance);
+        String who = seconds < 2 ? "The camera sees it."
+                : seconds < 600 ? "The camera saw it " + Math.round(seconds) + " s ago." : "No camera has seen it.";
+        String problem = places.problem();
+        return "The opening on your " + (right ? "RIGHT" : "LEFT") + " is up. " + who + speeds() + (says.isEmpty() ? "" : "\n" + says)
+                + (problem == null ? "" : "\n" + problem);
+    }
+
+    private String speeds() {
+        if (launchers.isEmpty()) return "";
+        double inches = launchPlace().distanceTo(opening());
+        StringBuilder all = new StringBuilder("\nIt launches with ");
+        boolean guesses = false;
+        for (Flywheel each : launchers) {
+            if (each != launchers.get(0)) all.append(" and ");
+            all.append(Math.round(each.rpmFor(inches)));
+            guesses |= each.isGuessing();
+        }
+        return all.append(" RPM").append(guesses ? ", which is only a guess. Make it faster or slower until the balls go in." : ".").toString();
+    }
+
+    // ---- Places ------------------------------------------------------------------------------------------------------
+
+    /** Facing whichever way takes the least turning, in the half of the LOADING ZONE that is free, or else in the nearer one. */
+    private Pose parkingPlace() {
+        Pose here = alliance.pose(robot.pose());
+        double heading = Math.PI / 2 * Math.round(here.heading / (Math.PI / 2));
+        double deep = Math.abs(Math.sin(heading)) > 0.5 ? length : width, sign = here.x < ZONE ? -1 : 1;
+        Pose near = alliance.pose(new Pose(ZONE + sign * BESIDE, ZONE_ENDS + deep / 2 - INTO, heading));
+        Pose far = alliance.pose(new Pose(ZONE - sign * BESIDE, ZONE_ENDS + deep / 2 - INTO, heading));
+        return isFree(near) || !isFree(far) ? near : far;
+    }
+
+    /** Whether no other robot stands there, as far as this one knows. */
+    private boolean isFree(Pose place) {
+        List<Traffic.Other> others = robot.traffic().others();
+        for (int i = 0; i < others.size(); i++) {
+            Traffic.Other o = others.get(i);
+            if (Obstacle.circle("robot", o.x, o.y, o.radius()).clearance(place, length, width) < ROOM) return false;
+        }
+        return true;
+    }
+
+    private boolean knowsPlace() {
+        if (isPlaceKnown()) return true;
+        refuses("The robot doesn't know where it is. Run an autonomous first, or put it into the corner at your left hand,"
+                + " its back against your wall, and hold BACK for a second.");
+        return false;
+    }
+
+    private void refuses(String why) {
+        says = why;
+        robot.buzz(1);
+    }
+
+    // ---- One trip ----------------------------------------------------------------------------------------------------
+
+    /** Drives to a launch place, and launches there. If the HIVE tips meanwhile, it goes to the other opening. */
+    private final class Trip extends Command {
+        private final boolean aggressive;
+        private Command driving, helping, launching; // each of them runs, or is null
+        private Command next; // it launches with this once nobody else uses the mechanisms any more
+        private boolean audienceSide, done;
+        private Pose goal;
+        private double lookedAt;
+        private String failure;
+
+        Trip(boolean aggressive) {
+            this.aggressive = aggressive;
+            named(aggressive ? "teleport, aggressive" : "teleport, safe");
+            doing(alliance, aggressive);
+            needs(robot.drive);
+            needs(balls.getReady(() -> 0).needs().toArray());
+            runsOthers();
+        }
+
+        @Override
+        protected void start() {
+            done = false;
+            failure = null;
+            says = "";
+            if (!knowsPlace()) {
+                failure = "nowhere to go";
+                done = true;
+                return;
+            }
+            // Whoever changes the mode on the way still wants to go back to where the first trip began.
+            if (robot.secondsSinceStart() - endedAt > 0.2 || cameFrom == null) cameFrom = robot.pose();
+            wasAggressive = aggressive;
+            helping = balls.getReady(this::inches);
+            startChild(helping);
+            setsOut();
+        }
+
+        /** To the opening, from where it will launch. Once it is there, from where it really is. */
+        private double inches() {
+            Vec2 opening = Biobuzz.hive(alliance, audienceSide);
+            return driving != null && goal != null ? goal.distanceTo(opening) : robot.drive.distanceTo(opening);
+        }
+
+        private void setsOut() {
+            audienceSide = hives.audienceIsOpen(alliance);
+            goesTo(freePlace());
+        }
+
+        private void goesTo(Pose place) {
+            if (driving != null) endChild(driving, true);
+            goal = place;
+            Drive.FindWay way = robot.drive.findWayTo(place);
+            driving = aggressive ? way.aggressive() : way.safe();
+            startChild(driving);
+            lookedAt = elapsed();
+        }
+
+        private Pose freePlace() {
+            List<Pose> all = places.at(alliance, audienceSide);
+            if (!aggressive) for (Pose p : all) if (isFree(p)) return p;
+            return all.get(0);
+        }
+
+        @Override
+        protected void run() {
+            if (done) return;
+            if (helping != null && stepChild(helping)) {
+                endChild(helping, false);
+                helping = null;
+            }
+            if (driving != null) drives();
+            else launches();
+        }
+
+        private void drives() {
+            if (hives.audienceIsOpen(alliance) != audienceSide) {
+                setsOut();
+                return;
+            }
+            if (!aggressive && robot.drive.isWaiting() && elapsed() - lookedAt > LOOKS) {
+                lookedAt = elapsed();
+                Pose free = freePlace();
+                if (free.distanceTo(goal) > 1) {
+                    goesTo(free);
+                    return;
+                }
+            }
+            if (!stepChild(driving)) return;
+            endChild(driving, false); // it holds its place until something else moves it
+            driving = null;
+            if (robot.pose().distanceTo(goal) > THERE) {
+                failure = "no way";
+                refuses("Something is in the way to the launch place.");
+                done = true;
+                return;
+            }
+            int held = balls.held();
+            if (!launches || held == 0) {
+                ends();
+                return;
+            }
+            next = balls.launch(held < 0 ? MOST : held);
+            takes(next.needs().toArray());
+        }
+
+        private void launches() {
+            if (hives.audienceIsOpen(alliance) != audienceSide) {
+                // It has tipped. Balls may only go into the opening that is up (rule G417), so whatever is left goes to the other side.
+                next = null;
+                if (launching != null) endChild(launching, true);
+                launching = null;
+                if (balls.held() > 0) setsOut();
+                else ends();
+                return;
+            }
+            if (next != null) {
+                launching = next;
+                next = null;
+                startChild(launching);
+            }
+            if (launching != null && !stepChild(launching)) return;
+            if (launching != null) endChild(launching, false);
+            launching = null;
+            ends();
+        }
+
+        /** The driver feels that it is their turn again. */
+        private void ends() {
+            robot.longBuzz();
+            done = true;
+        }
+
+        @Override
+        protected boolean isDone() {
+            return done;
+        }
+
+        @Override
+        protected void end(boolean interrupted) {
+            if (driving != null) endChild(driving, interrupted);
+            if (launching != null) endChild(launching, interrupted);
+            if (helping != null) endChild(helping, interrupted);
+            driving = launching = helping = next = null;
+            endedAt = robot.secondsSinceStart();
+        }
+
+        @Override
+        protected String failure() {
+            return failure;
+        }
+    }
+}

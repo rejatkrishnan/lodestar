@@ -1,3 +1,9 @@
+// "Push" puts code edits on the robot within seconds, see docs/push.md. This is where it comes from.
+buildscript {
+    repositories { maven { url = uri("$rootDir/maven") } }
+    dependencies { classpath 'io.github.rejatkrishnan:lodestar-push:1.0' }
+}
+
 apply plugin: 'com.android.application'
 
 //
@@ -28,3 +34,5 @@ dependencies {
     implementation project(':FtcRobotController')
     implementation project(':lodestar')
 }
+
+apply plugin: 'io.github.rejatkrishnan.lodestar-push'

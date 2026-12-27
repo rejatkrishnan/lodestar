@@ -45,7 +45,7 @@ final class RunTable {
     final String version, opMode;
 
     /** The robot's size, or NaN. */
-    final double length, width;
+    final double length, width, height;
 
     final int rows;
     final List<Event> events = new ArrayList<>();
@@ -80,6 +80,7 @@ final class RunTable {
         String[] size = wrote + 2 < titles.size() ? titles.get(wrote + 2).split(" ") : new String[0];
         length = size.length > 2 ? number(size[0], 0, size[0].length()) : Double.NaN;
         width = size.length > 2 ? number(size[2], 0, size[2].length()) : Double.NaN;
+        height = size.length > 4 ? number(size[4], 0, size[4].length()) : Double.NaN;
         findParts(happened < 0 ? wrote : happened);
         if (wrote + 3 < titles.size()) {
             for (String each : titles.get(wrote + 3).split("; ")) {

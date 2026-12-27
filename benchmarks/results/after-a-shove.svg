@@ -5,7 +5,9 @@
 <rect x="20.0" y="66" width="12" height="12" rx="3" fill="#257de0"/>
 <text x="38.0" y="76.5" font-size="13" fill="#191919" text-anchor="start">Lodestar</text>
 <rect x="121.6" y="66" width="12" height="12" rx="3" fill="#f47230"/>
-<text x="139.6" y="76.5" font-size="13" fill="#191919" text-anchor="start">Pedro Pathing 3.0.2, best settings we found</text>
+<text x="139.6" y="76.5" font-size="13" fill="#191919" text-anchor="start">Pedro Pathing 3.0.2, best settings</text>
+<rect x="410.4" y="66" width="12" height="12" rx="3" fill="#00b894"/>
+<text x="428.4" y="76.5" font-size="13" fill="#191919" text-anchor="start">Road Runner 1.0.1, best settings</text>
 <line x1="58" y1="346.0" x2="732" y2="346.0" stroke="#b8b8b8"/>
 <text x="50.0" y="350.0" font-size="12" fill="#666666" text-anchor="end">0.0</text>
 <line x1="58" y1="286.5" x2="732" y2="286.5" stroke="#e8e8e8"/>
@@ -23,6 +25,7 @@
 <text x="732.0" y="364.0" font-size="12" fill="#666666" text-anchor="middle">0.8</text>
 <text x="58.0" y="96.0" font-size="12" fill="#666666" text-anchor="start">inches from the path</text>
 <text x="732.0" y="384.0" font-size="12" fill="#666666" text-anchor="end">seconds after the shove</text>
+<path d="M58.0 320.9L74.9 301.5L91.7 259.7L108.6 217.8L125.4 186.3L142.3 161.3L159.1 143.0L176.0 131.9L192.8 126.3L209.7 126.3L226.5 129.8L243.3 136.2L260.2 143.1L277.0 150.8L293.9 158.3L310.8 166.3L327.6 174.9L344.5 183.6L361.3 192.5L378.2 202.0L395.0 211.3L411.9 220.8L428.7 229.5L445.6 237.8L462.4 246.1L479.3 253.8L496.1 260.8L513.0 266.8L529.8 272.8L546.7 277.8L563.5 282.4L580.4 286.5L597.2 290.2L614.1 293.5L630.9 296.4L647.8 299.2L664.6 301.4L681.5 303.2L698.3 304.9L715.2 306.3" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M58.0 325.5L74.9 304.1L91.7 259.3L108.6 219.1L125.4 186.9L142.3 162.2L159.1 144.9L176.0 134.0L192.8 129.0L209.7 129.4L226.5 134.3L243.3 143.2L260.2 154.6L277.0 167.9L293.9 182.3L310.8 197.1L327.6 212.4L344.5 227.1L361.3 241.0L378.2 254.0L395.0 266.0L411.9 276.9L428.7 286.7L445.6 295.1L462.4 302.5L479.3 308.6L496.1 313.0L513.0 315.5L529.8 316.7L546.7 317.1L563.5 316.9L580.4 316.7L597.2 316.2L614.1 315.4L630.9 314.3L647.8 312.9L664.6 311.6L681.5 310.5L698.3 309.6L715.2 308.7" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M58.0 341.1L74.9 308.9L91.7 259.9L108.6 218.8L125.4 188.9L142.3 166.2L159.1 151.1L176.0 143.3L192.8 141.7L209.7 145.3L226.5 153.5L243.3 165.2L260.2 178.1L277.0 192.5L293.9 206.7L310.8 220.5L327.6 233.8L344.5 246.0L361.3 257.1L378.2 267.5L395.0 277.1L411.9 286.1L428.7 293.8L445.6 300.7L462.4 306.4L479.3 311.5L496.1 315.4L513.0 318.3L529.8 320.9L546.7 323.3L563.5 325.3L580.4 326.8L597.2 328.4L614.1 329.7L630.9 330.9L647.8 332.0L664.6 332.9L681.5 333.8L698.3 334.6L715.2 335.2" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 </svg>

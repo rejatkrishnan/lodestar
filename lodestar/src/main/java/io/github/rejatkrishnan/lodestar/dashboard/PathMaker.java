@@ -41,6 +41,7 @@ final class PathMaker {
         DriveModel model = DriveModel.untuned();
         Tuning tuning = new Tuning();
         Game game;
+        List<Obstacle> obstacles = Collections.emptyList();
         String whose = "a typical robot, because yours is not tuned yet";
     }
 
@@ -53,6 +54,7 @@ final class PathMaker {
         b.length = r.length();
         b.width = r.width();
         b.game = r.game();
+        b.obstacles = r.obstacles();
         RobotCalibration its = runner == null ? r.calibration() : r.calibrationInCode();
         String whose = runner == null ? "your robot" : "your robot, as it is tuned in the code";
         if (runner != null && (its == null || !its.tuned)) {
@@ -282,7 +284,7 @@ final class PathMaker {
                 wall.text = "It would be " + Math.round(into * 10) / 10.0 + " in inside of the wall";
             }
         }
-        for (Obstacle o : bot.game == null ? Collections.<Obstacle>emptyList() : bot.game.obstacles()) {
+        for (Obstacle o : bot.obstacles) {
             Touch t = touch(o, poses, when, bot, 0);
             if (t == null) t = touch(o, poses, when, bot, CLOSE);
             if (t != null) found.add(t);
@@ -306,9 +308,9 @@ final class PathMaker {
     }
 
     /** What a robot of this size touches where it stands, or almost touches, such as "the wall". Null if there is nothing. */
-    static String neighbor(Pose robot, double length, double width, Game game) {
+    static String neighbor(Pose robot, double length, double width, List<Obstacle> obstacles) {
         if (furthest(robot, length, width) > WALL - CLOSE) return "the wall";
-        if (game != null) for (Obstacle o : game.obstacles()) if (o.touches(robot, length, width, CLOSE)) return "the " + o.name;
+        for (Obstacle o : obstacles) if (o.touches(robot, length, width, CLOSE)) return "the " + o.name;
         return null;
     }
 

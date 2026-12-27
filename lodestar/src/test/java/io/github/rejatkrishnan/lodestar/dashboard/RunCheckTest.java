@@ -17,6 +17,7 @@ import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
@@ -28,6 +29,7 @@ import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import io.github.rejatkrishnan.lodestar.sim.SimRobot;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -52,12 +54,13 @@ public class RunCheckTest {
         final Roller intake = add(new Roller("intake"));
         final Positions gate = add(new Positions("gate").at("down", 0.6).at("up", 0.9));
 
-        Robot(boolean measured, boolean checksCables, boolean odometryWheels) {
+        Robot(boolean measured, boolean checksCables, boolean odometryWheels, boolean camera) {
             motors("fl", "fr", "bl", "br");
             if (odometryWheels) pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
             else driveEncoders();
             if (measured) size(16, 15);
             if (!checksCables) noCableCheck();
+            if (camera) webcam("webcam", CameraMount.at(7, 0, 9).pitchUp(-15));
             game(GAME);
             hideDashboard();
         }
@@ -74,7 +77,7 @@ public class RunCheckTest {
         Random random;
 
         /** True if Robot.java says how large the robot is. */
-        boolean measured = true, checksCables = true, odometryWheels = true;
+        boolean measured = true, checksCables = true, odometryWheels = true, camera;
 
         /** Since START, and when it stops the program. */
         double seconds, limit = 30;
@@ -135,7 +138,7 @@ public class RunCheckTest {
             hardware.saveCalibration(tuned);
             Dashboard.showOpMode("RED");
             beforeInit();
-            robot = new Robot(measured, checksCables, odometryWheels);
+            robot = new Robot(measured, checksCables, odometryWheels, camera);
             robot.connect(hardware);
             hardware.matchMechanisms(robot);
             robot.arm.guessNumbers();
@@ -273,13 +276,13 @@ public class RunCheckTest {
         RunReport report = new RunReport(new RunTable(new Run() {
             @Override
             Command program() {
-                return sequence(robot.drive.findWayTo(48, 12, 180), robot.drive.findWayTo(21, 0, 180), waitSeconds(1));
+                return sequence(robot.drive.findWayTo(48, 12, 180), robot.drive.findWayTo(12, 24, 180), waitSeconds(1));
             }
         }.log(5)), GAME);
-        says(report, "LOOK * The place to drive to, (21.00, 0.00, 180.0 deg), is in the HIVE frame.");
+        says(report, "LOOK * The place to drive to, (12.00, 24.00, 180.0 deg), is in the HIVE frame.");
         List<String> ends = new ArrayList<>();
         for (RunReport.Span s : report.spans) if (s.lane.equals("drive")) ends.add(s.what + ": " + s.how);
-        assertEquals(Arrays.asList("find way to (48.00, 12.00, 180.0 deg): done", "find way to (21.00, 0.00, 180.0 deg): no way"), ends);
+        assertEquals(Arrays.asList("find way to (48.00, 12.00, 180.0 deg): done", "find way to (12.00, 24.00, 180.0 deg): no way"), ends);
         assertEquals(1, report.drives.size());
         assertEquals(60, report.drives.get(0).inches, 3);
     }
@@ -329,6 +332,35 @@ public class RunCheckTest {
                 if (isTime(0.5)) robot.drive.avoid(partner, other);
             }
         }, "LOOK * findWayTo(...) found no way from (2");
+    }
+
+    /** In safe mode, it goes slowly where no camera looks, and that is no reason to say anything. But it also waits for other robots. */
+    @Test
+    public void knowsWhySafeModeTakesLonger() {
+        class Safe extends Run {
+            @Override
+            Command program() {
+                return sequence(robot.drive.findWayTo(-44, -12.75, 0).safe(), waitSeconds(0.5));
+            }
+        }
+        says(new Safe());
+        SimRobot other = SimRobot.parked(-44, -12.75);
+        says(new Safe() {
+            @Override
+            void beforeInit() {
+                camera = true;
+                other.x = -44;
+                other.y = -12.75;
+                hardware.others.add(other.against(16, 15));
+            }
+
+            @Override
+            void inEachLoop() {
+                if (isTime(6)) other.y = 50;
+            }
+        }, "NOTE 0 This drive took ... s instead of ... s: find way to (-44.00, -12.75, 0.0 deg), safe. In safe mode, it waits for robots that"
+                + " its camera sees, or drives around them.");
+        assertEquals("times that it ran into the other one", 0, other.hits);
     }
 
     /** It turns off in the middle of a drive. That is what it should do, and nothing to worry about. */
@@ -389,7 +421,7 @@ public class RunCheckTest {
 
         // A program that is not started does not change that, also if its log is kept because something was wrong.
         for (boolean isFine : new boolean[] {true, false}) {
-            LodestarRobot waits = new Robot(true, true, true);
+            LodestarRobot waits = new Robot(true, true, true, false);
             SimHardware hardware = new SimHardware(new SimConfig(), 1);
             hardware.logs = new MemoryLogs(1);
             hardware.saveCalibration(TestRobot.tunedOnce());
@@ -591,7 +623,7 @@ public class RunCheckTest {
     /** The same for a robot that goes by the encoders of its drive motors. If both cables are wrong, it can't make up for that. */
     @Test
     public void namesMixedUpCablesOfARobotWithoutOdometryWheels() {
-        RobotCalibration withoutWheels = TestRobot.tune(new Robot(true, true, false), new SimHardware(new SimConfig(), 1)).result();
+        RobotCalibration withoutWheels = TestRobot.tune(new Robot(true, true, false, false), new SimHardware(new SimConfig(), 1)).result();
         for (boolean both : new boolean[] {false, true}) {
             says(new Run() {
                 {
@@ -733,6 +765,33 @@ public class RunCheckTest {
             }
         }, "BAD * The robot shook for ... s, about 5 times a second. Lodestar noticed, and it corrected itself more gently after that.",
                 "NOTE * The program was stopped after 3.0 s, before it was done.");
+    }
+
+    /** While somebody drives, other robots push this one all the time. That is slower than a robot that shakes by itself. */
+    @Test
+    public void doesNotTakeAPushForShaking() {
+        for (double often : new double[] {4, 6, 10}) {
+            Run run = new Run() {
+                {
+                    checksCables = false;
+                    limit = 4;
+                }
+
+                @Override
+                Command program() {
+                    robot.scheduler().whenIdle(robot.drive, robot.drive.sticks(() -> 0, () -> 0, () -> 0));
+                    return waitUntil(() -> false).named("match");
+                }
+
+                @Override
+                void inEachLoop() {
+                    config.pushX = seconds > 0.5 && seconds < 2 ? 25 * often * Math.sin(2 * Math.PI * often * seconds) : 0;
+                    if (isTime(0.3)) robot.run(robot.drive.holdPosition());
+                }
+            };
+            if (often < 7.5) says(run);
+            else says(run, "BAD * The robot shook for ... s, about 10 times a second.");
+        }
     }
 
     @Test

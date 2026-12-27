@@ -23,8 +23,11 @@ final class Turning {
     /** Where the way bends less than this per inch, the robot may face exactly along it, if it is less than so far off. */
     private static final double STRAIGHT = 0.01, ALMOST = STEP / 2;
 
-    /** So far it may turn beyond the headings at both ends of its way. */
-    private static final double BEYOND = Math.toRadians(45);
+    /** So far it may turn beyond the headings at both ends of its way. If it goes faster where a camera looks, it may turn to look there. */
+    private static final double BEYOND = Math.toRadians(45), LOOKS = Math.toRadians(180);
+
+    /** So many steps it may turn on one stage then. */
+    private static final double TURNS_TO_LOOK = 3;
 
     /** What it costs to come too close to something, in seconds, and for each inch of that. */
     private static final double TOO_CLOSE = 0.3, PER_INCH = 1;
@@ -42,13 +45,15 @@ final class Turning {
 
     private final DriveModel m;
     private final double volts, fastest, grip, push;
+    private final Caution caution; // or null
 
     /** About how long the way takes that was planned last, in seconds. Too little room counts as time, too. */
     double seconds;
 
     /** @param grip how hard the robot may take a bend, in in/s^2 */
-    Turning(DriveModel model, double volts, double grip) {
+    Turning(DriveModel model, double volts, double grip, Caution caution) {
         this.m = model;
+        this.caution = caution;
         this.volts = volts;
         this.grip = grip;
         fastest = Math.max(model.topSpeedForward(volts), model.topSpeedStrafe(volts));
@@ -71,9 +76,10 @@ final class Turning {
         int points = x.length;
         double length = s[points - 1];
         int stages = Math.max(2, (int) Math.round(length / STAGE));
-        int below = (int) Math.ceil((BEYOND - Math.min(0, turn)) / STEP);
-        int n = below + (int) Math.ceil((BEYOND + Math.max(0, turn)) / STEP) + 1, goal = below + (int) Math.round(turn / STEP);
-        double most = STEP * (A_BIT + Math.max(1, Math.ceil(HURRY * Math.abs(turn) / STEP / stages)));
+        double beyond = caution == null ? BEYOND : LOOKS;
+        int below = (int) Math.ceil((beyond - Math.min(0, turn)) / STEP);
+        int n = below + (int) Math.ceil((beyond + Math.max(0, turn)) / STEP) + 1, goal = below + (int) Math.round(turn / STEP);
+        double most = STEP * (A_BIT + Math.max(caution == null ? 1 : TURNS_TO_LOOK, Math.ceil(HURRY * Math.abs(turn) / STEP / stages)));
 
         // The point at the end of each stage, and the headings that the robot can have there.
         int[] ends = new int[stages + 1];
@@ -115,7 +121,8 @@ final class Turning {
                         double less = i == stages ? 0 : needs - net.clearance(x[end], y[end], Math.cos(face), Math.sin(face));
                         close = less > 0 ? TOO_CLOSE + PER_INCH * less : 0;
                     }
-                    double v = speed(top, way - face + turns / 2, bends, turns / inches);
+                    double goes = way - face + turns / 2, allowed = caution == null ? top : Math.min(top, caution.fastest(goes));
+                    double v = speed(allowed, goes, bends, turns / inches);
                     double then = soon[j] + inches * ((1 - FAST_ANYWAY) / Math.min(v, can) + FAST_ANYWAY / v) + close;
                     if (then >= next[k]) continue;
                     next[k] = then;

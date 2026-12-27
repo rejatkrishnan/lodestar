@@ -220,6 +220,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
                 if (telemetryDue()) {
                     telemetry.addLine(r.status());
                     if (r.odometryProblem() != null) telemetry.addLine(r.odometryProblem());
+                    if (Lodestar.pushed() != null) telemetry.addLine("Your code is from your push at " + Lodestar.pushed() + ".");
                     if (!hasPages) telemetry.addLine("Lodestar's web pages are off. \"" + TuningOpModes.WEB_PAGES + "\" switches them on.");
                     write(telemetry);
                     describe(r);

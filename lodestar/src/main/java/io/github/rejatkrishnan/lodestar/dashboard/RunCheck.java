@@ -58,7 +58,10 @@ final class RunCheck {
     /** What counts as shaking: how fast it goes back and forth in in/s, with how much power, and for how many seconds. */
     private static final double SHAKES = 2.5, SHAKES_POWER = 0.2, SHAKES_FOR = 0.7;
 
-    /** Nobody moves a stick back and forth this many times a second. */
+    /**
+     * Nobody moves a stick back and forth this many times a second. And two robots that push each other swing more slowly, too. That happens all
+     * the time while somebody drives.
+     */
     private static final double BY_HAND = 7.5;
 
     /** The same for a robot that should stand still: on average it may move so fast, in in/s, with so much power. */
@@ -455,7 +458,8 @@ final class RunCheck {
             if (off(i) < OFF) continue;
             int from = i, to = i;
             for (; i <= last && time[i] - time[to] < 0.5 && mode[i] != RunReport.IDLE; i++) if (off(i) >= OFF) to = i;
-            if (!isExplained(from, to)) (hasArrived(from) ? slid : left).add(new int[] {from, to});
+            // While somebody drives, it is more likely that another robot has pushed it past the end.
+            if (!isExplained(from, to)) (hasArrived(from) && !run.byHand ? slid : left).add(new int[] {from, to});
         }
         tell(slid, "The robot slid %.1f in past the end of its path", unlessLame(slid, "Run Auto Tune again, on the floor that it drives"
                 + " on. If it still slides, lower **Grip** on the dashboard to 0.5, and clean the rollers of the wheels."));
@@ -494,7 +498,7 @@ final class RunCheck {
         if (places.isEmpty()) return;
         double worst = 0;
         for (int[] each : places) for (int i = each[0]; i <= each[1]; i++) worst = Math.max(worst, off(i));
-        add(worst > FAR_OFF ? Kind.BAD : Kind.LOOK, places, say(what, worst) + (places.size() == 1 ? ""
+        add(worst > FAR_OFF && !run.byHand ? Kind.BAD : Kind.LOOK, places, say(what, worst) + (places.size() == 1 ? ""
                 : say(". That was the worst of %d times", places.size())), advice);
     }
 
@@ -552,7 +556,7 @@ final class RunCheck {
                         + " further away. If it is, `.timeout(...)` saves time."
                         : ". `goTo` drives straight. " + Words.code("`findWayTo`", "The block `lodestar.Auto.findWayTo`")
                         + " drives around what stands on the field.");
-                tell(at == null ? Kind.BAD : Kind.LOOK, Math.max(c.from, rowAt(time[c.to] - 1)), c.to,
+                tell(at == null && !run.byHand ? Kind.BAD : Kind.LOOK, Math.max(c.from, rowAt(time[c.to] - 1)), c.to,
                         say("The robot gave up %.1f in before it was there", d.missed), c.what, then + why);
             } else if ((c.how.equals("done") || c.how.equals("gave up")) && !silent && (d.missed > 0.7 || d.missedTurn > 2.5)) {
                 String missed = say("The robot stopped %.1f in and %.1f degrees from where it should", d.missed, d.missedTurn);
@@ -560,9 +564,10 @@ final class RunCheck {
                         unlessLame(c.from, c.to, "Something may have been in its way. If it always does that, run Auto Tune again."));
             } else if (c.how.equals("done") && !silent && !touched && !lame && !isLame(c.from, c.to) && usualGrip > SLIPPERY
                     && took > 1.3 * d.planned + 0.8 && !isNear(inItsWay, c.from, c.to, 0)) {
-                boolean named = run.newWays.subMap(c.from, true, c.to, true).containsValue("named");
-                tell(Kind.LOOK, c.from, c.to, say("This drive took %.1f s instead of %.1f s", took, d.planned), c.what, shook
-                        ? "It shook on the way." : named ? "Something that `avoid(...)` names stood in its way."
+                boolean named = run.newWays.subMap(c.from, true, c.to, true).containsValue("named"), safe = RunReport.isSafe(c);
+                tell(safe && !shook ? Kind.NOTE : Kind.LOOK, c.from, c.to, say("This drive took %.1f s instead of %.1f s", took, d.planned),
+                        c.what, shook ? "It shook on the way." : named ? "Something that `avoid(...)` names stood in its way."
+                        : safe ? "In safe mode, it waits for robots that its camera sees, or drives around them."
                         : "Something held the robot back, such as another robot or a weak battery.");
             }
         }
@@ -657,7 +662,7 @@ final class RunCheck {
     /** What stood right beside the robot, such as "the wall", or null. */
     private String neighbor(int row) {
         if (Double.isNaN(table.length)) return null;
-        return PathMaker.neighbor(Pose.of(x[row], y[row], heading[row]), table.length, table.width, run.game);
+        return PathMaker.neighbor(Pose.of(x[row], y[row], heading[row]), table.length, table.width, run.obstacles);
     }
 
     /** The robot finds out how much grip the floor has whenever it takes off. Half of what it found was less than this. */
@@ -725,13 +730,14 @@ final class RunCheck {
             int a = rowAt(t), b = rowAt(t + 0.5), later = rowAt(t + 1);
             boolean sticks = mode[a] == RunReport.IDLE || mode[b] == RunReport.IDLE || mode[later] == RunReport.IDLE;
             Swing worst = standsStill(a, b) ? Swing.standing(time, speed, power, a, b) : null;
+            if (worst != null && run.byHand && worst.often < BY_HAND) worst = null;
             for (int k = 0; k < 3; k++) {
                 Swing quick = Swing.of(time, speed[k], a, b, 4, 16);
                 // One that is slower than this looks like speeding up and braking.
-                if (quick != null && quick.often > (sticks ? BY_HAND : 6) && quick.share > 0.4 && quick.isWorseThan(worst)
+                if (quick != null && quick.often > (sticks || run.byHand ? BY_HAND : 6) && quick.share > 0.4 && quick.isWorseThan(worst)
                         && Swing.of(time, power[k], a, b, quick.often, quick.often).size > SHAKES_POWER) worst = quick;
                 // Sideways and in turning, a robot also swings slowly. Curves do that to it, too, but with far less power.
-                Swing slow = k == 0 || sticks || t + 1 > time[last] ? null : Swing.of(time, speed[k], a, later, 2, 8);
+                Swing slow = k == 0 || sticks || run.byHand || t + 1 > time[last] ? null : Swing.of(time, speed[k], a, later, 2, 8);
                 if (slow == null || slow.share < 0.5 || !slow.isWorseThan(worst)
                         || Swing.of(time, power[k], a, later, slow.often, slow.often).size < 2 * SHAKES_POWER) continue;
                 worst = slow;

@@ -91,6 +91,9 @@ public final class PathFollower {
      */
     private static final double SHOVED = 6, TURNED_AWAY = 4;
 
+    /** Of its hardest push it gets about this much for getting faster. */
+    private static final double GETS = 0.8;
+
     /** This many inches before a stop, the robot gets ready to stop turning as well. */
     private static final double STOPS_TURNING = 4;
 
@@ -111,6 +114,18 @@ public final class PathFollower {
      * on for as long as it got closer during the last {@code MOMENT}. It needs {@code STARTS} seconds to get going.
      */
     private static final double NEAR = 1, NEARLY_TURNED = 0.07, MOMENT = 0.25, STARTS = 0.4;
+
+    /** After so many seconds without getting any closer, it gives up a path. */
+    private static final double NO_CLOSER = 1;
+
+    /**
+     * When something stands in its way, it brakes with this share of what a path is planned with, see {@link #stopsAt}. When that makes it
+     * slower than so many in/s, it is there, and waits.
+     */
+    private static final double BRAKES = 0.8, WAITS = 4;
+
+    /** A robot that wants to go faster than so many in/s, and is slower than so many, pushes against something. */
+    private static final double WANTS = 20, PUSHES = 12;
 
     /** So many inches from its place, a robot that doesn't get any closer isn't stuck. */
     private static final double NOWHERE = 1;
@@ -135,6 +150,10 @@ public final class PathFollower {
     private double s;
     private double endedAt; // when it came to the end of a path that does not stop there
     private double startedAt, expected, pathSpeedCap = Double.MAX_VALUE;
+    private double stopAt = Double.MAX_VALUE; // so many inches along its path something stands in the way
+    private double slowAt = Double.MAX_VALUE, slowly; // from there on it goes no faster than that
+    private boolean waits; // it stands in front of that
+    private double givesUpAfter = NO_CLOSER, watchedAt;
     private boolean begins; // true until the first loop of a path
     private double settledBy; // the end of its time to get exact at the end of a path, NaN before it is there
     private boolean finished = true;
@@ -224,6 +243,57 @@ public final class PathFollower {
         resting = false;
         mode = Mode.PATH;
         target = newPath.end();
+        stopAt = slowAt = Double.MAX_VALUE;
+        givesUpAfter = NO_CLOSER;
+        watchedAt = now;
+    }
+
+    /**
+     * Something stands in the way. So the robot stops so many inches along its path, and waits there until this says something else. It isn't
+     * stuck meanwhile. {@code Double.MAX_VALUE} means that the way is free again.
+     */
+    public void stopsAt(double inches) {
+        stopAt = inches;
+    }
+
+    /** From so many inches along its path on, the robot goes no faster than that, until this says something else. */
+    public void slowsAt(double inches, double inchesPerSecond) {
+        slowAt = inches;
+        slowly = inchesPerSecond;
+    }
+
+    /** True while the robot stands in front of what {@link #stopsAt} has told it, and waits. */
+    public boolean waits() {
+        return mode == Mode.PATH && waits;
+    }
+
+    /** On this path, the robot goes on for so many seconds although it gets nowhere, before it gives up. */
+    public void pushesFor(double seconds) {
+        givesUpAfter = seconds;
+    }
+
+    /**
+     * When the robot will be how far on its path, if nothing holds it up.
+     *
+     * @param step inches between two places
+     * @param seconds gets how soon the robot is {@code step} inches further, then twice as far, and so on, beginning with 0 for where it is now
+     */
+    public void comes(double step, double[] seconds) {
+        int on = leg;
+        double place = s, v = Math.hypot(observer.pvx, observer.pvy), t = 0, gets = GETS * Math.min(model.maxAccelX, model.maxAccelY);
+        for (int i = 0; i < seconds.length; i++) {
+            seconds[i] = t;
+            double turns = 0;
+            place += step;
+            while (on + 1 < legs.size() && place > legs.get(on).length()) {
+                place -= legs.get(on).length();
+                turns += SpeedPlan.turnSeconds(turnAfter(legs, on++), model, 12, observer.loads.dead);
+                v = 0;
+            }
+            double next = Math.max(WAITS, Math.min(Math.min(pathSpeedCap, plannedSpeed(on, place)), Math.sqrt(v * v + 2 * gets * step)));
+            t += turns + 2 * step / (v + next);
+            v = next;
+        }
     }
 
     /** How many seconds the whole path should take, by its plans and on this floor. */
@@ -443,7 +513,12 @@ public final class PathFollower {
         return nowhere && !finished;
     }
 
-    /** Which way the robot has to go on from where it is, in radians on the field: to a place on its path a few inches further. */
+    /** True while the robot is much slower than it wants to be, because something is in its way, even if it pushes that along. */
+    public boolean isHeldUp() {
+        return mode == Mode.PATH && !waits && targetSpeed > WANTS && observer.pvx * at.tx + observer.pvy * at.ty < PUSHES;
+    }
+
+    /** Which way the robot has to go on from where it is, in radians on the field: to a place on its path a few inches further. Only on a path. */
     public double wayOn() {
         PathSample soon = new PathSample();
         Path on = legs.get(leg);
@@ -496,6 +571,7 @@ public final class PathFollower {
     private void followPath(double volts, Pose pose, double now) {
         Path on = legs.get(leg);
         boolean last = leg + 1 == legs.size();
+        waits = false;
         if (Double.isNaN(cornerSince)) findPlace(on, s);
         if (begins) {
             double turns = SpeedPlan.turnSeconds(Angles.wrap(at.heading - observer.pHeading), model, 12, observer.loads.dead);
@@ -577,6 +653,14 @@ public final class PathFollower {
         double soon = Math.max(0, progress) / speedGain() - toStart, begin = plannedSpeed(0);
         double planned = soon < 0 ? Math.sqrt(begin * begin - 2 * stopping * soon) : plannedSpeed(s + soon);
         targetSpeed = Math.min(planned, pathSpeedCap);
+        waits = stopAt < before + s + STOPS_TURNING;
+        if (Math.min(stopAt, slowAt) < Double.MAX_VALUE) {
+            double here = before + s + Math.max(0, soon), firmly = Math.min(model.maxBrakeX, model.maxBrakeY);
+            double brake = BRAKES * Math.min(most, tuning.grip * Math.min(1, observer.floor()) * firmly);
+            double slower = approach(Math.max(0, stopAt - here), tuning.stoppingGain(), brake);
+            waits &= slower < WAITS;
+            targetSpeed = Math.min(targetSpeed, Math.min(slower, Math.sqrt(slowly * slowly + 2 * brake * Math.max(0, slowAt - here))));
+        }
         double off = Math.abs(crossTrack);
         if (off > FAR_OFF) targetSpeed *= Math.max(0.25, 1 - (off - FAR_OFF) / 8);
         if (Math.abs(at.headingRate) > 0.1 && early < -0.2) targetSpeed *= Math.max(0.1, 1 + (early + 0.2) / 0.5);
@@ -734,6 +818,10 @@ public final class PathFollower {
 
     /** The speed limit at a place on this leg, for the grip the floor has shown so far. */
     private double plannedSpeed(double distance) {
+        return plannedSpeed(leg, distance);
+    }
+
+    private double plannedSpeed(int leg, double distance) {
         double usual = plans.usual[leg].at(distance), floor = observer.floor();
         if (floor >= 1) return usual;
         double slippery = plans.slippery[leg].at(distance);
@@ -1067,7 +1155,15 @@ public final class PathFollower {
     /** Ends a path or a turn that is blocked or takes far too long, so an autonomous never freezes. */
     private void watch(double now) {
         nowhere = false;
+        double waited = waits() ? now - watchedAt : 0;
+        watchedAt = now;
         if (finished) return;
+        if (waited > 0) {
+            startedAt += waited;
+            closer.reset();
+            further.reset();
+            return;
+        }
         // A robot with a dead motor drifts while it turns. That is no reason to give up, so then the turn counts for more.
         boolean three = observer.loads.dead >= 0;
         double turn = (three ? 10 : 3) * Math.abs(headingError), wait = three ? 2 : 1; // inches the wheels have to go, more or less
@@ -1085,11 +1181,11 @@ public final class PathFollower {
         }
         double away = Math.hypot(at.x - observer.px, at.y - observer.py);
         double missing = closer.missingFor(now, s - away - turn);
-        boolean stuck = missing > wait, stands = further.missingFor(now, s - turn) > wait;
+        boolean stuck = missing > wait * givesUpAfter, stands = further.missingFor(now, s - turn) > wait * givesUpAfter;
         nowhere = missing > wait / 2;
         // A robot that slides along a wall gets on, even where the path leads further into the wall. If it ends there, that is no use.
         boolean slides = wall.leans() && !stands && legs.get(leg).length() - s > BLOCKED_NEAR;
-        if (stuck && !slides || now - startedAt > expected * 2 + 2.5) {
+        if (stuck && !slides || now - startedAt > expected * 2 + 1.5 + givesUpAfter) {
             finished = timedOut = true;
             target = new Pose(observer.px, observer.py, observer.pHeading);
             mode = Mode.HOLD;

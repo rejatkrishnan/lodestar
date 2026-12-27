@@ -7,6 +7,13 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import io.github.rejatkrishnan.lodestar.TestRobot;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
+import io.github.rejatkrishnan.lodestar.sim.SimConfig;
+import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
@@ -15,7 +22,7 @@ import org.junit.Test;
 public class RunTableTest {
     private static final String LOG = String.join("\n",
             "seconds,x,y,heading,mode,volts,launcher,launcher goal,launcher power,launcher ready,gate,gate goal power,intake power,"
-                    + "event,Lodestar 0.5.0,RED  far side,16.00 x 14.88 in,launcher: wheel; gate: servo; intake: roller",
+                    + "event,Lodestar 0.5.0,RED  far side,16.00 x 15.13 in,launcher: wheel; gate: servo; intake: roller",
             "0.000,1.25,-2.50,90.00,0,12.80,0,,0.000,0,0.600,,0.00,\"position set | READY\",,,,",
             "0.012,1.25,-2.50,90.00,1,12.75,-30,3150,1.000,0,0.600,,0.00,\"START | begin [launcher] launcher spin up\",,,,",
             "0.024,1.31,-2.50,89.90,1,11.90,410,3150,1.000,0,0.600,,1.00,\"did [] say 'hi', then go | begin [] wait: 3 [s]\",,,,",
@@ -32,7 +39,7 @@ public class RunTableTest {
         assertEquals("0.5.0", t.version);
         assertEquals("RED  far side", t.opMode);
         assertEquals(16, t.length, 1e-9);
-        assertEquals(14.88, t.width, 1e-6);
+        assertEquals(15.13, t.width, 1e-6);
         assertEquals(4, t.rows);
         assertArrayEquals(new float[] {0, 0.012f, 0.024f, 0.036f}, t.column("seconds"), 0);
         assertArrayEquals(new float[] {-2.5f, -2.5f, -2.5f, -2.51f}, t.column("y"), 0);
@@ -78,6 +85,40 @@ public class RunTableTest {
         for (int cut = 1; cut <= next.length(); cut++) isRight(new RunTable(LOG + next.substring(0, cut)));
         isRight(new RunTable(LOG + "\n\n"));
         isRight(new RunTable(LOG.trim()));
+    }
+
+    /** A low robot has more room under the HIVEs of BIOBUZZ, so the picture of a run has to know how tall it was. */
+    @Test
+    public void knowsHowTallTheRobotWas() {
+        Biobuzz game = new Biobuzz();
+        Pose closeToALeg = Pose.of(5, -8, 30);
+        for (double height : new double[] {0, 12.5}) {
+            TestRobot.restartApp();
+            SimHardware hardware = new SimHardware(new SimConfig(), 1);
+            hardware.logs = new MemoryLogs(1);
+            TestRobot robot = new TestRobot(false, false) {{
+                if (height > 0) size(16, 15.125, height);
+                else size(16, 15.125);
+            }};
+            robot.connect(hardware);
+            robot.started(false);
+            for (int i = 0; i < 200; i++) {
+                robot.loop();
+                hardware.advance(0.010);
+            }
+            robot.close();
+            RunTable table = new RunTable(hardware.logs.read(hardware.logs.names().get(0)));
+            assertEquals(16, table.length, 1e-9);
+            assertEquals(15.13, table.width, 1e-6);
+            if (height > 0) assertEquals(height, table.height, 1e-9);
+            else assertTrue(Double.isNaN(table.height));
+
+            List<Obstacle> expected = height > 0 ? game.obstacles(height) : game.obstacles(), drawn = new RunReport(table, game).obstacles;
+            assertEquals(expected.size(), drawn.size());
+            for (int i = 0; i < drawn.size(); i++) {
+                assertEquals(expected.get(i).clearance(closeToALeg, 16, 15), drawn.get(i).clearance(closeToALeg, 16, 15), 1e-9);
+            }
+        }
     }
 
     @Test

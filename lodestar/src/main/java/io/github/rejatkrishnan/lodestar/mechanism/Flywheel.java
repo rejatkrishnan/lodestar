@@ -33,6 +33,9 @@ import java.util.function.DoubleSupplier;
  * robot.launcher.spinUp(2600)                          // finishes when up to speed
  * robot.launcher.trackDistance(() -> distanceToHive)   // keeps the right speed as you drive
  * }</pre>
+ *
+ * <p>You don't know yet how fast it has to be? Leave out the shots. Then it begins with half of its top speed, and a driver makes it faster or
+ * slower until the balls go in, see {@link #correct}.
  */
 public final class Flywheel extends Mechanism {
     /** Any power the other way brakes it as hard as the hub can. */
@@ -68,6 +71,9 @@ public final class Flywheel extends Mechanism {
     /** How far off the top speed usually is if somebody has written it down or the ticks say it, and if nobody knows it. As logarithms. */
     private static final double KNOWN = 0.15, UNKNOWN = 0.7;
 
+    /** Without any shot in the code, it launches with this share of its top speed. */
+    private static final double GUESS = 0.5;
+
     /** After so many seconds against something that blocks it, only this many volts lean on it. More would burn the motor. */
     private static final double GIVES_UP = 3, LEANS = 3;
 
@@ -75,10 +81,14 @@ public final class Flywheel extends Mechanism {
     private boolean reversed;
     private boolean[] opposed;
     private double maxRpm = USUAL, ticksPerTurn = OWN;
+    private double maxInCode = USUAL; // before anybody has measured it
     private boolean maxWritten;
     private boolean another; // it surely has another encoder than the motor's own, because it has to turn faster than that would allow
     private double tolerance = 60;
     private final TreeMap<Double, Double> shots = new TreeMap<>();
+    private double anyShot = Double.NaN; // how fast it launches from everywhere if there are no shots, or NaN if nobody has said that yet
+    private double distance = Double.NaN; // that it has tracked last
+    private double most = Double.MAX_VALUE; // the fastest speed that a shot may have
 
     private Devices devices;
     private MotorIO[] motors = new MotorIO[0];
@@ -128,7 +138,7 @@ public final class Flywheel extends Mechanism {
      * begins with 6000, a goBILDA or REV motor with no gearbox, or with what {@link #ticksPerTurn} says about a gearbox.
      */
     public Flywheel maxRpm(double value) {
-        maxRpm = value;
+        maxRpm = maxInCode = value;
         maxWritten = true;
         return this;
     }
@@ -136,7 +146,7 @@ public final class Flywheel extends Mechanism {
     /** Encoder ticks in one turn of the wheel, negative if it counts down. The default is 28, right on a motor with no gearbox. */
     public Flywheel ticksPerTurn(double value) {
         ticksPerTurn = value;
-        if (!maxWritten) maxRpm = isMotorsOwn() ? USUAL * OWN / Math.abs(ticksPerTurn) : USUAL;
+        if (!maxWritten) maxRpm = maxInCode = isMotorsOwn() ? USUAL * OWN / Math.abs(ticksPerTurn) : USUAL;
         return this;
     }
 
@@ -158,7 +168,7 @@ public final class Flywheel extends Mechanism {
         return this;
     }
 
-    /** Records that a shot from {@code inches} away needs {@code atRpm}. Speeds in between are blended. */
+    /** Records that a shot from {@code inches} away needs {@code atRpm}. Speeds in between are blended. See {@link #correct}, too. */
     public Flywheel shot(double inches, double atRpm) {
         shots.put(inches, atRpm);
         return this;
@@ -195,7 +205,10 @@ public final class Flywheel extends Mechanism {
         }
         powerCheck = new PowerCheck(motors, names);
         if (!modelled) guess();
+        most = maxRpm; // it may be faster than anybody knows yet
+        for (Double atRpm : shots.values()) most = Math.max(most, 1.2 * atRpm);
         target = power = rpm = 0;
+        distance = Double.NaN;
         ready = slowing = false;
         closeSince = -1;
         time = from.clock().seconds();
@@ -319,15 +332,14 @@ public final class Flywheel extends Mechanism {
 
     /** Keeps the wheel at the right speed for a changing distance, using the {@link #shot} table. */
     public Command trackDistance(DoubleSupplier inches) {
-        if (shots.isEmpty()) {
-            throw new IllegalStateException("Add at least one .shot(inches, rpm) to \"" + name() + "\" first");
-        }
         Newest<DoubleSupplier> newest = new Newest<>(inches);
         return new Command() {
             @Override
             protected void run() {
-                double distance = newest.get().getAsDouble();
-                if (isNumber(distance, "distance")) target = rpmFor(distance);
+                double now = newest.get().getAsDouble();
+                if (!isNumber(now, "distance")) return;
+                distance = now;
+                target = rpmFor(now);
             }
         }.needs(this).named(name() + " track distance").doing(newest);
     }
@@ -339,12 +351,60 @@ public final class Flywheel extends Mechanism {
 
     /** The speed from the {@link #shot} table for a distance. */
     public double rpmFor(double inches) {
+        if (shots.isEmpty()) return fromAnywhere();
         Map.Entry<Double, Double> below = shots.floorEntry(inches), above = shots.ceilingEntry(inches);
         if (below == null) return above.getValue();
         if (above == null) return below.getValue();
         double span = above.getKey() - below.getKey();
         if (span < 1e-9) return below.getValue();
         return below.getValue() + (above.getValue() - below.getValue()) * (inches - below.getKey()) / span;
+    }
+
+    /** The nearest distance in the {@link #shot} table, or NaN if there is none. */
+    public double nearestShot() {
+        return shots.isEmpty() ? Double.NaN : shots.firstKey();
+    }
+
+    /** How fast it launches while there are no shots in the table. */
+    private double fromAnywhere() {
+        return Double.isNaN(anyShot) ? guessed() : anyShot;
+    }
+
+    private double guessed() {
+        return Math.rint(GUESS * maxInCode / 50) * 50;
+    }
+
+    /** True if nobody has said yet how fast it has to be: not in the code, not on the dashboard, and not with {@link #correct}. */
+    public boolean isGuessing() {
+        return shots.isEmpty() && fromAnywhere() == guessed();
+    }
+
+    /**
+     * The last shots fell short, or flew too far, so from now on it turns so much faster for shots from there. The speeds for other distances
+     * change along, the less the further away they are. {@code robot.saveNumbers(robot.launcher)} keeps that for good.
+     *
+     * <pre>{@code when(() -> gamepad2.dpad_up).onPress(() -> robot.launcher.correct(50));}</pre>
+     *
+     * @param byRpm negative if it should turn slower
+     */
+    public void correct(double byRpm) {
+        if (!isNumber(byRpm, "correction")) return;
+        if (shots.isEmpty()) {
+            anyShot = withinLimits(fromAnywhere() + byRpm);
+            return;
+        }
+        double inches = Double.isNaN(distance) ? shots.firstKey() : distance;
+        Double below = shots.floorKey(inches), above = shots.ceilingKey(inches);
+        if (below == null) below = above;
+        if (above == null) above = below;
+        // Its speed is blended from these two, so both of them change, until it is right in between.
+        double far = above - below < 1e-9 ? 0 : (inches - below) / (above - below), near = 1 - far, both = near * near + far * far;
+        shots.put(below, withinLimits(shots.get(below) + byRpm * near / both));
+        if (far > 0) shots.put(above, withinLimits(shots.get(above) + byRpm * far / both));
+    }
+
+    private double withinLimits(double atRpm) {
+        return Math.max(0, Math.min(most, atRpm));
     }
 
     /** Sets the speed directly, without a command. */
@@ -717,9 +777,10 @@ public final class Flywheel extends Mechanism {
 
     @Override
     protected void panel(Panel panel) {
-        double most = maxRpm;
-        for (Double atRpm : shots.values()) most = Math.max(most, 1.2 * atRpm); // it may be faster than anybody knows yet
         panel.slider("Speed", 0, most, () -> target, this::set);
+        if (shots.isEmpty()) {
+            panel.number("RPM", "For all shots, as long as the code has none", 0, most, this::fromAnywhere, v -> anyShot = v);
+        }
         for (Double inches : shots.keySet()) {
             panel.number("RPM from " + Math.round(inches * 10) / 10.0 + " in", 0, most,
                     () -> shots.get(inches), v -> shots.put(inches, v));

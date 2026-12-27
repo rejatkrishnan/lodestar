@@ -5,6 +5,7 @@ import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
+import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -57,6 +58,12 @@ public final class SimCamera implements TagCamera {
     /** By how much the tags are too small, as a share, such as one that was not printed at full size. That makes them look far away. */
     public double tooSmall;
 
+    /** The other robots on the field. */
+    List<SimRobot> others = new ArrayList<>();
+
+    private SimRobotWatcher robots;
+    private final long seed;
+
     /** False for a webcam that the FTC SDK has no lens data for. */
     public boolean knowsLens = true;
 
@@ -72,6 +79,7 @@ public final class SimCamera implements TagCamera {
         this.mount = believed;
         this.trueMount = trueMount;
         this.random = new Random(seed);
+        this.seed = seed;
     }
 
     /** Where the camera really is, which the robot's code does not know. */
@@ -132,6 +140,13 @@ public final class SimCamera implements TagCamera {
                 out.add(new TagSighting(t.time, t.landmark, t.ahead, t.left, t.up, mount, t.focalPixels));
             }
         }
+    }
+
+    /** A Limelight only sends what it has found, and no pictures. */
+    @Override
+    public RobotWatcher robots() {
+        if (robots == null && seesClusters) robots = new SimRobotWatcher(sim, others, this, seed + 77);
+        return robots;
     }
 
     @Override

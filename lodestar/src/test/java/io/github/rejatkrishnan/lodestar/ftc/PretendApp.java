@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.ftc;
 
+import android.content.Context;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerNotifier;
@@ -8,9 +9,13 @@ import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.Storage;
 import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
+import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -25,6 +30,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMetaAndClass;
+import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMetaAndInstance;
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeServices;
 import org.firstinspires.ftc.robotcore.internal.opmode.TelemetryInternal;
 
@@ -59,6 +66,20 @@ final class PretendApp extends FirstApp {
 
     volatile boolean canLock = true, lockWorks = true;
     volatile boolean locked;
+
+    // For pushed code: FIRST's own list, which installation of the app this is, what a laptop's build has written into it, and its folder
+    final Map<String, OpModeMetaAndClass> list = new LinkedHashMap<>();
+    final Map<String, OpModeMetaAndInstance> instances = new LinkedHashMap<>();
+    volatile String installation = "Monday", parts = "FIRST 12, Lodestar 1";
+    volatile ClassLoader classes = PretendApp.class.getClassLoader();
+    volatile File folder;
+    volatile String signOfOldCode;
+    volatile int listsSent, inboxes;
+    volatile boolean canExchange = true;
+
+    /** Where Sloth takes in files if it is in the app, and whether it does. */
+    volatile File sloth;
+    volatile boolean slothWorks = true;
 
     private final Map<String, Supplier<OpMode>> makers = new LinkedHashMap<>();
     private final Map<String, Boolean> autos = new LinkedHashMap<>();
@@ -140,8 +161,7 @@ final class PretendApp extends FirstApp {
             ends();
             String name = swapsTo;
             swapsTo = null;
-            Supplier<OpMode> maker = makers.get(name);
-            runs = new Program(name, maker == null ? new Still() : maker.get());
+            runs = new Program(name, make(name));
         }
         if (needsInit) {
             needsInit = false;
@@ -150,6 +170,7 @@ final class PretendApp extends FirstApp {
             tellAll(each -> each.onOpModePreInit(runs.opMode));
             if (active() != null) happened.add("INIT " + runs.name);
             runs.init();
+            if (active() == null) needsStart = true; // the Driver Station also starts the program that keeps the robot still
         } else if (needsStart) {
             needsStart = false;
             tellAll(each -> each.onOpModePreStart(runs.opMode));
@@ -159,6 +180,21 @@ final class PretendApp extends FirstApp {
             errors.add(runs.error.toString());
             runs.error = null;
             init(NOTHING, false);
+        }
+    }
+
+    private OpMode make(String name) {
+        Supplier<OpMode> maker = makers.get(name);
+        if (maker != null) return maker.get();
+        synchronized (list) {
+            if (name.equals(NOTHING) || !instances.containsKey(name) && !list.containsKey(name)) return new Still();
+            try {
+                OpMode its = instances.containsKey(name) ? instances.get(name).instance : list.get(name).clazz.newInstance();
+                its.telemetry = telemetry();
+                return its;
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
         }
     }
 
@@ -438,6 +474,92 @@ final class PretendApp extends FirstApp {
     @Override
     void log(Throwable e, String what) {
         errors.add(what + ": " + e);
+    }
+
+    @Override
+    String installation() {
+        return installation;
+    }
+
+    @Override
+    String parts() {
+        return parts;
+    }
+
+    @Override
+    File ownFolder() {
+        return folder;
+    }
+
+    @Override
+    Context context() {
+        return null;
+    }
+
+    @Override
+    ClassLoader loader(CodeFile code) {
+        return new Loader(code, classes);
+    }
+
+    @Override
+    void exchange(ListOfPrograms change) {
+        if (!canExchange) throw new IllegalStateException("There is no list");
+        synchronized (list) {
+            change.change(list, instances);
+        }
+        listsSent++;
+    }
+
+    @Override
+    File sloth() {
+        return sloth;
+    }
+
+    @Override
+    boolean slothUses(File file) {
+        return slothWorks && file.getParentFile().equals(sloth) && file.length() > 0;
+    }
+
+    @Override
+    void listen() {
+        inboxes++;
+    }
+
+    @Override
+    void say(String text) {
+        said.add(text);
+    }
+
+    @Override
+    void signOfOldCode(String text) {
+        signOfOldCode = text;
+    }
+
+    /** Takes classes from the file as the robot's does. They are Java's here, not Android's. */
+    private static final class Loader extends URLClassLoader implements TeamCode.Pushed {
+        private final CodeFile code;
+
+        Loader(CodeFile code, ClassLoader app) {
+            super(new URL[] {url(code.file)}, app);
+            this.code = code;
+        }
+
+        private static URL url(File file) {
+            try {
+                return file.toURI().toURL();
+            } catch (MalformedURLException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            synchronized (getClassLoadingLock(name)) {
+                if (!code.classes.contains(name)) return super.loadClass(name, resolve);
+                Class<?> its = findLoadedClass(name);
+                return its != null ? its : findClass(name);
+            }
+        }
     }
 
     @Override

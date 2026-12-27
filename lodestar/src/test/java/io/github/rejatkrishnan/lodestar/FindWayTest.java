@@ -23,7 +23,10 @@ import java.util.List;
 import java.util.Random;
 import org.junit.Test;
 
-/** One button brings the robot to a place, around everything that stands on the field. */
+/**
+ * One button brings the robot to a place, around everything that stands on the field. Most of these robots are too tall to drive through under
+ * the HIVEs.
+ */
 public class FindWayTest {
     private static final Pose LAUNCH = Pose.of(44, -12.75, 180), FAR_LAUNCH = Pose.of(-44, -12.75, 0);
     private static final double LENGTH = 17, WIDTH = 15;
@@ -32,22 +35,23 @@ public class FindWayTest {
     private static final class Run {
         final SimHardware hardware;
         final TestRobot robot;
-        final List<Obstacle> things = new ArrayList<>(new Biobuzz().obstacles());
+        final List<Obstacle> things;
         double closest = Double.MAX_VALUE; // inches between the real robot and whatever it came closest to
         Pose closestAt;
         double strayed; // inches from its old way, while it looked for another one
 
         Run(int day, Pose from, boolean isAuto) {
-            this(day, from, isAuto, true);
+            this(day, from, isAuto, true, 30);
         }
 
-        Run(int day, Pose from, boolean isAuto, boolean saysItsSize) {
+        Run(int day, Pose from, boolean isAuto, boolean saysItsSize, double height) {
             TestRobot.restartApp();
+            things = new ArrayList<>(new Biobuzz().obstacles(height));
             hardware = new SimHardware(new SimConfig(), day);
             hardware.saveCalibration(TestRobot.tunedOnce());
             hardware.sim.walls(Game.FIELD_WALL, LENGTH, WIDTH);
             hardware.place(from);
-            robot = new TestRobot(false, false) {{ if (saysItsSize) size(LENGTH, WIDTH); }};
+            robot = new TestRobot(false, false) {{ if (saysItsSize) size(LENGTH, WIDTH, height); }};
             robot.connect(hardware);
             while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
             robot.drive.setPose(from);
@@ -138,10 +142,11 @@ public class FindWayTest {
     @Test
     public void bringsItThereFromAnywhere() {
         Random random = new Random(7);
-        Outline outline = new Outline(LENGTH, WIDTH, new Biobuzz().obstacles());
-        for (int day = 0; day < 20; day++) {
+        for (int day = 0; day < 24; day++) {
+            double height = day % 4 < 2 ? 30 : 16;
+            Outline outline = new Outline(LENGTH, WIDTH, new Biobuzz().obstacles(height));
             Pose from = outline.anywhere(random), to = day % 2 == 0 ? LAUNCH : outline.anywhere(random);
-            Run it = new Run(day, from, false);
+            Run it = new Run(day, from, false, true, height);
             double seconds = it.drive(it.robot.drive.findWayTo(to));
             String what = day + ": " + from + " to " + to;
             it.isAt(what, to);
@@ -149,6 +154,23 @@ public class FindWayTest {
             it.neverTouched(what);
             assertEquals("[]", it.robot.problems().toString());
         }
+    }
+
+    /** A robot that fits under the HIVEs drives through there. In an autonomous, it goes around them on its own side of the field. */
+    @Test
+    public void drivesThroughUnderTheHive() {
+        double[] seconds = new double[3];
+        for (int day = 0; day < 6; day++) {
+            for (int i = 0; i < 3; i++) {
+                Run it = new Run(day, FAR_LAUNCH, i == 2, true, i == 0 ? 30 : 16);
+                seconds[i] += it.drive(it.robot.drive.findWayTo(LAUNCH)) / 6;
+                it.isAt("day " + day, LAUNCH);
+                it.neverTouched("day " + day);
+                assertEquals(i == 1 ? -5 : -37, it.way().poseAt(0.5).y, 3);
+            }
+        }
+        assertTrue(seconds[1] + " instead of " + seconds[0] + " s", seconds[1] < seconds[0] - 0.25);
+        assertEquals("as if it were too tall", seconds[0], seconds[2], 0.1);
     }
 
     /** Drivers press the button while they drive. */
@@ -397,7 +419,7 @@ public class FindWayTest {
     /** Whoever says nothing about the size of their robot gets ways for the largest one that the rules allow. */
     @Test
     public void takesARobotForLargeIfNobodySaysItsSize() {
-        Run it = new Run(1, FAR_LAUNCH, false, false);
+        Run it = new Run(1, FAR_LAUNCH, false, false, 29);
         it.drive(it.robot.drive.findWayTo(LAUNCH));
         it.isAt("without a size", LAUNCH);
         assertTrue(new Outline(18, 18, it.things).room(it.way()) > 1.5);

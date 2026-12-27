@@ -3,8 +3,8 @@
 You can try Lodestar without giving up what works. [Add it to your project](setup.md#add-lodestar-to-a-project-you-already-have):
 the old library can stay, as long as each OpMode uses only one of them. Then go in this order.
 
-1. Write your motor names into `Robot.java`. They are in your old `Constants.java` or `MecanumDrive.java`. If you already have
-   a class called `Robot`, give this one another name, here and in `Tuning.java`.
+1. Write your motor names into `Robot.java`. They are in your old `Constants.java` or `MecanumDrive.java`. With odometry wheels, their order
+   doesn't matter. If you already have a class called `Robot`, give this one another name, here and in `Tuning.java`.
 2. Run Auto Tune, Test Drive and Test Path, as in [your first robot test](first-test.md).
 3. Take your shortest autonomous. Either put Lodestar [into the OpMode as it is](own-opmodes.md), so that only the lines about driving change.
    Or rewrite it with the tables below, which makes it a good deal shorter. Try it in the [simulator](dashboard.md#the-simulator), then

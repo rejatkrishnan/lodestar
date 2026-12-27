@@ -1,7 +1,9 @@
 package io.github.rejatkrishnan.lodestar.dashboard;
 
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.NavigableMap;
@@ -59,7 +61,7 @@ final class RunReport {
 
     /**
      * The rows in which a robot that finds its own way set out on another one, and why: "far off" its old one, "named" if the team's code has
-     * named something that stands in its way, or the place where it ran into something.
+     * named something that stands in its way, "another robot" if its camera saw one there, or the place where it ran into something.
      */
     final NavigableMap<Integer, String> newWays = new TreeMap<>();
     final List<RunCheck.Finding> findings;
@@ -70,12 +72,12 @@ final class RunReport {
     /** How hard each wheel pushed, where 1 is the average. Null if it did not drive enough to say. */
     final double[] pushes;
 
-    /** What stands on the field, or null if nobody knows. */
-    final Game game;
+    /** What stands on the field, as far as anybody knows. */
+    final List<Obstacle> obstacles;
 
     RunReport(RunTable table, Game game) {
         this.table = table;
-        this.game = game;
+        obstacles = game == null ? Collections.emptyList() : table.height > 0 ? game.obstacles(table.height) : game.obstacles();
         last = lastRow();
         start = startRow();
         if (table.events.isEmpty()) guessSpans();
@@ -250,6 +252,11 @@ final class RunReport {
     /** True for a command that finds its own way to a place. */
     static boolean findsItsWay(Span s) {
         return s.lane.equals("drive") && s.what.startsWith("find way");
+    }
+
+    /** True for one that looks out for other robots on its way. */
+    static boolean isSafe(Span s) {
+        return findsItsWay(s) && s.what.endsWith(", safe");
     }
 
     /** True for a command that takes the robot's place from a wall. */

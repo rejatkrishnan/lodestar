@@ -12,6 +12,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.Storage;
+import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
@@ -198,6 +199,14 @@ public class DashboardTest {
         return program;
     }
 
+    /** The numbers in the file, without what the code said about them at that time. */
+    private static Map<String, String> saved(Storage hub) {
+        Map<String, String> numbers = new TreeMap<>();
+        Properties all = hub.loadValues();
+        for (String key : all.stringPropertyNames()) if (!key.endsWith(" in the code")) numbers.put(key, all.getProperty(key));
+        return numbers;
+    }
+
     @Test
     public void savesWhatPeopleHaveChanged() throws InterruptedException {
         SimHardware hub = SimHardware.like(TestRobot.tunedOnce(), 1);
@@ -212,7 +221,7 @@ public class DashboardTest {
         Thread program = drives(robot, hub, stop);
         assertNull(Dashboard.receive("set", "My values.feedTime", "1.25"));
         assertNull(Dashboard.receive("save", "", ""));
-        assertEquals("{My values.feedTime=1.25}", hub.loadValues().toString());
+        assertEquals("{My values.feedTime=1.25}", saved(hub).toString());
         assertEquals("Press START first.", Dashboard.receive("run", "intake.in", ""));
         stop.set(true);
         program.join();
@@ -227,10 +236,7 @@ public class DashboardTest {
         assertNull(Dashboard.receive("set", "Driving.Grip", "0.7"));
         assertNull(Dashboard.receive("save", "", ""));
         assertEquals("nothing moves any more", 0.3, hub.simServo("claw").signal(), 0);
-        assertEquals("0.4", hub.loadValues().getProperty("claw.open"));
-        assertEquals("0.5", hub.loadValues().getProperty("My values.feedTime"));
-        assertEquals("0.7", hub.loadValues().getProperty("Driving.Grip"));
-        assertEquals(3, hub.loadValues().size());
+        assertEquals("{Driving.Grip=0.7, My values.feedTime=0.5, claw.open=0.4}", saved(hub).toString());
         assertTrue("the page shows it", Dashboard.describe().contains("\"name\":\"feedTime\",\"note\":\"\",\"low\":0,\"high\":2,\"now\":0.5"));
         assertEquals("No OpMode is running.", Dashboard.receive("run", "intake.in", ""));
         assertEquals("No OpMode is running.", Dashboard.receive("move", "intake.Power", "1"));
@@ -268,7 +274,109 @@ public class DashboardTest {
         assertEquals("1.5", hub.loadValues().getProperty("My values.leaveAt"));
         assertNull(Dashboard.receive("reset", "", ""));
         assertNull(Dashboard.receive("save", "", ""));
-        assertEquals("{My values.leaveAt=1.5}", hub.loadValues().toString());
+        assertEquals("{My values.leaveAt=1.5}", saved(hub).toString());
+    }
+
+    /** Whoever changes a number in the code later means that one. Otherwise nobody would understand why the robot does not do it. */
+    @Test
+    public void theCodeCountsAgainOnceSomebodyChangesIt() {
+        SimHardware hub = SimHardware.like(TestRobot.tunedOnce(), 1);
+        Robot robot = new Robot(true);
+        double inCode = robot.feedTime;
+        robot.connect(hub);
+        assertNull(Dashboard.receive("set", "My values.feedTime", "1.5"));
+        assertNull(Dashboard.receive("set", "Driving.Grip", "0.7"));
+        robot.close();
+        assertNull(Dashboard.receive("save", "", ""));
+
+        Robot changed = new Robot(true);
+        changed.feedTime = inCode + 0.1;
+        changed.connect(hub);
+        assertEquals(inCode + 0.1, changed.feedTime, 0);
+        assertEquals("nobody has touched this one", 0.7, changed.tuning().grip, 0);
+        changed.close();
+
+        Robot same = new Robot(true);
+        same.connect(hub);
+        assertEquals(1.5, same.feedTime, 0);
+        same.close();
+        Properties old = hub.loadValues();
+        old.remove("My values.feedTime in the code"); // versions before 0.29.0 did not write that down
+        hub.saveValues(old);
+        changed = new Robot(true);
+        changed.feedTime = inCode + 0.1;
+        changed.connect(hub);
+        assertEquals(1.5, changed.feedTime, 0);
+        changed.close();
+    }
+
+    /** One with a launcher, and nobody has written down how fast it has to turn. */
+    private static final class Launching extends LodestarRobot {
+        @Live(max = 2)
+        double feedTime = 0.8;
+
+        final Flywheel launcher = add(new Flywheel("launcher"));
+
+        Launching() {
+            motors("a", "b", "c", "d");
+            pinpoint("p", OdometryPod.GOBILDA_4_BAR);
+        }
+    }
+
+    /** With a gamepad, and without anybody at a laptop. Nothing else is saved with that. */
+    @Test
+    public void aDriverSavesTheNumbersOfOneMechanism() throws InterruptedException {
+        SimHardware hub = SimHardware.like(TestRobot.tunedOnce(), 1);
+        Launching robot = new Launching();
+        robot.connect(hub);
+        assertNull(Dashboard.receive("set", "My values.feedTime", "1.5"));
+        robot.loop();
+        for (int i = 0; i < 5; i++) {
+            robot.launcher.correct(50);
+            robot.saveNumbers(robot.launcher);
+        }
+        assertEquals("the page shows it", true, Dashboard.describe().contains("\"now\":3250,\"code\":3000"));
+        robot.close();
+        for (int i = 0; i < 300 && (hub.loadValues() == null || !saved(hub).toString().contains("3250")); i++) Thread.sleep(10);
+        assertEquals("{launcher.RPM=3250.0}", saved(hub).toString());
+
+        Launching next = new Launching();
+        next.connect(hub);
+        assertEquals(3250, next.launcher.rpmFor(30), 0);
+        assertFalse(next.launcher.isGuessing());
+        assertNull(Dashboard.receive("reset", "launcher.RPM", ""));
+        next.loop();
+        assertTrue("back to the guess", next.launcher.isGuessing());
+        next.close();
+    }
+
+    @Test
+    public void saysWhyADriversNumbersWereNotSaved() throws InterruptedException {
+        SimHardware hub = SimHardware.like(TestRobot.tunedOnce(), 1);
+        hub.standsInFor = new Storage() {
+            @Override
+            public RobotCalibration loadCalibration() {
+                return null;
+            }
+
+            @Override
+            public void saveCalibration(RobotCalibration calibration) {}
+
+            @Override
+            public void saveValues(Properties values) {
+                throw new IllegalStateException("The hub is full.");
+            }
+        };
+        Launching robot = new Launching();
+        robot.connect(hub);
+        robot.saveNumbers(robot.launcher);
+        for (int i = 0; i < 300 && !robot.problems().contains("Not saved: The hub is full."); i++) {
+            Thread.sleep(10);
+            robot.loop();
+            hub.advance(0.010);
+        }
+        assertTrue(robot.problems().toString(), robot.problems().contains("Not saved: The hub is full."));
+        robot.close();
     }
 
     @Test
@@ -351,7 +459,7 @@ public class DashboardTest {
         SimHardware hardware = SimHardware.like(TestRobot.tunedOnce(), 1);
         hardware.place(Pose.of(-44, -12.75, 0));
         hardware.sim.post(4, -40, 9);
-        TestRobot robot = new TestRobot(false, false);
+        TestRobot robot = new TestRobot(false, false) {{ size(18, 18, 30); }}; // too tall for the way through under the HIVE
         robot.connect(hardware);
         while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
         robot.drive.setPose(hardware.truePose());
@@ -364,7 +472,8 @@ public class DashboardTest {
             robot.drive.avoid(Obstacle.box("balls", -50, 30, -30, 45));
             robot.run(robot.drive.findWayTo(44, -12.75, 180));
             List<Map<String, Object>> shown = (List<Map<String, Object>>) state(robot, hardware, in).get("avoids");
-            assertEquals("[{kind=box, color=gray, text=, at=[-50.0, 30.0, -30.0, 45.0]}, {kind=text, color=ink, text=balls, at=[-40.0, 37.5]}]",
+            assertEquals("[{kind=shape, color=gray, text=, at=[-50.0, 30.0, -30.0, 30.0, -30.0, 45.0, -50.0, 45.0]},"
+                            + " {kind=text, color=ink, text=balls, at=[-40.0, 37.5]}]",
                     shown.toString());
             for (int i = 0; i < 300 && robot.drive.avoided().size() == 1; i++) {
                 robot.loop();

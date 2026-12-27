@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -63,17 +64,23 @@ public final class RobotCalibration {
     /** True when an earlier version of Auto Tune, which measured less exactly, wrote these numbers. */
     public final boolean outdated;
 
+    /**
+     * The names of the drive motors in the order that Robot.java said when Auto Tune ran, and then by the wheels that they turn: front left,
+     * front right, back left, back right. Null if that is the same order.
+     */
+    private final String[][] motors;
+
     public RobotCalibration(
             boolean[] motorReversed, PodCalibration pods, DriveModel model,
             Map<String, CameraMount> cameras, Map<String, Map<String, Double>> mechanisms, boolean tuned) {
         this(motorReversed, new boolean[4], pods, model, cameras, new LinkedHashMap<>(), mechanisms, tuned, 1, Double.POSITIVE_INFINITY,
-                null, false);
+                null, false, null);
     }
 
     private RobotCalibration(
             boolean[] motorReversed, boolean[] currentUnknown, PodCalibration pods, DriveModel model, Map<String, CameraMount> cameras,
             Map<String, CameraMount> camerasInCode, Map<String, Map<String, Double>> mechanisms, boolean tuned,
-            double headingScale, double hardestPush, String odometry, boolean outdated) {
+            double headingScale, double hardestPush, String odometry, boolean outdated, String[][] motors) {
         this.motorReversed = motorReversed.clone();
         this.currentUnknown = currentUnknown.clone();
         this.pods = pods;
@@ -86,6 +93,7 @@ public final class RobotCalibration {
         this.hardestPush = hardestPush;
         this.odometry = odometry;
         this.outdated = outdated;
+        this.motors = motors;
     }
 
     /** What a robot uses before it has been tuned: left motors reversed, and typical numbers. */
@@ -111,7 +119,7 @@ public final class RobotCalibration {
     /** This robot with the mechanisms and the cameras of another one. */
     public RobotCalibration withPartsOf(RobotCalibration other) {
         return new RobotCalibration(motorReversed, currentUnknown, pods, model, other.cameras, other.camerasInCode, other.mechanisms, tuned,
-                headingScale, hardestPush, odometry, outdated);
+                headingScale, hardestPush, odometry, outdated, motors);
     }
 
     /**
@@ -127,30 +135,48 @@ public final class RobotCalibration {
             all.put(e.getKey(), e.getValue().movedBy(forward, left));
         }
         return new RobotCalibration(motorReversed, currentUnknown, pods.movedBy(forward, left), model.withPivot(forward, left), all,
-                camerasInCode, mechanisms, tuned, headingScale, hardestPush, odometry, outdated);
+                camerasInCode, mechanisms, tuned, headingScale, hardestPush, odometry, outdated, motors);
     }
 
     public RobotCalibration withDrive(boolean[] reversed, PodCalibration newPods, DriveModel newModel) {
         return new RobotCalibration(reversed, new boolean[4], newPods, newModel, cameras, camerasInCode, mechanisms, true, headingScale,
-                Double.POSITIVE_INFINITY, odometry, false);
+                Double.POSITIVE_INFINITY, odometry, false, motors);
+    }
+
+    /**
+     * @param inCode the names of the drive motors as Robot.java says them
+     * @param atWheels the same names, but each at the wheel that this motor turns
+     */
+    public RobotCalibration withMotors(String[] inCode, String[] atWheels) {
+        String[][] known = Arrays.equals(inCode, atWheels) ? null : new String[][] {inCode.clone(), atWheels.clone()};
+        return new RobotCalibration(motorReversed, currentUnknown, pods, model, cameras, camerasInCode, mechanisms, tuned, headingScale,
+                hardestPush, odometry, outdated, known);
+    }
+
+    /**
+     * The motor at each wheel, for a robot whose code says these names. If they are others than the ones it was tuned with, somebody has
+     * corrected them.
+     */
+    String[] motorsOf(String[] inCode) {
+        return motors != null && Arrays.equals(motors[0], inCode) ? motors[1].clone() : inCode;
     }
 
     /** @param which the drive motors whose current the hub can't measure */
     public RobotCalibration withCurrentUnknown(boolean[] which) {
         return new RobotCalibration(motorReversed, which, pods, model, cameras, camerasInCode, mechanisms, tuned, headingScale,
-                hardestPush, odometry, outdated);
+                hardestPush, odometry, outdated, motors);
     }
 
     /** @param push how hard the robot can be pushed before it lifts its wheels, in in/s^2 */
     public RobotCalibration withHardestPush(double push) {
         return new RobotCalibration(motorReversed, currentUnknown, pods, model, cameras, camerasInCode, mechanisms, tuned, headingScale,
-                push, odometry, outdated);
+                push, odometry, outdated, motors);
     }
 
     /** @param kind what the robot measures its position with, such as "Pinpoint" */
     public RobotCalibration withOdometry(String kind) {
         return new RobotCalibration(motorReversed, currentUnknown, pods, model, cameras, camerasInCode, mechanisms, tuned, headingScale,
-                hardestPush, kind.replace(';', ',').replace('=', ' ').trim(), outdated);
+                hardestPush, kind.replace(';', ',').replace('=', ' ').trim(), outdated, motors);
     }
 
     /**
@@ -162,7 +188,7 @@ public final class RobotCalibration {
         all.put(name, mount);
         said.put(name, inCode);
         return new RobotCalibration(motorReversed, currentUnknown, pods, model, all, said, mechanisms, tuned, headingScale, hardestPush,
-                odometry, outdated);
+                odometry, outdated, motors);
     }
 
     /** @param numbers what the mechanism's tuning returned, or null to forget it */
@@ -171,18 +197,21 @@ public final class RobotCalibration {
         if (numbers == null) all.remove(name);
         else all.put(name, new LinkedHashMap<>(numbers));
         return new RobotCalibration(motorReversed, currentUnknown, pods, model, cameras, camerasInCode, all, tuned, headingScale,
-                hardestPush, odometry, outdated);
+                hardestPush, odometry, outdated, motors);
     }
 
     /** @param scale how far the robot really turns for each degree its sensors count */
     public RobotCalibration withHeadingScale(double scale) {
         return new RobotCalibration(motorReversed, currentUnknown, pods, model, cameras, camerasInCode, mechanisms, tuned, scale,
-                hardestPush, odometry, outdated);
+                hardestPush, odometry, outdated, motors);
     }
 
     // ---- Saving --------------------------------------------------------------------------------
 
     private static final String[] WHEELS = {"frontLeft", "frontRight", "backLeft", "backRight"};
+
+    /** The ends of the lines for a drive motor's names, see {@link #motors}. */
+    private static final String IN_CODE = ".code.name", AT_WHEEL = ".name";
 
     /** How the robot's weight stands on its wheels, see {@link DriveModel#twist}. A robot tuned before 0.6.0 has none of these. */
     private static final String[] WEIGHT = {"drive.weight.twist", "drive.weight.forward", "drive.weight.left"};
@@ -201,6 +230,10 @@ public final class RobotCalibration {
         for (int i = 0; i < 4; i++) {
             p.setProperty("motor." + WHEELS[i] + ".reversed", Boolean.toString(motorReversed[i]));
             if (currentUnknown[i]) p.setProperty("motor." + WHEELS[i] + ".currentUnknown", "true");
+            if (motors != null) {
+                p.setProperty("motor." + WHEELS[i] + IN_CODE, motors[0][i]);
+                p.setProperty("motor." + WHEELS[i] + AT_WHEEL, motors[1][i]);
+            }
         }
         put(p, "pod.forward.left", pods.forwardLeft);
         put(p, "pod.forwardRight.left", pods.forwardRightLeft);
@@ -317,9 +350,10 @@ public final class RobotCalibration {
         if (!(Math.abs(scale - 1) < 0.05)) throw new IllegalArgumentException("the heading correction makes no sense");
         double push = p.getProperty("drive.maxPush") == null ? Double.POSITIVE_INFINITY : number(p, "drive.maxPush");
         if (!(push > 0)) throw new IllegalArgumentException("the limit on acceleration makes no sense");
+        String[][] motors = {motorNames(p, IN_CODE), motorNames(p, AT_WHEEL)};
         boolean tuned = flag(p, "tuned");
         return new RobotCalibration(reversed, currentUnknown, pods, model, cameras, camerasInCode, mechanisms, tuned, scale, push,
-                p.getProperty("odometry"), tuned && !"2".equals(p.getProperty("version")));
+                p.getProperty("odometry"), tuned && !"2".equals(p.getProperty("version")), motors[0] == null ? null : motors);
     }
 
     /** All of it on one line, to paste into {@code calibration("...")} in Robot.java. */
@@ -365,6 +399,16 @@ public final class RobotCalibration {
         CameraMount m = new CameraMount(number(p, key + "forward"), number(p, key + "left"), number(p, key + "up"),
                 number(p, key + "yaw"), number(p, key + "pitch"), number(p, key + "roll"));
         return p.getProperty(key + "stretch") == null ? m : m.stretched(number(p, key + "stretch"));
+    }
+
+    /** Four names, or null if one is missing. */
+    private static String[] motorNames(Properties p, String kind) {
+        String[] names = new String[4];
+        for (int i = 0; i < 4; i++) {
+            names[i] = p.getProperty("motor." + WHEELS[i] + kind);
+            if (names[i] == null) return null;
+        }
+        return names;
     }
 
     private static double number(Properties p, String key) {

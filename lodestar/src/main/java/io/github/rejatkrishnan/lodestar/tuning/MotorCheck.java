@@ -31,6 +31,12 @@ final class MotorCheck {
         this.wheels = wheels;
     }
 
+    /** The same motors, in another order. */
+    MotorCheck(Drivetrain wheels, MotorCheck before, int[] order) {
+        this(wheels);
+        for (int i = 0; i < 4; i++) unknown[i] = before.unknown[order[i]];
+    }
+
     /** What the motor draws, in amps, or NaN if the hub can't measure it. */
     double amps(int motor) {
         return unknown[motor] ? Double.NaN : wheels.amps(motor);

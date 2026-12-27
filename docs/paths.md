@@ -97,7 +97,8 @@ page, and copy it back when you are done.
 
 ```java
 robot.drive.follow(path)            // follow a path, then hold its end
-robot.drive.findWayTo(44, -12.75, 180)  // find a way there from wherever the robot is, around the HIVE and everything else
+robot.drive.findWayTo(44, -12.75, 180)  // find a way there from wherever the robot is, around everything that stands on the field
+robot.drive.findWayTo(44, -12.75, 180).safe()   // the same, and stop for other robots that a camera sees
 robot.drive.goTo(44, -12.75, 180)   // go straight there, whatever is in between
 robot.drive.turnTo(90)              // turn on the spot. At a wall it makes room for its corners
 robot.drive.face(point)             // turn to face a point
@@ -127,11 +128,11 @@ A path that is blocked gives up by itself, so an autonomous never freezes.
 when(() -> gamepad1.x).onPress(robot.drive.findWayTo(44, -12.75, 180));
 ```
 
-With one button, the robot drives to its launching place from wherever it is: around the HIVE, past the FLOWERs, and away from a wall. Nobody
-has to draw a path for that, and the driver can look at something else meanwhile. In an autonomous it is just as useful, for example when the
-place only turns out during the match.
+With one button, the robot drives to its launching place from wherever it is: around the frame of the HIVE, past the FLOWERs, and away from a
+wall. Nobody has to draw a path for that, and the driver can look at something else meanwhile. In an autonomous it is just as useful, for example
+when the place only turns out during the match. For BIOBUZZ, [teleport](teleport.md) does even more: it also chooses the place, and launches.
 
-<img src="images/ways.png" width="560" alt="Four ways to the launching place in front of the red HIVE. Each one passes the HIVE and the FLOWERs with room to spare">
+<img src="images/ways.png" width="560" alt="Four ways to the launching place in front of the red HIVE. Two of them lead through underneath the HIVE, between the two sides of its frame. All of them have room to spare">
 
 - **It takes the quickest way that it can find.** The robot drives along its wheels where it goes straight, turns where that costs little time,
   and passes a corner of the HIVE with one of its flat sides. [How it does that](how-it-works.md#how-does-it-find-its-own-way)
@@ -139,7 +140,11 @@ place only turns out during the match.
 - **Measure your robot** for `size(length, width)` in `Robot.java`, with everything that sticks out. It stays 2 inches away from everything on
   the field, and comes closer only where there is less room. Without `size(...)`, it takes itself for 18 by 18 inches.
 - **Does something push it away,** by 6 inches or more? Then it finds a new way from there.
-- **It doesn't see other robots.** If it runs into something that is not on its map, it tries to get around that after half a second.
+- **It drives through underneath the HIVE** in driver control. The frame stands on two bars on the floor, 45 inches apart, and nothing between them
+  hangs lower than 30.6 inches. FIRST allows no robot that is taller than 29. Is yours taller while you practice? Say so with
+  `size(length, width, height)`, and it goes around.
+- **It takes other robots for free floor,** unless you say how to treat them: [safe or aggressive](#other-robots-in-the-way). If it runs into something
+  that is not on its map, it tries to get around that after half a second.
 - **Does your code know what stands in the way?** Then let it say so. This box reaches from one corner, x and y, to the opposite one:
 
   ```java
@@ -150,13 +155,28 @@ place only turns out during the match.
   If one of these things stands in the way of a robot that already drives, it finds another way at once. If there is none, it stops in front of
   it and waits 3 seconds for it to go away. The [dashboard](dashboard.md) draws them all. For blue, `alliance.obstacle(...)` turns one around.
 - **In an autonomous it stays on your side of the field.** BIOBUZZ's rule G402 gives a major foul to a robot that disturbs the other alliance on
-  their side then. So its way never gets more than 5 inches over the middle line, unless you send it there. In driver control it may go
-  everywhere.
-- **It says so if there is no way,** or if something already stands in the place where it should go, such as the HIVE. Then the robot stays where
-  it is, a gamepad rumbles, and the program goes on.
+  their side then. So its way never gets more than 5 inches over the middle line, unless you send it there, and it doesn't lead through underneath
+  the HIVE. In driver control it may go everywhere.
+- **It says so if there is no way,** or if something already stands in the place where it should go, such as the HIVE's frame. Then the robot stays
+  where it is, a gamepad rumbles, and the program goes on.
+- **How long would it take?** `robot.drive.secondsTo(place)` says that without driving there. It is infinite if there is no way.
 
 Take `follow(path)` when you want to say how the robot gets somewhere. Take `goTo(...)` when it should go straight, for example when it has to push
 against something.
+
+### Other robots in the way
+
+```java
+when(() -> gamepad1.x).onPress(robot.drive.findWayTo(44, -12.75, 180).safe());
+when(() -> gamepad1.b).onPress(robot.drive.findWayTo(44, -12.75, 180).aggressive());
+```
+
+- **Safe** stops for other robots, or goes around them. For that it needs [a webcam that sees the floor](smart-auto.md#seeing-other-robots), or a
+  `RobotWatcher` of your own, for example for distance sensors. Where nothing has looked at the floor yet, the robot goes at half speed. If somebody
+  stands on the place where it should go, it waits in front of it.
+- **Aggressive** pushes them aside at full speed. It never pins anybody for longer than 2 seconds.
+
+[When to use which, and what the rules say](teleport.md#safe-or-aggressive)
 
 ## Take the exact place from a wall
 
@@ -204,6 +224,7 @@ the field for blue. That fits BIOBUZZ, whose field looks the same from both side
 @Override protected void bindings() {
     driveWith(gamepad1)
             .driverFacing(alliance.driverFacing())               // up on the stick is away from the driver
+            .brakesForObstacles()                                // slow down right before the HIVE's frame and the FLOWERs
             .speed(() -> gamepad1.left_bumper ? 0.4 : 1.0);      // hold the bumper to go slowly
     when(() -> gamepad1.x).onPress(robot.drive.findWayTo(alliance.pose(44, -12.75, 180)));
 }
@@ -212,6 +233,11 @@ the field for blue. That fits BIOBUZZ, whose field looks the same from both side
 - The robot goes where the left stick points, and equally fast in every direction. How far you push the stick makes the speed. Half way
   out is about a fifth of the top speed, so there is room for exact driving. `speed(0.4)` makes everything 40% as fast.
 - Let go of the stick and the robot brakes until it stands.
+- `brakesForObstacles()` slows the robot down right before it would touch the HIVE's frame or a FLOWER, in the last 1.5 inches to 8 inches per
+  second. In every other direction it stays as fast as before, and it never stops all the way, because the robot could be wrong about its place.
+  Ramming the HIVE can cost a major foul (G417). In simulation, with the sticks held right at one of these things for 2.5 seconds, a robot touched
+  something in 142 of 600 drives instead of 276, and mostly at about 8 inches per second instead of 34. It has to know its place for that, from an
+  autonomous, a camera or a wall.
 - Touch a stick to take over from a drive command.
 - After a hard hit, `squareUp()` on a button [takes the robot's exact place from a wall](#take-the-exact-place-from-a-wall).
 - With `findWayTo` on a button, the robot [finds its own way](#let-the-robot-find-its-own-way) to a place, from wherever it is. There it holds its

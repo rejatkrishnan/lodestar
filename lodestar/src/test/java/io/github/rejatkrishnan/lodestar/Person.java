@@ -8,7 +8,7 @@ import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.mechanism.TuningConsole;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
-import io.github.rejatkrishnan.lodestar.tuning.TapeQuestion;
+import io.github.rejatkrishnan.lodestar.tuning.Question;
 import java.lang.reflect.Proxy;
 
 /** Somebody with a tape measure and a gamepad, who tunes a robot that cannot know where it is. */
@@ -26,13 +26,13 @@ final class Person {
     }
 
     /** Goes on until the next question. */
-    TapeQuestion next() {
+    Question next() {
         while (tuner.question() == null && !tuner.step()) h.advance(0.010);
         if (tuner.question() != null) asked++;
         return tuner.question();
     }
 
-    void press(TapeQuestion question, String button) {
+    void press(Question question, String button) {
         TuningConsole.Keys keys = new TuningConsole.Keys();
         keys.yes = button.equals("A");
         keys.no = button.equals("B");
@@ -46,12 +46,12 @@ final class Person {
     }
 
     /** The number on the Driver Station. */
-    double shown(TapeQuestion question) {
+    double shown(Question question) {
         for (String line : question.lines()) if (line.contains(" cm)")) return Double.parseDouble(line.trim().split(" ")[0]);
         throw new AssertionError("no number in " + question.lines());
     }
 
-    void enter(TapeQuestion question, double inches) {
+    void enter(Question question, double inches) {
         while (shown(question) < inches - 0.5) press(question, "right");
         while (shown(question) > inches + 0.5) press(question, "left");
         while (shown(question) < inches - 0.051) press(question, "up");
@@ -59,7 +59,7 @@ final class Person {
     }
 
     /** Turns the robot with the D-pad until it looks as if it faced exactly the way it did then. Returns how often that took a button. */
-    int lineUp(TapeQuestion question, Pose then) {
+    int lineUp(Question question, Pose then) {
         for (int presses = 0; presses < 40; presses++) {
             double off = Math.toDegrees(Angles.wrap(h.truePose().heading - then.heading));
             if (Math.abs(off) < 0.4) return presses;

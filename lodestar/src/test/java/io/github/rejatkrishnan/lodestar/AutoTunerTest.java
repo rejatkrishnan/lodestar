@@ -52,7 +52,10 @@ public class AutoTunerTest {
         assertEquals(-5.6, c.pods.forwardRightLeft, 0.1);
     }
 
-    /** Left and right, or front and back, are exchanged for all four motors. It still drives and turns then, but like in a mirror. */
+    /**
+     * Left and right, or front and back, are exchanged for all four motors. It still drives and turns then, but like in a mirror. The test path
+     * shows that, and then it measures everything once more with the right names. Robots of other kinds are in {@link MotorNamesTest}.
+     */
     @Test
     public void noticesARobotInAMirror() {
         for (int i = 0; i < 12; i++) {
@@ -62,8 +65,10 @@ public class AutoTunerTest {
             h.motorNames = i < 6 ? new int[] {1, 0, 3, 2} : new int[] {2, 3, 0, 1};
             h.pods.forwardReversed = i % 4 < 2;
             AutoTuner tuner = TestRobot.tune(new TestRobot(i % 3 == 0, i % 3 == 1), h);
-            assertNull(tuner.result());
-            assertTrue(tuner.problem(), tuner.problem().contains("wrong order"));
+            assertNull(tuner.problem(), tuner.problem());
+            String[] names = tuner.result().motorsOf(new String[] {"fl", "fr", "bl", "br"});
+            assertArrayEquals(i < 6 ? new String[] {"fr", "fl", "br", "bl"} : new String[] {"bl", "br", "fl", "fr"}, names);
+            assertTrue("strayed " + tuner.testPathError(), tuner.testPathError() < 0.5);
         }
     }
 

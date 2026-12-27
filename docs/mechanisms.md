@@ -27,6 +27,18 @@ robot.launcher.ready()             // is it at speed?
 robot.launcher.off()
 ```
 
+**Don't you know yet how fast it has to be?** Then leave out the `.shot(...)`. It begins with half of its top speed, and you correct it while you
+launch. The [ready-made driver control](teleport.md#how-fast-the-launcher-turns) has that on the second gamepad. In your own, it looks like this:
+
+```java
+when(() -> gamepad2.dpad_up).onPress(() -> {
+    robot.launcher.correct(50);             // 50 RPM faster from now on, for shots from about here. -50 is slower
+    robot.saveNumbers(robot.launcher);      // the robot remembers that, also after it has been switched off
+});
+```
+
+It corrects speeds that come from `.shot(...)` or `trackDistance(...)`, and not the number in `spin(2600)`.
+
 The speed is that of the motor. If a gearbox or a belt turns the wheel faster or slower, or if an encoder sits on the wheel's own axle,
 say how many ticks that encoder makes while the wheel turns once:
 
@@ -144,7 +156,7 @@ ask for the same thing in every loop, for example for as long as a button is hel
 when(() -> gamepad1.right_bumper).whileHeld(robot.intake.in());
 when(() -> gamepad1.a).onPress(robot.claw.to("closed")).onRelease(robot.claw.to("open"));
 when(() -> gamepad1.b).toggle(robot.launcher.spin(2600));
-when(() -> robot.launcher.ready()).onPress(() -> gamepad1.rumble(200));   // any condition works
+when(() -> robot.launcher.ready()).onPress(() -> robot.buzz(1));          // any condition works. The driver's gamepad buzzes once
 ```
 
 This is for `LodestarTeleOp`. In an OpMode of your own, [write `if (gamepad1.right_bumper) ...`](own-opmodes.md#driver-control) as always.

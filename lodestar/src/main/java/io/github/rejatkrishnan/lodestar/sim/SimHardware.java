@@ -57,6 +57,7 @@ public final class SimHardware implements RobotHardware {
 
     /** Which wheel each of the four drive motors really turns, for a robot whose motors have each other's names. */
     public int[] motorNames = {0, 1, 2, 3};
+    private String[] configured; // the names of these four motors, in the order in which somebody has asked for them first
 
     /** Set one to false, also while the robot drives, and the power cable of that drive motor is off. */
     public boolean[] motorCables = {true, true, true, true};
@@ -94,6 +95,9 @@ public final class SimHardware implements RobotHardware {
     private final Map<String, SimMotor> motors = new HashMap<>();
     private final Map<String, SimServo> servos = new HashMap<>();
     private final List<SimCamera> cameras = new ArrayList<>();
+
+    /** Other robots on the simulated field. */
+    public final List<SimRobot> others = new ArrayList<>();
     private SimPinpoint pinpoint; // of the latest OpMode
     private OtosOdometry optical; // what has read the OTOS last
     private String eye; // the name of the Pinpoint or the OTOS
@@ -173,6 +177,7 @@ public final class SimHardware implements RobotHardware {
                 draws += m.draws();
             }
             sim.othersDraw(draws * sim.config.stallCurrent);
+            for (int i = 0; i < others.size(); i++) others.get(i).advance(dt, sim);
             for (SimCamera c : cameras) c.advance();
             expansionHub.step();
             left -= dt;
@@ -314,8 +319,8 @@ public final class SimHardware implements RobotHardware {
         MotorIO[] elsewhere = new MotorIO[4]; // those at the other hub
         Arrays.fill(turns, 0);
         for (int i = 0; i < 4; i++) {
-            int motor = i;
-            motors[i] = new DriveMotor(i, reversed[i]);
+            int motor = motorCalled(names, i);
+            motors[i] = new DriveMotor(motor, reversed[i]);
             if (!expansionHub.has(names[i])) continue;
             elsewhere[i] = expansionHub.motor(names[i], motors[i], () -> count(motor), () -> countsPerSecond(motor));
             elsewhere[i].setBrake(true);
@@ -428,12 +433,19 @@ public final class SimHardware implements RobotHardware {
         return next;
     }
 
+    /** Which of the four drive motors has a name. */
+    private int motorCalled(String[] names, int i) {
+        if (configured == null) configured = names.clone();
+        int its = Arrays.asList(configured).indexOf(names[i]);
+        return its < 0 ? i : its;
+    }
+
     /** They go on when the cable of a Pinpoint or an OTOS is loose. */
     @Override
     public DoubleSupplier[] driveTicks(String[] names) {
         DoubleSupplier[] encoders = new DoubleSupplier[4];
         for (int i = 0; i < 4; i++) {
-            int motor = i;
+            int motor = motorCalled(names, i);
             encoders[i] = expansionHub.has(names[i]) ? expansionHub.encoder(names[i], () -> count(motor), () -> countsPerSecond(motor), 1)
                     : () -> lost() && pinpoint == null && optical == null ? 0 : count(motor);
         }
@@ -503,6 +515,7 @@ public final class SimHardware implements RobotHardware {
         c.nearer = 0.012 * lens.nextGaussian();
         c.bend = 0.04 * lens.nextGaussian();
         c.late = 0.02 + 0.008 * lens.nextGaussian();
+        c.others = others;
         cameras.add(c);
         return c;
     }

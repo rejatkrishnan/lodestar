@@ -35,11 +35,17 @@ public final class Route {
     /** The same line from its end to its start. Lodestar always drives back, whoever drove there. */
     public final Path back;
 
-    private Route(String name, Path lodestar, com.pedropathing.paths.Path pedro, Path back) {
+    /** The numbers that it is made of, for others who draw it in their own way. */
+    public final double endDegrees;
+    public final double[][] pieces;
+
+    private Route(String name, Pose start, double endDegrees, double[]... pieces) {
         this.name = name;
-        this.lodestar = lodestar;
-        this.pedro = pedro;
-        this.back = back;
+        this.endDegrees = endDegrees;
+        this.pieces = pieces;
+        lodestar = lodestar(start, endDegrees, pieces);
+        pedro = pedro(start, endDegrees, pieces);
+        back = lodestar(lodestar.end(), start.headingDegrees(), backward(start, pieces));
     }
 
     /** How much of the floor has to be clear, in words. */
@@ -66,9 +72,7 @@ public final class Route {
      * @param pieces {x, y} for a straight line to there, {cx, cy, x, y} for a curve with one control point, and so on
      */
     public static Route of(String name, Pose start, double endDegrees, double[]... pieces) {
-        Path there = lodestar(start, endDegrees, pieces);
-        return new Route(name, there, pedro(start, endDegrees, pieces),
-                lodestar(there.end(), start.headingDegrees(), backward(start, pieces)));
+        return new Route(name, start, endDegrees, pieces);
     }
 
     private static Path lodestar(Pose start, double endDegrees, double[]... pieces) {

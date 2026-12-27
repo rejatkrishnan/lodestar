@@ -10,18 +10,21 @@ import java.util.function.Supplier;
 
 /** What a mechanism offers on the dashboard: numbers to change, and things to try. */
 public final class Panel {
+    /** With this behind a number's key, the file has what the code said when somebody saved the number. */
+    private static final String IN_CODE = " in the code";
+
     static final class Value {
         final String group, name, note;
         final double low, high;
         final DoubleSupplier get;
         final DoubleConsumer set;
-        final boolean moves;
-        double inCode;
+        final boolean moves, measured;
+        final double inCode;
         private boolean over; // the robot's work, so from then on this is only a number
         private double last;
 
         Value(String group, String name, String note, double low, double high,
-                DoubleSupplier get, DoubleConsumer set, boolean moves) {
+                DoubleSupplier get, DoubleConsumer set, boolean moves, boolean measured) {
             this.group = group;
             this.name = name;
             this.note = note;
@@ -30,6 +33,7 @@ public final class Panel {
             this.get = get;
             this.set = set;
             this.moves = moves;
+            this.measured = measured;
             this.inCode = get.getAsDouble();
         }
 
@@ -42,7 +46,11 @@ public final class Panel {
         }
 
         boolean changed() {
-            return !moves && Math.abs(now() - inCode) > 1e-9 * Math.max(1, Math.abs(inCode));
+            return !moves && differs(now());
+        }
+
+        private boolean differs(double number) {
+            return Math.abs(number - inCode) > 1e-9 * Math.max(1, Math.abs(inCode));
         }
 
         void set(double number) {
@@ -73,19 +81,29 @@ public final class Panel {
     final String group;
     final List<Value> values;
     final List<Action> actions;
+    private final boolean measured;
 
-    Panel(String group, List<Value> values, List<Action> actions) {
+    private Panel(String group, List<Value> values, List<Action> actions, boolean measured) {
         this.group = group;
         this.values = values;
         this.actions = actions;
+        this.measured = measured;
     }
 
     Panel in(String newGroup) {
-        return new Panel(newGroup, values, actions);
+        return new Panel(newGroup, values, actions, false);
     }
 
     static Panel empty() {
-        return new Panel("", new ArrayList<>(), new ArrayList<>());
+        return new Panel("", new ArrayList<>(), new ArrayList<>(), false);
+    }
+
+    /**
+     * The same panel for numbers that don't come from the code, because the robot has measured them. They are a little different after each
+     * tuning. A saved number counts until somebody changes the code, but here only the page can take it back.
+     */
+    public Panel measured() {
+        return new Panel(group, values, actions, true);
     }
 
     /** The robot's work is over. People may still change numbers to save them, but none of that reaches the robot any more. */
@@ -120,21 +138,33 @@ public final class Panel {
         return changed;
     }
 
-    /** Adds the saved numbers that this program knows nothing of. They are for another one. */
-    Properties withOthers(Properties numbers, Properties saved) {
-        if (saved != null) {
-            for (String key : saved.stringPropertyNames()) if (find(key) == null) numbers.setProperty(key, saved.getProperty(key));
+    /**
+     * Writes them into the file. Numbers that this program knows nothing of are for another one, so they stay there.
+     *
+     * @param changed what {@link #changed} has said
+     * @param only the group whose numbers to write, or null for all of them
+     */
+    void write(Properties changed, String only, Properties file) {
+        for (Value v : values) {
+            if (only != null && !only.equals(v.group)) continue;
+            String number = changed.getProperty(v.key());
+            put(file, v.key(), number);
+            put(file, v.key() + IN_CODE, number == null || v.measured ? null : Double.toString(v.inCode));
         }
-        return numbers;
     }
 
-    /** Takes over the numbers that somebody has saved, or nothing if there are none. */
+    private static void put(Properties file, String key, String value) {
+        if (value == null) file.remove(key);
+        else file.setProperty(key, value);
+    }
+
+    /** Takes over the numbers that somebody has saved, or nothing if there are none. If the code has changed since then, the code counts. */
     void apply(Properties saved) {
         if (saved == null) return;
-        for (String key : saved.stringPropertyNames()) {
-            Value v = find(key);
-            if (v == null) continue; // it was renamed or removed from the code
-            double number = parse(saved.getProperty(key)), slack = 1e-6 * (v.high - v.low);
+        for (Value v : values) {
+            String its = saved.getProperty(v.key()), then = saved.getProperty(v.key() + IN_CODE);
+            if (its == null || then != null && v.differs(parse(then))) continue;
+            double number = parse(its), slack = 1e-6 * (v.high - v.low);
             // Outside of its limits, it was meant for something else. A mechanism gets other numbers when it is tuned, for example.
             if (number >= v.low - slack && number <= v.high + slack) v.set(number);
         }
@@ -157,13 +187,13 @@ public final class Panel {
     /** A number to tune, with a few words of explanation. */
     public Panel number(
             String name, String note, double low, double high, DoubleSupplier get, DoubleConsumer set) {
-        values.add(new Value(group, name, note, low, high, get, set, false));
+        values.add(new Value(group, name, note, low, high, get, set, false, measured));
         return this;
     }
 
     /** A slider that moves the mechanism right away. It only works after START. */
     public Panel slider(String name, double low, double high, DoubleSupplier get, DoubleConsumer set) {
-        values.add(new Value(group, name, "", low, high, get, set, true));
+        values.add(new Value(group, name, "", low, high, get, set, true, measured));
         return this;
     }
 

@@ -25,7 +25,7 @@ motors, odometry wheels or the weight by more than about 5 pounds, and after you
 
 It finds, in this order:
 
-1. which way each drive motor turns
+1. which way each drive motor turns and, if the robot has odometry wheels, which wheel it turns
 2. which way each odometry wheel counts, or which way an OTOS points
 3. where they are, by spinning on the spot
 4. how the robot answers to power in all three directions: friction, speed, weight, reaction time, and how far the battery drops
@@ -43,6 +43,21 @@ motors react and how strong the battery is. Those start again from the tuning wi
 
 One of the automatic tests runs it on 60 different simulated robots: 15 to 42 pounds, 223 to 537 RPM motors, on grippy and
 slippery floors, and wired in every way.
+
+### If the motor names are in another order
+
+The names in `motors(...)` should come in this order: front left, front right, back left, back right. If the robot has odometry wheels, there is
+nothing to correct when they don't. Auto Tune turns one wheel after the other, and [the odometry wheels show where each one
+sits](how-it-works.md#which-motor-sits-at-which-wheel).
+
+Only you can see where the front is. So it then stops after the first few inches and asks **WHICH WAY DID IT GO?** Stand behind the robot, look the
+same way as its front, and press that way on the D-pad. After a short drive to the side it asks once more. From then on, all programs know which
+motor sits at which wheel. You may also put the names in `Robot.java` in the right order later on. The tuning still counts then.
+
+**One mistake it can't notice:** names that take the back of the robot for its front. So look at its very first inches. If its back goes first, swap
+two pairs of names in `motors(...)`, front left with back right, and front right with back left. Then tune again.
+
+With an OTOS or without odometry wheels, the names have to be in the right order. Auto Tune says so if they are not.
 
 ### Without odometry wheels
 
@@ -140,7 +155,7 @@ The defaults suit almost every robot. These are the only numbers to think about.
 
    Two motors on one mechanism? List both: `PositionMotor.lift("liftLeft", "liftRight")`. It does not matter if they face
    opposite ways, or if the lift is so heavy that it needs both. If one of them does not help, the screen names it.
-2. Press Run. Put the robot on blocks, or hold it.
+2. Press Run, or [Push](push.md). Put the robot on blocks, or hold it.
 3. Run **Lodestar 5: Tune Mechanisms**. Choose with the D-pad and press **A**.
 
 The encoder cable must be in the same port as the first motor you list.
@@ -151,7 +166,11 @@ The encoder cable must be in the same port as the first motor you list.
 2. It spins up to full speed. From that it works out its friction, its top speed, how heavy it is, and how late its motor reacts.
 3. It tests itself at a launching speed.
 
-**It is good when** it holds within about 50 RPM. Then set your shots by trying them: how fast for how far.
+**It is good when** it holds within about 50 RPM. Then find out how fast it has to be for the balls to go in. The ready-made driver control makes
+that easy: launch, look, and press up or down on the D-pad of the second gamepad, 50 RPM at a time. The robot remembers it, so you don't have to
+write anything down. [How that works](teleport.md#how-fast-the-launcher-turns)
+
+If you know some speeds already, or launch from more than one distance, put them in `Robot.java`:
 
 ```java
 new Flywheel("launcher").shot(28, 2600).shot(60, 3300)   // 28 inches away: 2600 RPM. 60 inches away: 3300 RPM.

@@ -490,6 +490,7 @@ public final class Simulator implements Dashboard.Runner {
         if (own != null) own.stop();
         opMode = null;
         own = null;
+        started = false;
     }
 
     void readGamepads(OpMode of) {

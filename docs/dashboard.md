@@ -36,7 +36,7 @@ next to it.
 
 - **Save on robot** keeps them for next time, also while the pages are switched off. It works after STOP, too.
 - **Back to code** forgets them.
-- When you have found a good value, write it in your code.
+- **Whatever was changed last counts.** If you change a number in your code, the robot forgets the one that you had saved for it.
 
 Your own numbers show up there too:
 

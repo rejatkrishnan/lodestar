@@ -15,7 +15,7 @@ import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
-import io.github.rejatkrishnan.lodestar.tuning.TapeQuestion;
+import io.github.rejatkrishnan.lodestar.tuning.Question;
 import java.util.Locale;
 import java.util.Random;
 import org.junit.Test;
@@ -116,19 +116,19 @@ public class OtosTest {
         SimHardware h = anyRobot(4);
         h.otos.gyroScale = -0.02; // five turns end 36 degrees too early
         Person person = new Person(h, new TestRobot.WithOtos());
-        TapeQuestion tape = person.next();
+        Question tape = person.next();
         assertTrue(tape.lines().toString(), tape.lines().toString().contains("exactly along the BACK edge"));
         assertFalse(tape.lines().toString(), tape.lines().toString().contains("B:"));
         person.takesTime(40);
         Pose from = h.truePose();
         person.press(tape, "A");
-        TapeQuestion far = person.next();
+        Question far = person.next();
         person.takesTime(40);
         double inches = h.truePose().relativeTo(from).x;
         assertTrue(inches + " in", inches > 28 && inches < 36);
         person.enter(far, inches);
         person.press(far, "A");
-        TapeQuestion line = person.next();
+        Question line = person.next();
         assertTrue(line.lines().toString(), line.lines().toString().contains("in line with the tape again"));
         assertEquals("it is not at the tape", 0, h.truePose().distanceTo(from), 4);
         int presses = person.lineUp(line, from);
@@ -145,7 +145,7 @@ public class OtosTest {
         h.place(Pose.ZERO);
         h.saveCalibration(known);
         person = new Person(h, new TestRobot.WithOtos());
-        TapeQuestion again = person.next();
+        Question again = person.next();
         assertTrue(again.lines().toString(), again.lines().toString().contains("B: keep"));
         person.press(again, "B");
         assertNull(person.next());
@@ -162,7 +162,7 @@ public class OtosTest {
         SimHardware h = new SimHardware(new SimConfig(), 1);
         Person person = new Person(h, new TestRobot.WithOtos());
         person.press(person.next(), "A");
-        TapeQuestion far = person.next();
+        Question far = person.next();
         person.press(far, "B");
         assertNull(person.next());
         assertTrue(person.tuner.problem(), person.tuner.problem().contains("did not drive ahead"));
@@ -170,11 +170,11 @@ public class OtosTest {
         h = new SimHardware(new SimConfig(), 1);
         h.otos.gyroScale = 0.12;
         person = new Person(h, new TestRobot.WithOtos());
-        TapeQuestion tape = person.next();
+        Question tape = person.next();
         Pose from = h.truePose();
         person.press(tape, "A");
         person.press(person.next(), "A");
-        TapeQuestion line = person.next();
+        Question line = person.next();
         while (Math.abs(h.truePose().headingErrorDegrees(from)) > 1) {
             person.press(line, Math.toDegrees(Angles.wrap(h.truePose().heading - from.heading)) > 0 ? "right" : "left");
             person.wait(0.8);

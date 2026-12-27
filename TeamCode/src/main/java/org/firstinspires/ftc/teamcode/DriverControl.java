@@ -4,14 +4,15 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import io.github.rejatkrishnan.lodestar.Alliance;
 import io.github.rejatkrishnan.lodestar.Drive;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarTeleOp;
-import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.season.Teleport;
+import org.firstinspires.ftc.robotcore.external.Telemetry;
 
 /**
- * Driver control. The robot goes on from where autonomous ended, so the buttons that drive to a place or aim
- * at the HIVE work right away.
+ * Driver control. Pick up balls and press X. The robot drives to the opening of the HIVE that is up, launches, and the sticks are yours again.
+ * See docs/teleport.md.
  *
- * <p>No autonomous before it? Then put the robot down facing away from your wall. With a camera it finds out by
- * itself where it is, as soon as it sees the HIVE.
+ * <p>The robot goes on from where autonomous ended. No autonomous before it? Then put it into the corner at your left hand, its back against
+ * your wall, and hold BACK for a second.
  */
 public abstract class DriverControl extends LodestarTeleOp {
 
@@ -31,6 +32,7 @@ public abstract class DriverControl extends LodestarTeleOp {
 
     private final Alliance alliance;
     private final Robot robot = use(new Robot());
+    private Teleport teleport;
 
     protected DriverControl(Alliance alliance) {
         this.alliance = alliance;
@@ -39,23 +41,51 @@ public abstract class DriverControl extends LodestarTeleOp {
     @Override
     protected void bindings() {
         Drive drive = robot.drive;
+        teleport = new Teleport(robot, alliance);
 
         // Left stick moves, right stick turns. Up on the stick is always away from your alliance wall.
         driveWith(gamepad1)
                 .driverFacing(alliance.driverFacing())
+                .brakesForObstacles() // right before the frame of the HIVE and the FLOWERs, it slows down to a crawl
                 .speed(() -> gamepad1.left_bumper ? 0.4 : 1.0); // hold the left bumper to go slowly
 
-        // Hold Y: keep driving, but always point at the nearer opening of your HIVE.
+        // Press X: drive to the opening of the HIVE that is up, and launch. Touch a stick to take over again.
+        // The robot stops for other robots that its camera sees, or goes around them.
+        when(() -> gamepad1.x).onPress(teleport.safe());
+
+        // Press B: the same at full speed, and it pushes other robots aside.
+        when(() -> gamepad1.b).onPress(teleport.aggressive());
+
+        // Press A: back to where you have pressed X or B, for the next balls.
+        when(() -> gamepad1.a).onPress(teleport.back());
+
+        // Left trigger: park in the LOADING ZONE. The gamepad buzzes four times when it is time for that.
+        when(() -> gamepad1.left_trigger > 0.5).onPress(teleport.park());
+
+        // Left and right on the D-pad: this opening is up now, as you see it. You only need that if no camera looks at the HIVE.
+        when(() -> gamepad1.dpad_left).onPress(teleport::leftIsUp);
+        when(() -> gamepad1.dpad_right).onPress(teleport::rightIsUp);
+
+        // Hold up on the D-pad for a second: from now on, the robot launches from where it is standing.
+        when(() -> gamepad1.dpad_up).whileHeld(teleport.learnsThisPlace());
+
+        // Do the balls fall short? Press up on the second gamepad's D-pad, and the launcher turns 50 RPM faster. Do they fly too far? Press down.
+        // The robot remembers it, so nobody has to write that into the code.
+        when(() -> gamepad2.dpad_up).onPress(teleport::launchFaster);
+        when(() -> gamepad2.dpad_down).onPress(teleport::launchSlower);
+
+        // Hold Y: keep driving, but always point at the opening that is up.
         when(() -> gamepad1.y).whileHeld(
                 drive.sticks(() -> -gamepad1.left_stick_y, () -> -gamepad1.left_stick_x, () -> 0)
                         .driverFacing(alliance.driverFacing())
-                        .aimAt(() -> Biobuzz.hive(alliance, drive.pose().x > 0), 0));
-
-        // Press X: drive to the launching spot, around the HIVE if that is in between. Touch a stick to take over again.
-        when(() -> gamepad1.x).onPress(drive.findWayTo(alliance.pose(44, -12.75, 180)));
+                        .brakesForObstacles()
+                        .aimAt(teleport::opening, 0));
 
         // Press BACK with the robot facing away from your wall, if the directions are ever wrong.
-        when(() -> gamepad1.back).onPress(() -> drive.setHeading(alliance.driverFacing()));
+        // Hold it for a second in the corner at your left hand, and the robot knows its place, too.
+        when(() -> gamepad1.back)
+                .onPress(() -> drive.setHeading(alliance.driverFacing()))
+                .whileHeld(teleport.isInTheCorner());
 
         // Press down on the D-pad near a wall: the robot lays itself flat against it, and knows its exact place again.
         // Before you use this, write how large your robot really is into size(...) in Robot.java.
@@ -63,9 +93,14 @@ public abstract class DriverControl extends LodestarTeleOp {
 
         // TODO: your mechanisms. For example:
         // when(() -> gamepad1.right_bumper).whileHeld(robot.intake.in());
-        // when(() -> gamepad1.a).onPress(robot.claw.to("closed"));
-        // when(() -> gamepad1.b).onPress(robot.claw.to("open"));
+        // when(() -> gamepad2.a).onPress(robot.claw.to("closed"));
+        // when(() -> gamepad2.b).onPress(robot.claw.to("open"));
         // when(() -> gamepad1.right_trigger > 0.5).whileHeld(
-        //         robot.launcher.trackDistance(() -> drive.distanceTo(Biobuzz.hive(alliance, drive.pose().x > 0))));
+        //         robot.launcher.trackDistance(() -> drive.distanceTo(teleport.opening())));
+    }
+
+    @Override
+    protected void show(Telemetry telemetry) {
+        if (teleport != null) telemetry.addLine(teleport.status());
     }
 }

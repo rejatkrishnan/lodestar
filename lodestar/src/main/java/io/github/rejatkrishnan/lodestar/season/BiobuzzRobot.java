@@ -1,0 +1,55 @@
+package io.github.rejatkrishnan.lodestar.season;
+
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Commands;
+import java.util.function.DoubleSupplier;
+
+/**
+ * What a robot does with the balls of BIOBUZZ. {@link BiobuzzAuto} and {@link Teleport} ask for it.
+ *
+ * <p>Most robots don't need this. A robot with one {@code Flywheel} and one or two {@code Roller}s in Robot.java is understood without it: the
+ * roller with "intake" in its name takes balls in, or else the first one. If there is one more, that one pushes them into the flywheel, or
+ * else the intake does. It launches from the nearest {@code .shot(inches, rpm)}.
+ *
+ * <p>If yours works in another way, say how in Robot.java:
+ *
+ * <pre>{@code
+ * public class Robot extends LodestarRobot implements BiobuzzRobot {
+ *     // ... your mechanisms, as always
+ *
+ *     public Command collect() {
+ *         return intake.in();
+ *     }
+ *
+ *     public Command getReady(DoubleSupplier inchesToHive) {
+ *         return launcher.trackDistance(inchesToHive);
+ *     }
+ *
+ *     public Command launch(int balls) {
+ *         return Commands.sequence(Commands.waitUntil(launcher::ready).timeout(1), feeder.in().timeout(0.35 * balls));
+ *     }
+ * }
+ * }</pre>
+ */
+public interface BiobuzzRobot {
+    /** Takes balls in until it is stopped. It starts just before the robot gets to them. */
+    Command collect();
+
+    /** Launches so many balls and then finishes. The robot is standing still and aimed. */
+    Command launch(int balls);
+
+    /** Gets the launcher ready while the robot drives, until it is stopped. It goes on while the robot launches. */
+    default Command getReady(DoubleSupplier inchesToHive) {
+        return Commands.nothing();
+    }
+
+    /** Balls in the robot, if it has sensors that can count them. Otherwise -1. */
+    default int held() {
+        return -1;
+    }
+
+    /** Inches from the middle of the HIVE's opening to the middle of the robot when it launches. */
+    default double launchFrom() {
+        return LaunchPlaces.USUAL;
+    }
+}

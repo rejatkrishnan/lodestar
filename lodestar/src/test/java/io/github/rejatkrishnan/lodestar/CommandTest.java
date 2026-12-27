@@ -122,6 +122,75 @@ public class CommandTest {
         assertEquals(Arrays.asList("late", "after"), log);
     }
 
+    /** Drives for 0.1 s, and launches with the feeder for as long after that. */
+    private Command drivesAndLaunches() {
+        return new Command() {
+            @Override
+            protected void run() {
+                if (elapsed() > 0.095) takes("feeder");
+            }
+
+            @Override
+            protected boolean isDone() {
+                return elapsed() > 0.195;
+            }
+
+            @Override
+            protected void end(boolean interrupted) {
+                log.add(interrupted ? "cut short" : "launched");
+            }
+        }.needs("drive").named("trip").doing(1);
+    }
+
+    /** A driver may go on with the intake until the robot needs it itself. That is also so if this is only one step of many. */
+    @Test
+    public void takesAMechanismOnlyWhenItNeedsIt() {
+        for (boolean isPart : new boolean[] {false, true}) {
+            Command trip = drivesAndLaunches(), all = isPart ? trip.then(Commands.waitSeconds(0.1).needs("drive")) : trip;
+            Command feeding = endless("feeding").needs("feeder");
+            scheduler.start(all);
+            scheduler.start(feeding);
+            loops(9);
+            assertTrue(scheduler.isRunning(feeding) && scheduler.isRunning(all));
+            loops(3);
+            assertFalse("the trip has taken the feeder", scheduler.isRunning(feeding));
+            assertTrue(scheduler.isRunning(all));
+            assertEquals(all, scheduler.using("feeder"));
+            loops(11);
+            assertEquals("launched", log.remove(0));
+            assertEquals("the feeder is free again", null, scheduler.using("feeder"));
+            assertEquals(isPart, scheduler.isRunning(all));
+            scheduler.start(feeding);
+            loops(2);
+            assertEquals("nobody minds it now", isPart, scheduler.isRunning(all));
+            loops(10);
+            assertFalse(scheduler.isRunning(all));
+            assertEquals(all.needs().toString(), 1, all.needs().size());
+
+            // Whoever wants the feeder while the robot launches gets it, and the launch is over.
+            scheduler.start(all);
+            loops(13);
+            assertFalse(scheduler.isRunning(feeding));
+            scheduler.start(feeding);
+            loops(1);
+            assertFalse(scheduler.isRunning(all));
+            assertTrue(scheduler.isRunning(feeding));
+            assertEquals("cut short", log.remove(0));
+            assertEquals(1, all.needs().size());
+            scheduler.cancelAll();
+        }
+    }
+
+    /** Some programs ask for it in every loop for as long as a button is held. That must not start it anew. */
+    @Test
+    public void goesOnWithWhatItHasTaken() {
+        for (int i = 0; i < 25; i++) {
+            scheduler.start(drivesAndLaunches());
+            loops(1);
+        }
+        assertEquals(Arrays.asList("launched"), log);
+    }
+
     /** One that nobody said when to end, like an intake that turns. */
     private static Command endless(String name) {
         return new Command() {}.named(name);

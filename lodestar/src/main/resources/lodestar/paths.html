@@ -427,6 +427,7 @@ function drawField() {
     if (s.kind === 'box') { const x = Math.min(X(a[0]), X(a[2])), y = Math.min(Y(a[1]), Y(a[3])), ww = Math.abs(a[2] - a[0]) * scale, hh = Math.abs(a[3] - a[1]) * scale; g.globalAlpha = .12; g.fillRect(x, y, ww, hh); g.globalAlpha = .8; g.lineWidth = 1.5; g.strokeRect(x, y, ww, hh); g.globalAlpha = 1; }
     if (s.kind === 'line') { g.beginPath(); g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(a[2]), Y(a[3])); g.stroke(); }
     if (s.kind === 'circle') { g.globalAlpha = .75; g.beginPath(); g.arc(X(a[0]), Y(a[1]), a[2] * scale, 0, 7); g.fill(); g.globalAlpha = 1; }
+    if (s.kind === 'shape') { g.beginPath(); for (let i = 0; i < a.length; i += 2) g.lineTo(X(a[i]), Y(a[i + 1])); g.closePath(); g.globalAlpha = .3; g.fill(); g.globalAlpha = .9; g.lineWidth = 1.5; g.stroke(); g.globalAlpha = 1; }
     if (s.kind === 'text') { g.globalAlpha = .9; g.fillText(s.text, X(a[0]), Y(a[1])); g.globalAlpha = 1; }
   }
   g.lineJoin = g.lineCap = 'round';

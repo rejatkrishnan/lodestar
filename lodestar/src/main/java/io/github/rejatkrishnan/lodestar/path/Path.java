@@ -90,6 +90,11 @@ public final class Path {
      * @param headings which way to face at each of them, in radians. From one to the next, they must not jump by a whole turn
      */
     public static Path along(double[] px, double[] py, double[] headings) {
+        return along(px, py, headings, null);
+    }
+
+    /** The same with the most inches per second that the robot may have at each point, or null if it may go as fast as it can. */
+    public static Path along(double[] px, double[] py, double[] headings, double[] fastest) {
         int m = px.length;
         if (m < 3 || py.length != m || headings.length != m) {
             throw new IllegalArgumentException("Path.along(...) needs at least three points, and as many headings.");
@@ -122,7 +127,7 @@ public final class Path {
             ty[i] = vy / v;
             k[i] = bends[a] + (bends[a + 1] - bends[a]) * f;
             heading[i] = headings[a] + (headings[a + 1] - headings[a]) * f;
-            limit[i] = Double.MAX_VALUE;
+            limit[i] = fastest == null ? Double.MAX_VALUE : Math.min(fastest[a], fastest[a + 1]);
         }
         double[] rate = Rounding.change(heading, step);
         return new Path(length, x, y, tx, ty, k, heading, rate, Rounding.change(rate, step), limit, Collections.emptyList(), true, 1, null);

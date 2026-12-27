@@ -1,4 +1,4 @@
-// Races Lodestar against Pedro Pathing in the same simulator. Run it with:
+// Races Lodestar against Pedro Pathing and Road Runner in the same simulator. Run it with:
 //   ./gradlew -p benchmarks run
 plugins {
     id 'application'
@@ -6,11 +6,13 @@ plugins {
 
 repositories {
     mavenCentral()
+    maven { url = 'https://maven.brott.dev/' } // Road Runner
 }
 
 dependencies {
     implementation 'io.github.rejatkrishnan:lodestar'
     implementation 'com.pedropathing:core:3.0.2'
+    implementation 'com.acmerobotics.roadrunner:core:1.0.1'
 }
 
 // What the race on a real robot is made of drives here, too. Its two programs need a robot.
@@ -49,4 +51,5 @@ tasks.register('lostPinpoint', JavaExec) {
     description = 'Lets a part of the robot fail on the way, and says where the robot ends up, and when.'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'io.github.rejatkrishnan.lodestar.benchmarks.LostPinpoint'
+    args = ["$projectDir/results"]
 }

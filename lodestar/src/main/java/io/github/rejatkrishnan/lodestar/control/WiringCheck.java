@@ -107,7 +107,7 @@ public final class WiringCheck {
     private static final double DOUBTED_FOR = 0.05;
 
     /**
-     * With a driver it also has to last longer, because people push, get pushed and lean on walls all the time. The first number is for a
+     * With a driver it also has to last longer, because robots push, get pushed and lean on walls all the time then. The first number is for a
      * robot that goes where nobody told it to go. The second one is for a robot that only stands or slides along something. It does go
      * elsewhere if this share of how far it is off points that way.
      */
@@ -141,7 +141,8 @@ public final class WiringCheck {
 
     /**
      * Not even the best one is right if more points than this speak against it each time. It has to fit better to change something, because
-     * the robot may only be shaken by something else. After so many tests, it gives up.
+     * the robot may only be shaken by something else. After so many tests, it gives up. With a driver, there is only one, because every test
+     * takes the robot out of the match for a second.
      */
     private static final double STRANGE = 2.5, STRANGE_TO_CHANGE = 1.8;
     private static final int TESTS = 3;
@@ -176,7 +177,7 @@ public final class WiringCheck {
     // The real robot, as its odometry sees it. See Explanation for the order of the numbers.
     private final double[] speed = new double[4], place = new double[4], goes = new double[4], off = new double[4];
     private double last = Double.NaN, usual = 0.01, heading, strangeFor, oddFor;
-    private boolean driven; // somebody has used the sticks
+    private boolean driven; // this program has a driver
     private int seemsDead = -1;
 
     // The test
@@ -264,12 +265,13 @@ public final class WiringCheck {
      * Takes in what the odometry has just read.
      *
      * @param drives true as long as the robot does what a command or a driver wants. If not, something else may move it
-     * @param byHand true for a driver
+     * @param byHand true while the sticks drive it. From then on, this program has a driver, also while the robot drives by itself
      * @param stuck true if the robot does not get any closer to where it should go
      * @return what it has just found out, or null
      */
     public Finding listen(double time, Odometry odometry, boolean drives, boolean byHand, boolean stuck) {
         if (over) return null;
+        driven |= byHand;
         seemsDead = -1;
         double seconds = time - last, turned = Angles.wrap(odometry.pose().heading - heading);
         Twist v = odometry.unchecked(), its = odometry.velocity();
@@ -288,7 +290,7 @@ public final class WiringCheck {
         for (int i = 0; i < all.size(); i++) if (all.get(i).possible) all.get(i).misses(ahead, left, turned, seconds);
         if (testing) return tries(time, odometry);
         if (!isOpen()) sure = over = true;
-        else if (goesElsewhere(seconds, odometry, byHand, stuck)) beginTest(time);
+        else if (goesElsewhere(seconds, odometry, stuck)) beginTest(time);
         return null;
     }
 
@@ -409,8 +411,7 @@ public final class WiringCheck {
     // ---- Watching -------------------------------------------------------------------------------------------
 
     /** Whether the robot goes somewhere else than it should, for so long that it has to find out why. */
-    private boolean goesElsewhere(double seconds, Odometry odometry, boolean byHand, boolean stuck) {
-        driven |= byHand;
+    private boolean goesElsewhere(double seconds, Odometry odometry, boolean stuck) {
         // On three wheels, those slip so much that nobody can say where the robot should be if it goes by them.
         if (encoders != null && shop.dead >= 0) return false;
         double[] should = now.goes;
@@ -449,7 +450,7 @@ public final class WiringCheck {
         double lasts = suspect != null ? encoders == null ? SUSPECTED_FOR : SLIPS_FOR : nearer != null ? 0 : ASTRAY_FOR;
         if (suspect == null) suspect = nearer;
         boolean explained = best != null && best.off < EXPLAINS * lost, astray = explained && lost > ASTRAY && lost > ASTRAY_SHARE * far;
-        boolean nowhere = explained && stuck && !byHand;
+        boolean nowhere = explained && stuck && !driven;
         strangeFor = Math.max(0, strangeFor + (suspect != null || astray ? seconds : -seconds));
         if (settled || lost < clear) oddFor = Math.max(0, oddFor - seconds);
         else if (Explanation.size(goes) > APART) oddFor += seconds * (isSlow(should, far, clear) ? SLOWLY : 1);
@@ -461,7 +462,7 @@ public final class WiringCheck {
         if (standsIn(odometry) && wheel < close || odometry.seemsStuck() && strangeFor < LOOKED_AT_FOR) return false;
         if (nowhere || odd) return true;
         if (Math.min(wheel, motor) < close) lasts = KNOWN_FOR;
-        if (byHand) {
+        if (driven) {
             boolean runs = Explanation.dot(off, goes) > RUNS * lost * Explanation.size(goes);
             lasts = Math.max(lasts, runs ? RUNS_FOR : STANDS_FOR);
         }
@@ -548,9 +549,9 @@ public final class WiringCheck {
         testing = false;
         stage = Stage.STOPS;
         if (strange || better < (oneOfTwo ? SLIGHTLY : ENOUGH)) {
-            // Nobody knows. It goes on as before, unless that is certainly wrong.
-            if (strange ? tests >= TESTS : leastAgainstGoingOn() - best.against >= ENOUGH) return lost(null);
-            over = tests >= TESTS;
+            // Nobody knows. It goes on as before, unless that is certainly wrong. With a driver, another robot may have pushed it all the time.
+            if (!driven && (strange ? tests >= TESTS : leastAgainstGoingOn() - best.against >= ENOUGH)) return lost(null);
+            over = driven || tests >= TESTS;
             return null;
         }
         for (int i = 0; i < all.size(); i++) {
@@ -559,6 +560,7 @@ public final class WiringCheck {
         }
         if (!changes) {
             for (int i = 0; i < all.size(); i++) if (all.get(i).wasOut) ruleOut(all.get(i), odometry);
+            over = driven;
             return null;
         }
         if (best.kind == Kind.MIXED_UP) return lost(best);
@@ -637,6 +639,11 @@ public final class WiringCheck {
      */
     public Pose isOff() {
         return isOff;
+    }
+
+    /** True once somebody has used the sticks in this program. */
+    public boolean hasDriver() {
+        return driven;
     }
 
     /** True if the robot can't find its way, see {@link Finding#LOST}. */

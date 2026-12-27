@@ -17,7 +17,7 @@ import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
-import io.github.rejatkrishnan.lodestar.tuning.TapeQuestion;
+import io.github.rejatkrishnan.lodestar.tuning.Question;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Random;
@@ -165,12 +165,12 @@ public class DriveEncoderTest {
         SimHardware h = anyRobot(4);
         Person person = new Person(h, new Rookie(false));
         for (int way = 0; way < 2; way++) {
-            TapeQuestion tape = person.next();
+            Question tape = person.next();
             assertTrue(tape.lines().toString(), tape.lines().toString().contains(way == 0 ? "BACK edge" : "RIGHT side"));
             person.takesTime(20);
             Pose from = h.truePose();
             person.press(tape, "A");
-            TapeQuestion far = person.next();
+            Question far = person.next();
             person.takesTime(20);
             Pose moved = h.truePose().relativeTo(from);
             double inches = way == 0 ? moved.x : moved.y;
@@ -189,7 +189,7 @@ public class DriveEncoderTest {
         h.place(Pose.ZERO);
         h.saveCalibration(person.tuner.result());
         person = new Person(h, new Rookie(false));
-        TapeQuestion again = person.next();
+        Question again = person.next();
         assertTrue(again.lines().toString(), again.lines().toString().contains("B: keep"));
         person.press(again, "B");
         assertNull(person.next());
@@ -216,10 +216,10 @@ public class DriveEncoderTest {
             h.motorNames = names;
             Person person = new Person(h, new Rookie(false));
             for (int way = 0; way < 2; way++) {
-                TapeQuestion tape = person.next();
+                Question tape = person.next();
                 Pose from = h.truePose();
                 person.press(tape, "A");
-                TapeQuestion far = person.next();
+                Question far = person.next();
                 person.enter(far, h.truePose().distanceTo(from));
                 person.press(far, "A");
             }

@@ -7,14 +7,14 @@ Everything a team writes, on one page. Each heading links to the guide that expl
 ```java
 public class Robot extends LodestarRobot {
     public final Roller intake = add(new Roller("intake"));
-    public final Flywheel launcher = add(new Flywheel("launcher").shot(28, 2600).shot(60, 3300));   // inches away, RPM
+    public final Flywheel launcher = add(new Flywheel("launcher").shot(28, 2600).shot(60, 3300));   // inches away, RPM. Or without
     public final PositionMotor lift = add(PositionMotor.lift("liftLeft", "liftRight"));             // inches
     public final PositionMotor arm = add(PositionMotor.arm("arm"));                                 // degrees, 0 is level
     public final PositionMotor turret = add(PositionMotor.turret("turret"));                        // degrees, 0 is ahead
     public final Positions claw = add(new Positions("claw").at("open", 0.20).at("closed", 0.55));
 
     public Robot() {
-        motors("frontLeft", "frontRight", "backLeft", "backRight");
+        motors("frontLeft", "frontRight", "backLeft", "backRight");  // with odometry wheels in any order
         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);             // or otos, twoWheels, threeWheels, driveEncoders
         webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));     // in front of the middle, left of it, above the floor
         game(new Biobuzz());
@@ -84,15 +84,20 @@ public class MyDriverControl extends LodestarTeleOp {
 
     @Override
     protected void bindings() {
-        driveWith(gamepad1).speed(() -> gamepad1.left_bumper ? 0.4 : 1.0);
+        driveWith(gamepad1).brakesForObstacles().speed(() -> gamepad1.left_bumper ? 0.4 : 1.0);
         when(() -> gamepad1.right_bumper).whileHeld(robot.intake.in());
         when(() -> gamepad1.a).onPress(robot.claw.to("closed")).onRelease(robot.claw.to("open"));
         when(() -> gamepad1.b).toggle(robot.launcher.spin(2600));
-        when(() -> gamepad1.x).onPress(robot.drive.findWayTo(44, -12.75, 180));    // around everything on the field
-        when(() -> robot.launcher.ready()).onPress(() -> gamepad1.rumble(200));
+        when(() -> gamepad1.y).onPress(robot.drive.findWayTo(44, -12.75, 180));    // around everything on the field
+        when(() -> robot.launcher.ready()).onPress(() -> robot.buzz(1));
+
+        Teleport teleport = new Teleport(robot, Alliance.RED);                     // BIOBUZZ: drives to the opening that is up, and launches
+        when(() -> gamepad1.x).onPress(teleport.safe());                           // or aggressive(). back() and park() drive back and home
     }
 }
 ```
+
+[Everything that teleport can do](teleport.md) is in the ready-made `DriverControl.java` already.
 
 ## [Where things are](paths.md#where-things-are)
 
@@ -121,6 +126,7 @@ Path path = Path.from(44, -12.75, 90)     // x, y, heading. Or Path.after(otherP
 ```java
 robot.drive.follow(path)                  // stays on the path, then holds its end
 robot.drive.findWayTo(44, -12.75, 180)    // finds a way there from wherever the robot is, around everything that stands on the field
+robot.drive.findWayTo(44, -12.75, 180).safe()                      // stops for other robots that a camera sees. Or aggressive()
 robot.drive.goTo(44, -12.75, 180)         // straight there, whatever is in between
 robot.drive.avoid(Obstacle.box("partner", -72, -72, -48, -48))     // findWayTo stays out of this corner, too. No command, just a call
 robot.drive.turnTo(90)
@@ -129,6 +135,7 @@ robot.drive.holdPosition()
 robot.drive.squareUp()                    // takes its exact place from the nearest wall. squareUpInCorner() from two
 robot.drive.pose()                        // where the robot is
 robot.drive.distanceTo(new Vec2(0, 0))
+robot.drive.secondsTo(Pose.of(44, -12.75, 180))                    // how long the drive there would take
 ```
 
 ## [Mechanisms](mechanisms.md)
@@ -138,6 +145,7 @@ robot.intake.in()                         // out(), spin(0.5), off()
 robot.launcher.spinUp(2600)               // finishes at that speed. spin(2600) goes on, off() ends it
 robot.launcher.trackDistance(() -> robot.drive.distanceTo(new Vec2(0, 0)))
 robot.launcher.ready()
+robot.launcher.correct(50)                // 50 RPM faster for shots from here. No command, just a call
 robot.lift.to(18)                         // finishes when it is there, and holds
 robot.lift.manual(() -> -gamepad2.left_stick_y)
 robot.lift.atGoal()
@@ -190,6 +198,8 @@ They go into the constructor in `Robot.java`. Everything else is measured.
 
 ## On your laptop
 
+**Push** next to Android Studio's green arrow, or `./gradlew push`, brings an edit to the robot [within seconds](push.md).
+
 | | On the robot's Wi-Fi | In the simulator |
 |---|---|---|
 | [Dashboard](dashboard.md): watch, and change numbers | <http://192.168.43.1:8888> | <http://localhost:8888> |
@@ -201,4 +211,5 @@ They go into the constructor in `Robot.java`. Everything else is measured.
 `./gradlew simulator:run` starts the simulator, and `./gradlew simulator:autos` tries every autonomous once. On Windows, write
 `.\gradlew` instead.
 
-**At a competition**, run **Lodestar 6: Web Pages On or Off** on the Driver Station once. [FIRST's rules want them off](dashboard.md#open-the-dashboard).
+**At a competition**, run **Lodestar 6: Web Pages On or Off** on the Driver Station once.
+[FIRST's rules want them off](dashboard.md#open-the-dashboard).

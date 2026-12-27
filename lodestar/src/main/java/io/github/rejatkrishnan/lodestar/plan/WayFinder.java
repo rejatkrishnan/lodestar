@@ -68,13 +68,20 @@ public final class WayFinder {
     /** With this share of its strength it stops turning. */
     private static final double STOPS_TURNING = 0.7;
 
+    /**
+     * What {@link Turning} finds is only for choosing between ways. The real thing takes so many times as long, and so many seconds more to get
+     * going and to stop. On average, that is 0.06 seconds off. A turn on the spot takes the last number of seconds to end.
+     */
+    private static final double LONGER = 1.04, BEGINS = 0.36, ENDS = 0.1;
+
     /** Paths are planned with this share of the hardest push that the robot may get. */
     private static final double PLANNED = 0.7;
 
     private final double length, width, wall;
     private final List<Obstacle> things, offLimits;
     private final boolean exact; // whether everything stands just where the list says
-    private final Net[] nets = new Net[NETS];
+    private final Caution caution; // or null
+    private final Net[] nets;
     private WayFinder anywhere; // the same if nothing was off limits
 
     /**
@@ -85,16 +92,19 @@ public final class WayFinder {
      *     if somebody sends it there
      */
     public WayFinder(double length, double width, double wall, List<Obstacle> things, List<Obstacle> offLimits) {
-        this(length, width, wall, things, offLimits, true);
+        this(length, width, wall, things, offLimits, true, null, new Net[NETS]);
     }
 
-    private WayFinder(double length, double width, double wall, List<Obstacle> things, List<Obstacle> offLimits, boolean exact) {
+    private WayFinder(double length, double width, double wall, List<Obstacle> things, List<Obstacle> offLimits, boolean exact, Caution caution,
+            Net[] nets) {
         this.length = length;
         this.width = width;
         this.wall = wall;
         this.things = new ArrayList<>(things);
         this.offLimits = new ArrayList<>(offLimits);
         this.exact = exact;
+        this.caution = caution;
+        this.nets = nets;
     }
 
     /** Works out all the lines between the things on the field ahead of time. That takes a few milliseconds on a Control Hub. */
@@ -110,7 +120,12 @@ public final class WayFinder {
     public WayFinder besides(List<Obstacle> others) {
         List<Obstacle> all = new ArrayList<>(things);
         all.addAll(others);
-        return new WayFinder(length, width, wall, all, offLimits, false);
+        return new WayFinder(length, width, wall, all, offLimits, false, caution, new Net[NETS]);
+    }
+
+    /** Finds ways for a robot that may only go as fast as this says. It turns so that it may go faster if that is worth it. */
+    public WayFinder with(Caution its) {
+        return new WayFinder(length, width, wall, things, offLimits, exact, its, nets);
     }
 
     private Net net(int i) {
@@ -124,7 +139,7 @@ public final class WayFinder {
     private WayFinder between(Pose from, Pose to) {
         for (Obstacle o : offLimits) {
             if (o.distanceTo(from.x, from.y) > 0 && o.distanceTo(to.x, to.y) > 0) continue;
-            if (anywhere == null) anywhere = new WayFinder(length, width, wall, things, Collections.emptyList(), exact);
+            if (anywhere == null) anywhere = new WayFinder(length, width, wall, things, Collections.emptyList(), exact, caution, new Net[NETS]);
             return anywhere;
         }
         return this;
@@ -140,22 +155,31 @@ public final class WayFinder {
         return whatIsAt(to) != null ? null : between(from, to).new Search(from, velocity, to, model, tuning, volts).find();
     }
 
+    /**
+     * About how many seconds the robot needs from one place, where it stands, to another one, or infinity if there is no way. This takes much
+     * less time than to find the way.
+     */
+    public double seconds(Pose from, Pose to, DriveModel model, Tuning tuning, double volts) {
+        if (whatIsAt(to) != null) return Double.POSITIVE_INFINITY;
+        return between(from, to).new Search(from, Twist.ZERO, to, model, tuning, volts).seconds();
+    }
+
     private final class Search {
         private final Pose start, to;
-        private final double speed, way, rolls;
+        private final double speed, way, rolls, turns;
         private final Turning turning;
         private final Rope[] ropes = new Rope[NETS];
         private final boolean[] looked = new boolean[NETS];
 
         Search(Pose from, Twist velocity, Pose to, DriveModel model, Tuning tuning, double volts) {
             double grip = Math.min(tuning.grip * Math.min(model.maxBrakeX, model.maxBrakeY), PLANNED * tuning.hardestPush());
-            double turns = velocity.omega * Math.abs(velocity.omega) / (2 * STOPS_TURNING * model.maxAccelW);
-            start = new Pose(from.x, from.y, from.heading + turns);
+            turns = STOPS_TURNING * model.maxAccelW;
+            start = new Pose(from.x, from.y, from.heading + velocity.omega * Math.abs(velocity.omega) / (2 * turns));
             this.to = to;
             speed = Math.hypot(velocity.vx, velocity.vy);
             way = from.heading + Math.atan2(velocity.vy, velocity.vx);
             rolls = speed * speed / (2 * grip);
-            turning = new Turning(model, volts, grip);
+            turning = new Turning(model, volts, grip, caution);
         }
 
         Path find() {
@@ -167,6 +191,20 @@ public final class WayFinder {
             for (int i = 0; i < NARROW && found == null; i++) found = quick(i, MISSES);
             for (int i = 0; i < NARROW && found == null; i++) found = withStop(i);
             return found != null ? found : quick(NARROW, JUST_FITS);
+        }
+
+        /** About how many seconds the way takes. */
+        double seconds() {
+            Rope rope = null;
+            for (int i = 0; i < NETS && rope == null; i++) rope = rope(i);
+            if (rope == null) return Double.POSITIVE_INFINITY;
+            double turn = Angles.wrap(to.heading - start.heading);
+            if (rope.length < STEP) return ENDS + 2 * Math.sqrt(Math.abs(turn) / turns);
+            Net net = net(0);
+            Points points = new Points(rope.copy(), ROUNDED[0]);
+            Limits limits = new Limits(net, 0, start, to, points.length());
+            turning.plan(points.x, points.y, points.s, start.heading, turn, speed, net, limits);
+            return BEGINS + LONGER * turning.seconds;
         }
 
         /** The shortest way in one of the nets, or null. */
@@ -202,7 +240,7 @@ public final class WayFinder {
                     }
                 }
             }
-            return best == null ? null : Path.along(best.x, best.y, best.headings);
+            return best == null ? null : best.path(caution);
         }
 
         /** Next to a wall there may be no room to turn on the way. Then the robot stops where it can, and turns there. */
@@ -224,7 +262,7 @@ public final class WayFinder {
             points.headings = new double[points.x.length];
             Arrays.fill(points.headings, to.heading);
             boolean fits = points.fits(new Limits(net, net.room, from, to, points.length()), net.room, MISSES);
-            return fits ? Path.along(points.x, points.y, points.headings) : null;
+            return fits ? points.path(caution) : null;
         }
     }
 
@@ -323,6 +361,12 @@ public final class WayFinder {
         /** How many points there are on so many inches. */
         int steps(double inches) {
             return (int) Math.round(inches * (s.length - 1) / length());
+        }
+
+        Path path(Caution caution) {
+            double[] fastest = caution == null ? null : new double[x.length];
+            for (int i = 0; caution != null && i < x.length; i++) fastest[i] = caution.fastest(Turning.way(x, y, i) - headings[i]);
+            return Path.along(x, y, headings, fastest);
         }
 
         /** Whether the robot has so much room everywhere, or as much as there should be. It may miss that by a little. */

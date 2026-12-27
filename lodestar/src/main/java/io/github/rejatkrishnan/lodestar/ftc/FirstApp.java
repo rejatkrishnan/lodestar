@@ -1,22 +1,39 @@
 package io.github.rejatkrishnan.lodestar.ftc;
 
+import android.app.Application;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.net.LocalServerSocket;
+import android.net.LocalSocket;
+import android.widget.Toast;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl;
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerNotifier;
+import com.qualcomm.robotcore.robocol.Command;
 import com.qualcomm.robotcore.util.GlobalWarningSource;
 import com.qualcomm.robotcore.util.RobotLog;
+import dalvik.system.DexClassLoader;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.WarmUp;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.Storage;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import org.firstinspires.ftc.robotcore.internal.network.NetworkConnectionHandler;
+import org.firstinspires.ftc.robotcore.internal.network.RobotCoreCommandList;
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
+import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMetaAndClass;
+import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMetaAndInstance;
 import org.firstinspires.ftc.robotcore.internal.opmode.RegisteredOpModes;
 import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 
@@ -24,6 +41,9 @@ import org.firstinspires.ftc.robotcore.internal.system.AppUtil;
 abstract class FirstApp {
     /** Tests put theirs here. */
     static volatile FirstApp another;
+
+    /** How often somebody has asked for the pages. Only the last one gets them, whichever thread is quicker. */
+    private static final AtomicInteger OPENINGS = new AtomicInteger();
 
     /** Lets the robot practice while no program is between START and STOP. The app forgets it if nobody else holds on to it. */
     private static final OpModeManagerNotifier.Notifications PRACTICE = new OpModeManagerNotifier.Notifications() {
@@ -98,6 +118,44 @@ abstract class FirstApp {
 
     abstract void log(Throwable e, String what);
 
+    // ---- What PushedCode needs ----------------------------------------------------------------------------------
+
+    /** Another text after each installation of the app. */
+    abstract String installation();
+
+    /** Stands for everything in the app that is not the team's code. The laptop writes it into the app. Null if nobody has done that. */
+    abstract String parts();
+
+    /** A folder that only the app can write to. */
+    abstract File ownFolder();
+
+    /** Android's name for the app itself, which some of the team's methods want to have. Null on a laptop. */
+    abstract Context context();
+
+    abstract ClassLoader loader(CodeFile code);
+
+    /** Lets somebody change FIRST's own list of programs while nobody else uses it, and tells the Driver Station what it is now. */
+    abstract void exchange(ListOfPrograms change);
+
+    interface ListOfPrograms {
+        void change(Map<String, OpModeMetaAndClass> programs, Map<String, OpModeMetaAndInstance> instances);
+    }
+
+    /** Where Sloth takes in files with code, or null if it isn't in the app, see {@link Sloth}. */
+    abstract File sloth();
+
+    /** Whether Sloth has the programs from this file now. */
+    abstract boolean slothUses(File file);
+
+    /** From now on, the robot takes in what a laptop pushes. */
+    abstract void listen();
+
+    /** Shows something on the Driver Station for a few seconds. */
+    abstract void say(String text);
+
+    /** Shows at the top of the Driver Station that a program has old code, until somebody calls this with null. */
+    abstract void signOfOldCode(String text);
+
     /** From now on, the robot practices whenever it has nothing else to do, see {@link WarmUp}. */
     static void practises() {
         now().tell(PRACTICE);
@@ -111,6 +169,7 @@ abstract class FirstApp {
      * @param robot makes what the pages show. The team's own code may have mistakes, and then the pages open with the first INIT
      */
     static void opens(Supplier<? extends LodestarRobot> robot) {
+        int opening = OPENINGS.incrementAndGet();
         Thread thread = new Thread(() -> {
             try {
                 FirstApp app = now();
@@ -118,8 +177,11 @@ abstract class FirstApp {
                 practises(); // before anybody can press START
                 try {
                     LodestarRobot its = robot.get();
-                    Dashboard.offer(DryRun.get());
-                    Dashboard.open(its, app.storage());
+                    synchronized (OPENINGS) {
+                        if (opening != OPENINGS.get()) return; // newer code has asked since then
+                        Dashboard.offer(DryRun.get());
+                        Dashboard.open(its, app.storage());
+                    }
                 } catch (RuntimeException | Error e) {
                     app.log(e, "The pages open with the first INIT");
                 }
@@ -149,13 +211,24 @@ abstract class FirstApp {
         /** What somebody has asked for, until the app gets to it. */
         private static final Field NEXT = inside("nextOpModeState", AtomicReference.class);
 
-        private static final Sign SIGN = new Sign(); // the app forgets it if nobody else holds on to it
+        private static final Sign SIGN = new Sign(), OLD_CODE = new Sign(); // the app forgets them if nobody else holds on to them
+
+        /** FIRST's list of programs, and what tells its event loop that the Driver Station has to get it again. */
+        private static final Field PROGRAMS = field(RegisteredOpModes.class, "opModeClasses", Map.class),
+                INSTANCES = field(RegisteredOpModes.class, "opModeInstances", Map.class),
+                CHANGED = field(RegisteredOpModes.class, "blocksOpModesChanged", boolean.class);
+
+        private static boolean listens;
 
         private final OpModeManagerImpl manager = OpModeManagerImpl.getOpModeManagerOfActivity(AppUtil.getInstance().getActivity());
 
         private static Field inside(String name, Class<?> type) {
+            return field(OpModeManagerImpl.class, name, type);
+        }
+
+        private static Field field(Class<?> its, String name, Class<?> type) {
             try {
-                Field f = OpModeManagerImpl.class.getDeclaredField(name);
+                Field f = its.getDeclaredField(name);
                 f.setAccessible(true);
                 return f.getType() == type ? f : null;
             } catch (NoSuchFieldException | RuntimeException e) {
@@ -235,9 +308,7 @@ abstract class FirstApp {
 
         @Override
         void sign(String text) {
-            SIGN.text = text;
-            if (text != null) RobotLog.registerGlobalWarningSource(SIGN);
-            else RobotLog.unregisterGlobalWarningSource(SIGN);
+            SIGN.show(text);
         }
 
         @Override
@@ -259,11 +330,162 @@ abstract class FirstApp {
         void log(Throwable e, String what) {
             RobotLog.ee("Lodestar", e, what);
         }
+
+        @Override
+        String installation() {
+            Context its = context();
+            try {
+                return String.valueOf(its.getPackageManager().getPackageInfo(its.getPackageName(), 0).lastUpdateTime);
+            } catch (PackageManager.NameNotFoundException e) {
+                return "";
+            }
+        }
+
+        @Override
+        String parts() {
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(context().getAssets().open(PARTS), "UTF-8"))) {
+                return in.readLine();
+            } catch (IOException e) {
+                return null;
+            }
+        }
+
+        @Override
+        File ownFolder() {
+            return context().getDir("lodestar", Context.MODE_PRIVATE);
+        }
+
+        @Override
+        Application context() {
+            return AppUtil.getDefContext();
+        }
+
+        @Override
+        ClassLoader loader(CodeFile code) {
+            return new Loader(code, ownFolder(), context().getApplicationInfo().nativeLibraryDir);
+        }
+
+        @Override
+        void exchange(ListOfPrograms change) {
+            if (PROGRAMS == null || INSTANCES == null || CHANGED == null) {
+                throw new IllegalStateException("Lodestar doesn't know this version of FIRST's app");
+            }
+            RegisteredOpModes all = RegisteredOpModes.getInstance();
+            all.lockOpModesWhile(new Runnable() { // FIRST has two methods with this name, so a lambda would not do
+                @Override
+                @SuppressWarnings("unchecked")
+                public void run() {
+                    try {
+                        change.change((Map<String, OpModeMetaAndClass>) PROGRAMS.get(all), (Map<String, OpModeMetaAndInstance>) INSTANCES.get(all));
+                    } catch (IllegalAccessException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            });
+            try {
+                CHANGED.setBoolean(all, true); // as if somebody had saved a Blocks program. Then the event loop sends the whole list
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        @Override
+        File sloth() {
+            return Sloth.folder();
+        }
+
+        @Override
+        boolean slothUses(File file) {
+            return Sloth.uses(file);
+        }
+
+        @Override
+        void listen() {
+            synchronized (Real.class) {
+                if (listens) return;
+                listens = true;
+            }
+            Thread thread = new Thread(FirstApp::hearFromLaptops, "Lodestar hears from a laptop");
+            thread.setDaemon(true);
+            thread.start();
+        }
+
+        @Override
+        void say(String text) {
+            // AppUtil.showToast would also show it on the hub. There, Android 7 ends the app if it is too busy to do that within a moment.
+            RobotCoreCommandList.ShowToast toast = new RobotCoreCommandList.ShowToast();
+            toast.message = text;
+            toast.duration = Toast.LENGTH_LONG;
+            NetworkConnectionHandler.getInstance().sendCommand(new Command(RobotCoreCommandList.CMD_SHOW_TOAST, toast.serialize()));
+        }
+
+        @Override
+        void signOfOldCode(String text) {
+            OLD_CODE.show(text);
+        }
+    }
+
+    /** The name under which a laptop finds the app when it pushes something, and where its build has written the app's parts. */
+    private static final String PUSHES = "io.github.rejatkrishnan.lodestar.push", PARTS = "lodestar/parts.txt";
+
+    /** Apps have these user numbers. Android's own programs, such as the one that talks to a laptop, have lower ones. */
+    private static final int FIRST_APP = 10000;
+
+    /**
+     * Takes in what laptops push, one after the other. This is not a port on the robot's Wi-Fi: only Android's own program for laptops gets here, the
+     * one that also installs apps.
+     */
+    private static void hearFromLaptops() {
+        try {
+            LocalServerSocket door = new LocalServerSocket(PUSHES);
+            try {
+                while (true) hearFrom(door.accept());
+            } finally {
+                door.close();
+            }
+        } catch (IOException | RuntimeException | Error e) {
+            RobotLog.ee("Lodestar", e, "Laptops can't push code");
+        }
+    }
+
+    private static void hearFrom(LocalSocket laptop) throws IOException {
+        try {
+            if (laptop.getPeerCredentials().getUid() >= FIRST_APP) return;
+            laptop.setSoTimeout(20000);
+            PushedCode.hear(now(), laptop.getInputStream(), laptop.getOutputStream());
+        } catch (IOException e) {
+            RobotLog.ee("Lodestar", e, "A laptop has gone away");
+        } finally {
+            laptop.close();
+        }
+    }
+
+    /** Takes the classes that a file is for from there, and everything else from the app. */
+    private static final class Loader extends DexClassLoader implements TeamCode.Pushed {
+        private final CodeFile code;
+
+        Loader(CodeFile code, File folder, String libraries) {
+            super(code.file.getPath(), folder.getPath(), libraries, FirstApp.class.getClassLoader());
+            this.code = code;
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (!code.classes.contains(name)) return super.loadClass(name, resolve);
+            Class<?> its = findLoadedClass(name);
+            return its != null ? its : findClass(name);
+        }
     }
 
     /** Unlike other warnings, this one goes away by itself, and leaves the others alone. */
     private static final class Sign implements GlobalWarningSource {
         private volatile String text;
+
+        void show(String its) {
+            text = its;
+            if (its != null) RobotLog.registerGlobalWarningSource(this);
+            else RobotLog.unregisterGlobalWarningSource(this);
+        }
 
         @Override
         public String getGlobalWarning() {
