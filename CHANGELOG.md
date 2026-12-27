@@ -6,13 +6,16 @@ the new file.
 
 ## 0.30.1, December 27, 2026
 
-Three fixes. You don't have to change anything or tune again.
+Four fixes. You don't have to tune again.
 
 - **A robot that pushes into a corner keeps its heading.** While its own motors press a robot into a corner, it may slowly turn there without rolling
   its two odometry wheels. Lodestar took that for a mistake of the gyro, and "corrected" it from then on. In 2 of 400 simulated matches with a rough
   driver, the heading was up to 20 degrees off after that. Now nothing counts as a mistake of the gyro while the motors push.
 - **No more false alarm.** The [smart autonomous](docs/smart-auto.md) of a robot without a launcher drove as it should, but the page about the run
   reported a drive that was held up.
+- **Two laptops can take turns with Push.** With Windows on one of them, or with another version of Android Studio, the whole app went on the robot each
+  time, although nothing had changed. If you have [added Push to your own project](docs/push.md#add-it-to-your-own-project), write `1.1` instead of
+  `1.0` in its `TeamCode/build.gradle`.
 - **The log is complete.** If very much happened at once, the page about the run could show a command that had long ended as if it still ran.
 - Lodestar's own tests now also pass on Windows and on slow Macs.
 

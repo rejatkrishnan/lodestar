@@ -1,10 +1,10 @@
-# Tries everything after each change: the library's tests, every autonomous in the simulator, and the build of the robot app.
-# The results are under "Actions" on GitHub.
+# Tries everything after each change: the library's tests, every autonomous in the simulator, and the build of the robot app. Most teams have laptops
+# with Windows, so all of it runs there, too. The results are under "Actions" on GitHub.
 name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, try-tests]
   pull_request:
 
 permissions:
@@ -16,9 +16,13 @@ concurrency:
 
 jobs:
   library:
-    name: Library
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    name: Library, ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -32,24 +36,48 @@ jobs:
         run: ./gradlew -p push test --console=plain
 
   robot:
-    name: Autonomous programs and robot app
-    runs-on: ubuntu-latest
+    name: Autonomous programs and robot app, ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # Android Studio brings its own Java, and each version of it another one
+          - { os: ubuntu-latest, java: 17 }
+          - { os: windows-latest, java: 21 }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    outputs:
+      ubuntu-latest: ${{ steps.parts.outputs.ubuntu-latest }}
+      windows-latest: ${{ steps.parts.outputs.windows-latest }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 17
+          java-version: ${{ matrix.java }}
           cache: gradle
       - name: Try every autonomous in the simulator
         run: ./gradlew simulator:autos --console=plain
       - name: Build the robot app
         run: ./gradlew TeamCode:assembleDebug --console=plain
       - name: Check that an edit alone needs no new installation
+        id: parts
+        shell: bash
         run: |
           PARTS=TeamCode/build/generated/assets/lodestarPartsDebug/lodestar/parts.txt
           cp $PARTS before.txt
           echo 'package org.firstinspires.ftc.teamcode; class Edit {}' > TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Edit.java
           ./gradlew TeamCode:assembleDebug --console=plain
           cmp before.txt $PARTS
+          echo "${{ matrix.os }}=$(cat $PARTS)" >> "$GITHUB_OUTPUT"
+
+  laptops:
+    name: Two laptops make the same app
+    needs: robot
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Compare what they have noted in it
+        run: |
+          echo "${{ needs.robot.outputs.ubuntu-latest }} and ${{ needs.robot.outputs.windows-latest }}"
+          test -n "${{ needs.robot.outputs.ubuntu-latest }}"
+          test "${{ needs.robot.outputs.ubuntu-latest }}" = "${{ needs.robot.outputs.windows-latest }}"

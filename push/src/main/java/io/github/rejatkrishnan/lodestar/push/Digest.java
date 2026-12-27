@@ -41,7 +41,7 @@ final class Digest {
                     ZipEntry each = all.nextElement();
                     String name = each.getName();
                     if (each.isDirectory() || name.startsWith("META-INF/")) continue;
-                    if (FIRSTS.matcher(name).matches()) add(name, sum(zip.getInputStream(each).readAllBytes()));
+                    if (FIRSTS.matcher(name).matches()) add(name, sumOfClass(name, zip.getInputStream(each).readAllBytes()));
                     else add(name, each.getCrc());
                 }
             }
@@ -65,8 +65,9 @@ final class Digest {
                 String name = each.getName();
                 if (each.isDirectory() || name.startsWith("META-INF/")) continue;
                 byte[] bytes = zip.getInputStream(each).readAllBytes();
-                String source = name.endsWith(".class") ? sources.of(name, ClassTexts.source(bytes)) : null;
-                if (source == null) add(name, sum(bytes));
+                boolean isClass = name.endsWith(".class");
+                String source = isClass ? sources.of(name, ClassTexts.source(bytes)) : null;
+                if (source == null) add(name, isClass ? sumOfClass(name, bytes) : sum(bytes));
                 else if (!has(source)) for (File file : sources.files(source)) addFiles(file, source);
             }
         }
@@ -91,12 +92,21 @@ final class Digest {
         lines.add(name + " " + sum);
     }
 
-    /** The checksum of these bytes, without the time of a build in them. Windows ends the lines of a text in its own way, which doesn't count either. */
+    /** The checksum of a file. If it is a text, Windows may end its lines in its own way, and that doesn't count. */
     static long sum(byte[] all) {
-        String text = new String(all, StandardCharsets.ISO_8859_1);
-        if (text.indexOf('\0') < 0) text = text.replace("\r\n", "\n");
+        for (byte each : all) if (each == 0) return sumOf(all); // no text
+        return sumOf(new String(all, StandardCharsets.ISO_8859_1).replace("\r\n", "\n").getBytes(StandardCharsets.ISO_8859_1));
+    }
+
+    /** The checksum of a .class file. If FIRST has written it, the time of the build doesn't count. */
+    static long sumOfClass(String name, byte[] all) {
+        if (!FIRSTS.matcher(name).matches()) return sumOf(all);
+        return sumOf(TIME.matcher(new String(all, StandardCharsets.ISO_8859_1)).replaceAll("").getBytes(StandardCharsets.ISO_8859_1));
+    }
+
+    private static long sumOf(byte[] all) {
         CRC32 sum = new CRC32();
-        sum.update(TIME.matcher(text).replaceAll("").getBytes(StandardCharsets.ISO_8859_1));
+        sum.update(all);
         return sum.getValue();
     }
 
