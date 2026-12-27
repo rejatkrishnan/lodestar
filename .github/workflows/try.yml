@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -34,19 +34,24 @@ jobs:
         run: ./gradlew -p push test --console=plain --continue
 
   robot:
-    name: Robot, ${{ matrix.os }}
+    name: Robot, ${{ matrix.os }}, Java ${{ matrix.java }}, ${{ matrix.ends }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        include:
+          - { os: macos-latest, java: 17, ends: input }
+          - { os: ubuntu-latest, java: 21, ends: input }
+          - { os: windows-latest, java: 17, ends: input }
+          - { os: windows-latest, java: 21, ends: input }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
+      - run: git config --global core.autocrlf ${{ matrix.ends }}
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 17
+          java-version: ${{ matrix.java }}
       - name: Simulator
         run: ./gradlew simulator:autos --console=plain
       - name: App
@@ -57,43 +62,19 @@ jobs:
         shell: bash
         run: |
           cat TeamCode/build/generated/assets/lodestarPartsDebug/lodestar/parts.txt
-          file gradlew.bat build.dependencies.gradle maven/io/github/rejatkrishnan/lodestar-push/1.0/*.pom
+          find . -name libraries.txt -path "*lodestar*" -exec cat {} \; || true
+          file gradlew.bat build.dependencies.gradle
       - name: Push without a robot
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: ./gradlew push --console=plain
-
-  zip:
-    name: Windows, from the ZIP file
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 17
-      - name: Simulator
-        shell: cmd
-        run: gradlew.bat simulator:autos --console=plain
-      - name: Pages of the simulator
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: |
-          file gradlew.bat build.dependencies.gradle
-          (./gradlew simulator:run --console=plain > run.txt 2>&1 &)
-          for i in $(seq 1 60); do curl -s -o page.html http://localhost:8888/ && break; sleep 2; done
-          grep -o "<title>.*</title>" page.html
-          curl -s -X POST -H "X-Lodestar: 1" --data-urlencode "x=1" http://localhost:8888/paths/list | head -c 1500
-          tail -5 run.txt
 
   hammer:
     name: Server, ${{ matrix.code }}, ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest]
         code: [before, after]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20

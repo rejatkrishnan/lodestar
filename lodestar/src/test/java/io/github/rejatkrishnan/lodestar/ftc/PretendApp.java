@@ -9,13 +9,12 @@ import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.Storage;
 import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
+import java.io.DataInputStream;
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.net.MalformedURLException;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -29,6 +28,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMetaAndClass;
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMetaAndInstance;
@@ -535,20 +536,28 @@ final class PretendApp extends FirstApp {
         signOfOldCode = text;
     }
 
-    /** Takes classes from the file as the robot's does. They are Java's here, not Android's. */
-    private static final class Loader extends URLClassLoader implements TeamCode.Pushed {
+    /**
+     * Takes classes from the file as the robot's does. They are Java's here, not Android's. It never keeps the file open, because Windows deletes
+     * no open files.
+     */
+    private static final class Loader extends ClassLoader implements TeamCode.Pushed {
         private final CodeFile code;
 
         Loader(CodeFile code, ClassLoader app) {
-            super(new URL[] {url(code.file)}, app);
+            super(app);
             this.code = code;
         }
 
-        private static URL url(File file) {
-            try {
-                return file.toURI().toURL();
-            } catch (MalformedURLException e) {
-                throw new IllegalStateException(e);
+        @Override
+        protected Class<?> findClass(String name) throws ClassNotFoundException {
+            try (ZipFile zip = new ZipFile(code.file)) {
+                ZipEntry its = zip.getEntry(name.replace('.', '/') + ".class");
+                if (its == null) throw new ClassNotFoundException(name);
+                byte[] all = new byte[(int) its.getSize()];
+                new DataInputStream(zip.getInputStream(its)).readFully(all);
+                return defineClass(name, all, 0, all.length);
+            } catch (IOException e) {
+                throw new ClassNotFoundException(name, e);
             }
         }
 

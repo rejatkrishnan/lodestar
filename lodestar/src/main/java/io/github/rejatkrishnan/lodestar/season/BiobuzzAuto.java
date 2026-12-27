@@ -100,6 +100,7 @@ public final class BiobuzzAuto extends Command {
     private Action action;
     private Pose goal; // of this drive
     private Command driving, helping, acting;
+    private boolean collects; // it has begun to take balls in on this drive
     private Pose lineStart; // where the line of balls along the wall begins for this robot, or null if it takes them all at once
     private Command alongLine;
     private boolean onLine; // it drives along the line now
@@ -370,6 +371,7 @@ public final class BiobuzzAuto extends Command {
             return;
         }
         stopHelping(true);
+        collects = false;
         if (next.launch > 0) {
             Vec2 hive = Biobuzz.hive(alliance, (next.go == Place.FIRST_SIDE) == (alliance == Alliance.RED));
             helping = balls.getReady(() -> robot.drive.distanceTo(hive));
@@ -447,7 +449,8 @@ public final class BiobuzzAuto extends Command {
         if (helping != null && stepChild(helping)) stopHelping(false);
         double left = robot.pose().distanceTo(goal);
         boolean collecting = action.launch == 0 && action.go != Place.PARK;
-        if (collecting && helping == null && left < 16) {
+        if (collecting && !collects && left < 16) {
+            collects = true; // only once, because a team's own command may end by itself
             helping = balls.collect();
             startChild(helping);
         }

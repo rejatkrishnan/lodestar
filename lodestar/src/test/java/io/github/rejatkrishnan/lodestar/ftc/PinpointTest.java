@@ -148,14 +148,28 @@ public class PinpointTest {
     public void asksASilentPinpointOnlyNowAndThen() throws InterruptedException {
         PinpointOdometry odometry = connect();
         unplugged = true;
-        reads = 0;
-        double began = Clock.SYSTEM.seconds();
-        while (Clock.SYSTEM.seconds() < began + 1.5) {
+        double began = Clock.SYSTEM.seconds(), silentSince = Double.NaN; // it noticed that no later than then
+        double before, after = began, askedAt = began, saidNothingAt = began;
+        int quiet = 0;
+        while (after < began + 1.5) {
+            reads = 0;
+            before = Clock.SYSTEM.seconds();
             odometry.update();
+            after = Clock.SYSTEM.seconds();
             assertTrue(odometry.readFailed());
+            if (Double.isNaN(silentSince)) silentSince = after;
+            // For half a second it asks on every loop, and after that every 0.1 s.
+            if (reads == 0) {
+                assertFalse("it does not ask any more", after < began + 0.5 || before > saidNothingAt + 0.1);
+                quiet++;
+            } else {
+                assertFalse("it asks too often", askedAt > silentSince + 0.5 && after < askedAt + 0.1);
+                askedAt = before;
+                saidNothingAt = after;
+            }
             Thread.sleep(5);
         }
-        assertTrue("asked " + reads + " times", reads > 50 && reads < 130);
+        assertTrue("it asks all the time", quiet > 0);
         unplugged = false;
         x = 254;
         Thread.sleep(110);

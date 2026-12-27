@@ -77,6 +77,8 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
 
     private final ArrayDeque<Note> notes = new ArrayDeque<>();
     private double room = BURST;
+    /** What runs now, if its beginning is in the log, and if there was no room for that. */
+    private final List<Command> told = new ArrayList<>(), leftOut = new ArrayList<>();
     private boolean overflowed, ready, testing;
     private int placings, wallsTouched, newWays;
 
@@ -200,7 +202,11 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
             room++;
         } else if (hasRoom()) {
             add(new Note(rows, "begin", lane, name));
+        } else {
+            leftOut.add(command);
+            return;
         }
+        told.add(command);
     }
 
     @Override
@@ -208,9 +214,14 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         String lane = lane(command, group), name = command.name();
         String verb = how == Scheduler.Ending.OUT_OF_TIME ? "time up" : how == Scheduler.Ending.STOPPED ? "stopped"
                 : failure != null ? failure : "done";
+        if (leftOut.remove(command)) return;
+        boolean isTold = told.remove(command);
         Note begun = recent(lane, name, "begin", 0);
         if (begun == null) {
-            if (hasRoom()) add(new Note(rows, verb, lane, name));
+            // What has begun in the log also ends there. Otherwise the end of the next one would look like its own.
+            if (isTold) room--;
+            else if (!hasRoom()) return;
+            add(new Note(rows, verb, lane, name));
             return;
         }
         // It took no time at all. Code that does this on every loop is worth one line.

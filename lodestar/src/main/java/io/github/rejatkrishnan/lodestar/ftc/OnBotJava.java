@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.ftc;
 
 import io.github.rejatkrishnan.lodestar.hardware.CodeFolder;
+import io.github.rejatkrishnan.lodestar.hardware.SafeFile;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -45,20 +46,15 @@ final class OnBotJava extends CodeFolder {
         return problem;
     }
 
-    /** The old file stays until the new one is complete, because somebody may turn the robot off at any time. */
     @Override
     protected void save(File file, byte[] all) throws IOException {
-        File fresh = new File(file.getPath() + ".new");
-        put(fresh, all);
-        if (fresh.renameTo(file)) return;
-        fresh.delete();
-        throw new IOException("the robot could not put the new file in its place");
+        SafeFile.write(file, all);
     }
 
-    private static void put(File file, byte[] all) throws IOException {
-        try (FileOutputStream out = new FileOutputStream(file)) {
-            out.write(all);
-            out.getFD().sync();
+    /** Asks the app for a build. It watches this very file, so there can't be another one in its place. */
+    private void ask() throws IOException {
+        try (FileOutputStream out = new FileOutputStream(request)) {
+            out.write((System.currentTimeMillis() + " - the path maker has changed something").getBytes("UTF-8"));
         }
     }
 
@@ -89,7 +85,7 @@ final class OnBotJava extends CodeFolder {
                         oldEnd = end; // the app may still be busy with another build
                         oldGood = success;
                         if (System.nanoTime() - asked >= TO_BEGIN * 1e9) { // as long as it is busy, it forgets what it is asked
-                            put(request, (System.currentTimeMillis() + " - the path maker has changed something").getBytes("UTF-8"));
+                            ask();
                             asked = System.nanoTime();
                         }
                     }

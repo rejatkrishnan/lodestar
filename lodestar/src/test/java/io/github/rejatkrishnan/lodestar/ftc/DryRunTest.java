@@ -219,9 +219,9 @@ public class DryRunTest {
         assertEquals("[]", app.errors.toString());
     }
 
-    /** Waits until something is true, but not for longer than a computer needs that has a lot to do: two minutes on the clock are 3 s then, or 20. */
+    /** Waits until something is true. Two minutes on the clock take 3 s, or 20 if the computer has a lot to do, and some computers are far slower. */
     private static void until(String what, BooleanSupplier isTrue) {
-        long end = System.nanoTime() + 60000000000L;
+        long end = System.nanoTime() + 300000000000L;
         while (!isTrue.getAsBoolean()) {
             if (System.nanoTime() > end) fail("Not yet: " + what);
             try {

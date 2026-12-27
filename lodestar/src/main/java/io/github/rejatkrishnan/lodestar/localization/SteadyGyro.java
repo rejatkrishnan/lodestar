@@ -14,6 +14,9 @@ import io.github.rejatkrishnan.lodestar.geometry.Twist;
  * <p>This is for what still goes wrong. The odometry wheels are witnesses: a robot cannot turn without rolling them.
  * When the heading creeps although they stand still, the gyro counts that much too much. From then on it is taken off. It
  * was like that on the way there too, so once the robot drives on, its position and its heading are put right.
+ *
+ * <p>There is one point beside the robot, or below it, around which it can turn without them noticing. No robot turns around that by
+ * itself, but one that its own motors press into a corner may. So nothing counts as long as they push.
  */
 public final class SteadyGyro implements Odometry {
     static final double DEGREE = Math.PI / 180;
@@ -158,7 +161,8 @@ public final class SteadyGyro implements Odometry {
         Pose next = sensor.pose();
         turn = next.heading - sensed.heading;
         // While its wheels stand still, the robot does not turn, whatever the gyro says.
-        boolean rolled = on && rolled(), drives = on && (doubtful || drivesOn() || Math.abs(turn) > FASTEST * dt + TREMBLES);
+        boolean rolled = on && rolled(), pushes = now - pushedAt < OFF - SETTLE;
+        boolean drives = on && (doubtful || pushes || drivesOn() || Math.abs(turn) > FASTEST * dt + TREMBLES);
         if (drives) startWatching();
         boolean stands = on && (resting ? !rolled : !drives);
         double extra = stands ? turn : creeps() ? error * dt : 0;

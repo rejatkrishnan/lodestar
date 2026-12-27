@@ -136,6 +136,19 @@ public class BiobuzzAutoTest {
         assertEquals("still in the robot: " + s.log, 0, s.left);
     }
 
+    /** A team's own command may end by itself. Then it begins once on the way, and once more where the balls are, but not on every loop. */
+    @Test
+    public void switchesTheIntakeOnAndNotOverAndOver() {
+        int[] times = {0};
+        AutoTrial.Score s = play(2, game -> new OwnWay(game) {
+            @Override
+            public Command collect() {
+                return Commands.run(() -> times[0]++);
+            }
+        });
+        assertTrue(times[0] + " times: " + s.log, times[0] == 1 || times[0] == 2);
+    }
+
     @Test
     public void goesOnWhenLaunchingNeverEnds() {
         AutoTrial.Score s = play(5, game -> new OwnWay(game) {
