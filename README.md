@@ -127,6 +127,7 @@ it opens there by itself and says [what went wrong](docs/runs.md).
 | [Mechanisms and commands](docs/mechanisms.md) | Intake, launcher, lift, claw, your own mechanisms, buttons |
 | [Cameras](docs/cameras.md) | Mounting and setting up a webcam or Limelight, and what its messages mean |
 | [BIOBUZZ](docs/biobuzz.md) | The base autonomous for each side, field numbers, and updating for next season |
+| [The smart autonomous](docs/smart-auto.md) | BIOBUZZ: plans for itself, sees which way the HIVE is tipped, and what it scores in simulation |
 | [Dashboard, dry run and simulator](docs/dashboard.md) | Changing numbers from a laptop, and trying programs without a field or without a robot |
 | [See what the robot did](docs/runs.md) | After a run: what went wrong, where it drove, and what every motor did |
 | [Troubleshooting](docs/troubleshooting.md) | Every message and what to do about it |

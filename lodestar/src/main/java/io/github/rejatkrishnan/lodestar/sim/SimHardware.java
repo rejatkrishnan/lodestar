@@ -94,6 +94,9 @@ public final class SimHardware implements RobotHardware {
     private final Map<String, SimMotor> motors = new HashMap<>();
     private final Map<String, SimServo> servos = new HashMap<>();
     private final List<SimCamera> cameras = new ArrayList<>();
+
+    /** Other robots on the simulated field. */
+    public final List<SimRobot> others = new ArrayList<>();
     private SimPinpoint pinpoint; // of the latest OpMode
     private OtosOdometry optical; // what has read the OTOS last
     private String eye; // the name of the Pinpoint or the OTOS
@@ -173,6 +176,7 @@ public final class SimHardware implements RobotHardware {
                 draws += m.draws();
             }
             sim.othersDraw(draws * sim.config.stallCurrent);
+            for (int i = 0; i < others.size(); i++) others.get(i).advance(dt, sim);
             for (SimCamera c : cameras) c.advance();
             expansionHub.step();
             left -= dt;
@@ -503,6 +507,7 @@ public final class SimHardware implements RobotHardware {
         c.nearer = 0.012 * lens.nextGaussian();
         c.bend = 0.04 * lens.nextGaussian();
         c.late = 0.02 + 0.008 * lens.nextGaussian();
+        c.others = others;
         cameras.add(c);
         return c;
     }

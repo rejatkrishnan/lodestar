@@ -34,6 +34,8 @@ import io.github.rejatkrishnan.lodestar.localization.SteadyGyro;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
+import io.github.rejatkrishnan.lodestar.plan.Traffic;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -96,6 +98,8 @@ public abstract class LodestarRobot {
     private boolean checksCables = true;
     private final List<CameraMaker> cameraMakers = new ArrayList<>();
     private final Map<String, CameraMount> camerasInCode = new HashMap<>();
+    private final List<RobotWatcher> ownWatchers = new ArrayList<>(), watchers = new ArrayList<>();
+    private Traffic traffic;
     private final List<Mechanism> mechanisms = new ArrayList<>();
     private final Tuning tuning = new Tuning();
     private TagMap map = new TagMap();
@@ -274,6 +278,39 @@ public abstract class LodestarRobot {
     protected final void limelight(String name, CameraMount mount) {
         camerasInCode.put(name, mount);
         cameraMakers.add((h, c, m) -> h.limelight(name, calibrated(c, name, mount), m));
+    }
+
+    /** Something that sees other robots, such as a distance sensor. A webcam that sees the floor needs no line of its own for that. */
+    protected final void robotWatcher(RobotWatcher own) {
+        ownWatchers.add(own);
+    }
+
+    /** Everything that can see other robots right now: the cameras that see the floor, and what the team has added. */
+    public final List<RobotWatcher> robotWatchers() {
+        List<RobotWatcher> all = new ArrayList<>();
+        findWatchers(all);
+        return all;
+    }
+
+    private void findWatchers(List<RobotWatcher> all) {
+        all.clear();
+        all.addAll(ownWatchers);
+        if (drive == null) return;
+        List<TagCamera> cameras = drive.cameras();
+        for (int i = 0; i < cameras.size(); i++) {
+            RobotWatcher w = cameras.get(i).robots();
+            if (w != null && w.sees()) all.add(w);
+        }
+    }
+
+    /**
+     * The other robots that this one has seen, for example with a webcam that also sees the floor. Without anything that sees them, it stays
+     * empty. This keeps a robot out of their way:
+     *
+     * <pre>{@code robot.drive.avoid(robot.traffic().soon(0.6));}</pre>
+     */
+    public final Traffic traffic() {
+        return traffic;
     }
 
     /** Any other camera. */
@@ -547,6 +584,7 @@ public abstract class LodestarRobot {
             drive.width = width;
         }
         if (game != null) drive.obstacles = game.obstacles();
+        traffic = new Traffic(drive.obstacles, Game.FIELD_WALL);
         notReady = from.isSimulated() ? null : whyNotReady(calibration);
         drive.trusted = notReady == null;
         if (notReady == null && calibration.outdated && !from.isSimulated()) {
@@ -690,6 +728,7 @@ public abstract class LodestarRobot {
         if (!hardware.remembers()) return; // this one stands in for the robot that has run the last program
         drive.resume(seconds);
         for (Mechanism m : mechanisms) m.doResume(seconds);
+        if (game != null) game.resume(seconds);
     }
 
     /** Reads the sensors, runs the commands and moves the robot. Called over and over. */
@@ -752,6 +791,9 @@ public abstract class LodestarRobot {
         if (Thread.currentThread().isInterrupted()) return false;
         sayWhatIsWrong();
         double now = clock.seconds();
+        if (game != null) game.sees(drive.sightings(), now);
+        findWatchers(watchers);
+        traffic.look(watchers, now, drive.pose());
         double dt = now - lastLoop;
         lastLoop = now;
         if (loops++ > 5) {
@@ -1152,6 +1194,7 @@ public abstract class LodestarRobot {
             started = true;
             isAuto = exact;
             startedAt = clock.seconds();
+            for (RobotWatcher w : robotWatchers()) w.matchStarted();
             aloneFor = 0; // before START, the program may take its time
             waiting = beingPlaced = false;
             if (log != null) {
@@ -1159,7 +1202,10 @@ public abstract class LodestarRobot {
                 if (WarmUp.share() > 0) log.note("warmed up to " + Math.round(100 * WarmUp.share()) + "%", "");
             }
             readyCheck.started(exact);
-            if (exact && game != null) drive.staysOutOf(game.offLimits(drive.pose()));
+            if (exact && game != null) {
+                drive.staysOutOf(game.offLimits(drive.pose()));
+                game.matchBegins();
+            }
         }
     }
 

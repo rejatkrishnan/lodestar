@@ -1,0 +1,181 @@
+# The smart autonomous
+
+A BIOBUZZ autonomous that plans for itself, for a robot that picks up and launches POLLEN (the small balls). It decides what is worth the
+most, drives there around the HIVE and the FLOWERs, does it, and decides again. After a miss, a delay or a blocked way it changes the plan.
+If a camera sees the HIVE, it launches on the side that is really up.
+
+It is in [`SmartAuto.java`](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/autos/SmartAuto.java), as four programs: **SMART RED
+audience side**, **SMART RED far side**, **SMART BLUE far side** and **SMART BLUE audience side**.
+
+> It has only run in simulation so far. Do [the first robot test](first-test.md) and tune the drivetrain before you use it.
+
+## Set it up
+
+There is no autonomous to write.
+
+1. **Take away the `//` in front of your intake and your launcher in `Robot.java`,** and give the launcher at least one `.shot(inches, rpm)`.
+   The robot launches from the nearest one. The inches are from the middle of the HIVE's opening to the middle of the robot. If you have a second
+   roller, which pushes the balls into the flywheel, add that one, too.
+2. **Say what only you know,** in `settings()` at the top of `SmartAuto.java`:
+
+| Setting | What it is |
+|---|---|
+| `accuracy` | Share of launched balls that go in. Launch 20 and count |
+| `gardenBalls` | 4, or 0 if your partner takes the POLLEN in the corner |
+| `firstFlowerBalls`, `secondFlowerBalls` | 4 if your robot can take POLLEN from a FLOWER. Few intakes can |
+| `launcherAtBack`, `intakeAtBack` | `true` when that mechanism is at the back |
+
+3. **Add a camera if you have one.** It is one line in `Robot.java`, and the autonomous finds it by itself. [Which one, and where](#cameras).
+
+Without an intake and a launcher in `Robot.java`, the robot drives everywhere and only waits where it would collect and launch. Try that
+first. The length and the width in `size(...)` have to be right, because the robot leaves only 2 inches of room.
+
+### If your robot works differently
+
+Say how, with three commands of your own, and hand them over in `plan()`:
+
+```java
+auto = new BiobuzzAuto(robot, alliance, startPose(), new BiobuzzAuto.Mechanisms() {
+    @Override public Command collect() {            // runs until it is stopped
+        return robot.intake.in();
+    }
+
+    @Override public Command getReady(DoubleSupplier inchesToHive) {   // while it drives to the HIVE
+        return robot.launcher.trackDistance(inchesToHive);
+    }
+
+    @Override public Command launch(int balls) {    // finishes when they are gone
+        return sequence(waitUntil(robot.launcher::ready).timeout(1), robot.feeder.in().timeout(0.35 * balls));
+    }
+}, settings());
+```
+
+If a sensor counts the balls in the robot, also override `held()`. The plan then uses the real number. `launchFrom()` says how far from the
+opening it launches. `Settings` has more numbers, such as `gardenSeconds` and `flowerSeconds`, for how long it takes to pick up 4 balls. How long
+launching takes, the robot measures by itself.
+
+## Cameras
+
+| What you have | What the robot does with it |
+|---|---|
+| No camera | Everything. It counts its balls to guess when the HIVE has tipped. After a miss it can be wrong, and then it launches into the opening that is down |
+| **One webcam or Limelight that looks up at the HIVE** | It sees which opening is up, launches only there, and knows better where it is. **Begin with this one** |
+| One webcam that is level | It sees other robots, and drives around them or waits. It doesn't see the HIVE's tags from where it launches |
+| Two cameras | Both |
+| One webcam with a wide-angle lens | Both, but each a little worse. Only simulated |
+
+An ordinary webcam sees about 40 degrees from top to bottom. In front of the HIVE, the tags are 38 and 52 degrees above it, and the floor is
+below it. So one ordinary camera can't look at both.
+
+```java
+webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));    // the HIVE
+webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-8));    // other robots
+```
+
+A wide-angle lens has to see at least 70 degrees from top to bottom. Tilt it up by 20 degrees, and run **Lodestar 4: Calibrate Camera**.
+
+There is nothing to switch on for either job. The program shows after INIT whether a camera sees the HIVE, and whether one looks for robots.
+
+### Seeing other robots
+
+The robot looks at the floor in the picture, and finds things that stand on it and are taller than a ball. **It cannot promise that you never
+collide.** It does not see:
+
+- behind or beside the robot, unless there is a camera there too
+- a robot behind the HIVE's frame or a FLOWER
+- a robot that drives into yours
+- well in bad light, or when a robot has the same color as the floor
+
+A Limelight sends no pictures, so it can't do this. If you have a distance sensor instead of a camera, write a `RobotWatcher` for it.
+
+When the robot runs into something that it did not see, it looks for a way around that. By rule it also stays on its own side of the field.
+
+## What it can score
+
+| | Points |
+|---|---|
+| Each HIVE TIP | 20 |
+| LEAVE and PARK | 3 + 5 |
+
+The first tip takes 3 POLLEN, because the HIVE starts with 3 NECTAR in it. Every tip after that takes 8.
+
+- With the 4 POLLEN it starts with and the 4 in the corner, a robot makes one tip: **28 points**. The other balls count for the next tip, which your
+  partner may finish.
+- With both FLOWERs it reaches 16 POLLEN, which is enough for two tips: **48 points**. That is the most to expect from one robot.
+- A third tip needs 19 POLLEN that go in, so it needs your partner.
+
+Humans put only NECTAR in the LOADING ZONE. A robot that cannot pick up NECTAR gains nothing by collecting there.
+
+**Which side to start on:** the one where your HIVE begins with its opening **up**: audience side for red, far side for blue. From the other side
+the robot first drives around the HIVE.
+
+`partnerTipsAt` and `partnerTipChance` in the settings leave the first tip to your partner. Use them only for a partner that does it in almost every
+match.
+
+## Results in simulation
+
+300 simulated matches for each line, started on the open side, with a robot of 18 by 18 inches that also takes POLLEN from both FLOWERs. The points
+are this robot's tips, LEAVE and PARK, plus any tip its partner makes. 85% of the shots go in unless the table says otherwise. "Wrong side" is how
+many balls the robot launched into an opening that was down. The time that a Control Hub takes to plan is not in it.
+
+| Alone on its side | Points on average | Two tips | Wrong side, balls per match |
+|---|---|---|---|
+| No camera | 42.8 | 78% | 1.8 |
+| One webcam, looks up at the HIVE | 45.5 | 88% | 0 |
+| One webcam, wide-angle | 43.9 | 80% | 0 |
+| Two webcams | 45.5 | 88% | 0 |
+| No camera, 75% of the shots go in | 35.3 | 50% | 3.1 |
+| One webcam at the HIVE, 75% | 40.2 | 61% | 0 |
+| No camera, 60% | 27.1 | 7% | 1.9 |
+| One webcam at the HIVE, 60% | 32.1 | 21% | 0 |
+| One webcam at the HIVE, 95% | 47.8 | 99% | 0 |
+| One webcam at the HIVE, and shoved every few seconds | 44.6 | 83% | 0 |
+
+It parked in all of them. A robot that only collects in the corner made 25.8 points without a camera and 28.0 with one.
+
+With another robot, "contacts" is how often this one drove into it in a match:
+
+| The other robot | Cameras | Points on average | Parked | Contacts |
+|---|---|---|---|---|
+| Stands in the way | none | 42.8 | 100% | 3.4 |
+| | HIVE | 45.5 | 100% | 2.7 |
+| | HIVE and robots | 45.1 | 100% | 1.1 |
+| | wide-angle | 43.4 | 99% | 1.5 |
+| Tips the HIVE once, then parks | none | 45.6 | 100% | 4.0 |
+| | HIVE | 46.9 | 100% | 2.9 |
+| | HIVE and robots | 46.9 | 100% | 1.3 |
+| | wide-angle | 45.0 | 99% | 1.6 |
+| Drives through the whole area all the time | none | 42.0 | 100% | 3.1 |
+| | HIVE | 45.1 | 94% | 2.6 |
+| | HIVE and robots | 41.3 | 93% | 2.4 |
+| | wide-angle | 40.8 | 94% | 2.5 |
+
+So a camera for robots helps with a partner that stands or parks. It doesn't help with one that never stops: agree on who drives where instead.
+Accuracy still matters most.
+
+These numbers compare choices. They are not a forecast for a real match: how balls bounce, how a real intake empties a FLOWER, and what a real camera
+sees are not simulated. Repeat them with [`AutoTrial`](../lodestar/src/test/java/io/github/rejatkrishnan/lodestar/plan/AutoTrial.java).
+
+## Use the same in your own programs
+
+```java
+Hives hives = Hives.of(robot);
+Vec2 opening = hives.opening(alliance);                 // the one that is up now
+boolean sure = hives.hasSeen(alliance);                 // a camera has seen it, and it isn't only a guess
+hives.leans(alliance, !hives.audienceIsOpen(alliance)); // for a robot without a camera: a driver says that it has tipped
+
+robot.drive.avoid(robot.traffic().soon(0.6));           // stay away from where the others will be in 0.6 seconds
+```
+
+Driver control goes on with what the autonomous knew about the HIVEs at its end.
+
+## How it works
+
+- `BiobuzzPlanner` plays out every sensible order of actions to the end of autonomous, with the chance of each number of balls going in, and takes
+  the one worth the most points on average. It keeps time to park.
+- `Hives` goes by the height of the tags: they hang about 14 inches higher on the side that is up. Four pictures in a row have to agree.
+- [`findWayTo`](paths.md#let-the-robot-find-its-own-way) drives.
+- `Traffic` remembers where robots were seen, and how they move.
+
+Rules it follows: at most 4 balls held (G407), launches only into the opening that it believes is up (G417), stays on its side (G402), and stops
+before autonomous ends (G403). Check the current Competition Manual and Team Updates before every event.

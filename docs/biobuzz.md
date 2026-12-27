@@ -1,5 +1,11 @@
 # BIOBUZZ 2026-27
 
+## The smart autonomous
+
+[The smart autonomous](smart-auto.md) decides by itself what to collect, where to launch and how to get there. It takes the intake, the launcher and
+the cameras from `Robot.java`, so there is no autonomous to write. It is for robots that launch POLLEN. The base autonomous below does the same
+steps every time, and is easier to change.
+
 ## The base autonomous for each side
 
 There are four programs, one for each side of each alliance. As they come, they only drive. Fill in the lines marked

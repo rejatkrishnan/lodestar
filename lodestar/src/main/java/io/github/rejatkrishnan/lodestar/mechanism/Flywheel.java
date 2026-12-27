@@ -347,6 +347,11 @@ public final class Flywheel extends Mechanism {
         return below.getValue() + (above.getValue() - below.getValue()) * (inches - below.getKey()) / span;
     }
 
+    /** The nearest distance in the {@link #shot} table, or NaN if there is none. */
+    public double nearestShot() {
+        return shots.isEmpty() ? Double.NaN : shots.firstKey();
+    }
+
     /** Sets the speed directly, without a command. */
     public void set(double atRpm) {
         if (isNumber(atRpm, "speed")) target = atRpm;

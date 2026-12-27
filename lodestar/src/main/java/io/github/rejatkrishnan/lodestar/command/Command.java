@@ -200,6 +200,11 @@ public abstract class Command {
         group = nameless = true;
     }
 
+    /** For a command that only runs others. The log then takes it for the whole of them, and not for a drive of its own. */
+    protected final void runsOthers() {
+        group = true;
+    }
+
     /** What this command is doing, with the name in front that the team gave it, if there is one. */
     final String titled(String doing) {
         return nameless ? doing : name() + ": " + doing;

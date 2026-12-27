@@ -7,6 +7,8 @@ You can use a USB webcam, a Limelight 3A, or several of them. Measure where the 
 there is nothing to tune. The robot learns the rest by itself while it drives. That includes how the camera is really turned
 and tilted, how late its pictures are, and where each HIVE really rests.
 
+**It also tells which way each HIVE is tipped,** and a webcam that sees the floor finds other robots. [Which camera does what](smart-auto.md#cameras)
+
 ## BIOBUZZ's tags move
 
 All sixteen AprilTags are on the two HIVEs, and the HIVEs tip over. FIRST's notes for SDK 12 say:

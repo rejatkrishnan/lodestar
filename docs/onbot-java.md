@@ -34,6 +34,7 @@ on, everything in the guides is the same for you.
 | `Tuning.java` | Puts the tuning programs on the Driver Station. There is nothing to change in it |
 | `DriverControl.java` | Driver control for red and for blue |
 | `autos/ClosedSideAuto.java`, `autos/OpenSideAuto.java` | The base autonomous for each side of the [BIOBUZZ](biobuzz.md) field |
+| `autos/SmartAuto.java` | [The autonomous that plans for itself](smart-auto.md) |
 
 ## Draw your paths on the robot
 

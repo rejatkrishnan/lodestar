@@ -1,0 +1,674 @@
+package io.github.rejatkrishnan.lodestar.season;
+
+import io.github.rejatkrishnan.lodestar.Alliance;
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Commands;
+import io.github.rejatkrishnan.lodestar.control.PathFollower;
+import io.github.rejatkrishnan.lodestar.geometry.Angles;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
+import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
+import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.mechanism.Roller;
+import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.plan.Traffic;
+import io.github.rejatkrishnan.lodestar.plan.WayFinder;
+import io.github.rejatkrishnan.lodestar.season.BiobuzzPlanner.Action;
+import io.github.rejatkrishnan.lodestar.season.BiobuzzPlanner.Place;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.DoubleSupplier;
+
+/**
+ * A BIOBUZZ autonomous that plans for itself, for a robot that launches POLLEN.
+ *
+ * <p>It asks {@link BiobuzzPlanner} what is worth the most, drives there around everything on the field, does it, and asks again. If a camera
+ * sees the HIVE, it launches on the side that is really up. If a camera sees the floor, it goes around other robots, or waits, or does
+ * something else first.
+ *
+ * <p>Make it in {@code plan()}, during INIT, because it works out then how long all its ways take.
+ */
+public final class BiobuzzAuto extends Command {
+    /** What your robot does with the balls. */
+    public interface Mechanisms {
+        /** Takes balls in until it is stopped. It starts just before the robot gets to them. */
+        Command collect();
+
+        /** Launches this many balls and then finishes. The robot is standing still and aimed. */
+        Command launch(int balls);
+
+        /** Gets the launcher ready while the robot drives, until it is stopped. */
+        default Command getReady(DoubleSupplier inchesToHive) {
+            return Commands.nothing();
+        }
+
+        /** Balls in the robot, if it has sensors that can count them. Otherwise -1. */
+        default int held() {
+            return -1;
+        }
+
+        /** Inches from the middle of the HIVE's opening to the middle of the robot when it launches. */
+        default double launchFrom() {
+            return 27.5;
+        }
+    }
+
+    /**
+     * What a robot does with its {@link Flywheel} and its {@link Roller}s from Robot.java. The roller with "intake" in its name takes balls in,
+     * or else the first one. If there is one more, that one pushes them into the flywheel, or else the intake does. It launches from the
+     * nearest {@code .shot(inches, rpm)}. A robot without a flywheel only drives, and waits where it would do the rest.
+     */
+    public static Mechanisms of(LodestarRobot robot) {
+        List<Flywheel> launchers = new ArrayList<>();
+        List<Roller> rollers = new ArrayList<>();
+        for (Mechanism m : robot.mechanisms()) {
+            if (m instanceof Flywheel) launchers.add((Flywheel) m);
+            if (m instanceof Roller) rollers.add((Roller) m);
+        }
+        if (launchers.isEmpty() && rollers.isEmpty()) return new OnlyDrives();
+        if (launchers.size() != 1 || rollers.isEmpty() || rollers.size() > 2) {
+            throw new IllegalStateException("This robot doesn't have one launcher and one or two rollers, so the autonomous can't know what does what."
+                    + " Write its Mechanisms yourself, see docs/smart-auto.md.");
+        }
+        Roller intake = rollers.get(0);
+        for (Roller r : rollers) if (r.name().toLowerCase(Locale.US).contains("intake")) intake = r;
+        return with(intake, rollers.get(rollers.size() - 1) == intake ? rollers.get(0) : rollers.get(rollers.size() - 1), launchers.get(0));
+    }
+
+    /** For a robot with an intake and a flywheel, where a roller pushes the balls into the flywheel. This may be the intake itself. */
+    public static Mechanisms with(Roller intake, Roller feeder, Flywheel launcher) {
+        launcher.trackDistance(() -> 0); // says right now if there is no shot
+        return new Mechanisms() {
+            @Override
+            public Command collect() {
+                return intake.in();
+            }
+
+            @Override
+            public Command getReady(DoubleSupplier inchesToHive) {
+                return launcher.trackDistance(inchesToHive);
+            }
+
+            @Override
+            public Command launch(int balls) {
+                return Commands.sequence(Commands.waitUntil(launcher::ready).timeout(1), feeder.in().timeout(0.35 * balls));
+            }
+
+            @Override
+            public double launchFrom() {
+                return launcher.nearestShot();
+            }
+        };
+    }
+
+    /** For a first try, while the robot has no mechanisms yet. */
+    private static final class OnlyDrives implements Mechanisms {
+        @Override
+        public Command collect() {
+            return Commands.nothing();
+        }
+
+        @Override
+        public Command launch(int balls) {
+            return Commands.waitSeconds(0.35 * balls);
+        }
+    }
+
+    /** Everything about the robot and the match that you can set. The defaults are fine to begin with. */
+    public static final class Settings extends BiobuzzPlanner.Settings {
+        /** Which end of the robot launches, and which takes balls in. */
+        public boolean launcherAtBack = false, intakeAtBack = false;
+        /** Balls to count on at each place. Use 0 where your robot cannot pick up, or your partner will. Few intakes get any from a FLOWER. */
+        public int gardenBalls = 4, firstFlowerBalls = 0, secondFlowerBalls = 0;
+        /** Parks in the other half of the LOADING ZONE. Agree with your partner who takes which. */
+        public boolean parkBesidePartner = false;
+        /** How long to wait for a robot in the way that cannot be driven around. */
+        public double waitSeconds = 1.2;
+    }
+
+    private enum Doing { DRIVING, ACTING, DONE }
+
+    /** For a robot whose size nobody has said, in inches. */
+    private static final double LARGEST = 18;
+
+    /** Robots may not move between autonomous and driver control (G403), so it stops after so many seconds. */
+    private static final double TIME_IS_UP = 29.9;
+
+    /** It asks for ways around the places where other robots will be in so many seconds, and how often it does that. */
+    private static final double AHEAD = 0.6, LOOKS_AGAIN = 0.1;
+
+    /** Inches between two robots that park side by side, and how far this one has to reach into the LOADING ZONE. */
+    private static final double BESIDE = 4, TOUCHES = 2.5;
+
+    /** Other robots are taken to be so many inches smaller when there is no way around them otherwise. */
+    private static final double TIGHTER = 1.5;
+
+    private final LodestarRobot robot;
+    private final Alliance alliance;
+    private final Mechanisms mechanisms;
+    private final Settings settings;
+    private final Hives hives;
+    private final double length, width;
+    private final Pose[] places = new Pose[BiobuzzPlanner.PLACES];
+    private final double[][] seconds = new double[BiobuzzPlanner.PLACES][BiobuzzPlanner.PLACES];
+    private final double[] closedUntil = new double[BiobuzzPlanner.PLACES];
+    private final List<String> log = new ArrayList<>();
+
+    private BiobuzzPlanner.State state;
+    private Obstacle[] avoidedBefore = {};
+    private boolean avoids;
+    private Doing doing = Doing.DONE;
+    private Action action;
+    private Pose goal; // of this drive
+    private Command driving, helping, acting;
+    private double actingSince, nextLook, haltedSince, launchedAt, seenAt;
+    private double reopened = -1;
+    private boolean hurried;
+    private int squeezes; // past other robots with less room than it would like, and then with even less
+
+    /** For a robot with one flywheel and one or two rollers in Robot.java, see {@link #of}. */
+    public BiobuzzAuto(LodestarRobot robot, Alliance alliance, Pose start, Settings settings) {
+        this(robot, alliance, start, of(robot), settings);
+    }
+
+    /** @param start where the robot starts, written for the alliance it is really on */
+    public BiobuzzAuto(LodestarRobot robot, Alliance alliance, Pose start, Mechanisms mechanisms, Settings settings) {
+        this.robot = robot;
+        this.alliance = alliance;
+        this.mechanisms = mechanisms;
+        this.settings = settings;
+        hives = Hives.of(robot);
+        length = robot.length() > 0 ? robot.length() : LARGEST;
+        width = robot.width() > 0 ? robot.width() : LARGEST;
+        needs(robot.drive);
+        named("BIOBUZZ autonomous");
+        runsOthers();
+        findPlaces(start);
+        findSeconds(start);
+    }
+
+    // ---- Places ------------------------------------------------------------------------------------------------
+
+    private void findPlaces(Pose start) {
+        double l = length / 2, w = width / 2;
+        // Not so near that it touches the HIVE's frame, and not so far that it touches a FLOWER or the wall.
+        double nearest = 5 + l, farthest = Biobuzz.WALL - 5 - l - 16.46;
+        double launchX = 16.46 + Math.max(nearest, Math.min(farthest, mechanisms.launchFrom())), launch = settings.launcherAtBack ? 180 : 0;
+        double intake = settings.intakeAtBack ? 180 : 0;
+        put(Place.FIRST_SIDE, launchX, -12.75, 180 + launch);
+        put(Place.SECOND_SIDE, -launchX, -12.75, launch);
+        put(Place.GARDEN, Biobuzz.WALL - l - 0.3, -Biobuzz.WALL + w + 0.4, intake);
+        put(Place.FIRST_FLOWER, 23.4, -65 + l + 0.3, -90 + intake);
+        put(Place.SECOND_FLOWER, -65 + l + 0.3, -23.4, 180 + intake);
+        // Part of the way in, and to one side, so that the partner fits in as well.
+        put(Place.PARK, settings.parkBesidePartner ? -25 : -46, -59.1 + w - 4, launch);
+        places[Place.HERE.ordinal()] = start;
+    }
+
+    private void put(Place place, double x, double y, double heading) {
+        places[place.ordinal()] = alliance.pose(x, y, heading);
+    }
+
+    /** Where the robot stands at a place. */
+    public Pose place(Place p) {
+        return places[p.ordinal()];
+    }
+
+    private void findSeconds(Pose start) {
+        WayFinder ways = new WayFinder(length, width, Game.FIELD_WALL, robot.game().obstacles(), robot.game().offLimits(start));
+        double volts = robot.drive.voltage();
+        int here = Place.HERE.ordinal();
+        for (int i = here; i >= 0; i--) { // the start comes first
+            for (int j = 0; j <= here; j++) {
+                seconds[i][j] = roughly(places[i], places[j]);
+                if (i == j || j == here || i == Place.PARK.ordinal() || Thread.currentThread().isInterrupted()) continue;
+                if (ways.isNextTo(places[i], places[j])) continue;
+                Path way = ways.find(places[i], new Twist(0, 0, 0), places[j], robot.drive.model(), robot.tuning(), volts);
+                if (way == null) {
+                    seconds[i][j] = 99;
+                    continue;
+                }
+                double[][] times = PathFollower.forecast(way, robot.drive.model(), robot.tuning(), volts);
+                double[] last = times[times.length - 1];
+                seconds[i][j] = last[last.length - 1] + 0.1;
+            }
+        }
+    }
+
+    /** Good enough from a place in between. */
+    private static double roughly(Pose a, Pose b) {
+        // The HIVE is in the way between the two sides.
+        boolean around = a.x * b.x < 0 && Math.abs(a.x) > 19 && Math.abs(b.x) > 19 && Math.min(Math.abs(a.y), Math.abs(b.y)) < 38;
+        return a.distanceTo(b) / 38 + 0.6 + (around ? 0.8 : 0);
+    }
+
+    // ---- Running -------------------------------------------------------------------------------------------------
+
+    @Override
+    protected void start() {
+        state = new BiobuzzPlanner.State();
+        state.left[0] = settings.gardenBalls;
+        state.left[1] = settings.firstFlowerBalls;
+        state.left[2] = settings.secondFlowerBalls;
+        log.clear();
+        Arrays.fill(closedUntil, -1);
+        launchedAt = -9;
+        seenAt = Double.NEGATIVE_INFINITY;
+        reopened = -1;
+        avoidedBefore = robot.drive.avoided().toArray(new Obstacle[0]);
+        avoids = false;
+        lookAtHive(0);
+        decide();
+    }
+
+    @Override
+    protected void run() {
+        if (doing == Doing.DONE) return;
+        double now = elapsed();
+        lookAtHive(now);
+        if (now > TIME_IS_UP) {
+            finishAll();
+            say("time is up");
+            doing = Doing.DONE;
+            return;
+        }
+        if (now >= nextLook) {
+            nextLook = now + LOOKS_AGAIN;
+            avoidOthers(now);
+        }
+        if (doing == Doing.DRIVING) drive(now);
+        else act(now);
+    }
+
+    @Override
+    protected boolean isDone() {
+        return doing == Doing.DONE;
+    }
+
+    @Override
+    protected void end(boolean interrupted) {
+        finishAll();
+        if (avoids) robot.drive.avoid(avoidedBefore);
+    }
+
+    private void finishAll() {
+        stopDriving(true);
+        stopHelping(true);
+        if (acting != null) endChild(acting, true);
+        acting = null;
+    }
+
+    private void stopDriving(boolean interrupted) {
+        if (driving != null) endChild(driving, interrupted);
+        driving = null;
+    }
+
+    private void stopHelping(boolean interrupted) {
+        if (helping != null) endChild(helping, interrupted);
+        helping = null;
+    }
+
+    // ---- Seeing --------------------------------------------------------------------------------------------------
+
+    private void lookAtHive(double now) {
+        settings.seesHive = hives.hasSeen(alliance);
+        double seen = hives.seenAt(alliance);
+        if (seen > seenAt) {
+            seenAt = seen;
+            boolean firstUp = hives.sawAudience(alliance) == (alliance == Alliance.RED), expected = state.firstSideUp() >= 0.5;
+            boolean unsure = state.firstSideUp() < 0.999 && state.firstSideUp() > 0.001;
+            // While it swings, only news counts. That it has not moved yet means nothing.
+            if (now - launchedAt >= Hives.SWINGS || expected == firstUp || !unsure) state.saw(firstUp);
+        }
+        hives.leans(alliance, state.firstSideUp() >= 0.5 == (alliance == Alliance.RED));
+    }
+
+    /** Tells the drive where the others are about to be. If one of them is in its way then, it goes around it, or stops and waits. */
+    private void avoidOthers(double now) {
+        // When nothing else works, stop believing in robots that have not been seen for a while. Then squeeze past, if there is room at all.
+        double waits = doing == Doing.DRIVING && !Double.isNaN(haltedSince) ? now - haltedSince : 0;
+        if (waits > 0.7 * settings.waitSeconds) robot.traffic().forget(3);
+        Obstacle[] others = robot.traffic().soon(AHEAD, Traffic.RADIUS - TIGHTER * Math.max(squeezes, waits > 0.3 ? 1 : 0));
+        if (others.length == 0 && !avoids) return;
+        Obstacle[] all = Arrays.copyOf(avoidedBefore, avoidedBefore.length + others.length);
+        System.arraycopy(others, 0, all, avoidedBefore.length, others.length);
+        robot.drive.avoid(all);
+        avoids = others.length > 0;
+    }
+
+    // ---- Deciding -------------------------------------------------------------------------------------------------
+
+    private Action think() {
+        double now = elapsed();
+        state.time = now;
+        state.partner(settings);
+        int counted = mechanisms.held();
+        if (counted >= 0) state.held = Math.min(BiobuzzPlanner.MOST_HELD, counted);
+        boolean[] closed = new boolean[BiobuzzPlanner.PLACES];
+        for (int i = 0; i < closed.length; i++) closed[i] = now < closedUntil[i];
+        double[][] times = new double[seconds.length][];
+        for (int i = 0; i < times.length; i++) times[i] = seconds[i].clone();
+        if (now > 0.5 && state.place == Place.HERE) {
+            for (int j = 0; j < times.length; j++) times[Place.HERE.ordinal()][j] = roughly(robot.pose(), places[j]);
+        }
+        BiobuzzPlanner planner = new BiobuzzPlanner(settings, times, closed);
+        BiobuzzPlanner.State snapshot = state.copy();
+        return robot.scheduler().workOut(() -> planner.next(snapshot));
+    }
+
+    private void decide() {
+        hurried = false;
+        begin(think());
+    }
+
+    private void begin(Action next) {
+        double now = elapsed();
+        if (next.go == Place.PARK && state.place == Place.PARK && robot.pose().distanceTo(goal(Place.PARK)) < 5) {
+            // Parked, and nothing better to do yet. Ways that were blocked may open again.
+            if (now > settings.end - 6 || !anythingLeft()) doing = Doing.DONE;
+            else idle(0.5);
+            return;
+        }
+        if (next.go == Place.HERE && next.points == 0 && state.place != Place.PARK && state.place != Place.HERE
+                && now + seconds[state.place.ordinal()][Place.PARK.ordinal()] < settings.end + 0.6) {
+            // A little later than planned. The robot only has to touch the LOADING ZONE, so it can still make it.
+            next = new Action(Place.PARK, 0, 0);
+        }
+        action = next;
+        say(next + ", worth " + Math.round(next.points * 10) / 10.0 + " more");
+        if (next.go == Place.HERE && next.points > 0) {
+            idle(Math.max(0.1, Math.min(0.5, settings.partnerTipsAt + 0.05 - now)));
+            return;
+        }
+        if (next.go == Place.HERE) {
+            // Nothing can be done now. When that is because the way is blocked, it may open again.
+            boolean later = false;
+            for (double t : closedUntil) later |= t > now && t < settings.end - 2;
+            if (later) idle(0.4);
+            else doing = Doing.DONE;
+            return;
+        }
+        stopHelping(true);
+        if (next.launch > 0) {
+            Vec2 hive = Biobuzz.hive(alliance, (next.go == Place.FIRST_SIDE) == (alliance == Alliance.RED));
+            helping = mechanisms.getReady(() -> robot.drive.distanceTo(hive));
+            startChild(helping);
+        }
+        haltedSince = Double.NaN;
+        if (state.place == next.go && robot.pose().distanceTo(place(next.go)) < 2) {
+            arrive();
+            return;
+        }
+        goal = goal(next.go);
+        squeezes = 0;
+        setOut(now);
+    }
+
+    private void setOut(double now) {
+        avoidOthers(now);
+        stopDriving(true);
+        driving = robot.drive.findWayTo(() -> goal);
+        startChild(driving);
+        doing = Doing.DRIVING;
+    }
+
+    /** Waits a little and then decides again. */
+    private void idle(double seconds) {
+        action = null;
+        acting = Commands.waitSeconds(seconds);
+        startChild(acting);
+        actingSince = elapsed();
+        doing = Doing.ACTING;
+    }
+
+    private boolean anythingLeft() {
+        int balls = state.held;
+        for (int n : state.left) balls += n;
+        return balls > 0;
+    }
+
+    // ---- Driving ---------------------------------------------------------------------------------------------------
+
+    private Pose goal(Place where) {
+        Pose p = place(where);
+        if (where != Place.PARK) return p;
+        // Parking works facing any way, so do not waste time on turning. Keep square to the field.
+        double turn = Math.PI / 2 * Math.round(Angles.wrap(robot.pose().heading - p.heading) / (Math.PI / 2));
+        if (Math.abs(length - width) > 2 && Math.abs(Math.sin(turn)) > 0.5) turn = 0;
+        return besideOthers(new Pose(p.x, p.y, p.heading + turn));
+    }
+
+    /** The LOADING ZONE has room for two. If somebody stands there already, this is the nearest place where the robot still reaches it. */
+    private Pose besideOthers(Pose wish) {
+        Obstacle[] others = robot.traffic().soon(AHEAD);
+        Pose best = wish;
+        double most = room(wish, others), middle = alliance.point(-35.25, 0).x, reach = 11.35 + length / 2 - TOUCHES;
+        for (int i = 1; i < 60 && most < BESIDE; i++) {
+            Pose p = new Pose(wish.x + (i % 2 == 0 ? i : -i) / 2.0, wish.y, wish.heading);
+            double room = Math.abs(p.x - middle) > reach ? -1 : room(p, others);
+            if (room <= most) continue;
+            most = room;
+            best = p;
+        }
+        return best;
+    }
+
+    private double room(Pose p, Obstacle[] others) {
+        double least = BESIDE;
+        for (Obstacle o : others) least = Math.min(least, o.clearance(p, length, width));
+        return least;
+    }
+
+    // ---- Driving ---------------------------------------------------------------------------------------------------
+
+    private void drive(double now) {
+        boolean ended = stepChild(driving);
+        if (helping != null && stepChild(helping)) stopHelping(false);
+        double left = robot.pose().distanceTo(goal);
+        boolean collecting = action.launch == 0 && action.go != Place.PARK;
+        if (collecting && helping == null && left < 16) {
+            helping = mechanisms.collect();
+            startChild(helping);
+        }
+        // Touching a FLOWER or the wall a little early is as good as being there.
+        double near = action.go == Place.PARK ? 5 : collecting ? 2.5 : 3;
+        boolean pushes = robot.drive.follower().mode() == PathFollower.Mode.PATH;
+        if (left < near && (ended || collecting && pushes && robot.drive.follower().getsNowhere())) {
+            arrive();
+            return;
+        }
+        if (ended) {
+            if (avoids && squeezes < (action.go == Place.PARK ? 2 : 1)) {
+                squeezes++;
+                setOut(now);
+                return;
+            }
+            giveUp("there is no way");
+            return;
+        }
+        if (pushes || left < near) {
+            haltedSince = Double.NaN;
+        } else if (Double.isNaN(haltedSince)) {
+            haltedSince = now;
+            say("waiting for another robot");
+        } else if (now - haltedSince > settings.waitSeconds) {
+            giveUp("the way stays blocked");
+            return;
+        }
+        if (action.go == Place.PARK) {
+            // On the way to park because something else was blocked. It may not be any more.
+            if (reopened > 0 && now > reopened && now < settings.end - 6) {
+                reopened = -1;
+                state.place = Place.HERE;
+                decide();
+            }
+        } else if (!hurried && late(now)) {
+            // Something took longer than planned. Is this still the best thing to do?
+            hurried = true;
+            state.place = Place.HERE;
+            Action better = think();
+            if (better.go != action.go) begin(better);
+            else action = better;
+        }
+    }
+
+    private boolean late(double now) {
+        double speed = Math.max(25, robot.drive.velocity().speed());
+        double rest = robot.drive.follower().distanceRemaining() / speed;
+        double act = action.launch > 0 ? settings.aimSeconds + action.launch * settings.secondsPerBall
+                : action.go == Place.GARDEN ? settings.gardenSeconds : settings.flowerSeconds;
+        return now + rest + act + seconds[action.go.ordinal()][Place.PARK.ordinal()] > settings.end + 0.3;
+    }
+
+    private void giveUp(String why) {
+        say(why + ", so something else first");
+        closedUntil[action.go.ordinal()] = elapsed() + (action.go == Place.PARK ? 0.3 : 3);
+        reopened = closedUntil[action.go.ordinal()] + 0.05;
+        state.place = Place.HERE;
+        stopHelping(true);
+        decide();
+    }
+
+    /** Is the opening this action is for down after all? */
+    private boolean wrongSide() {
+        double up = action.go == Place.FIRST_SIDE ? state.firstSideUp() : 1 - state.firstSideUp();
+        return action.launch > 0 && settings.seesHive && up < 0.3;
+    }
+
+    // ---- Doing -----------------------------------------------------------------------------------------------------
+
+    private void arrive() {
+        // The drive command keeps holding the robot in place until the next one.
+        stopDriving(false);
+        state.place = action.go;
+        actingSince = elapsed();
+        if (action.go == Place.PARK) {
+            say("parked");
+            idle(0.2);
+            return;
+        }
+        if (wrongSide() && !state.partnerPending(settings)) {
+            say("this opening is not up");
+            decide();
+            return;
+        }
+        doing = Doing.ACTING;
+        if (action.launch > 0) {
+            launchWhenUp();
+        } else if (helping == null) {
+            helping = mechanisms.collect();
+            startChild(helping);
+        }
+    }
+
+    /** Launches, or first waits for the partner to tip the HIVE. */
+    private void launchWhenUp() {
+        double now = elapsed();
+        if (state.partnerPending(settings)) {
+            if (now < settings.partnerTipsAt) return;
+            state.time = now;
+            state.partner(settings);
+        }
+        // Give the camera a moment to say whether the partner did it.
+        if (settings.seesHive && now > settings.partnerTipsAt && now < settings.partnerTipsAt + 0.3) return;
+        if (wrongSide()) {
+            say("this opening is not up");
+            decide();
+            return;
+        }
+        actingSince = now;
+        stopHelping(false);
+        acting = mechanisms.launch(action.launch);
+        startChild(acting);
+    }
+
+    private void act(double now) {
+        if (helping != null && stepChild(helping)) stopHelping(false);
+        double spent = now - actingSince;
+        if (action == null) { // only waiting
+            if (stepChild(acting)) {
+                endChild(acting, false);
+                acting = null;
+                decide();
+            }
+            return;
+        }
+        if (action.launch > 0 && acting == null) {
+            launchWhenUp();
+            return;
+        }
+        if (action.launch > 0 && wrongSide()) {
+            // It tipped under a partner's balls. Keep the rest: they may only go into the opening that is up.
+            endChild(acting, true);
+            acting = null;
+            int gone = (int) Math.ceil((spent - settings.aimSeconds) / settings.secondsPerBall);
+            state.held = Math.max(0, state.held - Math.max(0, Math.min(action.launch, gone)));
+            say("the HIVE tipped, keeping " + state.held);
+            decide();
+            return;
+        }
+        if (action.launch > 0) {
+            boolean done = stepChild(acting);
+            if (!done && spent < settings.aimSeconds + action.launch * settings.secondsPerBall * 2 + 1) return;
+            endChild(acting, !done);
+            acting = null;
+            // From now on it plans with the time that launching really takes.
+            settings.secondsPerBall = Math.max(0.05, (spent - settings.aimSeconds) / action.launch);
+            state.launched(action.go == Place.FIRST_SIDE, action.launch, settings.accuracy);
+            state.held = Math.max(0, state.held - action.launch);
+            launchedAt = now;
+            decide();
+            return;
+        }
+        int source = action.go == Place.GARDEN ? 0 : action.go == Place.FIRST_FLOWER ? 1 : 2;
+        int room = BiobuzzPlanner.MOST_HELD - state.held, take = Math.min(room, state.left[source]);
+        boolean full = mechanisms.held() >= state.held + take;
+        if (!full && spent < (source == 0 ? settings.gardenSeconds : settings.flowerSeconds)) return;
+        stopHelping(true);
+        state.held += take;
+        state.left[source] -= take;
+        if (mechanisms.held() >= 0) {
+            // Fewer than expected means that somebody else was here.
+            if (!full) state.left[source] = 0;
+            state.held = Math.min(BiobuzzPlanner.MOST_HELD, mechanisms.held());
+        }
+        decide();
+    }
+
+    // ---- For telemetry -----------------------------------------------------------------------------------------------
+
+    private void say(String what) {
+        log.add(String.format(Locale.US, "%.1f s: %s", elapsed(), what));
+    }
+
+    /** What it did and why, with times. */
+    public List<String> log() {
+        return Collections.unmodifiableList(log);
+    }
+
+    /** One line about right now. */
+    public String status() {
+        String sees = (hives.hasSeen(alliance) ? "The camera sees the HIVE" : "No camera has seen the HIVE yet")
+                + (robot.robotWatchers().isEmpty() ? "" : ", and looks for robots")
+                + (mechanisms instanceof OnlyDrives ? ". Robot.java has no launcher and no intake, so the robot only drives" : "");
+        if (state == null) return sees;
+        return (log.isEmpty() ? "" : log.get(log.size() - 1)) + String.format(Locale.US,
+                " | holding %d, about %.1f tips, %d robots in view", state.held, state.tips(), robot.traffic().others().size());
+    }
+
+    /** Seconds from each place to each other place, in the order of {@link Place}. */
+    public double[][] secondsBetween() {
+        return seconds;
+    }
+
+    /** What it knows about the match. */
+    public BiobuzzPlanner.State state() {
+        return state;
+    }
+}

@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar.season;
 
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.sim.SimField;
 import java.util.Collections;
@@ -39,6 +40,15 @@ public interface Game {
     default List<Obstacle> offLimits(Pose start) {
         return Collections.emptyList();
     }
+
+    /** Takes in the tags in the newest pictures of the cameras, for games in which the tags move. The robot calls this in every loop. */
+    default void sees(List<TagSighting> tags, double now) {}
+
+    /** An autonomous begins, so everything stands as the rules say. */
+    default void matchBegins() {}
+
+    /** Driver control begins. If the last program ended no longer ago than this, the game goes on from there. */
+    default void resume(double seconds) {}
 
     /**
      * The paths of the ready-made programs for FTC Blocks, as the path maker writes them down, for red. They are what a team sees there before

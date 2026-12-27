@@ -5,6 +5,7 @@ import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
+import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
@@ -29,7 +30,8 @@ final class WebcamTags implements TagCamera {
     private final AprilTagProcessor processor;
     private final Lens lens = new Lens();
     private final VisionPortal portal;
-    private CameraMount mount;
+    private final WebcamRobots robots = new WebcamRobots(this::mount);
+    private volatile CameraMount mount;
     private boolean exposureSet;
 
     WebcamTags(WebcamName webcam, String name, CameraMount mount) {
@@ -48,6 +50,7 @@ final class WebcamTags implements TagCamera {
                 .enableLiveView(false)
                 .addProcessor(processor)
                 .addProcessor(lens)
+                .addProcessor(robots)
                 .build();
     }
 
@@ -129,6 +132,11 @@ final class WebcamTags implements TagCamera {
     @Override
     public boolean knowsLens() {
         return lens.known;
+    }
+
+    @Override
+    public RobotWatcher robots() {
+        return robots;
     }
 
     @Override

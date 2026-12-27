@@ -4,6 +4,7 @@ import io.github.rejatkrishnan.lodestar.Alliance;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.sim.SimField;
 import java.util.ArrayList;
@@ -43,6 +44,8 @@ public final class Biobuzz implements Game {
 
     /** So many inches of a robot may reach over the middle of the field when it finds its way during autonomous. */
     private static final double REACHES_OVER = 5;
+
+    final Hives hives = new Hives();
 
     @Override
     public String name() {
@@ -110,6 +113,38 @@ public final class Biobuzz implements Game {
     private static void cell(SimField field, int firstId, String name, int place) {
         for (int i = 0; i < 4; i++) field.setPlace(Integer.toString(firstId + i), place);
         field.setPlace(name, place);
+    }
+
+    /** Which HIVE a tag is on, or null if it is on none. */
+    static Alliance hiveWith(String key) {
+        if (key.contains("AUDIENCE") || key.contains("SCORING")) return key.contains("RED") ? Alliance.RED : Alliance.BLUE;
+        int id = id(key);
+        return id < 30 || id > 45 ? null : id < 38 ? Alliance.RED : Alliance.BLUE;
+    }
+
+    /** Whether a tag of a HIVE is on its side towards the audience. */
+    static boolean isAtAudience(String key) {
+        int id = id(key);
+        return id < 0 ? key.contains("AUDIENCE") : id >= 34 && id < 42;
+    }
+
+    private static int id(String key) {
+        return key.matches("[0-9]{1,4}") ? Integer.parseInt(key) : -1;
+    }
+
+    @Override
+    public void sees(List<TagSighting> tags, double now) {
+        hives.see(tags, now);
+    }
+
+    @Override
+    public void matchBegins() {
+        hives.matchBegins();
+    }
+
+    @Override
+    public void resume(double seconds) {
+        hives.resume(seconds);
     }
 
     @Override
