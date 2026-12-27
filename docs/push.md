@@ -34,7 +34,7 @@ It needs Lodestar 0.29.0 or newer. The [project from GitHub](setup.md) already h
 ```groovy
 buildscript {
     repositories { maven { url = 'https://raw.githubusercontent.com/rejatkrishnan/lodestar/main/maven' } }
-    dependencies { classpath 'io.github.rejatkrishnan:lodestar-push:1.0' }
+    dependencies { classpath 'io.github.rejatkrishnan:lodestar-push:1.1' }
 }
 ```
 
@@ -61,6 +61,8 @@ change to
 
 - **It stays.** The robot also has your code after you have switched it off and on. The next Run replaces it.
 - **One robot at a time.** If two robots are connected with your laptop, Push takes the first one that it finds.
+- **Several laptops can take turns.** One may have Windows and another one be a Mac, with different versions of Android Studio. Only if their projects
+  differ in more than your code, the whole app goes on the robot each time.
 - **It doesn't disturb a program.** If one is running, your code comes in as soon as it stops. A program that waits for START was made from the old
   code, and the Driver Station says so. Press STOP, then INIT.
 - **The INIT screen says it.** "Your code is from your push at 2:32:10 PM." is the time on your laptop's clock.

@@ -131,7 +131,8 @@ robot does. An OTOS does not. Lodestar does two things about that.
   mistake. Lodestar measures it at every stop and leaves it out from then on. A big mistake shows within a quarter of a second,
   and for a small one it puts several short stops together. The gyro was like that on the way there as well, so when the robot
   drives on, Lodestar also takes out what the mistake did to its position and its heading. In the recording of that real robot,
-  it finds the whole error at the first stop.
+  it finds the whole error at the first stop. Nothing counts as a mistake while the motors push, because a robot that they press
+  into a corner may slowly turn around the one point that two odometry wheels don't notice.
 
 With two wheels and a hub gyro that creeps by 0.3 degrees per second, the simulated robot ends 0.3 degrees off, just as with a
 perfect gyro. Without all this it would be 5 degrees.

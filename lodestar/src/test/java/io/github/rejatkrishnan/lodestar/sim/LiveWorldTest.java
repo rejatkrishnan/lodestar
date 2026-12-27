@@ -169,8 +169,9 @@ public class LiveWorldTest {
             robot.loop();
             world.next();
         }
-        Thread.sleep(700);
-        assertEquals(0, its.truePose().distanceTo(Pose.of(-20, -20, 0)), 0.5);
+        Pose there = Pose.of(-20, -20, 0);
+        for (int i = 0; i < 200 && its.truePose().distanceTo(there) > 0.5; i++) Thread.sleep(50);
+        assertEquals(0, its.truePose().distanceTo(there), 0.5);
         robot.close();
         world.end();
     }

@@ -5,6 +5,7 @@ import com.android.build.api.artifact.SingleArtifact;
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension;
 import com.android.build.api.variant.ApplicationVariant;
 import com.android.build.api.variant.ScopedArtifacts;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -43,6 +44,12 @@ public final class PushPlugin implements Plugin<Project> {
         TaskProvider<LibrariesTask> libraries = project.getTasks().register("lodestarLibraries" + as, LibrariesTask.class, task -> {
             task.setDescription("Notes which libraries are in the app.");
             task.getClasses().from(parts(variant, "android-classes-jar"));
+            for (Project each : project.getRootProject().getSubprojects()) {
+                if (each == project) continue;
+                task.getModules().add(each.getProjectDir());
+                task.getSources().from(project.fileTree(new File(each.getProjectDir(), "src"), files -> files.include("**/*.java", "**/*.kt")),
+                        LibrariesTask.buildFiles(each.getProjectDir()));
+            }
             for (String kind : new String[] {"android-res", "android-assets", "android-jni", "android-manifest"}) task.getThings().from(parts(variant, kind));
             task.getOwnThings().from(project.fileTree("src", files -> files.exclude("**/*.java", "**/*.kt")), project.fileTree("libs"),
                     LibrariesTask.buildFiles(project.getProjectDir()), LibrariesTask.buildFiles(project.getRootDir()));

@@ -25,15 +25,15 @@
 <path d="M168 138.0h87.0a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-87.0z" fill="#00b894"/>
 <text x="266.0" y="150.0" font-size="12" fill="#191919" text-anchor="start">0.35</text>
 <text x="156.0" y="206.5" font-size="13" fill="#191919" text-anchor="end">Normal match day</text>
-<path d="M168 177.0h27.7a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-27.7z" fill="#257de0"/>
-<text x="206.7" y="189.0" font-size="12" fill="#191919" text-anchor="start">0.12</text>
+<path d="M168 177.0h27.6a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-27.6z" fill="#257de0"/>
+<text x="206.6" y="189.0" font-size="12" fill="#191919" text-anchor="start">0.12</text>
 <path d="M168 194.0h112.6a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-112.6z" fill="#f47230"/>
 <text x="291.6" y="206.0" font-size="12" fill="#191919" text-anchor="start">0.45</text>
 <path d="M168 211.0h117.1a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-117.1z" fill="#00b894"/>
 <text x="296.1" y="223.0" font-size="12" fill="#191919" text-anchor="start">0.47</text>
 <text x="156.0" y="279.5" font-size="13" fill="#191919" text-anchor="end">Shoved on the way</text>
-<path d="M168 250.0h453.0a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-453.0z" fill="#257de0"/>
-<text x="632.0" y="262.0" font-size="12" fill="#191919" text-anchor="start">1.78</text>
+<path d="M168 250.0h452.8a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-452.8z" fill="#257de0"/>
+<text x="631.8" y="262.0" font-size="12" fill="#191919" text-anchor="start">1.78</text>
 <path d="M168 267.0h473.3a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-473.3z" fill="#f47230"/>
 <text x="652.3" y="279.0" font-size="12" fill="#191919" text-anchor="start">1.86</text>
 <path d="M168 284.0h504.0a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-504.0z" fill="#00b894"/>
@@ -46,8 +46,8 @@
 <path d="M168 357.0h310.6a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-310.6z" fill="#00b894"/>
 <text x="489.6" y="369.0" font-size="12" fill="#191919" text-anchor="start">1.22</text>
 <text x="156.0" y="425.5" font-size="13" fill="#191919" text-anchor="end">Tall robot that rocks</text>
-<path d="M168 396.0h30.2a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-30.2z" fill="#257de0"/>
-<text x="209.2" y="408.0" font-size="12" fill="#191919" text-anchor="start">0.13</text>
+<path d="M168 396.0h30.1a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-30.1z" fill="#257de0"/>
+<text x="209.1" y="408.0" font-size="12" fill="#191919" text-anchor="start">0.13</text>
 <path d="M168 413.0h130.0a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-130.0z" fill="#f47230"/>
 <text x="309.0" y="425.0" font-size="12" fill="#191919" text-anchor="start">0.52</text>
 <path d="M168 430.0h119.7a4.0 4.0 0 0 1 4.0 4.0v7.0a4.0 4.0 0 0 1 -4.0 4.0h-119.7z" fill="#00b894"/>

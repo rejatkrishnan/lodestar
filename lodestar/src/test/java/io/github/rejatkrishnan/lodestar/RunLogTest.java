@@ -7,6 +7,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
+import io.github.rejatkrishnan.lodestar.dashboard.LastRun;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
@@ -243,6 +244,25 @@ public class RunLogTest {
         int warnings = 0;
         for (String each : events) if (each.startsWith("warning: So many commands begin")) warnings++;
         assertEquals(1, warnings);
+    }
+
+    /** Or else the run page takes the end of the next drive for the end of this one, and says that something held the robot back. */
+    @Test
+    public void whatBeginsInTheLogAlsoEndsThere() {
+        robot.started(false);
+        for (int way = 0; way < 2; way++) {
+            robot.run(robot.drive.follow(Path.from(0, 60 * way, 90).lineTo(0, 60 - 60 * way).keepHeading().build()).named("path"));
+            for (int i = 0; i < 300; i++) {
+                robot.run(run(() -> {}).named("number " + i));
+                loops(1);
+            }
+            loops(300);
+        }
+        end();
+        List<String> drives = new ArrayList<>();
+        for (String each : events()) if (each.contains("[drive]")) drives.add(each);
+        assertEquals("[begin [drive] path, done [drive] path, begin [drive] path, done [drive] path]", drives.toString());
+        assertEquals("So many commands begin that they are not all in the log. Something starts one on every loop.", LastRun.trouble());
     }
 
     @Test

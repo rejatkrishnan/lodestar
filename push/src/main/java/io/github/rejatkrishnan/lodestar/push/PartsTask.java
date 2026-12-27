@@ -64,7 +64,7 @@ public abstract class PartsTask extends DefaultTask {
         digest.add(libraries);
         List<String> names = new ArrayList<>();
         for (String each : forTheApp) {
-            digest.add(each + " " + Digest.sum(team.get(each)));
+            digest.add(each + " " + Digest.sumOfClass(each + ".class", team.get(each)));
             names.add(each.replace('/', '.'));
         }
         Path file = getAssets().get().getAsFile().toPath().resolve(FILE);
