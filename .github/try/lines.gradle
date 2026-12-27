@@ -1,0 +1,23 @@
+// Prints everything that the note about the app's parts is made of, with a checksum for each file.
+allprojects { p ->
+    p.afterEvaluate {
+        if (p.path != ':TeamCode') return
+        p.tasks.matching { it.name == 'lodestarLibrariesDebug' }.configureEach { t ->
+            t.outputs.upToDateWhen { false }
+            t.doLast {
+                def crc = { byte[] b -> def c = new java.util.zip.CRC32(); c.update(b, 0, b.length); c.value }
+                def all = new TreeSet<String>()
+                t.classes.each { f ->
+                    if (f.isDirectory()) f.eachFileRecurse { g -> if (g.isFile()) all.add('folder ' + f.toPath().relativize(g.toPath()).toString().replace('\\', '/') + ' ' + crc(g.bytes)) }
+                    else new java.util.zip.ZipFile(f).withCloseable { z -> z.entries().each { e -> if (!e.isDirectory() && !e.name.startsWith('META-INF/')) all.add('class ' + f.name + ' ' + e.name + ' ' + e.crc) } }
+                }
+                t.things.each { f ->
+                    if (f.isDirectory()) f.eachFileRecurse { g -> if (g.isFile()) all.add('thing ' + f.toPath().relativize(g.toPath()).toString().replace('\\', '/') + ' ' + crc(g.bytes) + ' ' + g.length()) }
+                    else if (f.isFile()) all.add('thing-file ' + f.name + ' ' + crc(f.bytes) + ' ' + f.length())
+                }
+                t.ownThings.asFileTree.visit { v -> if (v.file.isFile()) all.add('own ' + v.path + ' ' + crc(v.file.bytes) + ' ' + v.file.length()) }
+                all.each { println 'LINE ' + it }
+            }
+        }
+    }
+}
