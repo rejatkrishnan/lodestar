@@ -254,6 +254,7 @@ waitUntil(robot.launcher::ready).timeout(1.5)
 either(() -> robot.lift.atGoal(), a, b)      // a if that is true, otherwise b
 run(() -> count++)           // code that returns right away
 a.timeout(2)                 // a.until(() -> ...), a.onlyIf(() -> ...), a.after(0.3), a.then(b), a.repeatedly(), a.named("launch")
+a.finallyDo(() -> robot.gate.set("closed"))  // when a ends, also when a driver takes over in the middle. Not with then(...), which never comes then
 ```
 
 - Two commands never use the same mechanism at once: starting one ends the other. In `together(...)` and `with(...)` that is an error.

@@ -20,10 +20,14 @@ public class ServerTest {
 
     @Before
     public void start() throws IOException {
+        takePort();
+        serve(true, "No.");
+    }
+
+    private void takePort() throws IOException {
         try (ServerSocket free = new ServerSocket(0)) {
             port = free.getLocalPort();
         }
-        serve(true, "No.");
     }
 
     /** @param no what it answers when it doesn't like something */
@@ -108,6 +112,7 @@ public class ServerTest {
     /** On a robot, everybody in its Wi-Fi may open the pages, but only by the robot's address, which no web site can pretend to have. */
     @Test
     public void aRobotIsOpenedByItsAddress() throws IOException {
+        takePort(); // on a Mac, a server for this computer only and one for everybody can have the same port, and then the first one answers
         serve(false, "No.");
         for (String name : new String[] {"192.168.43.1:" + port, "localhost:" + port, "[fe80::1]:" + port, "192.168.49.1"}) {
             assertTrue(name, ask("GET /", "Host: " + name + "\r\n", "").startsWith("HTTP/1.1 200"));

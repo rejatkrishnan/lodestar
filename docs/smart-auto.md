@@ -22,6 +22,7 @@ There is no autonomous to write.
 | `accuracy` | Share of launched balls that go in. Launch 20 and count |
 | `gardenBalls` | 4, or 0 if your partner takes the POLLEN in the corner |
 | `firstFlowerBalls`, `secondFlowerBalls` | 4 if your robot can take POLLEN from a FLOWER. Few intakes can |
+| `gardenAlongTheWall` | `true` if the balls in the corner jam when all 4 come in side by side. Then the robot drives along the wall and takes one after the other, which costs 2 seconds |
 | `launcherAtBack`, `intakeAtBack` | `true` when that mechanism is at the back |
 
 3. **Add a camera if you have one.** It is one line in `Robot.java`, and the autonomous finds it by itself. [Which one, and where](#cameras).
@@ -58,7 +59,11 @@ public class Robot extends LodestarRobot implements BiobuzzRobot {
 
 If a sensor counts the balls in the robot, also override `held()`. The plan then uses the real number. `launchFrom()` says how far from the
 opening it launches. `Settings` has more numbers, such as `gardenSeconds` and `flowerSeconds`, for how long it takes to pick up 4 balls. How long
-launching takes, the robot measures by itself.
+launching takes, the robot measures by itself. If `launch(4)` goes on for more than 10 seconds, the robot stops it, because it seems to have no
+end. Does yours really take that long? Then say so with `secondsPerBall`. Near the end, it stops launching as soon as it has to leave to park.
+
+Something can end `launch` in the middle, for example when the HIVE tips. Is there a gate that has to be closed then? Close it
+[with `finallyDo`](mechanisms.md#however-it-ends).
 
 It launches from the same places as [teleport](teleport.md#your-own-launch-place): in front of the opening, or where a driver has shown it.
 
@@ -128,13 +133,13 @@ many balls the robot launched into an opening that was down. The time that a Con
 
 | Alone on its side | Points on average | Two tips | Wrong side, balls per match |
 |---|---|---|---|
-| No camera | 42.8 | 78% | 1.8 |
+| No camera | 43.0 | 79% | 1.3 |
 | One webcam, looks up at the HIVE | 45.7 | 88% | 0 |
 | One webcam, wide-angle | 43.1 | 75% | 0 |
 | Two webcams | 45.7 | 88% | 0 |
 | No camera, 75% of the shots go in | 35.3 | 50% | 3.1 |
 | One webcam at the HIVE, 75% | 40.2 | 61% | 0 |
-| No camera, 60% | 27.1 | 7% | 1.9 |
+| No camera, 60% | 26.9 | 6% | 1.9 |
 | One webcam at the HIVE, 60% | 32.1 | 21% | 0 |
 | One webcam at the HIVE, 95% | 47.8 | 99% | 0 |
 | One webcam at the HIVE, and shoved every few seconds | 44.8 | 84% | 0 |
@@ -145,17 +150,17 @@ With another robot, "contacts" is how often this one drove into it in a match:
 
 | The other robot | Cameras | Points on average | Parked | Contacts |
 |---|---|---|---|---|
-| Stands in the way | none | 42.8 | 100% | 3.5 |
-| | HIVE | 45.7 | 100% | 2.8 |
-| | HIVE and robots | 44.1 | 98% | 0.4 |
+| Stands in the way | none | 42.9 | 100% | 3.6 |
+| | HIVE | 45.7 | 100% | 2.9 |
+| | HIVE and robots | 44.9 | 99% | 0.3 |
 | | wide-angle | 43.0 | 100% | 0.3 |
-| Tips the HIVE once, then parks | none | 45.6 | 100% | 4.0 |
-| | HIVE | 47.0 | 100% | 2.9 |
-| | HIVE and robots | 46.8 | 99% | 0.6 |
+| Tips the HIVE once, then parks | none | 45.8 | 100% | 3.4 |
+| | HIVE | 47.0 | 100% | 3.1 |
+| | HIVE and robots | 46.8 | 96% | 0.5 |
 | | wide-angle | 44.2 | 100% | 0.7 |
 | Drives through the whole area all the time | none | 42.1 | 100% | 3.1 |
-| | HIVE | 45.2 | 95% | 2.6 |
-| | HIVE and robots | 37.8 | 91% | 2.1 |
+| | HIVE | 45.2 | 95% | 2.8 |
+| | HIVE and robots | 38.8 | 91% | 2.1 |
 | | wide-angle | 37.4 | 94% | 2.1 |
 
 So a camera for robots avoids most contacts with a partner that stands or parks. With one that never stops it helps little and costs points, because

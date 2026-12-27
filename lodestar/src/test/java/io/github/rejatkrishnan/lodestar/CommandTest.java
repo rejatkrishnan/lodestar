@@ -122,6 +122,32 @@ public class CommandTest {
         assertEquals(Arrays.asList("late", "after"), log);
     }
 
+    /** Whatever has to be in its place afterwards gets there, also when somebody takes over in the middle. */
+    @Test
+    public void doesTheLastThingHoweverItEnds() {
+        Command launch = say("gate opens").then(Commands.waitSeconds(0.1), say("ball")).finallyDo(() -> log.add("gate closes")).needs("gate");
+        scheduler.start(launch);
+        loops(20);
+        assertEquals(Arrays.asList("gate opens", "ball", "gate closes"), log);
+
+        log.clear();
+        scheduler.start(launch);
+        loops(5);
+        scheduler.start(say("driver").needs("gate"));
+        loops(20);
+        assertEquals(Arrays.asList("gate opens", "gate closes", "driver"), log);
+
+        log.clear();
+        scheduler.start(launch.timeout(0.05).then(say("next")));
+        loops(20);
+        assertEquals(Arrays.asList("gate opens", "gate closes", "next"), log);
+
+        log.clear();
+        scheduler.start(launch.onlyIf(() -> false).then(say("next")));
+        loops(5);
+        assertEquals("nothing to do for a command that has never begun", Arrays.asList("next"), log);
+    }
+
     /** Drives for 0.1 s, and launches with the feeder for as long after that. */
     private Command drivesAndLaunches() {
         return new Command() {
@@ -263,6 +289,12 @@ public class CommandTest {
         isTold(say("x").named("each").repeatedly().timeout(0.015), "x", "x", "x", "each STOPPED");
         isTold(never("ball").timeout(0.015).repeatedly().named("cycles").timeout(0.045), "ball OUT_OF_TIME", "ball OUT_OF_TIME",
                 "ball STOPPED", "cycles* DONE");
+
+        // Something to do at the end changes nothing about how it ended.
+        isTold(Commands.waitSeconds(0.05).named("short").finallyDo(() -> log.add("x")), "short DONE", "x");
+        isTold(never("ball").finallyDo(() -> log.add("x")).timeout(0.05), "ball OUT_OF_TIME", "x");
+        isTold(endless("intake").finallyDo(() -> log.add("x")).timeout(0.05), "intake DONE", "x");
+        isTold(endless("intake").finallyDo(() -> log.add("x")), "intake STOPPED", "x");
     }
 
     /** Commands of all kinds inside of each other. */
@@ -275,7 +307,7 @@ public class CommandTest {
         }
         Command one = any(random, deep - 1), other = any(random, deep - 1);
         boolean yes = random.nextBoolean();
-        switch (random.nextInt(11)) {
+        switch (random.nextInt(12)) {
             case 0: return Commands.either(() -> yes, one, other);
             case 1: return one.onlyIf(() -> yes);
             case 2: return Commands.defer(() -> one);
@@ -286,6 +318,7 @@ public class CommandTest {
             case 7: return one.until(() -> time > 0.1);
             case 8: return one.timeout(0.05);
             case 9: return one.after(0.02);
+            case 10: return one.finallyDo(() -> {});
             default: return one.repeatedly();
         }
     }

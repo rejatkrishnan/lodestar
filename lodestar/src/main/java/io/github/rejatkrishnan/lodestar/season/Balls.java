@@ -7,6 +7,7 @@ import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.DoubleSupplier;
@@ -44,6 +45,16 @@ final class Balls {
         } catch (IllegalStateException e) {
             return new OnlyDrives();
         }
+    }
+
+    /**
+     * What gets the launcher ready goes on while the robot launches. But if launching uses the same mechanism, it takes care of that by itself,
+     * and only one of them can have it.
+     *
+     * @param ready may be null
+     */
+    static boolean useTheSame(Command ready, Command launch) {
+        return ready != null && !Collections.disjoint(ready.needs(), launch.needs());
     }
 
     /** The launchers that a robot uses for its balls, as far as its commands tell. */

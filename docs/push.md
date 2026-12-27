@@ -24,7 +24,7 @@ Windows, `gradlew push`).
 ## How long it takes
 
 A small edit takes 2 to 3 seconds to build on a quick computer. After that, the robot translates your code. On the emulated Control Hub, which is
-much slower than a real one, a push took 9 to 14 seconds in all. Installing the whole app took 85 to 160 seconds there.
+much slower than a real one, a push took 9 to 14 seconds in all. Installing the whole app took 85 to 180 seconds there.
 
 ## Add it to your own project
 
@@ -60,6 +60,7 @@ change to
 ## Good to know
 
 - **It stays.** The robot also has your code after you have switched it off and on. The next Run replaces it.
+- **One robot at a time.** If two robots are connected with your laptop, Push takes the first one that it finds.
 - **It doesn't disturb a program.** If one is running, your code comes in as soon as it stops. A program that waits for START was made from the old
   code, and the Driver Station says so. Press STOP, then INIT.
 - **The INIT screen says it.** "Your code is from your push at 2:32:10 PM." is the time on your laptop's clock.

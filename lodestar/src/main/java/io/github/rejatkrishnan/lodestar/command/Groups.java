@@ -150,6 +150,74 @@ final class Groups {
         }
     }
 
+    static final class Finally extends Command {
+        private final Command inner;
+        private final Newest<Runnable> last;
+        private boolean done;
+
+        Finally(Command inner, Runnable action) {
+            this.inner = inner;
+            last = new Newest<>(action);
+            needs(inner.needs().toArray());
+            doing(inner, last);
+            groupNamed(inner.name());
+        }
+
+        @Override
+        protected void start() {
+            done = false;
+            inner.begin(scheduler());
+        }
+
+        @Override
+        protected void run() {
+            if (!inner.step()) return;
+            inner.finish(false);
+            done = true;
+        }
+
+        @Override
+        protected boolean isDone() {
+            return done;
+        }
+
+        @Override
+        void isAskedForAgain() {
+            inner.isAskedForAgain();
+        }
+
+        @Override
+        protected boolean isStillDone() {
+            return inner.isStillDone();
+        }
+
+        @Override
+        protected boolean hasMore() {
+            return inner.hasMore();
+        }
+
+        @Override
+        boolean isEndless(boolean withoutLimits) {
+            return inner.isEndless(withoutLimits);
+        }
+
+        @Override
+        boolean onlyLasts() {
+            return inner.onlyLasts();
+        }
+
+        @Override
+        protected void end(boolean interrupted) {
+            if (!done) cut(inner);
+            last.get().run();
+        }
+
+        @Override
+        public String toString() {
+            return inside(this, inner);
+        }
+    }
+
     static final class Together extends Command {
         private final Command[] all;
         private int left;

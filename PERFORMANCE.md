@@ -49,7 +49,7 @@ The other two are made for any season, and leave this season's game to your team
 
 | | What it does in simulation |
 |---|---|
-| [The smart autonomous](docs/smart-auto.md) | Plans for itself, and launches into the opening of the HIVE that is up. For a robot that also takes balls from the FLOWERs, and with 85% of its shots going in: 42.8 points in 30 seconds without a camera, and 45.7 with one webcam that looks up at the HIVE |
+| [The smart autonomous](docs/smart-auto.md) | Plans for itself, and launches into the opening of the HIVE that is up. For a robot that also takes balls from the FLOWERs, and with 85% of its shots going in: 43.0 points in 30 seconds without a camera, and 45.7 with one webcam that looks up at the HIVE |
 | [Teleport](docs/teleport.md) | One button in driver control, and the robot drives to its launch place and launches. From anywhere on an empty field it gets there in 2.1 seconds on average |
 | … in safe mode, three other robots parked in the way | Drives into one of them in every 5th trip with one webcam and in every 9th with two, instead of in every 2nd, and at half the speed |
 | [Its own way around things](docs/paths.md#let-the-robot-find-its-own-way) | Of 3,000 ways from anywhere to anywhere, none touched the frame of the HIVE or a FLOWER |

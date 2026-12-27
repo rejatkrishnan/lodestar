@@ -9,6 +9,7 @@ import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.season.BiobuzzAuto;
+import io.github.rejatkrishnan.lodestar.season.BiobuzzRobot;
 import io.github.rejatkrishnan.lodestar.sim.SimBiobuzz;
 import io.github.rejatkrishnan.lodestar.sim.SimCamera;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.function.Function;
 
 /** Plays simulated autonomous periods and keeps the score. {@code main} plays many and prints the averages. */
 public final class AutoTrial {
@@ -55,6 +57,8 @@ public final class AutoTrial {
         public boolean shoves, closedStart;
         public String traffic = "none";
         public BiobuzzAuto.Settings settings = new BiobuzzAuto.Settings();
+        /** What the robot does with its balls, if it is not as usual. */
+        public Function<SimBiobuzz, BiobuzzRobot> own = game -> game;
 
         public Match() {
             if (System.getProperty("garden") == null) settings.firstFlowerBalls = settings.secondFlowerBalls = 4;
@@ -62,9 +66,11 @@ public final class AutoTrial {
     }
 
     public static final class Score {
-        public int tips, movement, hits, wrongSide, mostHeld, launched;
+        public int tips, movement, hits, wrongSide, mostHeld, launched, left; // left in the robot at the end
         public double hardest, crossed;
         public List<String> log;
+        /** Where the robot was when it took each ball, as if it were red. */
+        public final List<Pose> took = new ArrayList<>();
 
         public int points() {
             return 20 * tips + movement;
@@ -97,7 +103,7 @@ public final class AutoTrial {
         game.accuracy = m.accuracy;
         game.counts = m.sensors.contains("c");
         long t0 = System.nanoTime();
-        BiobuzzAuto auto = new BiobuzzAuto(robot, m.alliance, start, game, m.settings);
+        BiobuzzAuto auto = new BiobuzzAuto(robot, m.alliance, start, m.own.apply(game), m.settings);
         if (System.getProperty("times") != null) {
             System.out.println("routes took " + (System.nanoTime() - t0) / 1e6 + " ms");
             for (double[] row : auto.secondsBetween()) System.out.println(java.util.Arrays.toString(row));
@@ -125,7 +131,9 @@ public final class AutoTrial {
                 robot.close();
                 world.others.clear();
             }
+            int held = game.held;
             if (!over) robot.loop();
+            if (game.held > held) score.took.add(m.alliance == Alliance.RED ? world.sim.truePose() : world.sim.truePose().rotated());
             if (m.shoves && t > nextShove && !over) {
                 double way = 2 * Math.PI * random.nextDouble();
                 world.sim.bump(40 * Math.cos(way), 40 * Math.sin(way), 1.5 * random.nextGaussian());
@@ -156,6 +164,7 @@ public final class AutoTrial {
         score.wrongSide = game.wrongSide;
         score.mostHeld = game.mostHeld;
         score.launched = game.launched;
+        score.left = game.held;
         score.log = new ArrayList<>(auto.log());
         for (SimRobot o : watched) {
             score.hits += o.caused;
@@ -234,7 +243,7 @@ public final class AutoTrial {
     }
 
     private static void row(int n, String traffic, String sensors, boolean shoves, double accuracy) {
-        double points = 0, tips = 0, two = 0, three = 0, parked = 0, hits = 0, hardest = 0, crossed = -99;
+        double points = 0, tips = 0, two = 0, three = 0, parked = 0, hits = 0, hardest = 0, crossed = -99, left = 0;
         int wrong = 0, held = 0;
         Score[] scores = new Score[n];
         List<Integer> matches = new ArrayList<>();
@@ -266,12 +275,13 @@ public final class AutoTrial {
             hits += s.hits;
             hardest = Math.max(hardest, s.hardest);
             wrong += s.wrongSide;
+            left += s.left;
             held = Math.max(held, s.mostHeld);
             crossed = Math.max(crossed, s.crossed);
         }
         System.out.printf(Locale.US,
-                "%-8s %-7s %-6s %.2f | %5.1f  %.2f  %3.0f%%  %3.0f%%  %3.0f%%  %.2f  %.0f in/s   wrong side %d, most held %d, y %.1f%n",
+                "%-8s %-7s %-6s %.2f | %5.1f  %.2f  %3.0f%%  %3.0f%%  %3.0f%%  %.2f  %.0f in/s   wrong side %d, most held %d, y %.1f, left %.2f%n",
                 traffic, sensors, shoves, accuracy, points / n, tips / n, 100 * two / n, 100 * three / n, 100 * parked / n,
-                hits / n, hardest, wrong, held, crossed);
+                hits / n, hardest, wrong, held, crossed, left / n);
     }
 }

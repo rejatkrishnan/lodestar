@@ -413,6 +413,10 @@ public final class Teleport {
             if (next != null) {
                 launching = next;
                 next = null;
+                if (Balls.useTheSame(helping, launching)) {
+                    endChild(helping, false);
+                    helping = null;
+                }
                 startChild(launching);
             }
             if (launching != null && !stepChild(launching)) return;

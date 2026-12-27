@@ -4,6 +4,27 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.30.0, December 27, 2026
+
+The [smart autonomous](docs/smart-auto.md) works with more robots:
+
+- **Your own way to launch.** If `Robot.java` says by itself how the robot launches, the launcher now goes on turning until the last ball is gone, as the
+  guide has always said. In 0.29.0, the robot ended `getReady` right before it launched. A launcher that switches itself off then launched nothing.
+  [How to say it](docs/smart-auto.md#if-your-robot-works-differently)
+- **Slow launchers get their time.** `launch(4)` may take 10 seconds now. Before, the robot cut it off after 4 seconds the first time, and believed
+  that all balls were gone. If the last balls jam near the end, it stops launching in time to park.
+- **It launches all balls,** also those that can't tip the HIVE any more, because driver control goes on with them. Before, a robot without a camera
+  that only collects in the corner parked after its first 4 balls, and left the other 4 on the floor.
+- **Along the wall.** With `gardenAlongTheWall = true` in `SmartAuto.java`, the robot takes the 4 balls in the corner one after the other. That is for
+  robots in which they jam when all 4 come in side by side.
+
+Also new:
+
+- **`finallyDo`:** code that runs when a command ends, also when a driver takes over in the middle of it. So a gate can't stay open.
+  [How to use it](docs/mechanisms.md#however-it-ends)
+- One of Lodestar's own tests failed on a Mac. That was a mistake in the test.
+- You don't have to tune again.
+
 ## 0.29.0, December 27, 2026
 
 For BIOBUZZ:

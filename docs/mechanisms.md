@@ -137,6 +137,7 @@ waitUntil(robot.launcher::ready).timeout(1.5)
 either(() -> robot.hasPollen(), launch(), park())
 run(() -> count++)           // any code that returns right away
 a.timeout(2)   a.until(() -> sensor.isPressed())   a.onlyIf(...)   a.after(0.3)   a.repeatedly()
+a.finallyDo(() -> ...)       // code that runs when a ends, however that happens
 ```
 
 Give every `waitUntil` a `timeout`, so that a broken sensor cannot stop your autonomous.
@@ -149,6 +150,18 @@ command that does that.
 
 **Asking again changes nothing.** If you start a command that does the same as the one that is running, that one simply goes on. So your code may
 ask for the same thing in every loop, for example for as long as a button is held.
+
+### However it ends
+
+A driver can take over in the middle of a command, and then the rest of it never happens. In `sequence(open, launch, close)`, the gate would stay
+open. So put whatever has to be in its place afterwards into `finallyDo`:
+
+```java
+gate.to("open").then(intake.in().timeout(1.5)).finallyDo(() -> gate.set("closed"))
+```
+
+Its code has to return right away. Every mechanism can be told something without a command: `gate.set("closed")`, `intake.set(0)`,
+`launcher.set(0)` or `lift.aim(0)`.
 
 ## Buttons
 

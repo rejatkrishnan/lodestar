@@ -289,6 +289,16 @@ public abstract class Command {
         return Commands.either(condition, this, Commands.nothing());
     }
 
+    /**
+     * Also runs some code when this command ends, however that happens: because it is done, or because a driver has taken over in the middle of
+     * it. That is for whatever has to be in its place afterwards.
+     *
+     * <pre>{@code gate.to("open").then(intake.in().timeout(1.5)).finallyDo(() -> gate.set("closed"))}</pre>
+     */
+    public final Command finallyDo(Runnable action) {
+        return new Groups.Finally(this, action);
+    }
+
     /** Starts the command again each time it finishes, until something stops it. */
     public final Command repeatedly() {
         return new Groups.Repeat(this);

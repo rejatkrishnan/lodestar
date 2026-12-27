@@ -89,8 +89,8 @@ public class Robot extends LodestarRobot implements BiobuzzRobot {
         return Commands.sequence(
                 Commands.waitUntil(launcher::ready).timeout(1),
                 gate.to("open"),
-                intake.in().timeout(0.4 * balls),
-                gate.to("closed"));
+                intake.in().timeout(0.4 * balls))
+                .finallyDo(() -> gate.set("closed"));   // also when you take over in the middle
     }
 }
 ```

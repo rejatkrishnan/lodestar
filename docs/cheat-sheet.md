@@ -165,6 +165,7 @@ waitUntil(() -> robot.launcher.ready()).timeout(1.5)       // give every wait a 
 either(() -> robot.lift.atGoal(), a, b)   // a if that is true, otherwise b
 run(() -> count++)                        // any code that returns right away
 a.timeout(2)                              // until(condition), onlyIf(condition), after(0.3), repeatedly()
+a.finallyDo(() -> robot.claw.set("open")) // code that runs when a ends, also when a driver takes over in the middle of it
 ```
 
 Never use `sleep` or a `while` loop in a command or a button. No other command can begin or end meanwhile.

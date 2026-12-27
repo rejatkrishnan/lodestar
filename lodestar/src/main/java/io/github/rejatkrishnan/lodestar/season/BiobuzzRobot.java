@@ -38,7 +38,10 @@ public interface BiobuzzRobot {
     /** Launches so many balls and then finishes. The robot is standing still and aimed. */
     Command launch(int balls);
 
-    /** Gets the launcher ready while the robot drives, until it is stopped. It goes on while the robot launches. */
+    /**
+     * Gets the launcher ready while the robot drives, until it is stopped. It goes on while the robot launches, unless {@link #launch} uses the
+     * same mechanism.
+     */
     default Command getReady(DoubleSupplier inchesToHive) {
         return Commands.nothing();
     }

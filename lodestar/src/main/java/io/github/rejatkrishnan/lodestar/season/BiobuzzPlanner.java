@@ -35,6 +35,12 @@ public final class BiobuzzPlanner {
     static final int TIPS_AT = 8, STARTS_WITH = 5;
     static final int MOST_TIPS = 5;
 
+    /**
+     * What it is worth to launch a ball that goes in, whether or not it helps to tip the HIVE now. Driver control goes on with what is in there.
+     * That is much less than any points now, but it is reason enough to launch all balls when there is time.
+     */
+    static final double FOR_LATER = 0.1;
+
     /** What is known about the robot and the match. */
     public static class Settings {
         /** Share of launched balls that go in. */
@@ -117,13 +123,14 @@ public final class BiobuzzPlanner {
             }
         }
 
-        /** Takes in balls launched from one side. Returns how many tips that makes on average. */
+        /** Takes in balls launched from one side. Returns what that is worth on average. */
         double launched(boolean firstSide, int balls, double accuracy) {
-            double tipped = 0;
+            double tipped = 0, worth = 0;
             double[][] now = new double[MOST_TIPS + 1][TIPS_AT];
             for (int k = 0; k <= MOST_TIPS; k++) {
                 boolean up = (k % 2 == 0) == firstSide && k < MOST_TIPS;
                 double[] row = chance[k].clone();
+                if (up) worth += FOR_LATER * balls * accuracy * sum(row);
                 for (int b = 0; up && b < balls; b++) {
                     double over = row[TIPS_AT - 1] * accuracy;
                     // Balls that come after the one that tips it are lost.
@@ -136,7 +143,7 @@ public final class BiobuzzPlanner {
                 for (int w = 0; w < TIPS_AT; w++) now[k][w] += row[w];
             }
             chance = now;
-            return tipped;
+            return TIP_POINTS * tipped + worth;
         }
 
         /** True while the partner is still expected to make the first tip. */
@@ -275,7 +282,7 @@ public final class BiobuzzPlanner {
         } else {
             chance = 1;
         }
-        double points = TIP_POINTS * then.launched(firstSide, balls, settings.accuracy);
+        double points = then.launched(firstSide, balls, settings.accuracy);
         then.held -= balls;
         then.time = done;
         then.place = go;

@@ -20,6 +20,7 @@ public abstract class SmartAuto extends LodestarAuto {
         BiobuzzAuto.Settings s = new BiobuzzAuto.Settings();
         s.accuracy = 0.85;       // share of launched balls that go in. Launch 20 and count.
         s.gardenBalls = 4;       // 0 if your partner takes the POLLEN in the corner
+        s.gardenAlongTheWall = false; // true if they jam when all 4 come in side by side. Then the robot takes one after the other
         s.firstFlowerBalls = 0;  // 4 if your robot can take POLLEN from a FLOWER. This one is on the side whose opening starts up.
         s.secondFlowerBalls = 0; // and this one on the other side
         s.launcherAtBack = false;
