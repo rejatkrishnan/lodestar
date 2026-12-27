@@ -163,6 +163,8 @@ final class Server {
             int query = address.indexOf('?');
             if (query >= 0) address = address.substring(0, query);
             OutputStream out = s.getOutputStream();
+            boolean change = address.equals("/do"), log = address.equals("/runs/open");
+            long rest = Long.parseLong(headers.getOrDefault("content-length", "0")); // so many bytes are still to come
             // Another web site can pretend to have the address of this computer or robot. What it asks for then has its own name in it.
             String host = headers.getOrDefault("host", "");
             if (!(thisComputerOnly ? THIS_COMPUTER : NUMBERS).matcher(host).matches()) {
@@ -176,20 +178,16 @@ final class Server {
                 reply(out, "200 OK", "text/html; charset=utf-8", pages.read("runs.html"));
             } else if (parts[0].equals("GET") && address.equals("/events")) {
                 stream(out);
-            } else if (parts[0].equals("POST")
-                    && (address.equals("/do") || address.startsWith("/paths/") || address.startsWith("/runs/"))) {
+            } else if (!parts[0].equals("POST") || !(change || address.startsWith("/paths/") || address.startsWith("/runs/"))) {
+                reply(out, "404 Not Found", "text/plain", "Not found".getBytes(UTF8));
+            } else if (!"1".equals(headers.get("x-lodestar"))) {
                 // Browsers do not let other web sites add this header, so only our own pages can change things.
-                if (!"1".equals(headers.get("x-lodestar"))) {
-                    reply(out, "403 Forbidden", "text/plain", "Only the dashboard may do this.".getBytes(UTF8));
-                    return;
-                }
-                boolean change = address.equals("/do"), log = address.equals("/runs/open");
-                int length = Integer.parseInt(headers.getOrDefault("content-length", "0"));
-                if (length < 0 || length > (change ? CHANGE : log ? LOG : CODE)) {
-                    reply(out, "413 Too Large", "text/plain", "That is too much text.".getBytes(UTF8));
-                    return;
-                }
-                String body = read(in, length);
+                reply(out, "403 Forbidden", "text/plain", "Only the dashboard may do this.".getBytes(UTF8));
+            } else if (rest < 0 || rest > (change ? CHANGE : log ? LOG : CODE)) {
+                reply(out, "413 Too Large", "text/plain", "That is too much text.".getBytes(UTF8));
+            } else {
+                String body = read(in, (int) rest);
+                rest = 0;
                 Map<String, String> form = form(log ? "" : body);
                 try {
                     String answer = "ok";
@@ -206,8 +204,12 @@ final class Server {
                 } catch (Refused e) {
                     reply(out, "409 Conflict", "text/plain; charset=utf-8", e.getMessage().getBytes(UTF8));
                 }
-            } else {
-                reply(out, "404 Not Found", "text/plain", "Not found".getBytes(UTF8));
+            }
+            if (rest > 0) {
+                // The page may still be sending. If this hung up now, the answer could get lost, and the page would only see a broken connection.
+                s.shutdownOutput();
+                s.setSoTimeout(2000);
+                ignore(in, Math.min(rest, LOG));
             }
         } catch (IOException | RuntimeException e) {
             // The page was closed or sent nonsense. Neither may matter to the robot.
@@ -262,6 +264,15 @@ final class Server {
             at += n;
         }
         return new String(body, 0, at, UTF8);
+    }
+
+    private static void ignore(InputStream in, long bytes) throws IOException {
+        byte[] some = new byte[8192];
+        while (bytes > 0) {
+            int n = in.read(some, 0, (int) Math.min(bytes, some.length));
+            if (n < 0) return;
+            bytes -= n;
+        }
     }
 
     private static Map<String, String> form(String body) throws IOException {

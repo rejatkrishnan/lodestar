@@ -1,0 +1,1 @@
+allprojects { afterEvaluate { if (it.plugins.hasPlugin('java')) tasks.register('printPath') { dependsOn 'testClasses'; doLast { println 'PATH=' + sourceSets.test.runtimeClasspath.asPath } } } }

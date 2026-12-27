@@ -59,11 +59,15 @@ public class ServerTest {
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             s.getOutputStream().write((request + " HTTP/1.1\r\n" + headers + "Content-Length: " + bytes.length + "\r\n\r\n").getBytes());
             s.getOutputStream().write(bytes);
-            ByteArrayOutputStream all = new ByteArrayOutputStream();
-            InputStream in = s.getInputStream();
-            for (int c = in.read(); c >= 0; c = in.read()) all.write(c);
-            return new String(all.toByteArray(), StandardCharsets.UTF_8);
+            return answer(s);
         }
+    }
+
+    private static String answer(Socket s) throws IOException {
+        ByteArrayOutputStream all = new ByteArrayOutputStream();
+        InputStream in = s.getInputStream();
+        for (int c = in.read(); c >= 0; c = in.read()) all.write(c);
+        return new String(all.toByteArray(), StandardCharsets.UTF_8);
     }
 
     private String fromPage(String address, String body) throws IOException {
@@ -134,6 +138,31 @@ public class ServerTest {
             // A page that is open loses the older one, and then finds the newer one by itself.
             while (page.getInputStream().read() >= 0) { }
         }
+    }
+
+    /**
+     * Whoever is refused hears why, also if the answer is ready before the rest of the question has arrived. If the server hung up then, a Mac would
+     * now and then say "Connection reset" and nothing else.
+     */
+    @Test(timeout = 20000)
+    public void saysWhyItRefuses() throws IOException {
+        String here = "Host: localhost:" + port + "\r\n", ours = here + "X-Lodestar: 1\r\n";
+        byte[] some = new byte[1000];
+        String[][] refused = {
+            {"POST /do", ours, "That is too much text."},
+            {"POST /do", here, "Only the dashboard may do this."},
+            {"POST /do", "Host: example.com\r\nX-Lodestar: 1\r\n", "Open http://localhost:" + port + " instead."},
+            {"POST /robot", ours, "Not found"},
+        };
+        for (String[] each : refused) {
+            assertTrue(each[2], ask(each[0], each[1], new String(new char[300000])).endsWith(each[2]));
+            try (Socket s = new Socket("127.0.0.1", port)) {
+                s.getOutputStream().write((each[0] + " HTTP/1.1\r\n" + each[1] + "Content-Length: 300000\r\n\r\n").getBytes());
+                assertTrue(each[2], answer(s).endsWith(each[2]));
+                for (int i = 0; i < 300; i++) s.getOutputStream().write(some);
+            }
+        }
+        assertEquals("", lastChange);
     }
 
     @Test
