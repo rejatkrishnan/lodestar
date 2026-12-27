@@ -1,10 +1,13 @@
 package io.github.rejatkrishnan.lodestar.push;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import org.junit.Rule;
@@ -28,5 +31,17 @@ public class LibrariesTaskTest {
         for (File each : LibrariesTask.buildFiles(project.getRoot())) names.add(each.getName());
         assertEquals("[build.dependencies.gradle, build.gradle, gradle.properties, settings.gradle.kts]", names.toString());
         assertEquals(0, LibrariesTask.buildFiles(new File(project.getRoot(), "nowhere")).length);
+    }
+
+    /** One of the project's modules may sit in the folder of another one. */
+    @Test
+    public void knowsWhichModuleALibraryComesFrom() {
+        File robot = new File("/project/FtcRobotController"), arms = new File("/project/parts/arms"), parts = new File("/project/parts");
+        List<File> modules = Arrays.asList(robot, arms, parts);
+        assertEquals(robot, LibrariesTask.moduleOf(new File("/project/FtcRobotController/build/intermediates/classes.jar"), modules));
+        assertEquals(arms, LibrariesTask.moduleOf(new File("/project/parts/arms/build/libs/arms.jar"), modules));
+        assertEquals(parts, LibrariesTask.moduleOf(new File("/project/parts/build/libs/parts.jar"), modules));
+        assertNull(LibrariesTask.moduleOf(new File("/home/.gradle/caches/RobotCore-12.0.0.jar"), modules));
+        assertNull(LibrariesTask.moduleOf(new File("/project/FtcRobotController2/build/classes.jar"), modules));
     }
 }

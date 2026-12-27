@@ -11,15 +11,44 @@ final class ClassTexts {
     private ClassTexts() {}
 
     static Set<String> of(byte[] file) throws IOException {
+        Set<String> texts = new HashSet<>();
+        for (String each : numbered(new DataInputStream(new ByteArrayInputStream(file)))) if (each != null) texts.add(each);
+        return texts;
+    }
+
+    /** The file that this class was written in, such as "Robot.java". Null if it doesn't say. */
+    static String source(byte[] file) throws IOException {
         DataInputStream in = new DataInputStream(new ByteArrayInputStream(file));
+        String[] texts = numbered(in);
+        in.skipBytes(6); // what kind of class it is, its own name, and what it extends
+        in.skipBytes(2 * in.readUnsignedShort()); // what it implements
+        for (int fieldsThenMethods = 0; fieldsThenMethods < 2; fieldsThenMethods++) {
+            for (int left = in.readUnsignedShort(); left > 0; left--) {
+                in.skipBytes(6);
+                for (int notes = in.readUnsignedShort(); notes > 0; notes--) {
+                    in.skipBytes(2);
+                    in.skipBytes(in.readInt());
+                }
+            }
+        }
+        for (int notes = in.readUnsignedShort(); notes > 0; notes--) {
+            String kind = texts[in.readUnsignedShort()];
+            int length = in.readInt();
+            if ("SourceFile".equals(kind)) return texts[in.readUnsignedShort()];
+            in.skipBytes(length);
+        }
+        return null;
+    }
+
+    /** The texts at their numbers. The other parts of the file name them by these. */
+    private static String[] numbered(DataInputStream in) throws IOException {
         if (in.readInt() != 0xCAFEBABE) throw new IOException("This is not a .class file");
         in.readInt(); // its version
-        int count = in.readUnsignedShort();
-        Set<String> texts = new HashSet<>();
-        for (int i = 1; i < count; i++) {
+        String[] texts = new String[in.readUnsignedShort()];
+        for (int i = 1; i < texts.length; i++) {
             int kind = in.readUnsignedByte();
             switch (kind) {
-                case 1: texts.add(in.readUTF()); break;
+                case 1: texts[i] = in.readUTF(); break;
                 case 3: case 4: in.readInt(); break; // int, float
                 case 5: case 6: in.readLong(); i++; break; // long, double: they count twice
                 case 7: case 8: case 16: case 19: case 20: in.readUnsignedShort(); break; // something with a name

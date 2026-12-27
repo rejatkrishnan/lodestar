@@ -34,7 +34,7 @@ It needs Lodestar 0.29.0 or newer. The [project from GitHub](setup.md) already h
 ```groovy
 buildscript {
     repositories { maven { url = 'https://raw.githubusercontent.com/rejatkrishnan/lodestar/main/maven' } }
-    dependencies { classpath 'io.github.rejatkrishnan:lodestar-push:1.0' }
+    dependencies { classpath 'io.github.rejatkrishnan:lodestar-push:1.1' }
 }
 ```
 

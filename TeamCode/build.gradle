@@ -1,7 +1,7 @@
 // "Push" puts code edits on the robot within seconds, see docs/push.md. This is where it comes from.
 buildscript {
     repositories { maven { url = uri("$rootDir/maven") } }
-    dependencies { classpath 'io.github.rejatkrishnan:lodestar-push:1.0' }
+    dependencies { classpath 'io.github.rejatkrishnan:lodestar-push:1.1' }
 }
 
 apply plugin: 'com.android.application'

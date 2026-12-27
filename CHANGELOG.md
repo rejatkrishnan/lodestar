@@ -4,6 +4,18 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.30.1, December 27, 2026
+
+Three fixes. You don't have to change anything or tune again.
+
+- **A robot that pushes into a corner keeps its heading.** While its own motors press a robot into a corner, it may slowly turn there without rolling
+  its two odometry wheels. Lodestar took that for a mistake of the gyro, and "corrected" it from then on. In 2 of 400 simulated matches with a rough
+  driver, the heading was up to 20 degrees off after that. Now nothing counts as a mistake of the gyro while the motors push.
+- **No more false alarm.** The [smart autonomous](docs/smart-auto.md) of a robot without a launcher drove as it should, but the page about the run
+  reported a drive that was held up.
+- **The log is complete.** If very much happened at once, the page about the run could show a command that had long ended as if it still ran.
+- Lodestar's own tests now also pass on Windows and on slow Macs.
+
 ## 0.30.0, December 27, 2026
 
 The [smart autonomous](docs/smart-auto.md) works with more robots:

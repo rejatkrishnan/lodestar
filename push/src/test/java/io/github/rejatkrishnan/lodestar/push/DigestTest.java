@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import javax.tools.ToolProvider;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -61,6 +62,66 @@ public class DigestTest {
         assertEquals(text, text(library("b.jar", 0, its, "made 2026-12-28T19:03:01.456-0600 by FIRST")));
         assertNotEquals(text, text(library("c.jar", 0, its, "made 2026-12-28T19:03:01.456-0600 by somebody")));
         assertNotEquals(text(library("d.jar", 0, mine, "2026-12-27T09:23:11.123-0600")), text(library("e.jar", 0, mine, "2026-12-28T19:03:01.456-0600")));
+    }
+
+    /** One laptop has Windows and the other one hasn't, but the project is the same. Pictures and sounds don't have lines. */
+    @Test
+    public void linesMayEndAsOnWindows() {
+        assertEquals(sum("android {\n}\n"), sum("android {\r\n}\r\n"));
+        assertNotEquals(sum("android {\n}\n"), sum("android {\n\n}\n"));
+        assertNotEquals(sum("RIFF\0\n\n"), sum("RIFF\0\r\n\n"));
+    }
+
+    private static long sum(String text) {
+        return Digest.sum(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Each version of Android Studio brings its own Java, which writes other .class files. */
+    @Test
+    public void anotherJavaMakesTheSameApp() throws IOException {
+        File module = laptop.newFolder("FtcRobotController");
+        Path code = module.toPath().resolve("src/main/java/com/a/Arm.java");
+        Files.createDirectories(code.getParent());
+        Files.writeString(code, "package com.a;\n\nclass Arm {\n    int angle = 30;\n\n    enum Kind { SHORT, LONG }\n}\n");
+        File one = compiled("one", module, code, "-g"), other = compiled("other", module, code, "-g:source");
+        assertNotEquals(text(one), text(other));
+        String text = madeOf(one, module);
+        assertEquals(text, madeOf(other, module));
+
+        // On Windows
+        Files.writeString(code, Files.readString(code).replace("\n", "\r\n"));
+        assertEquals(text, madeOf(other, module));
+
+        Files.writeString(code, Files.readString(code).replace("30", "40"));
+        assertNotEquals(text, madeOf(one, module));
+
+        // Code that the build has written, for example. Then only the classes tell what is in the app.
+        Files.move(code, module.toPath().resolve("Arm.java"));
+        assertNotEquals(madeOf(one, module), madeOf(other, module));
+        assertNotEquals(text, madeOf(one, module));
+    }
+
+    private static String madeOf(File library, File module) throws IOException {
+        Digest digest = new Digest();
+        digest.addModule(library, module);
+        return digest.text();
+    }
+
+    /** What the build makes of this file: a library with a page in it, too. */
+    private File compiled(String name, File module, Path code, String how) throws IOException {
+        Path out = module.toPath().resolve("build/" + name);
+        Files.createDirectories(out);
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, how, "-d", out.toString(), code.toString()));
+        File library = new File(module, "build/" + name + ".jar");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(library.toPath()))) {
+            for (String each : new String[] {"com/a/Arm.class", "com/a/Arm$Kind.class"}) {
+                zip.putNextEntry(new ZipEntry(each));
+                zip.write(Files.readAllBytes(out.resolve(each)));
+            }
+            zip.putNextEntry(new ZipEntry("com/a/page.html"));
+            zip.write("<p>\n".getBytes(StandardCharsets.UTF_8));
+        }
+        return library;
     }
 
     @Test

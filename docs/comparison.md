@@ -80,7 +80,7 @@ from the end of its path the robot ended up, on average and at most:
 | The Pinpoint stops answering, firmware 1 or 2 | 0.7, at most 1.3 | 51, at most 110 | 30, at most 62 |
 | The same with newer firmware | 0.7, at most 1.3 | 44, at most 122 | 30, at most 62 |
 | The forward odometry wheel jams | 0.7, at most 3.1 | 34, at most 106 | 23, at most 45 |
-| The strafe odometry wheel jams | 0.5, at most 3.9 | 42, at most 99 | 35, at most 82 |
+| The strafe odometry wheel jams | 0.5, at most 3.4 | 42, at most 99 | 35, at most 82 |
 
 We tried the other two with both of their settings, and show the better one: the best ones for Pedro, and those of its guide for Road
 Runner, because it drives more gently with them.
@@ -151,7 +151,7 @@ You can rule this out with all three libraries: **plug your odometry into the Co
 
 ## Why Lodestar follows more closely
 
-| | Lodestar 0.30.0 | Pedro Pathing 3.0.2 | Road Runner 1.0.1 |
+| | Lodestar 0.30.1 | Pedro Pathing 3.0.2 | Road Runner 1.0.1 |
 |---|---|---|---|
 | In a bend | Calculates the sideways push the bend needs and gives it to the wheels first | Corrects once the robot is already off the line | Gives the wheels the speed and the push that its plan needs at this moment |
 | Speed in a bend | Slows down exactly as much as the tires need | Full power, unless you set a limit | Limits for the speed of the wheels and of turning. It has none for the grip of the tires, but you can write your own |
@@ -238,7 +238,7 @@ Two things to know about them:
 | Stops this far from the end, in | 0.13 | 0.13 | 0.28 | 0.32 | 0.39 | 0.30 |
 | **Tall robot that rocks** | | | | | | |
 | Seconds to arrive | 1.80 | 1.80 | 1.96 | 1.89 | 2.83 | 1.94 |
-| Furthest from the path, in | 0.13 | 0.15 | 0.45 | 0.52 | 0.58 | 0.48 |
+| Furthest from the path, in | 0.13 | 0.14 | 0.45 | 0.52 | 0.58 | 0.48 |
 | Past the end, in | 0.06 | 0.10 | 0.69 | 0.33 | 0.24 | 0.10 |
 | Stops this far from the end, in | 0.13 | 0.13 | 0.32 | 0.31 | 0.29 | 0.15 |
 
@@ -304,7 +304,7 @@ On Windows, write `.\gradlew` instead. It takes about two minutes and needs Java
 `./gradlew -p benchmarks lostPinpoint` repeats the drives in which the Pinpoint, one of its wheels or a drive motor fails, two motors have
 each other's cables, or a hub has no power for a moment. That takes about two minutes, too.
 
-The numbers here were measured with version 0.30.0. Those of 0.13.0 to 0.29.0 were the same to within two hundredths. Version 0.9.0 strays a little
+The numbers here were measured with version 0.30.1. Those of 0.13.0 to 0.30.0 were the same to within two hundredths. Version 0.9.0 strays a little
 further in the same simulator: 0.13 inches on a match day instead of 0.12, 0.18 on a rough day instead of 0.14, and 0.15 with the tall robot
 instead of 0.13.
 
