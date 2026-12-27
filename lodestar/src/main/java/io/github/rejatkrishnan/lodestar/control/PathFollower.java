@@ -443,6 +443,14 @@ public final class PathFollower {
         return nowhere && !finished;
     }
 
+    /** Which way the robot has to go on from where it is, in radians on the field: to a place on its path a few inches further. */
+    public double wayOn() {
+        PathSample soon = new PathSample();
+        Path on = legs.get(leg);
+        on.sample(Math.min(on.length(), s + 6), soon);
+        return Math.atan2(soon.y - observer.py, soon.x - observer.px);
+    }
+
     /** Something else has moved the wheels for so many seconds. A robot that got nowhere in that time isn't stuck. */
     public void waited(double seconds) {
         startedAt += seconds;

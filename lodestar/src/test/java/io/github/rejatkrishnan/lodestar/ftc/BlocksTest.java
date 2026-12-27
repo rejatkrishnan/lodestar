@@ -437,6 +437,34 @@ public class BlocksTest {
         }
     }
 
+    /** Around the HIVE, to the other launching place. */
+    @Test
+    public void findsItsWayForBothAlliances() {
+        isDescribed();
+        for (boolean blue : new boolean[] {false, true}) {
+            robot(blue ? 5 : 4);
+            Pose start = Pose.of(44, -12.75, 180), end = Pose.of(-44, -12.75, 0);
+            hardware.place(blue ? turned(start) : start);
+            double[] left = {0};
+            run(2, 20, () -> {
+                Auto.startAt(opMode, 44, -12.75, 180, blue);
+                Auto.waitForStart(opMode);
+                Auto.findWayTo(opMode, -44, -12.75, 0, false);
+                assertTrue(Auto.isDriving(opMode));
+                left[0] = Auto.inchesLeft(opMode);
+                Auto.waitUntilThere(opMode);
+                assertEquals(0, Place.distanceTo(opMode, -44, -12.75), 0.5);
+                Auto.findWayTo(opMode, 44, -12.75, 180, true);
+                assertEquals(0, Place.distanceTo(opMode, 44, -12.75), 0.5);
+                Auto.findWayTo(opMode, 0, 0, 0, true); // it stays where it is
+            });
+            assertEquals("inches left", 110, left[0], 10);
+            assertEquals(0, hardware.truePose().distanceTo(blue ? turned(start) : start), 0.7);
+            String problems = world.robot.problems().toString();
+            assertTrue(problems, problems.contains("is in the HIVE frame. So findWayTo(...) doesn't go there."));
+        }
+    }
+
     /** The same place as seen by the other alliance. */
     private static Pose turned(Pose red) {
         return Pose.of(-red.x, -red.y, red.headingDegrees() + 180);
@@ -1076,7 +1104,7 @@ public class BlocksTest {
                 all.add(block.getReturnType().getSimpleName() + " " + each.getName() + "." + block.getName() + "(" + types + ")");
             }
         }
-        Set<String> since0250 = new TreeSet<>(Arrays.asList(
+        Set<String> released = new TreeSet<>(Arrays.asList(
                 "boolean lodestar.Auto.isDriving()",
                 "boolean lodestar.Mechanisms.isReady(String)",
                 "boolean lodestar.Place.isKnown()",
@@ -1090,6 +1118,7 @@ public class BlocksTest {
                 "String lodestar.Place.status()",
                 "void lodestar.Auto.driveTo(double, double, double, boolean)",
                 "void lodestar.Auto.face(double, double, boolean)",
+                "void lodestar.Auto.findWayTo(double, double, double, boolean)",
                 "void lodestar.Auto.limitSpeed(double)",
                 "void lodestar.Auto.squareUp(String, boolean)",
                 "void lodestar.Auto.squareUpInCorner(String, boolean)",
@@ -1139,7 +1168,7 @@ public class BlocksTest {
                 "void lodestar.MyRobot.twoWheels(String, String, GoBildaOdometryPods)",
                 "void lodestar.MyRobot.webcam(String, double, double, double, double, double)",
                 "void lodestar.Place.set(double, double, double)"));
-        since0250.removeAll(all);
-        assertTrue("these are gone: " + since0250, since0250.isEmpty());
+        released.removeAll(all);
+        assertTrue("these are gone: " + released, released.isEmpty());
     }
 }

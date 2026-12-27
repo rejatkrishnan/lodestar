@@ -17,6 +17,7 @@ import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.season.FieldDrawing;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.io.File;
@@ -614,7 +615,12 @@ public final class Dashboard {
         if (game == null) return;
         FieldDrawing drawing = new FieldDrawing();
         game.draw(drawing);
-        j.key("game").text(game.name()).key("field").openList();
+        j.key("game").text(game.name()).key("field");
+        shapes(j, drawing);
+    }
+
+    private static void shapes(Json j, FieldDrawing drawing) {
+        j.openList();
         for (FieldDrawing.Shape s : drawing.shapes()) {
             j.open().key("kind").text(s.kind).key("color").text(s.color).key("text").text(s.text).key("at").openList();
             for (double n : s.numbers) j.number(n);
@@ -646,6 +652,16 @@ public final class Dashboard {
         if (f.mode() != PathFollower.Mode.IDLE) {
             Pose g = f.target();
             j.key("target").openList().number(g.x).number(g.y).number(g.heading).closeList();
+        }
+        List<Obstacle> avoided = d.avoided();
+        if (!avoided.isEmpty()) {
+            FieldDrawing drawing = new FieldDrawing();
+            for (Obstacle o : avoided) {
+                if (o.radius > 0) drawing.circle("gray", o.x, o.y, o.radius);
+                else drawing.box("gray", o.x - o.halfX, o.y - o.halfY, o.x + o.halfX, o.y + o.halfY);
+                drawing.text("ink", o.x, o.y, o.name);
+            }
+            shapes(j.key("avoids"), drawing);
         }
         j.key("mode").text(f.mode().name());
         j.key("speed").number(v.speed()).key("turn").number(Math.toDegrees(v.omega));

@@ -418,6 +418,49 @@ drives. So let it drive Test Path once after a repair, and see whether it goes w
 All this only happens after START, so nothing moves before that. A robot that is not tuned, or that has `noCableCheck()` in its
 `Robot.java`, never does it. Without odometry wheels, such a robot only stops when its encoders don't count the way its motors push.
 
+## How does it find its own way?
+
+[`findWayTo(...)`](paths.md#let-the-robot-find-its-own-way) has to answer three questions: where along, how close to the corners, and how should the
+robot face meanwhile?
+
+**A rope.** Where the robot stays half of its own diagonal and 2 inches away from everything, it can turn any way that it likes. So imagine a round
+post around each corner of the HIVE, just that thick, and one around each FLOWER. Now lay a rope from the robot to its goal, and pull it tight. That
+is the shortest way: straight lines that touch the posts, and arcs around them. All the straight lines between the posts are worked out once, during
+INIT. When the robot has to go somewhere, only those from the robot and from its goal join them. Then Lodestar looks for the shortest rope of them all.
+
+**Exactly ahead is the quickest.** A mecanum robot is fastest when it drives exactly ahead, back or to a side. A few degrees off, its rollers have to
+turn as well. A robot that does 58 inches per second ahead only does 51 when it faces 5 degrees beside its way. Turning costs volts, too. So Lodestar
+cuts the rope into stages of 5 inches. At the end of each, the robot could face one of many ways, and for each of these Lodestar works out how soon the
+robot can be there, whichever way it faced one stage before. At the goal it looks back at how the quickest of all these robots has turned. This method
+is called dynamic programming.
+
+**Closer to the corners.** A robot that passes a corner with one of its flat sides doesn't need room for its own corners. So Lodestar pulls the rope
+closer to such a post, and works out everything once more, three times altogether. If the robot has to turn by more than 120 degrees, it tries that
+both ways around. At the end it goes along each of these ways inch by inch, with the real outline of the robot, and takes the quickest one on which
+nothing comes too close.
+
+How good is that? For 40 ways around corners we let a search try 24,000 random changes to each way, for several seconds. It ended up only 1% quicker
+on average than what Lodestar finds in half a millisecond on the same computer. For 8 of them it found nothing better, and in the worst case
+something 11% quicker.
+
+**While it looks for a way,** the robot must not drive on blindly. A Control Hub should need about 0.03 seconds for one, or two to three loops. That is
+an estimate, from how long the first real robot took to plan its paths. Meanwhile a [second thread](#what-if-your-code-takes-its-time) runs the robot's
+loops. If the robot is on another path, it goes on along that one, and if a driver has moved it until now, it brakes. The very first time takes much
+longer, so the robot [practices](#why-is-it-quick-from-the-first-loop) that, too.
+
+**Where there is little room.** If there is no way with 2 inches of room, it looks for one with less. A robot that stands at a wall can't turn there,
+so it first drives away from the wall. And between two things that stand close together it may only fit if it faces just right. It takes such a gap
+only if any other way is much longer, and if it knows exactly where the two things stand.
+
+**On the way.** A robot at full speed needs 10 inches to stop, so its way first goes on in the same direction and then bends. When something pushes the
+robot more than 6 inches off its way, it finds a new one. And when it pushes for half a second without getting any further, there has to be something
+that is not on its map. It takes that for a round thing as thick as a robot, right in front of it, and finds a way around it. We put such a thing in the
+way of 738 simulated drives. 737 of them arrived, after 6.4 instead of 2.6 seconds. If they know about it before, they need 3.6. And if the
+program names it with `avoid(...)` while they drive, they don't touch it.
+
+In 3,200 more drives between random places, half of them begun while the robot was driving somewhere else, all robots arrived. They were a quarter
+of an inch off on average. One of them touched something on its way, by 0.3 inches.
+
 ## Mechanisms
 
 **One model for all of them.** A motor that turns makes volts by itself, against the ones that it gets. What is left pushes. The gears
@@ -582,6 +625,7 @@ is lost if somebody turns the robot off right then. The page saves nothing if th
 | `control/WheelSolver.java` | The exact interval |
 | `control/SpeedPlan.java` | The backward pass |
 | `path/PathBuilder.java` | Rounded corners, and stops where a path turns back |
+| `plan/WayFinder.java`, `Net.java`, `Rope.java`, `Turning.java` | The robot finds its own way |
 | `control/MotionObserver.java`, `AxisFilter.java`, `RockFinder.java` | Prediction, disturbances and rocking |
 | `control/MotorDriver.java`, `BatteryModel.java` | What a hub motor and the battery really do |
 | `control/WheelLoads.java`, `LoadFinder.java` | How much weight each wheel carries, and how late the wheels react |

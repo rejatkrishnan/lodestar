@@ -454,6 +454,11 @@ public final class StandIn implements Odometry {
     }
 
     @Override
+    public boolean isReplaced() {
+        return drives != null && way > 0;
+    }
+
+    @Override
     public RawPods raw() {
         return odometry.raw();
     }

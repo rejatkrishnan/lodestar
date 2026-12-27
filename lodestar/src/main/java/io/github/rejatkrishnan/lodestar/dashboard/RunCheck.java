@@ -116,6 +116,9 @@ final class RunCheck {
     /** Where something that the robot touched held it off its path. */
     private final List<int[]> touches = new ArrayList<>();
 
+    /** From where the robot ran into something that is not on its map, to where it found a way around that. */
+    private final List<int[]> inItsWay = new ArrayList<>();
+
     /** Where one of the hubs did not answer, or was without power. */
     private final List<int[]> outages = new ArrayList<>();
 
@@ -155,6 +158,7 @@ final class RunCheck {
         cables();
         odometry();
         gyro();
+        ways();
         hits();
         motors();
         wheels();
@@ -345,6 +349,7 @@ final class RunCheck {
         }
         for (int[] hit : hits) {
             if (run.byHand || isNear(silences, hit[0], hit[1], 0.5)) continue; // a driver knows, and it happens all the time
+            if (isNear(inItsWay, hit[0], hit[1], 0)) continue; // it ran into that
             double change = 0, away = 0;
             int first = hit[0], until = rowAt(time[hit[1]] + 1), back = hit[1];
             String at = null;
@@ -364,6 +369,26 @@ final class RunCheck {
             if (at != null) advice += " If that is not on purpose, keep the path further away from there.";
             else if (!returned) advice = "Another robot or a game piece can do that.";
             add(away > OFF && (at != null || !returned) ? Kind.BAD : Kind.LOOK, first, back, what, advice.trim());
+        }
+    }
+
+    /** A robot that runs into something has found a way around that after so many seconds, or less. */
+    private static final double FINDS_ANOTHER = 1.5;
+
+    private static final Pattern PLACE = Pattern.compile("\\((-?[0-9.]+), (-?[0-9.]+)\\)");
+
+    /** What stood in the way of a robot that finds its own way, and is not on its map. */
+    private void ways() {
+        for (Map.Entry<Integer, String> found : run.newWays.entrySet()) {
+            Matcher place = PLACE.matcher(found.getValue());
+            if (!place.matches()) continue;
+            int to = found.getKey(), from = Math.max(start, rowAt(time[to] - FINDS_ANOTHER));
+            inItsWay.add(new int[] {from, to});
+            tell(run.byHand ? Kind.NOTE : Kind.LOOK, from, to, say("Something stood in the robot's way near x = %.0f, y = %.0f. The robot found"
+                    + " another way", Double.parseDouble(place.group(1)), Double.parseDouble(place.group(2))), null, "If nothing was there, the"
+                    + " robot was somewhere else than it thought. " + Words.code("If something always stands there, name it with"
+                    + " `robot.drive.avoid(...)`. Then the robot doesn't run into it first.", "If something always stands there, draw a path"
+                    + " around it."));
         }
     }
 
@@ -398,6 +423,11 @@ final class RunCheck {
 
     /** Looks for paths that began somewhere else than where the robot was. */
     private void beginnings() {
+        for (int from : run.newWays.keySet()) {
+            int to = from;
+            while (to < last && Math.abs(off[to]) >= OFF) to++;
+            beginnings.add(new int[] {from, to});
+        }
         for (int k = 0; k < run.drives.size(); k++) {
             RunReport.Drive d = run.drives.get(k);
             int from = d.command.from, to = from;
@@ -406,6 +436,7 @@ final class RunCheck {
                     || jumpBefore(from, away) > 0) continue;
             while (to < d.command.to && Math.abs(off[to]) >= OFF) to++;
             beginnings.add(new int[] {from, to});
+            if (RunReport.findsItsWay(d.command)) continue; // it begins where the robot can turn off, and that is on purpose
             // If the one before it did not get there, that is told.
             RunReport.Span before = k == 0 ? null : run.drives.get(k - 1).command;
             if (before != null && !before.how.equals("done")) continue;
@@ -477,7 +508,7 @@ final class RunCheck {
 
     /** True if it is clear why the robot was off its path from one row to another, and that is told. */
     private boolean isExplained(int from, int to) {
-        if (isNear(silences, from, to, 2) || isNear(hits, from, to, 1) || isNear(tests, from, to, 2)) return true;
+        if (isNear(silences, from, to, 2) || isNear(hits, from, to, 1) || isNear(tests, from, to, 2) || isNear(inItsWay, from, to, 1)) return true;
         for (int i = Math.max(start + 1, rowAt(time[from] - 0.7)); i <= from; i++) {
             if (time[i] - time[i - 1] > VERY_SLOW) return true;
         }
@@ -519,7 +550,8 @@ final class RunCheck {
                         : unlessLame(c.from, c.to, "Something was in its way, or its wheels had no grip.")
                         : "It stood at " + at + (turns(c) ? noRoom(at) : d.path ? ". If it is not meant to push against that, end the path"
                         + " further away. If it is, `.timeout(...)` saves time."
-                        : ". `goTo` drives straight. A path can go around something.");
+                        : ". `goTo` drives straight. " + Words.code("`findWayTo`", "The block `lodestar.Auto.findWayTo`")
+                        + " drives around what stands on the field.");
                 tell(at == null ? Kind.BAD : Kind.LOOK, Math.max(c.from, rowAt(time[c.to] - 1)), c.to,
                         say("The robot gave up %.1f in before it was there", d.missed), c.what, then + why);
             } else if ((c.how.equals("done") || c.how.equals("gave up")) && !silent && (d.missed > 0.7 || d.missedTurn > 2.5)) {
@@ -527,9 +559,11 @@ final class RunCheck {
                 tell(Kind.LOOK, c.to, c.to, missed, c.what,
                         unlessLame(c.from, c.to, "Something may have been in its way. If it always does that, run Auto Tune again."));
             } else if (c.how.equals("done") && !silent && !touched && !lame && !isLame(c.from, c.to) && usualGrip > SLIPPERY
-                    && took > 1.3 * d.planned + 0.8) {
+                    && took > 1.3 * d.planned + 0.8 && !isNear(inItsWay, c.from, c.to, 0)) {
+                boolean named = run.newWays.subMap(c.from, true, c.to, true).containsValue("named");
                 tell(Kind.LOOK, c.from, c.to, say("This drive took %.1f s instead of %.1f s", took, d.planned), c.what, shook
-                        ? "It shook on the way." : "Something held the robot back, such as another robot or a weak battery.");
+                        ? "It shook on the way." : named ? "Something that `avoid(...)` names stood in its way."
+                        : "Something held the robot back, such as another robot or a weak battery.");
             }
         }
     }

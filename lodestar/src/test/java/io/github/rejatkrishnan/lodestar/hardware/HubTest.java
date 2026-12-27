@@ -541,6 +541,28 @@ public class HubTest {
     }
 
     /** It sends the last 16 bits of a speed. A REV Through Bore Encoder on a small wheel needs more, and one at a launcher many more. */
+    /** STOP interrupts whatever the program is just asking. The next program wants to know how far the robot has rolled since the last answer. */
+    @Test
+    public void aReadingThatStopHasInterruptedSaysNothingAboutTheHub() {
+        for (boolean marks : new boolean[] {true, false}) {
+            keepsMarks = marks;
+            build();
+            for (int i = 0; i < 50; i++) loop(0.5, 0.5);
+            hub.beginLoop();
+            hasEncoders = false; // the FTC SDK hands over zeros then
+            assertFalse(hub.read());
+            hasEncoders = true;
+            motor.does = servo.does = Double.NaN; // STOP switches everything off
+            now += 3;
+            counts[0] += 2500;
+            assertFalse("only the next program may ask again", hub.read());
+            hub.readAgain();
+            assertTrue(hub.read());
+            assertEquals(counts[0], hub.count(0), 0);
+            assertEquals("it always had power", 0, hub.restarts());
+        }
+    }
+
     @Test
     public void knowsSpeedsThatAreTooHighForIt() {
         for (int speed = -160_000; speed <= 160_000; speed += 20) assertEquals(speed, Hub.whole((short) speed, Double.NaN), 0);

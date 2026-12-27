@@ -51,6 +51,15 @@ public final class Auto {
     }
 
     @ExportToBlocks(heading = "call", color = HUE,
+            tooltip = "Drives to a place around everything that stands on the field, such as the HIVE. The robot finds a quick way there by itself."
+                    + " Say how large it is with the block MyRobot.size in Robot Setup.",
+            parameterLabels = {"", "x", "y", "heading", WAIT},
+            parameterDefaultValues = {"", "0", "0", "0", "true"})
+    public static void findWayTo(LinearOpMode opMode, double x, double y, double heading, boolean wait) {
+        BlocksProgram.of(opMode).findWayTo(x, y, heading, wait);
+    }
+
+    @ExportToBlocks(heading = "call", color = HUE,
             tooltip = "Turns on the spot. 0 looks toward the audience, 90 away from the red wall.",
             parameterLabels = {"", "heading", WAIT}, parameterDefaultValues = {"", "90", "true"})
     public static void turnTo(LinearOpMode opMode, double heading, boolean wait) {

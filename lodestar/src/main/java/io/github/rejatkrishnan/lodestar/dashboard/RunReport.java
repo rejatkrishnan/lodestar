@@ -4,6 +4,8 @@ import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 
 /** What a robot did during a run, worked out from its log: its commands, its drives, and what went wrong, in words. */
 final class RunReport {
@@ -13,7 +15,7 @@ final class RunReport {
         final int from;
         int to;
 
-        /** "done", "stopped", "time up", "gave up", "refused" or another reason such as "no wall", or "running" if it had not ended. */
+        /** "done", "stopped", "time up", "gave up", "refused" or another reason such as "no way", or "running" if it had not ended. */
         String how = "running";
 
         Span(String lane, String what, int from) {
@@ -54,6 +56,12 @@ final class RunReport {
     final int start, last;
     final List<Span> spans = new ArrayList<>();
     final List<Drive> drives = new ArrayList<>();
+
+    /**
+     * The rows in which a robot that finds its own way set out on another one, and why: "far off" its old one, "named" if the team's code has
+     * named something that stands in its way, or the place where it ran into something.
+     */
+    final NavigableMap<Integer, String> newWays = new TreeMap<>();
     final List<RunCheck.Finding> findings;
 
     /** True if somebody drove by hand. */
@@ -130,8 +138,9 @@ final class RunReport {
         List<Span> open = new ArrayList<>();
         for (RunTable.Event e : table.events) {
             int row = Math.min(e.row, last);
-            boolean begins = e.verb.equals("begin"), did = e.verb.equals("did");
-            if (e.what.isEmpty() || e.verb.equals("warning") || e.verb.equals("was off") || e.verb.equals("answers")) continue;
+            boolean begins = e.verb.equals("begin"), did = e.verb.equals("did"), newWay = e.verb.equals("new way");
+            if (newWay) newWays.put(row, e.what);
+            if (e.what.isEmpty() || newWay || e.verb.equals("warning") || e.verb.equals("was off") || e.verb.equals("answers")) continue;
             Span s = null;
             for (int i = 0; i < open.size() && !begins && !did && s == null; i++) {
                 if (open.get(i).lane.equals(e.lane) && open.get(i).what.equals(e.what)) s = open.remove(i);
@@ -197,11 +206,11 @@ final class RunReport {
     private Drive drive(Span s) {
         if (!s.lane.equals("drive")) return null;
         if (s.what.equals("sticks") || s.what.equals("hold position") || s.what.equals("stop") || squaresUp(s)) return null;
-        if (s.how.equals("nowhere to go")) return null;
+        if (s.how.equals("nowhere to go") || s.how.equals("no way")) return null;
         float[] mode = table.column("mode"), off = table.column("positionError", 0), left = table.column("distanceLeft", 0);
         float[] planned = table.column("pathSeconds");
         Drive d = new Drive(s);
-        boolean goes = false;
+        boolean goes = false, finds = findsItsWay(s), begins = finds;
         double remaining = 0;
         // The next command may already drive in the row in which this one ended.
         int end = s.how.equals("running") ? s.to : Math.max(s.from, s.to - 1), driving = end;
@@ -211,8 +220,11 @@ final class RunReport {
             d.path = true;
             remaining = left[i];
             d.inches = Math.max(d.inches, left[i]);
-            if (planned != null && planned[i] > 0) d.planned = planned[i];
-            if (Math.abs(off[i]) <= d.furthest) continue;
+            if (planned != null && planned[i] > 0 && (!finds || Double.isNaN(d.planned))) d.planned = planned[i];
+            // A robot that already drives can't turn off at once. So the way that it finds begins a little further on.
+            boolean began = begins;
+            begins = finds && (begins || newWays.containsKey(i)) && Math.abs(off[i]) >= BEGINS;
+            if (began || begins || Math.abs(off[i]) <= d.furthest) continue;
             d.furthest = Math.abs(off[i]);
             d.furthestAt = i;
         }
@@ -230,6 +242,14 @@ final class RunReport {
         d.missed = early ? remaining : stood < 0 ? Double.NaN : Math.abs(off[stood]);
         d.missedTurn = early || stood < 0 ? Double.NaN : Math.abs(table.column("headingError", 0)[stood]);
         return d;
+    }
+
+    /** A way that a robot finds while it drives begins more than so many inches from it, or right there. */
+    private static final double BEGINS = 1.5;
+
+    /** True for a command that finds its own way to a place. */
+    static boolean findsItsWay(Span s) {
+        return s.lane.equals("drive") && s.what.startsWith("find way");
     }
 
     /** True for a command that takes the robot's place from a wall. */

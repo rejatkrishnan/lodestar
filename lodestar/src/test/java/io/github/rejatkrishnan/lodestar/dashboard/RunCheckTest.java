@@ -23,6 +23,7 @@ import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
 import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
@@ -264,6 +265,83 @@ public class RunCheckTest {
         for (RunReport.Span s : report.spans) if (s.lane.equals("drive")) ends.add(s.what.split(" [P(]")[0] + ": " + s.how);
         assertEquals(Arrays.asList("follow: done", "go to: nowhere to go", "turn to 90.0: done"), ends);
         assertEquals(2, report.drives.size());
+    }
+
+    /** It never set out for a place where something stands. So there is no drive, and one sentence says why. */
+    @Test
+    public void saysWhyItDidNotSetOut() {
+        RunReport report = new RunReport(new RunTable(new Run() {
+            @Override
+            Command program() {
+                return sequence(robot.drive.findWayTo(48, 12, 180), robot.drive.findWayTo(21, 0, 180), waitSeconds(1));
+            }
+        }.log(5)), GAME);
+        says(report, "LOOK * The place to drive to, (21.00, 0.00, 180.0 deg), is in the HIVE frame.");
+        List<String> ends = new ArrayList<>();
+        for (RunReport.Span s : report.spans) if (s.lane.equals("drive")) ends.add(s.what + ": " + s.how);
+        assertEquals(Arrays.asList("find way to (48.00, 12.00, 180.0 deg): done", "find way to (21.00, 0.00, 180.0 deg): no way"), ends);
+        assertEquals(1, report.drives.size());
+        assertEquals(60, report.drives.get(0).inches, 3);
+    }
+
+    /** The robot finds its own way, and something is in between. */
+    private static class Finds extends Run {
+        @Override
+        Command program() {
+            return sequence(robot.drive.findWayTo(-44, -12.75, 0), waitSeconds(0.5));
+        }
+    }
+
+    @Test
+    public void saysWhatStoodInTheWay() {
+        Run run = new Finds() {
+            @Override
+            void atInit() {
+                hardware.sim.post(0, -44, 8);
+            }
+        };
+        says(run, "LOOK 0.4 Something stood in the robot's way near x = 8, y = -4... The robot found another way. If nothing was there, the robot"
+                + " was somewhere else than it thought. If something always stands there, name it with `robot.drive.avoid(...)`.");
+        RunReport.Drive drive = new RunReport(new RunTable(run.log(4)), GAME).drives.get(0);
+        assertEquals(102, drive.inches, 3);
+        assertEquals("how long it takes if nothing is in the way", 2.4, drive.planned, 0.2);
+        assertTrue("it was " + drive.furthest + " in off its ways", drive.furthest < 3);
+    }
+
+    /** The team's code sees a robot and names it. It moves away again, or there is another way. */
+    @Test
+    public void saysWhenItHadToWait() {
+        Obstacle partner = Obstacle.box("partner", -9, -60, 9, -35), other = Obstacle.box("other", -9, 35, 9, 60);
+        for (double leaves : new double[] {0.6, 2.5}) {
+            Run run = new Finds() {
+                @Override
+                void inEachLoop() {
+                    if (isTime(0.5)) robot.drive.avoid(partner, other);
+                    if (isTime(leaves)) robot.drive.avoid();
+                }
+            };
+            if (leaves < 1) says(run);
+            else says(run, "LOOK 0 This drive took ... s instead of 2... s: find way to (-44.00, -12.75, 0.0 deg). Something that `avoid(...)` names stood");
+        }
+        says(new Finds() {
+            @Override
+            void inEachLoop() {
+                if (isTime(0.5)) robot.drive.avoid(partner, other);
+            }
+        }, "LOOK * findWayTo(...) found no way from (2");
+    }
+
+    /** It turns off in the middle of a drive. That is what it should do, and nothing to worry about. */
+    @Test
+    public void mayFindItsWayWhileItDrives() {
+        for (double y : new double[] {40, -12.75}) {
+            says(new Run() {
+                @Override
+                Command program() {
+                    return sequence(robot.drive.follow(Path.from(START).lineTo(0, -48).dontStop().build()), robot.drive.findWayTo(40, y, 180));
+                }
+            });
+        }
     }
 
     @Test

@@ -344,6 +344,12 @@ public final class BlocksProgram implements OpModeManagerNotifier.Notifications 
         drives(robot.drive.goTo(place), place, wait);
     }
 
+    public void findWayTo(double x, double y, double heading, boolean wait) {
+        if (!isReady("lodestar.Auto.findWayTo")) return;
+        Pose place = alliance.pose(x, y, heading);
+        drives(robot.drive.findWayTo(place), place, wait);
+    }
+
     public void turnTo(double heading, boolean wait) {
         if (isReady("lodestar.Auto.turnTo")) drives(robot.drive.turnTo(alliance.pose(0, 0, heading).headingDegrees()), null, wait);
     }

@@ -4,6 +4,7 @@ import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Rounding;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -489,8 +490,8 @@ public final class PathBuilder {
 
         headings(route, heading, first, begin, step, x, y, tx, ty, headings);
         smooth(headings, step);
-        double[] rate = differentiate(headings, step);
-        double[] accel = differentiate(rate, step);
+        double[] rate = Rounding.change(headings, step);
+        double[] accel = Rounding.change(rate, step);
         return new Path(total, x, y, tx, ty, k, headings, rate, accel, limit, placed, stops, grip, null);
     }
 
@@ -688,26 +689,7 @@ public final class PathBuilder {
         double worst = 0;
         for (int i = 1; i < h.length; i++) worst = Math.max(worst, Math.abs(h[i] - h[i - 1]));
         double reachInches = worst > Math.toRadians(4) ? 6 : 1.5;
-        int reach = Math.max(1, (int) Math.round(reachInches / step));
-        double[] sum = new double[h.length + 1];
-        for (int pass = 0; pass < 2; pass++) {
-            for (int i = 0; i < h.length; i++) sum[i + 1] = sum[i] + h[i];
-            double[] out = new double[h.length];
-            for (int i = 0; i < h.length; i++) {
-                int r = Math.min(reach, Math.min(i, h.length - 1 - i));
-                out[i] = (sum[i + r + 1] - sum[i - r]) / (2 * r + 1);
-            }
-            System.arraycopy(out, 0, h, 0, h.length);
-        }
-    }
-
-    private static double[] differentiate(double[] v, double step) {
-        int n = v.length;
-        double[] d = new double[n];
-        for (int i = 1; i + 1 < n; i++) d[i] = (v[i + 1] - v[i - 1]) / (2 * step);
-        d[0] = (v[1] - v[0]) / step;
-        d[n - 1] = (v[n - 1] - v[n - 2]) / step;
-        return d;
+        Rounding.round(h, Math.max(1, (int) Math.round(reachInches / step)));
     }
 
     @Override

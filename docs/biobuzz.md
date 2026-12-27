@@ -60,7 +60,8 @@ Field coordinates are explained in [Paths](paths.md#where-things-are).
 In code: `Biobuzz.hive(alliance, audienceSide)` is the opening to aim at.
 
 The HIVE frame stands on two bars from x = -19.5 to 19.5, at y = -24.5 and 24.5, with a beam between them. Keep the robot
-outside them.
+outside them. `robot.drive.findWayTo(...)` does that by itself, and in an autonomous it also
+[stays on your side of the field](paths.md#let-the-robot-find-its-own-way), as rule G402 wants it.
 
 These come from the FTC SDK's tag library, the Competition Manual and measurements of FIRST's field model by the
 [dsim](https://github.com/genius0412/dsim) project. Always check the current manual, and measure your own field.
@@ -80,7 +81,8 @@ A game is one file: [`Biobuzz.java`](../lodestar/src/main/java/io/github/rejatkr
    For a tag that moves between fixed places, give all of them, as `cell(...)` does.
 4. In `draw(...)`, change the shapes for the dashboard: boxes, lines, circles and words.
 5. In `obstacles()`, list what stands on the floor, as boxes and circles. The [path maker](paths.md#draw-it-in-your-browser) warns
-   when a path touches one of them.
+   when a path touches one of them, and [`findWayTo(...)`](paths.md#let-the-robot-find-its-own-way) drives around them. In `offLimits(start)`, say
+   where a robot has no business during an autonomous. If the rules let it go everywhere, leave that out.
 6. In `begin(...)`, put everything on the field that can move where it is before a match. The simulator and [dry runs](dashboard.md#dry-run)
    start like that. If only the robots move, leave this out.
 7. In `Robot.java`, write `game(new TheNewGame())`.

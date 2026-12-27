@@ -229,6 +229,8 @@ public final class FtcHardware extends FtcStorage implements RobotHardware {
     public Odometry otos(String name, RobotCalibration calibration) {
         SparkFunOTOS otos = configuration.find(SparkFunOTOS.class, "SparkFun OTOS", name);
         OtosIO sensor = new FtcOtos(otos, Clock.SYSTEM);
+        OtosIO.Reading reading = new OtosIO.Reading();
+        if (lastOtos != null) RollsOut.until(() -> sensor.read(reading) ? new Pose(reading.x, reading.y, reading.heading) : null);
         lastOtos = new OtosOdometry(sensor, lastOtos, calibration.pods, Clock.SYSTEM).at(find(otos).hub);
         return lastOtos;
     }
@@ -275,7 +277,7 @@ public final class FtcHardware extends FtcStorage implements RobotHardware {
     /** How far the robot has moved since the last OpMode, or null. */
     private static Pose movedMeanwhile() {
         try {
-            return lastWheels == null ? null : lastWheels.get();
+            return lastWheels == null ? null : RollsOut.until(lastWheels);
         } catch (RuntimeException e) {
             return null; // they are from a robot configuration that is not in use any more
         }

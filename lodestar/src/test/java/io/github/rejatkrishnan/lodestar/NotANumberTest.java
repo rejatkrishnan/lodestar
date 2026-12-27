@@ -21,6 +21,7 @@ import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
 import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.util.LinkedHashMap;
@@ -206,11 +207,26 @@ public class NotANumberTest {
         ignores("goTo", it -> it.robot.run(it.robot.drive.goTo(Double.NaN, 0, 90)));
         ignores("goTo with a heading", it -> it.robot.run(it.robot.drive.goTo(() -> new Pose(0, 0, Double.NaN))));
         ignores("goTo nowhere", it -> it.robot.run(it.robot.drive.goTo(() -> null)));
+        ignores("findWayTo", it -> it.robot.run(it.robot.drive.findWayTo(0, Double.NaN, 90)));
+        ignores("findWayTo with a heading", it -> it.robot.run(it.robot.drive.findWayTo(() -> new Pose(0, -45, Double.NaN))));
+        ignores("findWayTo nowhere", it -> it.robot.run(it.robot.drive.findWayTo(() -> null)));
         ignores("turnTo", it -> it.robot.run(it.robot.drive.turnTo(Double.NaN)));
         ignores("face", it -> it.robot.run(it.robot.drive.face(new Vec2(Double.NaN, 0))));
         ignores("setPose", it -> it.robot.drive.setPose(new Pose(Double.NaN, 0, 0)));
         ignores("setHeading", it -> it.robot.drive.setHeading(Double.NaN));
         ignores("limitSpeed", it -> it.robot.drive.limitSpeed(Double.NaN));
+    }
+
+    /** A camera that sees no ball may say anything about where it lies. The robot still finds its way, and names the mistake. */
+    @Test
+    public void things() {
+        NotANumberTest it = new NotANumberTest();
+        it.starts();
+        it.robot.drive.avoid(Obstacle.circle("ball", Double.NaN, 0, 3), Obstacle.circle("other ball", 0, 0, Double.POSITIVE_INFINITY));
+        it.robot.run(it.robot.drive.findWayTo(GOAL));
+        it.loops(4);
+        assertTrue("it is at " + it.hardware.truePose(), it.hardware.truePose().distanceTo(GOAL) < 1);
+        assertEquals("[" + Lodestar.notANumber("The place of ball in avoid(...)", Double.NaN) + "]", it.robot.problems().toString());
     }
 
     /** Nobody knows where the robot is then. It must not take the middle of the field for its place, and drive off. */
@@ -223,6 +239,8 @@ public class NotANumberTest {
             assertTrue(robot.drive.isLost());
             assertTrue(robot.problems().toString(), robot.problems().toString().contains("setPose(...)"));
             robot.run(robot.drive.goTo(GOAL));
+            it.loops(1);
+            robot.run(robot.drive.findWayTo(GOAL));
             it.loops(1);
             assertTrue(it.hardware.truePose().toString(), it.hardware.truePose().distanceTo(START) < 0.5);
             Command drives = robot.drive.sticks(() -> 0.5, () -> 0, () -> 0).robotCentric();
@@ -241,18 +259,21 @@ public class NotANumberTest {
     /** A program asks for this in every loop. As soon as there is somewhere to go, the robot has to go there. */
     @Test
     public void waitsForAPlace() {
-        starts();
-        Pose[] place = {null};
-        Command goes = robot.drive.goTo(() -> place[0]);
-        for (int i = 0; i < 400; i++) {
-            if (i == 50) assertTrue(hardware.truePose().toString(), hardware.truePose().distanceTo(START) < 0.5);
-            if (i == 50) place[0] = new Pose(Double.NaN, 0, 0);
-            if (i == 100) place[0] = GOAL;
-            robot.run(goes);
-            robot.loop();
-            hardware.advance(0.01);
+        for (boolean finds : new boolean[] {false, true}) {
+            NotANumberTest it = new NotANumberTest();
+            it.starts();
+            Pose[] place = {null};
+            Command goes = finds ? it.robot.drive.findWayTo(() -> place[0]) : it.robot.drive.goTo(() -> place[0]);
+            for (int i = 0; i < 400; i++) {
+                if (i == 50) assertTrue(it.hardware.truePose().toString(), it.hardware.truePose().distanceTo(START) < 0.5);
+                if (i == 50) place[0] = new Pose(Double.NaN, 0, 0);
+                if (i == 100) place[0] = GOAL;
+                it.robot.run(goes);
+                it.robot.loop();
+                it.hardware.advance(0.01);
+            }
+            assertTrue(it.hardware.truePose().toString(), it.hardware.truePose().distanceTo(GOAL) < 1);
         }
-        assertTrue(hardware.truePose().toString(), hardware.truePose().distanceTo(GOAL) < 1);
     }
 
     @Test

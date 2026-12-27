@@ -349,6 +349,23 @@ public class PowerCutTest {
         isRight(0.6, 0.8);
     }
 
+    /** Somebody may press INIT while the robot still rolls. A sensor that begins anew then would miss the rest of its way. */
+    @Test
+    public void waitsUntilTheRobotStands() {
+        double[] x = {0, 3, 5, 6, 6.01, 9};
+        int[] asked = new int[1];
+        assertEquals(6, RollsOut.until(() -> new Pose(x[asked[0]++], 0, 0)).x, 0.02);
+        double[] turns = {0, 0.5, 0.8, 0.9, 0.9, 2};
+        asked[0] = 0;
+        assertEquals(0.9, RollsOut.until(() -> new Pose(0, 0, turns[asked[0]++])).heading, 0);
+        assertNull(RollsOut.until(() -> null));
+        asked[0] = 0;
+        assertEquals("the last answer is the best there is", 1, RollsOut.until(() -> asked[0]++ > 0 ? null : new Pose(1, 0, 0)).x, 0);
+        double began = System.nanoTime() / 1e9;
+        RollsOut.until(() -> new Pose(asked[0]++, 0, 0)); // somebody carries it
+        assertEquals(1, System.nanoTime() / 1e9 - began, 0.5);
+    }
+
     /** Then nobody knows how far the robot has moved since, and the last position is the best there is. */
     @Test
     public void aPinpointThatCountsFromZeroSaysNothingAboutTheTimeBefore() {

@@ -205,6 +205,19 @@ public final class Hub {
         else if (!isMarked) port = -1; // this hub does not keep it
     }
 
+    /**
+     * The program that used this has ended. The next one wants to know what the encoders have counted since then. STOP has switched everything
+     * off, and it may have interrupted the last question to the hub. So a missing answer says nothing about the hub.
+     */
+    synchronized void readAgain() {
+        old = true;
+        silent = off = false;
+        troubleSince = Double.NaN;
+        if (!isMarked || link.isMarked(port)) return;
+        isMarked = false;
+        restarts++; // and nobody was there to notice it
+    }
+
     /** Has the hub read all of its encoders, unless that has been done in this loop. False if it does not answer. */
     public synchronized boolean read() {
         if (old && !silent) look();

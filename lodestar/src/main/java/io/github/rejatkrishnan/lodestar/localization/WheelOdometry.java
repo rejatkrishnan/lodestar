@@ -123,7 +123,7 @@ public final class WheelOdometry implements Odometry {
         double h = forwardRight == null ? gyro.getAsDouble() : 0;
         if (!Double.isNaN(h)) silentSince = Double.NaN;
         else if (Double.isNaN(silentSince)) silentSince = now;
-        int restartsNow = forward.restarts() + strafe.restarts() + (forwardRight == null ? 0 : forwardRight.restarts());
+        int restartsNow = restartsNow();
         boolean anew = restartsNow != restarts;
         if (Double.isNaN(lastTime)) {
             failed = Double.isNaN(f + r + s + h);
@@ -223,19 +223,26 @@ public final class WheelOdometry implements Odometry {
     }
 
     /**
-     * How far the robot has moved since the last {@link #update}, seen from where it was then. That can be long ago, because
-     * a hub counts on while no OpMode runs. Null if nobody can know it.
+     * How far the robot has moved since the last {@link #update} that got a good reading, seen from where it was then. That can be long ago,
+     * because a hub counts on while no OpMode runs. Null if nobody can know it.
      */
     public Pose movedSince() {
-        if (failed || Double.isNaN(lastTime) || filter != null && filter.failedSide() != 0) return null;
+        if (Double.isNaN(lastTime) || filter != null && filter.failedSide() != 0) return null;
+        forward.readAgain();
+        strafe.readAgain();
+        if (forwardRight != null) forwardRight.readAgain();
         PodCalibration c = calibration;
         double f = forward.getAsDouble() * (c.forwardReversed ? -1 : 1);
         double s = strafe.getAsDouble() * (c.strafeReversed ? -1 : 1);
         double r = forwardRight == null ? 0 : forwardRight.getAsDouble() * (c.forwardRightReversed ? -1 : 1);
         double h = forwardRight == null ? gyro.getAsDouble() : 0;
-        if (startsOver(f, lastForward) || startsOver(r, lastRight) || startsOver(s, lastStrafe)) return null;
+        if (restartsNow() != restarts || startsOver(f, lastForward) || startsOver(r, lastRight) || startsOver(s, lastStrafe)) return null;
         step(f - lastForward, r - lastRight, s - lastStrafe, h - lastHeading);
         return Double.isNaN(ahead + left + turn) ? null : new Pose(ahead, left, turn);
+    }
+
+    private int restartsNow() {
+        return forward.restarts() + strafe.restarts() + (forwardRight == null ? 0 : forwardRight.restarts());
     }
 
     /** True if somebody has set this count to zero since, or the hub was without power. */

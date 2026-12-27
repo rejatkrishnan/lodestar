@@ -37,6 +37,9 @@ public final class WheelSolver {
     /** Something that would make a motor turn with less than so many volts all but stands still. */
     private static final double STICKS = 0.6;
 
+    /** Something that the robot wants to move with at least so many volts has to overcome all of its friction. */
+    private static final double MOVES = 0.3;
+
     /**
      * When one of its motors is dead, the robot goes by this share of its usual grip. Two wheels do the work of four then, and when one
      * of them slips, no other wheel can make up for it.
@@ -51,6 +54,9 @@ public final class WheelSolver {
      * it draws enough for the robot to notice.
      */
     private static final double TELLS = 1.5;
+
+    /** Far more than what rounding does to the numbers that {@link #clip} compares. */
+    private static final double CLOSE = 1e-6;
 
     private final DriveModel m;
     private final WheelLoads loads;
@@ -149,33 +155,42 @@ public final class WheelSolver {
         wishY = ay - dy;
         // Rollers hold the robot back when its front or its back moves to the side. The tires have to hold against that, too.
         double drags = m.rollers / m.kAy, ahead = m.reach * w;
-        double dragY = drags / 2 * (smoothSign(m.kVy * (vy + ahead) / STICKS) + smoothSign(m.kVy * (vy - ahead) / STICKS));
+        double dragY = drags / 2 * (sign(m.kVy * (vy + ahead), STICKS) + sign(m.kVy * (vy - ahead), STICKS));
         // Weight off the middle turns the robot by itself, so the wheels have to turn it that much less.
         aw -= loads.lags(ax, ay + dragY, loads.uneven);
         uw -= loads.lags(ux, uy, loads.uneven);
-        double front = m.rollers * smoothSign(m.kVy * (fy + m.reach * fw) / 0.3);
-        double rear = m.rollers * smoothSign(m.kVy * (fy - m.reach * fw) / 0.3);
-        double rolls = (front + rear) / 2, twists = (front - rear) / 4 + m.scrubs * smoothSign(m.kVw * fw / 0.3);
+        double front = m.rollers * sign(m.kVy * (fy + m.reach * fw), MOVES);
+        double rear = m.rollers * sign(m.kVy * (fy - m.reach * fw), MOVES);
+        double rolls = (front + rear) / 2, twists = (front - rear) / 4 + m.scrubs * sign(m.kVw * fw, MOVES);
         // What the tires have to hold. The rollers hold the robot back as always, also when it is gentle.
         double holdX = ax / gentle, holdY = ay / gentle + dragY, holdW = aw / gentle / m.maxAccelW;
         double moreX = ux / gentle, moreY = uy / gentle, moreW = uw / gentle / m.maxAccelW;
+        // All that is the same for each wheel, but for its sign. This runs very often, and a division takes a hub very long.
+        double backX = m.kVx * vx, backY = m.kVy * vy, backW = m.kVw * w;
+        double wantX = m.kVx * fx, wantY = m.kVy * fy, wantW = m.kVw * fw;
+        double itself = m.itself * w, crosses = vx * m.kVy / m.kVx;
+        double netX = m.kAx * wishX, netY = m.kAy * wishY, netW = m.kAw * (aw - dw);
+        double netsX = m.kAx * ux, netsY = m.kAy * uy, netsW = m.kAw * uw;
+        double upY = m.maxAccelY + drags, downY = m.maxBrakeY - drags;
+        double t0x = holdX / m.maxAccelX, t0y = holdY / upY, t1x = moreX / m.maxAccelX, t1y = moreY / upY;
+        double b0x = holdX / m.maxBrakeX, b0y = holdY / downY, b1x = moreX / m.maxBrakeX, b1y = moreY / downY;
         for (int i = 0; i < 4; i++) {
-            back[i] = m.kVx * vx + SY[i] * m.kVy * vy + SW[i] * m.kVw * w;
-            double wanted = m.kVx * fx + SY[i] * m.kVy * fy + SW[i] * m.kVw * fw;
+            double sy = SY[i], sw = SW[i];
+            back[i] = backX + sy * backY + sw * backW;
             // Half of what it takes to turn the rollers holds back the motor itself. The tires have to push against the other half.
-            double half = (SY[i] * rolls + SW[i] * twists) / 2;
-            rubs[i] = m.kSx * smoothSign(wanted / 0.3) + half + itself(m, i, vx, vy, w);
-            n0[i] = m.kAx * wishX + SY[i] * m.kAy * wishY + SW[i] * m.kAw * (aw - dw) + half;
+            double half = (sy * rolls + sw * twists) / 2;
+            rubs[i] = m.kSx * sign(wantX + sy * wantY + sw * wantW, MOVES) + half + itself * (vy - sy * crosses);
+            n0[i] = netX + sy * netY + sw * netW + half;
             c0[i] = back[i] + rubs[i] + n0[i];
-            c1[i] = m.kAx * ux + SY[i] * m.kAy * uy + SW[i] * m.kAw * uw;
-            t0[i] = holdX / m.maxAccelX + SY[i] * holdY / (m.maxAccelY + drags) + SW[i] * holdW;
-            t1[i] = moreX / m.maxAccelX + SY[i] * moreY / (m.maxAccelY + drags) + SW[i] * moreW;
-            b0[i] = holdX / m.maxBrakeX + SY[i] * holdY / (m.maxBrakeY - drags) + SW[i] * holdW;
-            b1[i] = moreX / m.maxBrakeX + SY[i] * moreY / (m.maxBrakeY - drags) + SW[i] * moreW;
+            c1[i] = netsX + sy * netsY + sw * netsW;
+            t0[i] = t0x + sy * t0y + sw * holdW;
+            t1[i] = t1x + sy * t1y + sw * moreW;
+            b0[i] = b0x + sy * b0y + sw * holdW;
+            b1[i] = b1x + sy * b1y + sw * moreW;
         }
         loads.carry(0, 0, loads.uneven, stands);
         for (int i = 0; i < 4; i++) works[i] = i == loads.dead ? 0 : 1;
-        if (loads.dead >= 0) shareAmongThree(loads.dead, dragY / (m.maxAccelY + drags), dragY / (m.maxBrakeY - drags));
+        if (loads.dead >= 0) shareAmongThree(loads.dead, dragY / upY, dragY / downY);
     }
 
     /**
@@ -293,17 +308,19 @@ public final class WheelSolver {
         return steady() ? Math.max(lo, Math.min(hi, accel)) : 0;
     }
 
+    /** Narrows {@link #lo} and {@link #hi} to where {@code offset + slope * acceleration} is at most this limit, both ways. */
     private boolean clip(double offset, double slope, double limit) {
         if (Math.abs(slope) < 1e-9) return Math.abs(offset) <= limit;
-        double a = (-limit - offset) / slope;
-        double b = (limit - offset) / slope;
-        if (a > b) {
-            double t = a;
-            a = b;
-            b = t;
+        double from = -limit - offset, to = limit - offset;
+        if (slope < 0) {
+            double other = -to;
+            to = -from;
+            from = other;
+            slope = -slope;
         }
-        if (a > lo) lo = a;
-        if (b < hi) hi = b;
+        // Most limits narrow nothing. A multiplication tells that much sooner than a division does.
+        if (from > lo * slope - CLOSE) lo = Math.max(lo, from / slope);
+        if (to < hi * slope + CLOSE) hi = Math.min(hi, to / slope);
         return lo <= hi;
     }
 
@@ -506,5 +523,10 @@ public final class WheelSolver {
 
     static double smoothSign(double x) {
         return x > 1 ? 1 : x < -1 ? -1 : x;
+    }
+
+    /** The same for x / most, but it only divides if it has to. */
+    private static double sign(double x, double most) {
+        return x > most ? 1 : x < -most ? -1 : x / most;
     }
 }

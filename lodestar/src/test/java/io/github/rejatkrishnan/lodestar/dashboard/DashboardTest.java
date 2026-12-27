@@ -8,11 +8,13 @@ import static org.junit.Assert.assertTrue;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.TestRobot;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.Storage;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
@@ -338,6 +340,52 @@ public class DashboardTest {
         robot.connect(SimHardware.like(TestRobot.tunedOnce(), 1));
         assertTrue(TestPort.isOpen());
         robot.close();
+    }
+
+    // ---- The picture of the field --------------------------------------------------------------------------------
+
+    /** What the team has named is on the page, and so is what the robot has run into. */
+    @Test
+    @SuppressWarnings("unchecked")
+    public void showsWhatTheRobotStaysAwayFrom() throws IOException {
+        SimHardware hardware = SimHardware.like(TestRobot.tunedOnce(), 1);
+        hardware.place(Pose.of(-44, -12.75, 0));
+        hardware.sim.post(4, -40, 9);
+        TestRobot robot = new TestRobot(false, false);
+        robot.connect(hardware);
+        while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
+        robot.drive.setPose(hardware.truePose());
+        robot.started(false);
+        Dashboard.attach(robot);
+        try (Socket page = TestPort.listen()) {
+            BufferedReader in = new BufferedReader(new InputStreamReader(page.getInputStream()));
+            hears(in, "plans");
+            assertNull(state(robot, hardware, in).get("avoids"));
+            robot.drive.avoid(Obstacle.box("balls", -50, 30, -30, 45));
+            robot.run(robot.drive.findWayTo(44, -12.75, 180));
+            List<Map<String, Object>> shown = (List<Map<String, Object>>) state(robot, hardware, in).get("avoids");
+            assertEquals("[{kind=box, color=gray, text=, at=[-50.0, 30.0, -30.0, 45.0]}, {kind=text, color=ink, text=balls, at=[-40.0, 37.5]}]",
+                    shown.toString());
+            for (int i = 0; i < 300 && robot.drive.avoided().size() == 1; i++) {
+                robot.loop();
+                hardware.advance(0.010);
+            }
+            shown = (List<Map<String, Object>>) state(robot, hardware, in).get("avoids");
+            assertEquals(4, shown.size());
+            assertEquals("circle", shown.get(2).get("kind"));
+            assertEquals("something in the way", shown.get(3).get("text"));
+        }
+        robot.close();
+    }
+
+    /** What the page hears about the robot after one more loop. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> state(TestRobot robot, SimHardware hardware, BufferedReader page) throws IOException {
+        hardware.advance(0.2);
+        robot.loop();
+        Dashboard.afterLoop(robot);
+        hears(page, "state");
+        return (Map<String, Object>) ReadJson.read(page.readLine().substring("data: ".length()));
     }
 
     // ---- Switched off and on ----------------------------------------------------------------------------------

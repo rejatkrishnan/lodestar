@@ -90,7 +90,7 @@ Its launcher and its intake are in `Robot.java`, so [Lodestar moves them, too](m
 | Get the robot ready, in `init()` | `robot.init(this, start)`. In driver control `robot.init(this)`, and it knows where the autonomous has ended. |
 | Let it work | `robot.update()`, once in every `init_loop()` and `loop()` |
 | Drive a path, then hold its end | `robot.run(robot.drive.follow(path))` |
-| Drive to a place, from wherever it is | `robot.run(robot.drive.goTo(44, -12.75, 180))` |
+| Drive to a place, from wherever it is | `robot.run(robot.drive.findWayTo(44, -12.75, 180))`. It [drives around the HIVE](paths.md#let-the-robot-find-its-own-way) by itself. `goTo` goes straight. |
 | Is it still driving? | `robot.drive.isBusy()` |
 | Where is it? | `robot.pose()` |
 | Move a mechanism that is in `Robot.java` | `robot.run(robot.lift.to(18))`, and `robot.lift.atGoal()` says whether it is there |
@@ -164,7 +164,7 @@ public class OurDriverControl extends OpMode {
         launcher.setVelocity(gamepad1.b ? 1200 : 0);                    // your own code, as before
         if (gamepad1.right_bumper) robot.run(robot.intake.in());        // the intake is in Robot.java
         else robot.run(robot.intake.off());
-        if (gamepad1.xWasPressed()) robot.run(robot.drive.goTo(44, -12.75, 180));
+        if (gamepad1.xWasPressed()) robot.run(robot.drive.findWayTo(44, -12.75, 180));
     }
 }
 ```

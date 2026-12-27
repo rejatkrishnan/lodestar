@@ -882,7 +882,7 @@ public abstract class LodestarRobot {
         failure = null;
         if (e instanceof Error) throw (Error) e;
         if (e != null) throw (RuntimeException) e;
-        if (missed > TOO_LONG && started && !saidThatItWaited) sayThatItWaited(missed);
+        if (missed > TOO_LONG && started && !saidThatItWaited && !scheduler.isWorkingItOut()) sayThatItWaited(missed);
     }
 
     private void sayThatItNeverEnds() {
@@ -1159,6 +1159,7 @@ public abstract class LodestarRobot {
                 if (WarmUp.share() > 0) log.note("warmed up to " + Math.round(100 * WarmUp.share()) + "%", "");
             }
             readyCheck.started(exact);
+            if (exact && game != null) drive.staysOutOf(game.offLimits(drive.pose()));
         }
     }
 

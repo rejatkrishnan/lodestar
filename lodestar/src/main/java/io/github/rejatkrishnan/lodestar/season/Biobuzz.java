@@ -1,11 +1,13 @@
 package io.github.rejatkrishnan.lodestar.season;
 
 import io.github.rejatkrishnan.lodestar.Alliance;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.sim.SimField;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -38,6 +40,9 @@ public final class Biobuzz implements Game {
     // The opening of a cell when it is up.
     private static final double OPENING_X = 16.46, OPENING_Z = 58.23;
     private static final double[] ALONG = {-6.5, -2.75, 2.75, 6.5};
+
+    /** So many inches of a robot may reach over the middle of the field when it finds its way during autonomous. */
+    private static final double REACHES_OVER = 5;
 
     @Override
     public String name() {
@@ -117,6 +122,18 @@ public final class Biobuzz implements Game {
         all.add(Obstacle.circle("FLOWER", -23.4, 68, 3));
         all.add(Obstacle.circle("FLOWER", 68, 23.4, 3));
         return all;
+    }
+
+    /**
+     * During autonomous, a robot must not disturb the other alliance on its side of the field (rule G402). The middle of the field divides the
+     * two sides. A robot on its way may reach a few inches over it.
+     */
+    @Override
+    public List<Obstacle> offLimits(Pose start) {
+        if (start.y == 0) return Collections.emptyList();
+        double other = start.y < 0 ? 1 : -1;
+        return Collections.singletonList(
+                Obstacle.box("other alliance's side", -FIELD_WALL, other * REACHES_OVER, FIELD_WALL, other * FIELD_WALL));
     }
 
     /** The same ways as those of the Java programs ClosedSideAuto and OpenSideAuto. */

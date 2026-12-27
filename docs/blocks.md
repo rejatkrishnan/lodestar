@@ -5,7 +5,7 @@ program together. Lodestar brings its own blocks for it: driving to a place, pat
 and driver control. You upload one file to the robot, and they are there. There is no Java to write and nothing to install, so a Chromebook
 is enough.
 
-<img src="images/blocks-toolbox.png" width="900" alt="The Blocks editor. Java Classes has six groups of Lodestar, and Auto shows driveTo, face and limitSpeed">
+<img src="images/blocks-toolbox.png" width="900" alt="The Blocks editor. Java Classes has six groups of Lodestar, and Auto shows driveTo, face and findWayTo">
 
 > **New in 0.25.0.** Nobody has tried it on a real Control Hub yet. Instead, FIRST's own Robot Controller app ran on a computer, in Google's
 > emulator with the Android version of a Control Hub. Everything on this page worked there, with a simulated robot. If something is
@@ -79,7 +79,7 @@ number on the [dashboard](dashboard.md#change-numbers-while-the-robot-runs) and 
 
 Run **Drive RED**. Stand at the red wall, with the robot facing away from you.
 
-<img src="images/blocks-drive.png" width="640" alt="The program Drive RED: a loop with aimAt while Y is pressed, driveWithSticks, driveTo for X, and resetForward for Back">
+<img src="images/blocks-drive.png" width="640" alt="The program Drive RED: a loop with aimAt while Y is pressed, driveWithSticks, findWayTo for X, and resetForward for Back">
 
 | Gamepad 1 | What the robot does |
 |---|---|
@@ -87,7 +87,7 @@ Run **Drive RED**. Stand at the red wall, with the robot facing away from you.
 | Right stick | Turns |
 | Left bumper | Goes slowly |
 | Y | Points at your HIVE while you drive around |
-| X | Drives to the launching spot by itself, until you move a stick |
+| X | Drives to the launching spot by itself, around the HIVE if that is in between, until you move a stick |
 | Back | Understands that its front points straight away from you now, in case "up" is not up any more |
 
 Y and X only do something once the robot knows where it is: after an autonomous, or as soon as its camera has seen a tag. The Driver Station
@@ -149,6 +149,7 @@ You can also write down where the robot has to go. Everything is in inches from 
 | Block | What it does |
 |---|---|
 | `Auto.startAt` | Instead of `startAtPath`: the place and the heading of the robot when the match begins |
+| `Auto.findWayTo` | Finds a quick way to a place by itself, around [everything that stands on the field](paths.md#let-the-robot-find-its-own-way) |
 | `Auto.driveTo` | Drives straight to a place and turns to a heading on the way |
 | `Auto.turnTo`, `Auto.face` | Turns on the spot, to a heading or toward a place |
 | `MyPath.lineTo`, `MyPath.curveTo`, then `MyPath.drive` | A path made of several pieces. It begins where the robot is, and the robot doesn't stop in between |
@@ -193,7 +194,8 @@ Every place, path and heading is written as red sees the field.
 |---|---|
 | `startAtPath`, `startAt` | The first block: where the robot stands, and for which alliance it drives |
 | `waitForStart` | Waits for START, and shows whether the robot is ready |
-| `driveTo`, `turnTo`, `face` | Drives to a place, turns to a heading, turns toward a place |
+| `findWayTo` | Finds a quick way to a place by itself, [around the HIVE and everything else](paths.md#let-the-robot-find-its-own-way). Since 0.28.0 |
+| `driveTo`, `turnTo`, `face` | Drives straight to a place, turns to a heading, turns toward a place |
 | `squareUp`, `squareUpInCorner` | Lays the robot flat against the nearest wall, or both walls of a corner, so that it [knows its exact place again](paths.md#take-the-exact-place-from-a-wall) |
 | `waitUntilThere`, `waitUntilInchesLeft` | Waits for the last drive, or until it has only so many inches left |
 | `isDriving`, `inchesLeft` | The same as a question, for a loop of your own |

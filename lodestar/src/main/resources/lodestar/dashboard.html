@@ -364,7 +364,7 @@ function drawField() {
   g.lineWidth = 4; g.strokeStyle = css('--red'); g.beginPath(); g.moveTo(X(-71), Y(-71.3)); g.lineTo(X(71), Y(-71.3)); g.stroke();
   g.strokeStyle = css('--blue'); g.beginPath(); g.moveTo(X(-71), Y(71.3)); g.lineTo(X(71), Y(71.3)); g.stroke();
   g.font = '600 10px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const s of (info && info.field) || []) {
+  for (const s of [...((info && info.field) || []), ...((state && !ended && state.avoids) || [])]) {
     const a = s.at; g.strokeStyle = g.fillStyle = color(s.color); g.lineWidth = 2;
     if (s.kind === 'box') { const x = Math.min(X(a[0]), X(a[2])), y = Math.min(Y(a[1]), Y(a[3])), ww = Math.abs(a[2] - a[0]) * scale, hh = Math.abs(a[3] - a[1]) * scale; g.globalAlpha = .12; g.fillRect(x, y, ww, hh); g.globalAlpha = .8; g.lineWidth = 1.5; g.strokeRect(x, y, ww, hh); g.globalAlpha = 1; }
     if (s.kind === 'line') { g.beginPath(); g.moveTo(X(a[0]), Y(a[1])); g.lineTo(X(a[2]), Y(a[3])); g.stroke(); }

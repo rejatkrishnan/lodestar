@@ -4,6 +4,7 @@ import io.github.rejatkrishnan.lodestar.control.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Runs {@link Command}s, one step each per loop. {@code LodestarAuto} and {@code LodestarTeleOp} own
@@ -68,6 +69,7 @@ public final class Scheduler {
     private Turns turns = NOBODY_ELSE;
     private volatile Command stepping; // the one whose turn it is right now
     private volatile Command innermost; // the one inside of it whose code runs
+    private boolean worksItOut;
     private long loops;
     private String neverEnds;
 
@@ -234,6 +236,27 @@ public final class Scheduler {
      */
     public void takeTurn() {
         turns.take();
+    }
+
+    /**
+     * Only for commands that come with Lodestar: works something out that may take a hub longer than a loop. Meanwhile somebody else may run the
+     * robot's loops, as if the team's code took its time. So this must not change anything that they need.
+     */
+    public <T> T workOut(Supplier<T> what) {
+        worksItOut = true;
+        try {
+            turns.giveBack(false);
+            T answer = what.get();
+            turns.take();
+            return answer;
+        } finally {
+            worksItOut = false;
+        }
+    }
+
+    /** True while Lodestar itself takes its time, see {@link #workOut}. */
+    public boolean isWorkingItOut() {
+        return worksItOut;
     }
 
     /** Asks the team's code for something. That may take its time, too. */

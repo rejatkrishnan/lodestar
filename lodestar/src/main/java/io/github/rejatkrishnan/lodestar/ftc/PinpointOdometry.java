@@ -92,7 +92,7 @@ final class PinpointOdometry implements Odometry {
         this.pinpoint = pinpoint;
         this.pod = pod;
         this.clock = clock;
-        movedMeanwhile = lastRead == null ? null : movedSince(lastRead, lastSetUp);
+        movedMeanwhile = lastRead == null ? null : RollsOut.until(() -> movedSince(lastRead, lastSetUp));
         calibrate(calibration);
     }
 

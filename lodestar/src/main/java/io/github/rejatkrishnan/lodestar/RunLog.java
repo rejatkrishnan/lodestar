@@ -78,7 +78,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     private final ArrayDeque<Note> notes = new ArrayDeque<>();
     private double room = BURST;
     private boolean overflowed, ready, testing;
-    private int placings, wallsTouched;
+    private int placings, wallsTouched, newWays;
 
     /** The part of a loop that ended last, and how long the parts took. */
     private double partEnded;
@@ -156,6 +156,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     private void add(Note note) {
         placed();
         touched();
+        foundNewWay();
         notes.addLast(note);
         if (notes.size() > NOTES) notes.removeFirst();
     }
@@ -172,6 +173,13 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         if (drive.wallsTouched == wallsTouched) return;
         wallsTouched = drive.wallsTouched;
         add(new Note(rows, "was off", "drive", String.format(Locale.US, "%.1f in and %.1f degrees", drive.offAtWall, drive.turnedAtWall)));
+    }
+
+    /** Notices when a robot on its way has looked for another one. It says why: "far off", "named", or where something stood in its way. */
+    private void foundNewWay() {
+        if (drive.newWays == newWays) return;
+        newWays = drive.newWays;
+        add(new Note(rows, "new way", "drive", drive.whyNewWay));
     }
 
     /** Notices when the robot tries its wheels, and what it goes by afterwards. */
@@ -272,6 +280,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         last = seconds;
         placed();
         touched();
+        foundNewWay();
         tested();
         PathFollower f = drive.follower();
         Pose p = drive.pose(), to = f.target();

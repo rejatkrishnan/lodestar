@@ -88,7 +88,7 @@ public class MyDriverControl extends LodestarTeleOp {
         when(() -> gamepad1.right_bumper).whileHeld(robot.intake.in());
         when(() -> gamepad1.a).onPress(robot.claw.to("closed")).onRelease(robot.claw.to("open"));
         when(() -> gamepad1.b).toggle(robot.launcher.spin(2600));
-        when(() -> gamepad1.x).onPress(robot.drive.goTo(44, -12.75, 180));
+        when(() -> gamepad1.x).onPress(robot.drive.findWayTo(44, -12.75, 180));    // around everything on the field
         when(() -> robot.launcher.ready()).onPress(() -> gamepad1.rumble(200));
     }
 }
@@ -114,13 +114,15 @@ Path path = Path.from(44, -12.75, 90)     // x, y, heading. Or Path.after(otherP
         .build();
 ```
 
-`alliance.path(path)`, `alliance.pose(pose)` and `alliance.point(x, y)` turn what you wrote for red around for blue.
+`alliance.path(path)`, `alliance.pose(pose)`, `alliance.point(x, y)` and `alliance.obstacle(obstacle)` turn what you wrote for red around for blue.
 
 ## [Driving](paths.md#drive-it)
 
 ```java
 robot.drive.follow(path)                  // stays on the path, then holds its end
-robot.drive.goTo(44, -12.75, 180)         // straight there, from wherever the robot is
+robot.drive.findWayTo(44, -12.75, 180)    // finds a way there from wherever the robot is, around everything that stands on the field
+robot.drive.goTo(44, -12.75, 180)         // straight there, whatever is in between
+robot.drive.avoid(Obstacle.box("partner", -72, -72, -48, -48))     // findWayTo stays out of this corner, too. No command, just a call
 robot.drive.turnTo(90)
 robot.drive.face(new Vec2(0, 0))
 robot.drive.holdPosition()

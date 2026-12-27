@@ -16,7 +16,7 @@ has started.
 
 | Part | What it shows |
 |---|---|
-| Field | The robot, the way it has driven, the planned paths (dashed), and AprilTags, filled in when a camera sees them |
+| Field | The robot, the way it has driven, the planned paths (dashed), and AprilTags, filled in when a camera sees them. Gray things with a name are those that [`findWayTo(...)`](paths.md#let-the-robot-find-its-own-way) drives around because your code has named them, or because the robot has run into them |
 | Numbers on top | Position, speed, loops per second, the slowest loop, battery, tags in view |
 | Driver Station | What your program writes on the Driver Station in [`show`](mechanisms.md#loop-speed) or [`beforeStart`](mechanisms.md#choose-something-before-start) |
 | Running now | The commands that are running, and which step they are at |

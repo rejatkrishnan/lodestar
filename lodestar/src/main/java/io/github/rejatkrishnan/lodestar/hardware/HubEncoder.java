@@ -22,4 +22,9 @@ public final class HubEncoder implements Encoder {
     public int restarts() {
         return hub.restarts();
     }
+
+    @Override
+    public void readAgain() {
+        hub.readAgain();
+    }
 }

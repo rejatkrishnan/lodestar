@@ -4,6 +4,34 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.28.0, December 27, 2026
+
+- **The robot finds its own way.** With `robot.drive.findWayTo(44, -12.75, 180)` on a button, it drives to its launching place from wherever it is:
+  around the HIVE, past the FLOWERs, and away from a wall. Nobody has to draw a path for that. It leaves 2 inches of room, and takes the quickest
+  way that it can find. [How to use it](docs/paths.md#let-the-robot-find-its-own-way), and
+  [how it works](docs/how-it-works.md#how-does-it-find-its-own-way)
+- **It gets around other robots.** When it runs into something that is not on its map, it looks for a way around that. And if your code knows where
+  another robot is, for example from a camera, `robot.drive.avoid(...)` says so at any time. The robot then drives around it, or waits in front of it.
+- **In an autonomous it stays on your side of the field,** as BIOBUZZ's rule G402 wants it.
+- **In the ready-made driver control, X now goes around the HIVE.** If you have written your own, change `goTo` to `findWayTo` there. `goTo` still
+  goes straight, whatever is in between.
+- **With FTC Blocks, too:** there is a new block, `findWayTo`, and the program `Drive RED` uses it.
+- **You see why it took another way.** The [Runs page](docs/runs.md) says where something stood in its way, and the
+  [dashboard](docs/dashboard.md) draws everything that it stays away from.
+- **Every path is planned in about half the time.** Before a robot follows a path, Lodestar works out how fast it can be at each point. That is a lot
+  of work for a Control Hub: in the logs of the first real robot, the first loop of a path took 12 to 34 milliseconds longer than the others. For a way
+  around the HIVE, a computer with the Android version of a Control Hub now needs 1.1 milliseconds instead of 1.9. The robot is just as fast as before.
+- **Driver control starts in the right place again with odometry wheels on a hub.** When an autonomous is cut off in the middle of a drive, the
+  robot rolls on for a few inches. Since 0.19.0, Lodestar only noticed that with a Pinpoint or an OTOS. With odometry wheels, or with the encoders
+  of the drive motors, driver control began 6 inches off then, sometimes 10. Now it is about 0.2 inches.
+- **You may press INIT while the robot still rolls.** The next program waits for the moment until it stands. Before, a Pinpoint calibrated while it
+  still turned, and driver control began up to 4 inches and 11 degrees off.
+- **The path maker shows the right time for paths with bends.** It said up to a quarter of a second too little.
+- **Paths from your own points:** if a program of yours works out where to drive, `Path.along(x, y, headings)` makes a path of that.
+- **Tested in simulation:** 12,000 random pairs of places, with a way for each of them, and 3,200 whole drives. All of these robots arrived, and one
+  of them touched something, by 0.3 inches. Not on a real robot yet.
+- Everything else drives as before. You don't have to tune again.
+
 ## 0.27.0, December 27, 2026
 
 - **Calmer motors with odometry wheels on a hub.** Now and then the robot's app is busy for a few milliseconds while it reads them. The speed was

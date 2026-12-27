@@ -53,6 +53,9 @@ One path may drive straight in and straight back out, for example to push someth
 **You do not set speeds.** Lodestar works out the fastest speed for every inch of the path from what Auto Tune measured:
 battery, motors, weight and grip. It slows down for bends and brakes as late as it safely can.
 
+Does a program of your own work out where to drive, point by point? `Path.along(x, y, headings)` makes a path of its points, for `follow(...)`.
+They have to lie close together, half an inch to two inches apart, and their headings are in radians.
+
 ## Draw it in your browser
 
 The path maker shows the paths in your autonomous on the field. Drag a point, and the numbers in your code change.
@@ -94,7 +97,8 @@ page, and copy it back when you are done.
 
 ```java
 robot.drive.follow(path)            // follow a path, then hold its end
-robot.drive.goTo(44, -12.75, 180)   // go straight there from wherever the robot is
+robot.drive.findWayTo(44, -12.75, 180)  // find a way there from wherever the robot is, around the HIVE and everything else
+robot.drive.goTo(44, -12.75, 180)   // go straight there, whatever is in between
 robot.drive.turnTo(90)              // turn on the spot. At a wall it makes room for its corners
 robot.drive.face(point)             // turn to face a point
 robot.drive.holdPosition()          // stay put and push back
@@ -104,7 +108,7 @@ robot.drive.wheelPowers(() -> mine) // a controller of your own: front left, fro
 ```
 
 You only know the place once the robot is on its way, for example from a camera? Then let your code work it out when the drive begins:
-`robot.drive.goTo(() -> ballSeen ? placeOfTheBall : null)`. With `null` there is nowhere to go, and the command ends.
+`robot.drive.findWayTo(() -> ballSeen ? placeOfTheBall : null)`. With `null` there is nowhere to go, and the command ends. `goTo` can do that, too.
 
 Each of these is a [command](mechanisms.md#commands), so they can be put together:
 
@@ -116,6 +120,43 @@ sequence(
 ```
 
 A path that is blocked gives up by itself, so an autonomous never freezes.
+
+## Let the robot find its own way
+
+```java
+when(() -> gamepad1.x).onPress(robot.drive.findWayTo(44, -12.75, 180));
+```
+
+With one button, the robot drives to its launching place from wherever it is: around the HIVE, past the FLOWERs, and away from a wall. Nobody
+has to draw a path for that, and the driver can look at something else meanwhile. In an autonomous it is just as useful, for example when the
+place only turns out during the match.
+
+<img src="images/ways.png" width="560" alt="Four ways to the launching place in front of the red HIVE. Each one passes the HIVE and the FLOWERs with room to spare">
+
+- **It takes the quickest way that it can find.** The robot drives along its wheels where it goes straight, turns where that costs little time,
+  and passes a corner of the HIVE with one of its flat sides. [How it does that](how-it-works.md#how-does-it-find-its-own-way)
+- **Press the button at any time,** also while the robot drives. It can't turn off at once then, so its way begins with a bend.
+- **Measure your robot** for `size(length, width)` in `Robot.java`, with everything that sticks out. It stays 2 inches away from everything on
+  the field, and comes closer only where there is less room. Without `size(...)`, it takes itself for 18 by 18 inches.
+- **Does something push it away,** by 6 inches or more? Then it finds a new way from there.
+- **It doesn't see other robots.** If it runs into something that is not on its map, it tries to get around that after half a second.
+- **Does your code know what stands in the way?** Then let it say so. This box reaches from one corner, x and y, to the opposite one:
+
+  ```java
+  robot.drive.avoid(Obstacle.box("partner", -72, -72, -48, -48));     // or Obstacle.circle(name, x, y, radius), more than one, or nothing
+  ```
+
+  Each call replaces what the one before has said. It may come at any time, even in every loop, for example from a camera that sees other robots.
+  If one of these things stands in the way of a robot that already drives, it finds another way at once. If there is none, it stops in front of
+  it and waits 3 seconds for it to go away. The [dashboard](dashboard.md) draws them all. For blue, `alliance.obstacle(...)` turns one around.
+- **In an autonomous it stays on your side of the field.** BIOBUZZ's rule G402 gives a major foul to a robot that disturbs the other alliance on
+  their side then. So its way never gets more than 5 inches over the middle line, unless you send it there. In driver control it may go
+  everywhere.
+- **It says so if there is no way,** or if something already stands in the place where it should go, such as the HIVE. Then the robot stays where
+  it is, a gamepad rumbles, and the program goes on.
+
+Take `follow(path)` when you want to say how the robot gets somewhere. Take `goTo(...)` when it should go straight, for example when it has to push
+against something.
 
 ## Take the exact place from a wall
 
@@ -144,7 +185,7 @@ when(() -> gamepad1.a).onPress(robot.drive.squareUp());
   to three places. It keeps away from the FLOWERs.
 - **If it finds no wall,** it goes on with the place that it knew, and a driver feels the gamepad rumble. The [page of the run](runs.md)
   says why. It also says how far off the robot had been.
-- **It stands at the wall afterwards.** Begin the next path there, or go to its beginning with `goTo(...)`.
+- **It stands at the wall afterwards.** Begin the next path there, or go to its beginning with `findWayTo(...)`.
 - **In an autonomous,** you mostly don't need it. Somebody has just put the robot down exactly, and for half a minute its odometry is about
   as exact as a wall. If you do use it there, give it a limit: `robot.drive.squareUp().timeout(3)`.
 
@@ -164,7 +205,7 @@ the field for blue. That fits BIOBUZZ, whose field looks the same from both side
     driveWith(gamepad1)
             .driverFacing(alliance.driverFacing())               // up on the stick is away from the driver
             .speed(() -> gamepad1.left_bumper ? 0.4 : 1.0);      // hold the bumper to go slowly
-    when(() -> gamepad1.x).onPress(robot.drive.goTo(44, -12.75, 180));
+    when(() -> gamepad1.x).onPress(robot.drive.findWayTo(alliance.pose(44, -12.75, 180)));
 }
 ```
 
@@ -173,7 +214,8 @@ the field for blue. That fits BIOBUZZ, whose field looks the same from both side
 - Let go of the stick and the robot brakes until it stands.
 - Touch a stick to take over from a drive command.
 - After a hard hit, `squareUp()` on a button [takes the robot's exact place from a wall](#take-the-exact-place-from-a-wall).
-- After `goTo` the robot holds its place, even when another robot pushes it, until you move a stick.
+- With `findWayTo` on a button, the robot [finds its own way](#let-the-robot-find-its-own-way) to a place, from wherever it is. There it holds its
+  place, even when another robot pushes it, until you move a stick.
 - Let go of the turning stick and the robot keeps its heading while you drive, even when hit. Half a second after you let
   go of both sticks the motors switch off, so that nobody has to fight the robot to move it by hand.
 - `robotCentric()` makes "up" mean the robot's own front.

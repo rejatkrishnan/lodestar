@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 
 /**
  * Lets you write every position once, for red, and use it for both alliances.
@@ -35,6 +36,11 @@ public enum Alliance {
     /** A point written for red, turned around for blue. */
     public Vec2 point(double x, double y) {
         return this == RED ? new Vec2(x, y) : new Vec2(-x, -y);
+    }
+
+    /** Something that stands on the field, written for red and turned around for blue. See {@link Drive#avoid}. */
+    public Obstacle obstacle(Obstacle red) {
+        return this == RED ? red : red.rotated();
     }
 
     /** The direction this alliance's drivers look across the field, in degrees. */

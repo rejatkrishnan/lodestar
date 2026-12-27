@@ -77,9 +77,11 @@ public class WarmUpTest {
             WarmUp.Stand robot = new WarmUp().drive(i);
             assertTrue(robot.problems().toString(), robot.problems().isEmpty());
             assertEquals(0, robot.pose().distanceTo(robot.hardware().truePose()), 0.6);
-            assertTrue("it does not drive", robot.pose().distanceTo(Pose.ZERO) > 6);
+            assertTrue("it does not drive", robot.pose().distanceTo(WarmUp.START) > 6);
             assertEquals(8, robot.lift.position(), 0.5);
             assertEquals(3000, robot.launcher.rpm(), 90);
+            // The very first one and every third after it have found the way around the HIVE, and set out on it.
+            if (i % 3 < 2) assertEquals("program " + i + " ends at " + robot.pose(), i % 3 == 0, robot.pose().x < 31);
         }
     }
 

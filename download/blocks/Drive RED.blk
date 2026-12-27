@@ -92,9 +92,9 @@ Every number is as red sees the field. For the blue alliance: copy this program,
 </value>
 <statement name="DO0">
 <block type="misc_callJava_noReturn" id="|qh4VZ}25fcBd_Yk_fH6">
-<mutation createDropdownFunctionName="" methodLookupString="lodestar.Auto driveTo(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,double,double,double,boolean) void" fullClassName="lodestar.Auto" simpleName="Auto" parameterCount="5" returnType="void" color="145" heading="call" comment="" tooltip="Drives straight to a place, turns to the heading on the way, and holds the robot there." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="x" argType1="double" argAuto1="" argLabel2="y" argType2="double" argAuto2="" argLabel3="heading" argType3="double" argAuto3="" argLabel4="wait until it is there" argType4="boolean" argAuto4=""/>
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.Auto findWayTo(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,double,double,double,boolean) void" fullClassName="lodestar.Auto" simpleName="Auto" parameterCount="5" returnType="void" color="145" heading="call" comment="" tooltip="Drives to a place around everything that stands on the field, such as the HIVE. The robot finds a quick way there by itself. Say how large it is with the block MyRobot.size in Robot Setup." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="x" argType1="double" argAuto1="" argLabel2="y" argType2="double" argAuto2="" argLabel3="heading" argType3="double" argAuto3="" argLabel4="wait until it is there" argType4="boolean" argAuto4=""/>
 <field name="CLASS_NAME">lodestar.Auto</field>
-<field name="METHOD_NAME">driveTo</field>
+<field name="METHOD_NAME">findWayTo</field>
 <value name="ARG1">
 <shadow type="math_number" id="zk!bL5j=S^f,7fcD=y{a">
 <field name="NUM">44</field>

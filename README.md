@@ -17,6 +17,8 @@ drives the paths you write.
   [knows its exact place again](docs/paths.md#take-the-exact-place-from-a-wall)
 - **It fits into the code you have**: two calls put it [into your own OpModes](docs/own-opmodes.md), next to your state machine and your motors.
   Or let it run everything, and only write down what the robot should do
+- **It finds its own way**: with one button, the robot drives to the launching spot from wherever it is, around the HIVE and the FLOWERs. If another
+  robot is in the way, it [looks for a way around that](docs/paths.md#let-the-robot-find-its-own-way), too
 - **Driver control as exact as a path**: the robot goes where the stick points, keeps its heading, and aims at a point while it drives
 - **Flywheels, lifts, arms, turrets, claws and intakes** that also tune themselves, and already work before that
 - **A path maker in your browser**: drag a point on the field, and the numbers in your own Java file change. It shows how long the
@@ -37,7 +39,7 @@ drives the paths you write.
   If your code sleeps, the robot stays on its path meanwhile. The Driver Station says what to check
 - **Ready for BIOBUZZ 2026-27**: a base autonomous for each side, waiting for your mechanisms
 
-> **Status: 0.27.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
+> **Status: 0.28.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
 > has driven complete autonomous programs with it. The newest changes have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 

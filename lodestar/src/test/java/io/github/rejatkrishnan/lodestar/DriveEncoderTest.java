@@ -404,7 +404,14 @@ public class DriveEncoderTest {
     /** An autonomous is cut off, the robot rolls on, somebody pushes it a little, and then driver control starts. */
     @Test
     public void knowsWhereItIsInTheNextOpMode() {
+        knowsWhereItIsInTheNextOpMode(false);
+        knowsWhereItIsInTheNextOpMode(true);
+    }
+
+    /** @param onHub whether its encoders are read through the same code as those on a real hub */
+    private void knowsWhereItIsInTheNextOpMode(boolean onHub) {
         SimHardware h = new SimHardware(new SimConfig(), 3);
+        if (onHub) h.expansionHub.plugIn("fl", "fr", "bl", "br");
         h.saveCalibration(tunedOnce());
         Pose start = Pose.of(-40, -30, 90);
         h.place(start);

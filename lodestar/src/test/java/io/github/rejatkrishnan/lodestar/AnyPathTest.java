@@ -3,14 +3,19 @@ package io.github.rejatkrishnan.lodestar;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
+import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.path.PathBuilder;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
 import org.junit.Test;
 
@@ -67,6 +72,51 @@ public class AnyPathTest {
         assertTrue(drive(path) < 0.5);
         assertEquals(30, furthest.y, 0.4);
         assertTrue("the action belongs to the turning point", there[0]);
+    }
+
+    /** A program of the team's own may work out a way, point by point. */
+    @Test
+    public void drivesAlongAnyPoints() {
+        int n = 91;
+        double[] x = new double[n], y = new double[n], headings = new double[n];
+        for (int i = 0; i < n; i++) { // most of a circle, and the robot turns the other way meanwhile
+            double turned = Math.toRadians(3 * i);
+            x[i] = 25 * Math.cos(turned) - 25;
+            y[i] = 25 * Math.sin(turned);
+            headings[i] = Math.PI - turned / 2;
+        }
+        Path path = Path.along(x, y, headings);
+        assertEquals(25 * 1.5 * Math.PI, path.length(), 0.02);
+        for (double share = 0; share <= 1; share += 0.01) {
+            Pose at = path.poseAt(share);
+            assertEquals(25, Math.hypot(at.x + 25, at.y), 0.005);
+            assertEquals(0, Pose.of(0, 0, 180 - 135 * share).headingErrorDegrees(at), 0.05);
+        }
+        place(path.start(), 3);
+        assertTrue(drive(path) < 0.5);
+        for (double[][] wrong : new double[][][] {{{0, 1}, {0, 1}, {0, 0}}, {{0, 1, 2}, {0, 1}, {0, 0, 0}}, {{5, 5, 5}, {1, 1, 1}, {0, 1, 2}},
+                {{0, Double.NaN, 2}, {0, 0, 0}, {0, 0, 0}}}) {
+            try {
+                Path.along(wrong[0], wrong[1], wrong[2]);
+                fail("a way that nobody can drive");
+            } catch (IllegalArgumentException e) {
+                assertTrue(e.getMessage(), e.getMessage().contains("Path.along(...)"));
+            }
+        }
+    }
+
+    /** Two paths in a row are one, with everything that happens on the way, and the robot turns on the spot in between. */
+    @Test
+    public void drivesTwoPathsAsOne() {
+        List<String> done = new ArrayList<>();
+        Path first = Path.from(0, 0, 0).lineTo(20, 0).doAt(0.5, () -> done.add("first at " + 5 * Math.round(robot.pose().x / 5))).build();
+        Path second = Path.from(20, 0, 90).lineTo(20, 30).doAt(0.5, () -> done.add("second at " + 5 * Math.round(robot.pose().y / 5))).build();
+        Path both = first.then(second);
+        assertEquals(50, both.length(), 1e-6);
+        assertEquals(2, both.legs().size());
+        place(both.start(), 3);
+        assertTrue(drive(both) < 0.5);
+        assertEquals(Arrays.asList("first at 10", "second at 15"), done);
     }
 
     /** A wall stops the robot 1.5 inches before the place where it was to turn back. */
@@ -248,6 +298,22 @@ public class AnyPathTest {
             paths++;
         }
         assertEquals(1, forecasts / paths, 0.03);
+    }
+
+    /** It comes into the bend fast, but the battery has no volts for driving and turning at that speed. So it gets slower there. */
+    @Test
+    public void foreseesHowLongABendTakes() {
+        for (double heading : new double[] {90, 180, -90}) {
+            Path path = Path.from(-55, -45, 0).lineTo(-15, -45).curveTo(25, -45, 25, 0).turnTo(heading).build();
+            double took = 0;
+            for (int day = 1; day <= 3; day++) {
+                hardware = new SimHardware(new SimConfig(), day);
+                hardware.saveCalibration(TestRobot.tunedOnce());
+                took += TestRobot.secondsFor(path, new TestRobot(false, false), hardware) / 3;
+            }
+            double[] times = PathFollower.forecast(path, TestRobot.tunedOnce().model, new Tuning(), 12.5)[0];
+            assertEquals("turning to " + heading, took, times[times.length - 1], 0.08);
+        }
     }
 
     private static double between(Random r, double low, double high) {

@@ -73,6 +73,14 @@ public interface Odometry {
         return null;
     }
 
+    /**
+     * True while something else counts in place of a sensor that does not answer. The robot's position has moved on without that sensor then, so
+     * what it says later about all of its way would count a part of it twice.
+     */
+    default boolean isReplaced() {
+        return false;
+    }
+
     /** Velocity in the robot frame: forward, left, counter-clockwise. */
     Twist velocity();
 

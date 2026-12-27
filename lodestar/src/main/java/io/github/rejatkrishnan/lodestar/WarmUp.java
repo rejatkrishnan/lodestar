@@ -32,6 +32,8 @@ public final class WarmUp {
 
     private static final RobotCalibration TUNED = RobotCalibration.usual();
 
+    static final Pose START = Pose.of(44, -12.75, 180);
+
     /** Any robot will do. This one has what most of the code is about. */
     static final class Stand extends LodestarRobot {
         final PositionMotor lift = add(PositionMotor.lift("lift").ticksPerUnit(100).limits(0, 20));
@@ -141,6 +143,7 @@ public final class WarmUp {
     Stand drive(int number) {
         SimHardware world = new SimHardware(new SimConfig(), number);
         world.saveCalibration(TUNED);
+        world.place(START);
         world.logs = NOWHERE;
         world.remembers = false;
         Stand robot = new Stand();
@@ -151,8 +154,8 @@ public final class WarmUp {
             robot.loopBeforeStart(true);
             world.advance(LOOP_SECONDS);
         }
+        robot.drive.setPose(START);
         robot.started(true);
-        robot.drive.setPose(Pose.ZERO);
         robot.run(robot.lift.to(8));
         robot.run(robot.launcher.spin(3000));
         robot.run(moves(robot, number));
@@ -164,10 +167,10 @@ public final class WarmUp {
         return robot;
     }
 
-    /** Every third time, a driver has the sticks. */
+    /** A short path and then a way around the HIVE, or back. Every third time, a driver has the sticks. */
     private static Command moves(Stand robot, int number) {
         if (number % 3 == 2) return robot.drive.sticks(() -> 0.7, () -> 0.3, () -> 0.2);
-        Path path = Path.from(Pose.ZERO).curveTo(9, 0, 12, 7).turnTo(40).build();
-        return sequence(robot.drive.follow(path), robot.drive.goTo(0, 0, 0));
+        Path path = Path.from(START).curveTo(35, -12.75, 32, -19.75).turnTo(220).build();
+        return sequence(robot.drive.follow(path), number % 3 == 0 ? robot.drive.findWayTo(-44, -12.75, 0) : robot.drive.goTo(START));
     }
 }

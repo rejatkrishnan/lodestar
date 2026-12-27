@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.season;
 
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.sim.SimField;
@@ -28,6 +29,14 @@ public interface Game {
 
     /** Things on the field that a robot has to drive around, for finding routes. */
     default List<Obstacle> obstacles() {
+        return Collections.emptyList();
+    }
+
+    /**
+     * Where a robot that starts from this place has no business during autonomous, such as the other alliance's side of the field. A way that
+     * the robot finds by itself doesn't go there then, unless its program sends it there.
+     */
+    default List<Obstacle> offLimits(Pose start) {
         return Collections.emptyList();
     }
 

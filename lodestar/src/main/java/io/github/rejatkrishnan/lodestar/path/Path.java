@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar.path;
 
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Rounding;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -79,6 +80,61 @@ public final class Path {
         Path last = legs.get(legs.size() - 1);
         return new Path(length, all[0], all[1], all[2], all[3], all[4], all[5], all[6], all[7], all[8], events,
                 last.stopAtEnd, last.grip, legs);
+    }
+
+    /**
+     * A path along points that somebody has worked out already, such as a program that plans routes. They have to lie close together, half
+     * an inch to two inches apart, and make no sharp corners, because nothing rounds them any more.
+     *
+     * @param px where the points are, in inches, and {@code py} the same along y
+     * @param headings which way to face at each of them, in radians. From one to the next, they must not jump by a whole turn
+     */
+    public static Path along(double[] px, double[] py, double[] headings) {
+        int m = px.length;
+        if (m < 3 || py.length != m || headings.length != m) {
+            throw new IllegalArgumentException("Path.along(...) needs at least three points, and as many headings.");
+        }
+        // At each point: how far from the start it is, which way the path goes there, and how much it bends.
+        double[] s = new double[m], ux = Rounding.change(px, 1), uy = Rounding.change(py, 1), bends = new double[m];
+        for (int i = 0; i < m; i++) {
+            if (i > 0) s[i] = s[i - 1] + Math.hypot(px[i] - px[i - 1], py[i] - py[i - 1]);
+            int j = Math.max(1, Math.min(m - 2, i));
+            double ax = px[j + 1] - 2 * px[j] + px[j - 1], ay = py[j + 1] - 2 * py[j] + py[j - 1], v = Math.max(1e-9, Math.hypot(ux[i], uy[i]));
+            bends[i] = Math.max(-2, Math.min(2, (ux[i] * ay - uy[i] * ax) / (v * v * v)));
+            ux[i] /= v;
+            uy[i] /= v;
+        }
+        double length = s[m - 1];
+        if (!(length > 0 && length < Double.MAX_VALUE)) throw new IllegalArgumentException("The points of Path.along(...) are no way to drive.");
+        int n = Math.max(8, (int) Math.ceil(length / 0.5)) + 1;
+        double step = length / (n - 1);
+        double[] x = new double[n], y = new double[n], tx = new double[n], ty = new double[n], k = new double[n];
+        double[] heading = new double[n], limit = new double[n];
+        for (int i = 0, a = 0; i < n; i++) {
+            while (a + 2 < m && s[a + 1] < i * step) a++;
+            double h = s[a + 1] - s[a], f = h < 1e-12 ? 0 : Math.max(0, Math.min(1, (i * step - s[a]) / h));
+            // The same smooth curve between two points as in sample(...).
+            double f2 = f * f, f3 = f2 * f, c0 = 2 * f3 - 3 * f2 + 1, c1 = (f3 - 2 * f2 + f) * h, c2 = -2 * f3 + 3 * f2, c3 = (f3 - f2) * h;
+            x[i] = c0 * px[a] + c1 * ux[a] + c2 * px[a + 1] + c3 * ux[a + 1];
+            y[i] = c0 * py[a] + c1 * uy[a] + c2 * py[a + 1] + c3 * uy[a + 1];
+            double vx = ux[a] + (ux[a + 1] - ux[a]) * f, vy = uy[a] + (uy[a + 1] - uy[a]) * f, v = Math.max(1e-9, Math.hypot(vx, vy));
+            tx[i] = vx / v;
+            ty[i] = vy / v;
+            k[i] = bends[a] + (bends[a + 1] - bends[a]) * f;
+            heading[i] = headings[a] + (headings[a + 1] - headings[a]) * f;
+            limit[i] = Double.MAX_VALUE;
+        }
+        double[] rate = Rounding.change(heading, step);
+        return new Path(length, x, y, tx, ty, k, heading, rate, Rounding.change(rate, step), limit, Collections.emptyList(), true, 1, null);
+    }
+
+    /** This path, and then another one that begins where this one ends. The robot stops in between, and turns there if it has to. */
+    public Path then(Path next) {
+        List<Path> all = new ArrayList<>(legs);
+        all.addAll(next.legs);
+        List<PathEvent> both = new ArrayList<>(events);
+        for (PathEvent e : next.events) both.add(new PathEvent(length + e.distance, e.command));
+        return of(all, Collections.unmodifiableList(both));
     }
 
     /** Starts a path at a pose: x and y in inches, heading in degrees. */

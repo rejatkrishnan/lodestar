@@ -1,0 +1,419 @@
+package io.github.rejatkrishnan.lodestar;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Scheduler;
+import io.github.rejatkrishnan.lodestar.control.PathFollower;
+import io.github.rejatkrishnan.lodestar.geometry.Angles;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
+import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.plan.Outline;
+import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.season.Game;
+import io.github.rejatkrishnan.lodestar.sim.SimConfig;
+import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import org.junit.Test;
+
+/** One button brings the robot to a place, around everything that stands on the field. */
+public class FindWayTest {
+    private static final Pose LAUNCH = Pose.of(44, -12.75, 180), FAR_LAUNCH = Pose.of(-44, -12.75, 0);
+    private static final double LENGTH = 17, WIDTH = 15;
+
+    /** One robot that has pressed START. */
+    private static final class Run {
+        final SimHardware hardware;
+        final TestRobot robot;
+        final List<Obstacle> things = new ArrayList<>(new Biobuzz().obstacles());
+        double closest = Double.MAX_VALUE; // inches between the real robot and whatever it came closest to
+        Pose closestAt;
+        double strayed; // inches from its old way, while it looked for another one
+
+        Run(int day, Pose from, boolean isAuto) {
+            this(day, from, isAuto, true);
+        }
+
+        Run(int day, Pose from, boolean isAuto, boolean saysItsSize) {
+            TestRobot.restartApp();
+            hardware = new SimHardware(new SimConfig(), day);
+            hardware.saveCalibration(TestRobot.tunedOnce());
+            hardware.sim.walls(Game.FIELD_WALL, LENGTH, WIDTH);
+            hardware.place(from);
+            robot = new TestRobot(false, false) {{ if (saysItsSize) size(LENGTH, WIDTH); }};
+            robot.connect(hardware);
+            while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
+            robot.drive.setPose(from);
+            robot.started(isAuto);
+        }
+
+        void loops(double seconds) {
+            for (double until = hardware.sim.seconds() + seconds; hardware.sim.seconds() < until; ) loop();
+        }
+
+        void loop() {
+            robot.loop();
+            goesOn();
+        }
+
+        /** The next 10 milliseconds. */
+        private void goesOn() {
+            hardware.advance(0.010);
+            double room = new Outline(LENGTH, WIDTH, things).room(hardware.truePose());
+            if (room >= closest) return;
+            closest = room;
+            closestAt = hardware.truePose();
+        }
+
+        /** From now on, finding a way takes as long as on a slow computer. Meanwhile, the second thread runs the robot's loops. */
+        void thinksFor(double seconds) {
+            robot.scheduler().tellTurns(new Scheduler.Turns() {
+                @Override
+                public boolean take() {
+                    return robot.takeTurn();
+                }
+
+                @Override
+                public void giveBack(boolean toOurs) {
+                    robot.giveBackTurn(toOurs);
+                    if (!robot.scheduler().isWorkingItOut()) return;
+                    Path old = way();
+                    for (double end = hardware.sim.seconds() + seconds; hardware.sim.seconds() < end; ) {
+                        robot.goOnAlone(true);
+                        goesOn();
+                        if (old != null) strayed = Math.max(strayed, offIt(old));
+                    }
+                }
+            });
+        }
+
+        double speed() {
+            return Math.hypot(robot.drive.velocity().vx, robot.drive.velocity().vy);
+        }
+
+        /** Something stands there now, and the robot hears of it. */
+        void appears(Obstacle thing) {
+            things.add(thing);
+            robot.drive.avoid(thing);
+        }
+
+        void neverTouched(String what) {
+            assertTrue(what + " came as close as " + closest + " in at " + closestAt, closest > -0.3);
+        }
+
+        /** Runs a command to its end, and returns how many seconds that took. */
+        double drive(Command command) {
+            double began = hardware.sim.seconds();
+            robot.run(command);
+            do loop();
+            while (command.isRunning() && hardware.sim.seconds() < began + 12);
+            return hardware.sim.seconds() - began;
+        }
+
+        Path way() {
+            return robot.drive.follower().path();
+        }
+
+        private double offIt(Path way) {
+            Pose is = hardware.truePose();
+            double least = Double.MAX_VALUE;
+            for (Vec2 p : way.points(300)) least = Math.min(least, Math.hypot(p.x - is.x, p.y - is.y));
+            return least;
+        }
+
+        void isAt(String what, Pose place) {
+            Pose is = hardware.truePose();
+            assertEquals(what + ": inches off", 0, is.distanceTo(place), 0.6);
+            assertEquals(what + ": degrees off", 0, Math.toDegrees(Angles.wrap(is.heading - place.heading)), 2);
+        }
+    }
+
+    @Test
+    public void bringsItThereFromAnywhere() {
+        Random random = new Random(7);
+        Outline outline = new Outline(LENGTH, WIDTH, new Biobuzz().obstacles());
+        for (int day = 0; day < 20; day++) {
+            Pose from = outline.anywhere(random), to = day % 2 == 0 ? LAUNCH : outline.anywhere(random);
+            Run it = new Run(day, from, false);
+            double seconds = it.drive(it.robot.drive.findWayTo(to));
+            String what = day + ": " + from + " to " + to;
+            it.isAt(what, to);
+            assertTrue(what + " took " + seconds, seconds < 4);
+            it.neverTouched(what);
+            assertEquals("[]", it.robot.problems().toString());
+        }
+    }
+
+    /** Drivers press the button while they drive. */
+    @Test
+    public void alsoWhileItDrives() {
+        Random random = new Random(8);
+        for (int day = 0; day < 12; day++) {
+            Pose from = Pose.of(0, -47, 30 * day);
+            Run it = new Run(day, from, false);
+            double way = (random.nextBoolean() ? 0 : Math.PI) - from.heading; // along the wall, one way or the other
+            it.robot.run(it.robot.drive.sticks(() -> Math.cos(way), () -> Math.sin(way), () -> 0).robotCentric());
+            it.loops(0.4 + 0.3 * random.nextDouble());
+            assertTrue("only " + it.speed() + " in/s", it.speed() > 30);
+            it.drive(it.robot.drive.findWayTo(day % 2 == 0 ? LAUNCH : FAR_LAUNCH));
+            it.isAt("day " + day, day % 2 == 0 ? LAUNCH : FAR_LAUNCH);
+            it.neverTouched("day " + day);
+        }
+    }
+
+    /** Straight there and turning all the time is not the quickest way, even if nothing is in between. */
+    @Test
+    public void isQuickerThanGoTo() {
+        double[] seconds = new double[2];
+        for (int day = 0; day < 6; day++) {
+            Pose from = Pose.of(-55, -45, 60 * day), to = Pose.of(50, -45, 60 * day + 130);
+            for (int i = 0; i < 2; i++) {
+                Run it = new Run(day, from, false);
+                seconds[i] += it.drive(i == 0 ? it.robot.drive.goTo(to) : it.robot.drive.findWayTo(to));
+                it.isAt("day " + day, to);
+            }
+        }
+        assertTrue(seconds[1] + " instead of " + seconds[0] + " s", seconds[1] < 0.95 * seconds[0]);
+    }
+
+    /** Another robot hits it hard on its way. */
+    @Test
+    public void findsAnotherWayAfterAShove() {
+        for (int day = 0; day < 8; day++) {
+            Run it = new Run(day, FAR_LAUNCH, false);
+            Command goes = it.robot.drive.findWayTo(LAUNCH);
+            it.robot.run(goes);
+            it.loops(0.5 + 0.1 * day);
+            Path before = it.way();
+            it.hardware.sim.bump(0, -90, 3);
+            it.drive(goes);
+            it.isAt("day " + day, LAUNCH);
+            assertFalse("it still wanted to go its old way", it.way() == before);
+            it.neverTouched("day " + day);
+        }
+    }
+
+    @Test
+    public void staysAwayFromWhatTheTeamNames() {
+        Obstacle partner = Obstacle.box("partner", -14, -48, 10, -30);
+        Run it = new Run(1, FAR_LAUNCH, false);
+        it.drive(it.robot.drive.findWayTo(LAUNCH));
+        double usual = it.way().length();
+        it.robot.drive.avoid(partner);
+        it.drive(it.robot.drive.findWayTo(FAR_LAUNCH));
+        it.isAt("around it", FAR_LAUNCH);
+        assertTrue(new Outline(LENGTH, WIDTH, java.util.Collections.singletonList(partner)).room(it.way()) > 1);
+        assertTrue(it.way().length() + " instead of " + usual, it.way().length() > usual + 3);
+        Obstacle blue = Alliance.BLUE.obstacle(partner);
+        assertEquals("the same for the blue alliance", 0, blue.distanceTo(9, 31), 1e-9);
+        assertEquals("the same for the red one", partner, Alliance.RED.obstacle(partner));
+        // Later, there is only something else, and in the end nothing.
+        it.robot.drive.avoid(Obstacle.circle("balls", 60, 0, 4));
+        it.drive(it.robot.drive.findWayTo(LAUNCH));
+        assertEquals(usual, it.way().length(), 1);
+        it.robot.drive.avoid();
+        it.drive(it.robot.drive.findWayTo(FAR_LAUNCH));
+        assertEquals(usual, it.way().length(), 1);
+    }
+
+    /** The robot is on its way when a camera sees that its partner stands there. */
+    @Test
+    public void mindsWhatTheTeamNamesMeanwhile() {
+        for (int day = 0; day < 8; day++) {
+            Obstacle partner = Obstacle.circle("partner", -4 + 4 * day, -46, 11);
+            Run it = new Run(day, FAR_LAUNCH, false);
+            Command goes = it.robot.drive.findWayTo(LAUNCH);
+            it.robot.run(goes);
+            it.loops(0.4);
+            Path before = it.way();
+            it.robot.drive.avoid(Obstacle.circle("balls", 0, 60, 5));
+            it.loops(0.4);
+            assertTrue("something elsewhere changes nothing", it.way() == before);
+            it.appears(partner);
+            it.drive(goes);
+            it.isAt("day " + day, LAUNCH);
+            assertFalse("it has found another way", it.way() == before);
+            it.neverTouched("day " + day);
+        }
+    }
+
+    /** A Control Hub needs longer to find a way than a loop may take. A robot that is fast must not go on blindly meanwhile. */
+    @Test
+    public void staysInControlWhileItLooksForItsWay() {
+        for (int day = 0; day < 8; day++) {
+            Run it = new Run(day, Pose.of(-60, 0, 0), false);
+            it.thinksFor(day % 2 == 0 ? 0.1 : 0.6);
+            it.robot.run(it.robot.drive.sticks(() -> 1, () -> 0, () -> 0).robotCentric());
+            while (it.hardware.truePose().x < -40) it.loop(); // at full speed toward the HIVE
+            assertTrue("only " + it.speed() + " in/s", it.speed() > 45);
+            it.drive(it.robot.drive.findWayTo(LAUNCH));
+            it.isAt("day " + day, LAUNCH);
+            it.neverTouched("day " + day);
+            assertEquals("nobody has to take a sleep out of anything", "[]", it.robot.problems().toString());
+        }
+    }
+
+    /** The same when it looks for another one on its way. Until it has found that, it stays on the old one. */
+    @Test
+    public void goesOnWhileItLooksForAnotherWay() {
+        for (int day = 0; day < 6; day++) {
+            Run it = new Run(day, FAR_LAUNCH, false);
+            Command goes = it.robot.drive.findWayTo(LAUNCH);
+            it.robot.run(goes);
+            it.loops(0.7);
+            Path before = it.way();
+            it.thinksFor(0.3);
+            it.appears(Obstacle.circle("partner", 40, -46, 9));
+            while (it.way() == before) it.loop();
+            assertTrue("it has strayed from its old way by " + it.strayed + " in", it.strayed < 1);
+            it.drive(goes);
+            it.isAt("day " + day, LAUNCH);
+            it.neverTouched("day " + day);
+            assertEquals("[]", it.robot.problems().toString());
+        }
+    }
+
+    /** If there is no other way, it waits in front of its partner until that has left. */
+    @Test
+    public void waitsUntilThereIsAWay() {
+        Obstacle partner = Obstacle.box("partner", -8, -62, 10, -44);
+        for (int day = 0; day < 6; day++) {
+            Run it = new Run(day, FAR_LAUNCH, true);
+            Command goes = it.robot.drive.findWayTo(LAUNCH);
+            it.robot.run(goes);
+            it.loops(0.15 * day);
+            it.appears(partner);
+            it.loops(2);
+            assertTrue(goes.isRunning());
+            Pose waits = it.hardware.truePose();
+            assertEquals("day " + day + ": it stands in front of it", -8 - 9.5, waits.x, 3);
+            it.loops(0.5);
+            assertEquals(0, waits.distanceTo(it.hardware.truePose()), 0.1);
+            it.neverTouched("day " + day);
+            it.robot.drive.avoid();
+            it.things.remove(partner);
+            double seconds = it.drive(goes);
+            assertTrue("day " + day + " took " + seconds, seconds < 3);
+            it.isAt("day " + day, LAUNCH);
+            assertEquals("[]", it.robot.problems().toString());
+        }
+    }
+
+    /** Its partner stays. An autonomous still has to go on some time. */
+    @Test
+    public void doesNotWaitForever() {
+        Run it = new Run(3, FAR_LAUNCH, true);
+        Command goes = it.robot.drive.findWayTo(LAUNCH);
+        it.robot.run(goes);
+        it.loops(0.3);
+        it.appears(Obstacle.box("partner", 35, -22, 53, -4)); // just where it wants to go
+        double seconds = it.drive(goes);
+        assertTrue("after " + seconds, seconds > 4 && seconds < 6);
+        assertTrue(it.robot.problems().toString(), it.robot.problems().get(0).startsWith("findWayTo(...) found no way from "));
+        Pose waits = it.hardware.truePose();
+        assertEquals("a little away from it", 11, waits.distanceTo(LAUNCH) - 9, 6);
+        it.loops(1);
+        assertEquals("it stays there", 0, waits.distanceTo(it.hardware.truePose()), 0.1);
+        it.neverTouched("its partner");
+    }
+
+    /** Nobody has told it about the robot that stands in its way. It drives into that, notices that it gets nowhere, and drives around it. */
+    @Test
+    public void goesAroundWhatItDoesNotKnow() {
+        for (int day = 0; day < 6; day++) {
+            Run it = new Run(day, FAR_LAUNCH, false);
+            it.hardware.sim.post(-10 + 5 * day, -42 - 2 * day, 7);
+            double seconds = it.drive(it.robot.drive.findWayTo(LAUNCH));
+            it.isAt("day " + day, LAUNCH);
+            assertTrue("day " + day + " took " + seconds, seconds < 9);
+        }
+    }
+
+    /** Something stands just where it should go. Then it gives up, as with every other command, so that an autonomous goes on. */
+    @Test
+    public void givesUpWhereSomethingElseStands() {
+        Run it = new Run(3, FAR_LAUNCH, false);
+        it.hardware.sim.post(LAUNCH.x, LAUNCH.y, 6);
+        Command goes = it.robot.drive.findWayTo(LAUNCH);
+        double seconds = it.drive(goes);
+        assertFalse(goes.isRunning());
+        assertTrue("took " + seconds, seconds < 12);
+        assertTrue(it.hardware.truePose().toString(), it.hardware.truePose().distanceTo(LAUNCH) < 25);
+    }
+
+    @Test
+    public void doesNotGoWhereTheHiveStands() {
+        Run it = new Run(1, LAUNCH, false);
+        Command goes = it.robot.drive.findWayTo(10, 0, 0);
+        it.drive(goes);
+        it.loops(0.3);
+        assertFalse(goes.isRunning());
+        it.isAt("it stays", LAUNCH);
+        assertEquals("[The place to drive to, (10.00, 0.00, 0.0 deg), is in the HIVE frame. So findWayTo(...) doesn't go there.]",
+                it.robot.problems().toString());
+        // The next one works as always.
+        it.drive(it.robot.drive.findWayTo(FAR_LAUNCH));
+        it.isAt("later", FAR_LAUNCH);
+    }
+
+    @Test
+    public void saysWhenThereIsNoWay() {
+        Run it = new Run(1, LAUNCH, false);
+        it.robot.drive.avoid(Obstacle.box("fence", -5, -71, 5, -25), Obstacle.box("fence", -5, 25, 5, 71));
+        Command goes = it.robot.drive.findWayTo(FAR_LAUNCH);
+        it.drive(goes);
+        it.loops(0.3);
+        assertFalse(goes.isRunning());
+        assertEquals(PathFollower.Mode.IDLE, it.robot.drive.follower().mode());
+        it.isAt("it stays", LAUNCH);
+        String problems = it.robot.problems().toString();
+        assertTrue(problems, problems.matches("\\[findWayTo\\(...\\) found no way from \\(4[34].* deg\\) to \\(-44.00, -12.75, 0.0 deg\\)\\.\\]"));
+    }
+
+    /** During an autonomous, the other half belongs to the other alliance. A partner in the way changes nothing about that. */
+    @Test
+    public void staysOnItsSideDuringAnAutonomous() {
+        Obstacle partner = Obstacle.box("partner", -9, -60, 9, -36);
+        Run auto = new Run(2, LAUNCH, true);
+        auto.robot.drive.avoid(partner);
+        auto.drive(auto.robot.drive.findWayTo(FAR_LAUNCH));
+        auto.isAt("no way for red", LAUNCH);
+        assertTrue(auto.robot.problems().toString(), auto.robot.problems().get(0).startsWith("findWayTo(...) found no way"));
+
+        Run drivers = new Run(2, LAUNCH, false);
+        drivers.robot.drive.avoid(partner);
+        drivers.drive(drivers.robot.drive.findWayTo(FAR_LAUNCH));
+        drivers.isAt("around the other end of the HIVE", FAR_LAUNCH);
+        assertTrue(drivers.way().poseAt(0.5).y > 25);
+    }
+
+    /** Whoever says nothing about the size of their robot gets ways for the largest one that the rules allow. */
+    @Test
+    public void takesARobotForLargeIfNobodySaysItsSize() {
+        Run it = new Run(1, FAR_LAUNCH, false, false);
+        it.drive(it.robot.drive.findWayTo(LAUNCH));
+        it.isAt("without a size", LAUNCH);
+        assertTrue(new Outline(18, 18, it.things).room(it.way()) > 1.5);
+    }
+
+    @Test
+    public void aStickEndsIt() {
+        Run it = new Run(1, FAR_LAUNCH, false);
+        Command goes = it.robot.drive.findWayTo(LAUNCH), sticks = it.robot.drive.sticks(() -> 0, () -> 0, () -> 0);
+        it.robot.run(goes);
+        it.loops(0.5);
+        assertTrue(goes.isRunning());
+        it.robot.run(sticks);
+        it.loops(1);
+        assertFalse(goes.isRunning());
+        assertNull(it.way());
+        assertTrue(it.robot.drive.velocity().vx < 1);
+    }
+}

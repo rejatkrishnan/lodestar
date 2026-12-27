@@ -294,6 +294,7 @@ public final class DriveWheelOdometry implements Odometry {
 
     /** How far the robot has moved since the last {@link #update}, see {@link WheelOdometry#movedSince}. */
     public Pose movedSince() {
+        for (Encoder each : encoders) each.readAgain();
         read();
         return odometry.movedSince();
     }

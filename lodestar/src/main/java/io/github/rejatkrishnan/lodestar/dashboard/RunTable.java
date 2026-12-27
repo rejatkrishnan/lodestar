@@ -12,7 +12,7 @@ final class RunTable {
 
         /**
          * "begin", "did", "done", "stopped", "time up", "gave up", "refused", "START", "READY", "WAIT", "position set", "was off",
-         * "answers" or "warning". A command can also end with a reason of its own, such as "no wall".
+         * "new way", "answers" or "warning". A command can also end with a reason of its own, such as "no wall".
          */
         final String verb;
 

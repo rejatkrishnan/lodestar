@@ -123,6 +123,8 @@ public class AskingInEveryLoopTest {
         doesTheSame(5, r -> r.drive.follow(corners).until(() -> r.pose().y > -20));
         doesTheSame(5, r -> r.drive.follow(corners).with(r.intake.in(), r.launcher.spin(2500)));
         doesTheSame(4, r -> r.drive.goTo(-20, -20, 90));
+        doesTheSame(5, r -> r.drive.findWayTo(44, -12.75, 180));
+        doesTheSame(1, r -> r.drive.findWayTo(0, 0, 0)); // the HIVE stands there
         doesTheSame(3, r -> r.drive.turnTo(135));
         doesTheSame(3, r -> r.drive.face(new Vec2(0, 0)));
         doesTheSame(3, r -> r.drive.holdPosition());

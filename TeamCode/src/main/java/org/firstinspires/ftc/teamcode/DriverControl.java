@@ -51,8 +51,8 @@ public abstract class DriverControl extends LodestarTeleOp {
                         .driverFacing(alliance.driverFacing())
                         .aimAt(() -> Biobuzz.hive(alliance, drive.pose().x > 0), 0));
 
-        // Press X: drive to the launching spot. Touch a stick to take over again.
-        when(() -> gamepad1.x).onPress(drive.goTo(alliance.pose(44, -12.75, 180)));
+        // Press X: drive to the launching spot, around the HIVE if that is in between. Touch a stick to take over again.
+        when(() -> gamepad1.x).onPress(drive.findWayTo(alliance.pose(44, -12.75, 180)));
 
         // Press BACK with the robot facing away from your wall, if the directions are ever wrong.
         when(() -> gamepad1.back).onPress(() -> drive.setHeading(alliance.driverFacing()));

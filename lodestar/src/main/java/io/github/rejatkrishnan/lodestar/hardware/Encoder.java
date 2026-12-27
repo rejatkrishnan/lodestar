@@ -9,6 +9,9 @@ public interface Encoder extends DoubleSupplier {
         return 0;
     }
 
+    /** The last loop was long ago. The next reading has to be a new one. */
+    default void readAgain() {}
+
     /** The same encoder. If nobody can say how often its hub was without power, then it never was. */
     static Encoder of(DoubleSupplier encoder) {
         return encoder == null || encoder instanceof Encoder ? (Encoder) encoder : encoder::getAsDouble;

@@ -14,12 +14,13 @@ The people here are mostly high school students. Explain what you change in plai
    command, belong to a button, or be started with `robot.run(command)`.
 2. **Never wait in code.** No `sleep(...)`, no `Thread.sleep(...)` and no loop that waits: not in commands, `everyLoop()`, `loop()` or
    `update(dt)`. Use `waitSeconds(0.5)`, `waitUntil(...)`, or simply the next step of a `sequence(...)`.
-3. **Every `waitUntil(...)` gets a `.timeout(seconds)`,** so that a broken sensor can't stop an autonomous. `follow`, `goTo`, `to` and
-   `spinUp` end by themselves, even if something is in the way.
+3. **Every `waitUntil(...)` gets a `.timeout(seconds)`,** so that a broken sensor can't stop an autonomous. `follow`, `findWayTo`, `goTo`, `to`
+   and `spinUp` end by themselves, even if something is in the way.
 4. **Inches, degrees, seconds, RPM.** Never radians.
 5. **(0, 0) is the middle of the field.** Seen from the red wall, +x is to the right (toward the audience) and +y is away from you, toward the
    blue wall. Heading 0 faces +x, and turning left makes it bigger. A pose is the middle of the robot.
-6. **Write everything for red.** `alliance.path(path)`, `alliance.pose(pose)` and `alliance.point(x, y)` turn it around for blue.
+6. **Write everything for red.** `alliance.path(path)`, `alliance.pose(pose)`, `alliance.point(x, y)` and `alliance.obstacle(obstacle)` turn it
+   around for blue.
 7. **No constants and no gains.** Don't write motor directions for the drivetrain, PID or feedforward numbers, wheel positions or top speeds.
    Two tuning programs on the Driver Station measure all of that: "Lodestar 1: Auto Tune" and "Lodestar 5: Tune Mechanisms".
 8. **`new Robot()` has no parameters,** and each OpMode makes its own one. It must not be `static` or shared.
@@ -156,7 +157,7 @@ public class MyDriverControl extends LodestarTeleOp {
         when(() -> gamepad1.right_bumper).whileHeld(robot.intake.in());
         when(() -> gamepad1.a).onPress(robot.claw.to("closed")).onRelease(robot.claw.to("open"));
         when(() -> gamepad1.b).toggle(robot.launcher.spin(2600));
-        when(() -> gamepad1.x).onPress(sequence(robot.drive.goTo(44, -12.75, 180), robot.launch()));
+        when(() -> gamepad1.x).onPress(sequence(robot.drive.findWayTo(44, -12.75, 180), robot.launch()));
         when(() -> gamepad1.dpad_up).onPress(robot.lift.to(18));
     }
 }
@@ -201,9 +202,14 @@ worked out by the library. To turn on the spot, use `robot.drive.turnTo(...)` an
 
 ## Commands of the drivetrain
 
-`robot.drive.follow(path)`, `goTo(x, y, heading)`, `goTo(pose)`, `turnTo(heading)` (to a heading, not by an angle), `face(new Vec2(x, y))`,
-`holdPosition()`, `squareUp()` (takes the exact place from the nearest wall), `squareUpInCorner()`, `stop()`. After `follow` and `goTo` the robot
-holds its place.
+`robot.drive.follow(path)`, `findWayTo(x, y, heading)`, `goTo(x, y, heading)`, `turnTo(heading)` (to a heading, not by an angle),
+`face(new Vec2(x, y))`, `holdPosition()`, `squareUp()` (takes the exact place from the nearest wall), `squareUpInCorner()`, `stop()`. After
+`follow`, `findWayTo` and `goTo` the robot holds its place.
+
+`findWayTo` finds a quick way by itself, around everything that stands on the field, from wherever the robot is. So it is the right one for a button.
+It goes by `size(...)` in `Robot.java`. `goTo` goes straight, even through the HIVE. Both also take a `Pose`, or a `Supplier<Pose>` for a place that
+the program only finds out later. `robot.drive.avoid(Obstacle.box("partner", x0, y0, x1, y1))`, or `Obstacle.circle("partner", x, y, radius)`,
+names more things that `findWayTo` stays away from. That is no command. Each call replaces the one before, and it may come in every loop.
 
 To ask: `robot.drive.pose()` (`.x`, `.y`, `.headingDegrees()`), `robot.drive.isBusy()`, `robot.drive.distanceTo(new Vec2(x, y))`. To say where the
 robot is: `robot.drive.setPose(pose)`, `robot.drive.setHeading(degrees)`.
@@ -289,7 +295,7 @@ paths, `tuning().grip = 0.5;` helps.
 
 Start at the audience side `Pose.of(61.6, -12.75, 180)` (18 inch robot, its back at the wall), launch from `(44, -12.75, 180)`, or from
 `(-44, -12.75, 0)` on the far side, LOADING ZONE `(-35, -57, -90)`. The frame of the HIVE stands from x -19.5 to 19.5 and y -25 to 25, so paths go
-around it. FLOWERs, with a radius of 3 inches: (23.4, -68), (-68, -23.4), (-23.4, 68), (68, 23.4). The walls are at ±70.6.
+around it, and `findWayTo` does that by itself. FLOWERs, with a radius of 3 inches: (23.4, -68), (-68, -23.4), (-23.4, 68), (68, 23.4). The walls are at ±70.6.
 `Biobuzz.hive(alliance, audienceSide)` is the opening to aim at. The Competition Manual is right wherever it says something else.
 
 ## Try it before you say that it works
