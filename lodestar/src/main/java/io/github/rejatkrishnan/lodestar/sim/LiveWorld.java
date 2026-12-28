@@ -4,6 +4,7 @@ import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import java.util.List;
 
 /**
  * A simulated robot for a program that runs as on a real one: on threads of its own and in real time, because its code may sleep or look at the
@@ -90,6 +91,20 @@ public final class LiveWorld {
         over = true;
         synchronized (world) {
             world.notifyAll();
+        }
+    }
+
+    /** What the robot has driven into since the last call, see {@link SimHardware#newHits}. */
+    public List<String> newHits(double startedAt) {
+        synchronized (world) {
+            return world.newHits(startedAt);
+        }
+    }
+
+    /** What the clock of this world says, in seconds. */
+    public double seconds() {
+        synchronized (world) {
+            return world.sim.seconds();
         }
     }
 

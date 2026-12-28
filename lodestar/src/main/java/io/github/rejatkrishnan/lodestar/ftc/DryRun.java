@@ -356,6 +356,7 @@ final class DryRun implements Dashboard.DryRuns, OpModeManagerNotifier.Notificat
         private DeviceSearch search;
         private volatile LiveWorld world; // from the moment on when the program asks for its robot
         private volatile LodestarRobot robot; // once that is ready for its first loop
+        private double worldStartedAt = Double.NaN; // by the world's own clock, which may go slower
 
         Run(FirstApp app, OpMode opMode, String name, boolean isAuto) {
             super(opMode);
@@ -472,6 +473,7 @@ final class DryRun implements Dashboard.DryRuns, OpModeManagerNotifier.Notificat
                 while (!over) {
                     LiveWorld its = world;
                     if (its != null) its.step(STEP);
+                    if (its != null && isAuto && isStarted()) sayWhatItHit(its);
                     long now = app.nanos();
                     lookAfterIt(now);
                     if (news || now >= asks) {
@@ -489,6 +491,13 @@ final class DryRun implements Dashboard.DryRuns, OpModeManagerNotifier.Notificat
                 hasToEnd("The dry run has ended with an error in Lodestar. " + LodestarRobot.whatHappened(e));
             }
             Dashboard.showDryRuns();
+        }
+
+        /** In an autonomous, nobody means to drive into something. A driver sees it. */
+        private void sayWhatItHit(LiveWorld its) {
+            if (Double.isNaN(worldStartedAt)) worldStartedAt = its.seconds();
+            List<String> hits = its.newHits(worldStartedAt);
+            for (int i = 0; i < hits.size(); i++) trouble(hits.get(i));
         }
 
         private void lookAfterIt(long now) {

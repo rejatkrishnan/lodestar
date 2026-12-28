@@ -3,8 +3,10 @@ package io.github.rejatkrishnan.lodestar.plan;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -53,9 +55,16 @@ public final class Traffic {
     /**
      * What is seen within so many inches of a wall, or of something else that is known, is part of the field. But a camera that points a degree too
      * low sees a far wall many inches too near. So something may be the wall if it is one when it is further away by this share of the distance,
-     * for each inch of the distance.
+     * for each inch of the distance. Anything else that is known may also be nearer than it seems. That goes by the third number, but never for more
+     * than so many inches, because a robot may stand in front of it.
      */
-    private static final double AT_WALL = 4, TOO_NEAR = 0.004;
+    private static final double AT_WALL = 4, TOO_NEAR = 0.004, SEEMS_OFF = 0.002, MOST_OFF = 9;
+
+    /** What passes within so many inches of a leg that leans may be that leg, and so much more for each inch that this is away. */
+    private static final double LEG = 1.6, LEG_FURTHER = 0.035;
+
+    /** A wall that is further away than so many inches is of no use to a camera. And what is within so many inches of a line may stand in it. */
+    private static final double FURTHEST_WALL = 150, BESIDE = 3;
 
     /** The middles of two robots are never closer than so many inches. */
     private static final double TOUCHING = 14;
@@ -283,24 +292,71 @@ public final class Traffic {
 
     private final List<Other> others = new ArrayList<>();
     private final List<Obstacle> known;
+    private final List<Solid> leaning = new ArrayList<>();
     private final double wall;
     private final double[][] past = new double[64][4];
     private int written;
+    private boolean lost;
     private double now;
     private double asked = Double.NaN, thenCos, thenSin;
     private Pose then;
     private final List<RobotSighting> sightings = new ArrayList<>();
-    private final RobotWatcher.Field field = this::isField;
+    final RobotWatcher.Field field = new RobotWatcher.Field() {
+        @Override
+        public boolean contains(double time, double ahead, double left) {
+            return isField(time, ahead, left);
+        }
+
+        @Override
+        public boolean mayBeWall(double time, double ahead, double left) {
+            remember(time);
+            return Traffic.this.mayBeWall(then, thenX(ahead, left), thenY(ahead, left));
+        }
+
+        @Override
+        public boolean leansThere(double time, CameraMount camera, double ahead, double left) {
+            return Traffic.this.leansThere(time, camera, ahead, left);
+        }
+
+        @Override
+        public boolean isRobot(RobotSighting s) {
+            remember(s.time);
+            double x = thenX(s.ahead, s.left), y = thenY(s.ahead, s.left);
+            return !Traffic.this.mayBeWall(then, x, y) && !isField(then, x, y);
+        }
+
+        @Override
+        public Pose robotAt(double time) {
+            return lost || written == 0 ? null : at(time);
+        }
+
+        @Override
+        public double wallBehind(double x, double y, double ux, double uy) {
+            return Traffic.this.wallBehind(x, y, ux, uy);
+        }
+    };
     private final SeenFloor floor = new SeenFloor(this, others);
 
     /** @param known things that never move, which are not robots */
     public Traffic(List<Obstacle> known, double wall) {
+        this(known, Collections.emptyList(), wall);
+    }
+
+    /** @param solids what stands on the field as it really is. Of these, it only needs the ones that lean */
+    public Traffic(List<Obstacle> known, List<Solid> solids, double wall) {
         this.known = known;
         this.wall = wall;
+        for (Solid s : solids) if (s.leans()) leaning.add(s);
     }
 
     /** Takes in what is new, and where this robot is. The robot calls this in every loop. */
-    public synchronized void look(List<RobotWatcher> watchers, double time, Pose pose) {
+    public void look(List<RobotWatcher> watchers, double time, Pose pose) {
+        look(watchers, time, pose, false);
+    }
+
+    /** @param isLost whether nobody has said where this robot is, and no camera has found out */
+    public synchronized void look(List<RobotWatcher> watchers, double time, Pose pose, boolean isLost) {
+        lost = isLost;
         here(time, pose);
         for (int i = 0; i < watchers.size(); i++) {
             sightings.clear();
@@ -354,13 +410,57 @@ public final class Traffic {
 
     /** Is a spot that was seen at some time part of the field? See {@link RobotWatcher.Field}. */
     boolean isField(double time, double ahead, double left) {
-        if (time != asked) { // it asks about many places in the same picture
-            asked = time;
-            then = at(time);
-            thenCos = Math.cos(then.heading);
-            thenSin = Math.sin(then.heading);
+        remember(time);
+        return isField(then, thenX(ahead, left), thenY(ahead, left));
+    }
+
+    /** Whether something at a place, which this robot sees from here, may be a part of the field that is a little nearer or further away. */
+    private boolean isField(Pose me, double x, double y) {
+        if (Math.max(Math.abs(x), Math.abs(y)) > wall - AT_WALL) return true;
+        double dx = x - me.x, dy = y - me.y, away = Math.sqrt(dx * dx + dy * dy), off = Math.min(SEEMS_OFF * away, MOST_OFF / Math.max(1, away));
+        for (int i = 0; i < known.size(); i++) {
+            if (!known.get(i).isAwayFromLine(x - off * dx, y - off * dy, x + off * dx, y + off * dy, AT_WALL)) return true;
         }
-        return isField(then.x + ahead * thenCos - left * thenSin, then.y + ahead * thenSin + left * thenCos);
+        return false;
+    }
+
+    /** See {@link RobotWatcher.Field#leansThere}. */
+    private boolean leansThere(double time, CameraMount camera, double ahead, double left) {
+        remember(time);
+        double lensX = thenX(camera.forward, camera.left), lensY = thenY(camera.forward, camera.left);
+        for (int i = 0; i < leaning.size(); i++) {
+            Solid s = leaning.get(i);
+            double near = LEG + LEG_FURTHER * Math.hypot(s.x - lensX, s.y - lensY);
+            if (s.from(lensX, lensY, camera.up, thenX(ahead, left), thenY(ahead, left), near) < near) return true;
+        }
+        return false;
+    }
+
+    /** See {@link RobotWatcher.Field#wallBehind}. This only reads what never changes. */
+    private double wallBehind(double x, double y, double ux, double uy) {
+        double alongX = Math.abs(ux) < 1e-9 ? Double.POSITIVE_INFINITY : (Math.copySign(wall, ux) - x) / ux;
+        double alongY = Math.abs(uy) < 1e-9 ? Double.POSITIVE_INFINITY : (Math.copySign(wall, uy) - y) / uy, away = Math.min(alongX, alongY);
+        if (!(away > 0 && away < FURTHEST_WALL)) return Double.NaN;
+        for (int i = 0; i < known.size(); i++) if (!known.get(i).isAwayFromLine(x, y, x + away * ux, y + away * uy, BESIDE)) return Double.NaN;
+        return away;
+    }
+
+    /** Where this robot was at some time. It asks about many places in the same picture. */
+    private void remember(double time) {
+        if (time == asked) return;
+        asked = time;
+        then = at(time);
+        thenCos = Math.cos(then.heading);
+        thenSin = Math.sin(then.heading);
+    }
+
+    /** Where a place was on the field that this robot saw so many inches ahead and to the left. */
+    private double thenX(double ahead, double left) {
+        return then.x + ahead * thenCos - left * thenSin;
+    }
+
+    private double thenY(double ahead, double left) {
+        return then.y + ahead * thenSin + left * thenCos;
     }
 
     /** Whether something at a place, which this robot sees from here, may be a wall. */
@@ -431,10 +531,8 @@ public final class Traffic {
     }
 
     private void spots(RobotSighting s, List<Spot> out) {
+        if (!field.isRobot(s)) return;
         Spot spot = new Spot(at(s.time), s);
-        double c = Math.cos(spot.me.heading), n = Math.sin(spot.me.heading);
-        double seenX = spot.me.x + s.ahead * c - s.left * n, seenY = spot.me.y + s.ahead * n + s.left * c;
-        if (mayBeWall(spot.me, seenX, seenY) || isField(seenX, seenY)) return;
         double range = Math.hypot(s.ahead - s.lensAhead, s.left - s.lensLeft);
         spot.aside = OFF + (TO_THE_SIDE + LATE * turning(s.time)) * range + s.side.beside;
         spot.off = OFF + FURTHER_OFF * range * range + s.side.along;

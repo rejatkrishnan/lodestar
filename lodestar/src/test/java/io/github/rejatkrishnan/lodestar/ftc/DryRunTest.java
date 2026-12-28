@@ -23,6 +23,8 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.season.Game;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.io.File;
@@ -54,6 +56,7 @@ public class DryRunTest {
     private static volatile Robot robot;
     private static volatile Runnable everyLoop;
     private static volatile String liftName;
+    private static volatile Game game; // null if the robot doesn't say which one it plays
 
     static final class Robot extends LodestarRobot {
         final PositionMotor lift = add(PositionMotor.lift(liftName).ticksPerUnit(100).limits(0, 30));
@@ -62,6 +65,7 @@ public class DryRunTest {
             motors("fl", "fr", "bl", "br");
             threeWheels("left", "right", "strafe", OdometryPod.GOBILDA_4_BAR);
             hideDashboard();
+            if (game != null) game(game);
             robot = this;
         }
     }
@@ -181,6 +185,7 @@ public class DryRunTest {
         TestRobot.restartApp();
         everyLoop = () -> {};
         liftName = "lift";
+        game = null;
         Plain.kept = null;
         program = null;
         robot = null;
@@ -330,6 +335,21 @@ public class DryRunTest {
         assertEquals("the telemetry of the Driver Station", program.telemetry.toString());
         assertEquals("[]", page.troubles().toString());
         assertEquals("[]", moved());
+    }
+
+    /** This one goes straight to a place where a side of the HIVE's frame is. Nobody has to break a robot to find that out. */
+    @Test
+    public void saysWhatTheRobotDroveInto() {
+        game = new Biobuzz();
+        page.init("Own");
+        isReady();
+        page.start();
+        until("it hits something", () -> !page.troubles().isEmpty());
+        String hit = page.troubles().get(0);
+        assertTrue(hit, hit.matches("After \\d+\\.\\d s, the robot drove into the HIVE frame at \\d+ in/s\\. It was at x .+, y .+ then\\."));
+        page.stop();
+        isStill();
+        assertEquals("the page still says it afterwards", hit, page.troubles().get(0));
     }
 
     @Test

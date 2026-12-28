@@ -4,6 +4,8 @@ import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.plan.Solid;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -32,6 +34,12 @@ public final class MecanumSim implements Drivetrain, Clock {
      */
     private static final double WALL = 150000, SOFT = 1700, RUBS = 0.2, TOUCHES = 0.05;
 
+    /** A robot that is suddenly somewhere inside of something is only pushed out as hard as from so many meters. */
+    private static final double DEEPEST = 0.03;
+
+    /** Once it has let go of something for so many seconds, it can drive into that again. */
+    private static final double AGAIN = 0.5;
+
     public final SimConfig config;
     private final double resistance, torquePerAmp, voltsPerSpeed;
 
@@ -48,8 +56,31 @@ public final class MecanumSim implements Drivetrain, Clock {
     final boolean[] connected = {true, true, true, true}, brakes = {true, true, true, true};
     private double sag, others; // volts lost, and amps for the robot's other motors
     private double wall = Double.POSITIVE_INFINITY, halfLength, halfWidth;
-    private final List<double[]> posts = new ArrayList<>(); // where their middles are, and how thick they are
-    private double wallX, wallY, wallTorque; // what the walls and posts do to the robot, in the field's directions
+    private final List<Block> blocks = new ArrayList<>(); // everything else that the robot can't push away
+    private final List<Solid> solids = new ArrayList<>();
+    private final List<Hit> hits = new ArrayList<>();
+    private double wallX, wallY, wallTorque; // what the walls and all that do to the robot, in the field's directions
+
+    /** The robot has driven into something that stands on the field. */
+    public static final class Hit {
+        public final String what;
+
+        /** When that was, in {@link #seconds}, and where the robot was, in inches. */
+        public final double time;
+        public final Pose robot;
+        private double speed, last;
+
+        private Hit(String what, double time, Pose robot) {
+            this.what = what;
+            this.time = time;
+            this.robot = robot;
+        }
+
+        /** How fast it drove into that, in in/s. */
+        public double speed() {
+            return speed;
+        }
+    }
 
     private final double[][] queue = new double[64][5];
     private int queueHead, queueTail;
@@ -88,21 +119,74 @@ public final class MecanumSim implements Drivetrain, Clock {
 
     /** Puts something round on the field that the robot can't push away, such as a ball that lies against a wall. Sizes in inches. */
     public void post(double x, double y, double radius) {
-        posts.add(new double[] {x * INCH, y * INCH, radius * INCH});
+        blocks.add(new Block(null, Obstacle.circle("post", x, y, radius)));
     }
 
-    /** Somebody who puts the robot down never puts it into a wall. */
+    /**
+     * Puts something solid on the field, which the robot runs into, and cameras see.
+     *
+     * @param robotHeight how tall the robot is, in inches. A low one may fit underneath
+     */
+    public void put(Solid solid, double robotHeight) {
+        solids.add(solid);
+        Obstacle outline = solid.below(robotHeight);
+        if (outline != null) put(outline);
+    }
+
+    /** The same for something that nobody has described any better. Only the robot notices it. */
+    public void put(Obstacle outline) {
+        blocks.add(new Block(outline.name, outline));
+        comeInside();
+    }
+
+    /** What the robot has driven into so far, apart from the walls. */
+    public List<Hit> hits() {
+        return hits;
+    }
+
+    /** Everything solid on the field, apart from its walls. */
+    List<Solid> solids() {
+        return solids;
+    }
+
+    /**
+     * Somebody who puts the robot down never puts it into something, but as close to that as there is room. On its way out of one thing, it may get
+     * into the next one. Then it tries that again from places which are further and further away.
+     */
     private void comeInside() {
-        double cos = Math.abs(Math.cos(heading)), sin = Math.abs(Math.sin(heading));
+        double fromX = x, fromY = y;
+        for (int i = 0; i < 2000; i++) {
+            for (int tries = 0; tries < 5; tries++) if (!comeOut()) return;
+            double away = 0.02 * (1 + i / 16), direction = Math.PI / 8 * i;
+            x = fromX + away * Math.cos(direction);
+            y = fromY + away * Math.sin(direction);
+        }
+    }
+
+    /** Moves the robot out of everything that it is in, one after another. Returns whether there was anything. */
+    private boolean comeOut() {
+        double cos = Math.cos(heading), sin = Math.sin(heading);
+        boolean inside = false;
+        for (int i = 0; i < blocks.size(); i++) {
+            Block b = blocks.get(i);
+            if (!b.touches(x, y, cos, sin, halfLength, halfWidth)) continue;
+            double in = b.places == 2 ? Math.max(b.deep[0], b.deep[1]) : b.deep[0];
+            x += in * b.outX;
+            y += in * b.outY;
+            inside = true;
+        }
+        cos = Math.abs(cos);
+        sin = Math.abs(sin);
         double roomX = wall - cos * halfLength - sin * halfWidth, roomY = wall - sin * halfLength - cos * halfWidth;
         x = Math.max(-roomX, Math.min(roomX, x));
         y = Math.max(-roomY, Math.min(roomY, y));
+        return inside;
     }
 
     /** The walls push on every corner that touches them. So a robot that drives against one turns until its side lies flat on it. */
     private void touchWalls(double cos, double sin) {
         wallX = wallY = wallTorque = 0;
-        for (int i = 0; i < posts.size(); i++) touchPost(posts.get(i), cos, sin);
+        for (int i = 0; i < blocks.size(); i++) touch(blocks.get(i), cos, sin);
         double reach = wall - halfLength - halfWidth;
         if (Math.abs(x) < reach && Math.abs(y) < reach) return;
         for (int i = 0; i < 4; i++) {
@@ -117,19 +201,35 @@ public final class MecanumSim implements Drivetrain, Clock {
         }
     }
 
-    /** The post pushes on the spot of the robot's outside that is closest to its middle. */
-    private void touchPost(double[] post, double cos, double sin) {
-        double dx = post[0] - x, dy = post[1] - y, ahead = dx * cos + dy * sin, left = -dx * sin + dy * cos;
-        double px = Math.max(-halfLength, Math.min(halfLength, ahead)), py = Math.max(-halfWidth, Math.min(halfWidth, left));
-        double away = Math.hypot(ahead - px, left - py), in = post[2] - away;
-        if (in <= 0 || away == 0) return;
-        double rx = px * cos - py * sin, ry = px * sin + py * cos, nx = (rx - dx) / away, ny = (ry - dy) / away; // away from the post
-        double cornerVx = vx - omega * ry, cornerVy = vy + omega * rx, slides = cornerVy * nx - cornerVx * ny;
-        double push = Math.max(0, WALL * in - SOFT * (cornerVx * nx + cornerVy * ny)), rubs = RUBS * push * Math.tanh(slides / 0.02);
+    private void touch(Block b, double cos, double sin) {
+        if (!b.touches(x, y, cos, sin, halfLength, halfWidth)) return;
+        double fastest = 0;
+        for (int i = 0; i < b.places; i++) {
+            fastest = Math.max(fastest, touch(b.placeX[i], b.placeY[i], b.outX, b.outY, Math.min(DEEPEST, b.deep[i])));
+        }
+        if (b.name != null) hits(b.name, fastest);
+    }
+
+    /**
+     * Something pushes on a place of the robot, which is so far from its middle, and so deep in there. It pushes in the direction (nx, ny).
+     * Returns how fast the robot moves against that.
+     */
+    private double touch(double rx, double ry, double nx, double ny, double in) {
+        double placeVx = vx - omega * ry, placeVy = vy + omega * rx, slides = placeVy * nx - placeVx * ny, against = -placeVx * nx - placeVy * ny;
+        double push = Math.max(0, WALL * in + SOFT * against), rubs = RUBS * push * Math.tanh(slides / 0.02);
         double fx = push * nx + rubs * ny, fy = push * ny - rubs * nx;
         wallX += fx;
         wallY += fy;
         wallTorque += rx * fy - ry * fx;
+        return against;
+    }
+
+    private void hits(String what, double fast) {
+        Hit hit = null;
+        for (int i = hits.size() - 1; i >= 0 && hit == null; i--) if (hits.get(i).what.equals(what)) hit = hits.get(i);
+        if (hit == null || time - hit.last > AGAIN) hits.add(hit = new Hit(what, time, truePose()));
+        hit.last = time;
+        hit.speed = Math.max(hit.speed, fast / INCH);
     }
 
     /** What a wall on either side does to a corner that is here and moves this fast. */

@@ -4,6 +4,37 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.32.0, December 28, 2026
+
+A webcam that looks for other robots now finds gray ones, too, and is easy to set up and to check. And in the simulator, the field is as solid as the
+real one. You don't have to tune again.
+
+**Seeing other robots,** for [safe mode](docs/teleport.md#safe-or-aggressive) and the [smart autonomous](docs/smart-auto.md#seeing-other-robots). For
+the first time we tried this with photos and videos of real fields and robots, and that changed a lot:
+
+- **Gray and silver robots.** Aluminum has the color of the tiles, so parts of a robot looked like floor, and sometimes all of it. Now the robot also
+  goes by how smooth the floor is. Where a robot stands in 15 of those pictures, it finds the end of the floor in 94 of 100 places instead of 57.
+- **Balls and the HIVE are no robots.** On an empty field, a leg of the HIVE's frame looked like a robot in every 10th picture, and a few balls in front
+  of a wall in up to every 7th. Now the robot knows which way the legs lean, and balls by their color. That leaves a few pictures in 1,000.
+- **The camera's tilt only has to be right to about 5 degrees.** While it drives, the robot finds out the rest by the walls, also by clear ones. If you
+  are far off, it says what to write into `Robot.java`.
+- **See what it sees.** Between INIT and START, the Camera Stream on the Driver Station shows where the floor ends, what the robot takes for another
+  one, and where the walls should begin. [How to check your camera with it](docs/cameras.md#a-camera-that-looks-for-robots)
+- **It gets along with** shadows, yellow light, dark halls, a carpet, light that changes during a match, and a bit of your own robot in the picture.
+- A robot that is only partly in the picture is placed right more often.
+- **How safe is safe mode?** With the whole field in the simulated picture, it drove into a parked robot in 8 of 1,200 drives, and into one that drives
+  around in every 12th. The numbers of 0.31.0, 4 and every 13th, were measured without the HIVE in the picture.
+
+**A solid field in the simulator,** and in a [dry run](docs/dashboard.md#dry-run) on the robot's own page:
+
+- The HIVE's frame and the FLOWERs stop the simulated robot, just as the walls do. Before, it drove through them, and a path that would hit the frame
+  looked fine.
+- At the end, the page and `gradlew simulator:autos` say what the robot drove into, how fast, when and where.
+- The simulated camera sees the frame, the FLOWERs and other robots just as a real one does.
+
+**For next season:** list what stands on the field in `solids()`, next to `obstacles()`.
+[What a new season needs](docs/biobuzz.md#update-it-for-next-season)
+
 ## 0.31.0, December 28, 2026
 
 Safe mode runs into others far less often, and a robot with a webcam gets through its loop quicker. You don't have to tune again.

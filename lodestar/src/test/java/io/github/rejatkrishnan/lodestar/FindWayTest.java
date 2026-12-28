@@ -53,6 +53,7 @@ public class FindWayTest {
             hardware.place(from);
             robot = new TestRobot(false, false) {{ if (saysItsSize) size(LENGTH, WIDTH, height); }};
             robot.connect(hardware);
+            hardware.furnish(robot);
             while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
             robot.drive.setPose(from);
             robot.started(isAuto);

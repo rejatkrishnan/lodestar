@@ -68,6 +68,8 @@ It is the program itself, exactly as it would run in a match. You may have writt
   everything that could move something.
 - **A match never begins like that by mistake.** Only this page can begin a dry run, and only one at a time. INIT on the Driver Station always means the
   real robot. If you close the page, the dry run ends after a few seconds.
+- **It hits what yours would hit.** The walls, the FLOWERs and the frame of the HIVE are solid. If your autonomous drives into one of them, the page
+  says where and when.
 - **Names are checked, too.** If your code asks for a motor that is not in the robot configuration, the page says so, and the dry run goes on.
 - **Your own sensors are real.** Hold something in front of a color sensor, and your program sees it. Nothing else touches the simulated robot:
   there are no game pieces and no other robots.
@@ -113,7 +115,12 @@ Click **Paths** at the top to [draw your paths](paths.md#draw-it-in-your-browser
 on, the robot in the simulator is as heavy and as quick as yours, with your lifts and launchers. Until then it is a typical one, and mechanisms
 that you have not tuned yet move with made-up numbers.
 
-The simulator is good for checking routes, order and timing. It has no game pieces.
+The simulator is good for checking routes, order and timing. It has no game pieces. But the walls, the FLOWERs and the frame of the HIVE are solid
+there, too. If an autonomous drives into one of them, the page says so at its end:
+
+```
+After 4.2 s, the robot drove into the HIVE frame at 38 in/s. It was at x -20.1, y 14.3 then.
+```
 
 It lists every OpMode that uses your `Robot.java`, [also those that you have written in your own way](own-opmodes.md#try-it-in-the-simulator). If
 one is missing, the terminal says which files the simulator had to leave out, and why. The rest runs without them.
@@ -125,8 +132,8 @@ one is missing, the terminal says which files the simulator had to leave out, an
 ./gradlew simulator:autos      (Mac and Linux)
 ```
 
-This drives each of them once, without the page. In a few seconds you see how long each one takes, where it ends, and what went
-wrong on the way. Only those that don't extend `LodestarAuto` take as long as on a robot.
+This drives each of them once, without the page. In a few seconds you see how long each one takes, where it ends, what it drove
+into, and what went wrong on the way. Only those that don't extend `LodestarAuto` take as long as on a robot.
 
 ```
   RED audience side            finished after  9.7 s at x -34.9, y -56.7, heading -90.1

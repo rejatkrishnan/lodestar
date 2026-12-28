@@ -6,6 +6,7 @@ import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
+import io.github.rejatkrishnan.lodestar.plan.Solid;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -58,8 +59,9 @@ public final class SimCamera implements TagCamera {
     /** By how much the tags are too small, as a share, such as one that was not printed at full size. That makes them look far away. */
     public double tooSmall;
 
-    /** The other robots on the field. */
+    /** The other robots on the field, and the balls. */
     List<SimRobot> others = new ArrayList<>();
+    List<Solid> balls = new ArrayList<>();
 
     private SimRobotWatcher robots;
     private final long seed;
@@ -145,7 +147,7 @@ public final class SimCamera implements TagCamera {
     /** A Limelight only sends what it has found, and no pictures. */
     @Override
     public RobotWatcher robots() {
-        if (robots == null && seesClusters) robots = new SimRobotWatcher(sim, others, this, seed + 77);
+        if (robots == null && seesClusters) robots = new SimRobotWatcher(sim, others, balls, this, seed + 77);
         return robots;
     }
 

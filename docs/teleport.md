@@ -127,7 +127,7 @@ webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));   // looks a little do
 - **That takes time:** in simulation 4.6 seconds for a drive among three other robots, instead of 2.4. A second webcam that looks back, or one with a
   wide-angle lens, saves half a second of that.
 - **It is no promise.** With three robots parked on the field, almost every second simulated drive ran into one of them without safe mode. In safe
-  mode, 4 of 1,200 did. But when the others drove around, too, it was every 13th. Most of them came in from the side, where the camera doesn't look: a
+  mode, 8 of 1,200 did. But when the others drove around, too, it was every 12th. Most of them came in from the side, where the camera doesn't look: a
   webcam only sees about 53 degrees from left to right. [What else a camera can't see](smart-auto.md#seeing-other-robots)
 - **Try it on your laptop first.** In the [simulator](dashboard.md#the-simulator), the button **Other robots** puts three of them on the field.
 

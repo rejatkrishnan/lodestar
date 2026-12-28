@@ -7,13 +7,20 @@ import static org.junit.Assert.assertTrue;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.TagCamera;
+import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.plan.Lookout;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.plan.RobotSighting;
+import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
+import io.github.rejatkrishnan.lodestar.plan.Solid;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.sim.SimRobot;
+import java.util.List;
 import java.util.Random;
 import org.junit.Test;
 
@@ -40,6 +47,7 @@ public class OtherRobotsTest {
             hardware.place(from);
             robot = new TestRobot(false, camera) {{ size(LENGTH, WIDTH); }};
             robot.connect(hardware);
+            hardware.furnish(robot);
             while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
             robot.drive.setPose(from);
             for (SimRobot o : others) hardware.others.add(o.against(LENGTH, WIDTH));
@@ -86,6 +94,99 @@ public class OtherRobotsTest {
             assertEquals("inches from the place", 0, missing(), 1);
             for (SimRobot o : hardware.others) assertEquals("times that it ran into the other one", 0, o.hits);
         }
+    }
+
+    /** Some webcams need longer than INIT until they are up. They have to hear of START all the same. */
+    @Test
+    public void aCameraThatIsStillOnItsWayUpHearsOfStart() {
+        int[] heard = new int[1];
+        RobotWatcher late = new RobotWatcher() {
+            @Override
+            public boolean collect(List<RobotSighting> out, Field field) {
+                return false;
+            }
+
+            @Override
+            public boolean canSee(double ahead, double left) {
+                return false;
+            }
+
+            @Override
+            public boolean sees() {
+                return false;
+            }
+
+            @Override
+            public void matchStarted() {
+                heard[0]++;
+            }
+        };
+        TagCamera camera = new TagCamera() {
+            @Override
+            public void collect(TagMap map, List<TagSighting> out) {}
+
+            @Override
+            public String name() {
+                return "late";
+            }
+
+            @Override
+            public CameraMount mount() {
+                return FRONT;
+            }
+
+            @Override
+            public void setMount(CameraMount mount) {}
+
+            @Override
+            public RobotWatcher robots() {
+                return late;
+            }
+        };
+        TestRobot.restartApp();
+        SimHardware hardware = new SimHardware(new SimConfig(), 5);
+        hardware.saveCalibration(TestRobot.tunedOnce());
+        TestRobot robot = new TestRobot(false, false) {{ camera(camera); }};
+        robot.connect(hardware);
+        while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
+        assertTrue(robot.robotWatchers().isEmpty());
+        assertEquals("times that it has heard of START", 0, heard[0]);
+        robot.started(false);
+        assertEquals("times that it has heard of START", 1, heard[0]);
+        robot.close();
+    }
+
+    /** What lies on the simulated floor is in the picture of its camera. Anything as tall as a robot may be one. */
+    @Test
+    public void seesWhatLiesOnTheSimulatedFloor() {
+        Run run = new Run(FROM, true);
+        run.hardware.balls.add(Solid.box("crate", 54, 15, 14, 14).between(0, 12));
+        run.loops(0.5);
+        assertEquals(1, run.robot.traffic().others().size());
+        assertEquals("inches along x", 54, run.robot.traffic().others().get(0).x, 3);
+        assertEquals("inches along y", 15, run.robot.traffic().others().get(0).y, 3);
+    }
+
+    /** Balls lie on its way, and in rows in front of the HIVE's frame and the walls, where they look the most like a robot. */
+    @Test
+    public void ballsDoNotHoldSafeModeUp() {
+        Run empty = new Run(FROM, true);
+        double usual = empty.drive(empty.robot.drive.findWayTo(LAUNCH).safe(), 12);
+        Run run = new Run(FROM, true);
+        for (double[] row : new double[][] {{50, 20}, {60, 10}, {58, -20}, {55, -58}, {35, -20}, {10, -15}, {-10, 10}, {30, -45}}) {
+            for (int i = 0; i < 5; i++) run.hardware.balls.add(Solid.ball(row[0] + 3.4 * i, row[1] + 0.6 * i, i % 2 == 0 ? 2.8 : 3.6));
+        }
+        double[] most = new double[1];
+        Drive.FindWay go = run.robot.drive.findWayTo(LAUNCH).safe();
+        run.robot.run(go);
+        double began = run.hardware.sim.seconds();
+        while (go.isRunning() && run.hardware.sim.seconds() < began + 12) {
+            run.loop();
+            most[0] = Math.max(most[0], run.robot.traffic().others().size());
+        }
+        assertEquals("robots that it thinks it has seen", 0, most[0], 0);
+        assertEquals("inches from the place", 0, run.missing(), 1);
+        assertEquals("seconds", usual, run.hardware.sim.seconds() - began, 0.15);
     }
 
     @Test

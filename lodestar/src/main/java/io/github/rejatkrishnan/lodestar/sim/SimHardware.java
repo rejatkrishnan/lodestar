@@ -28,11 +28,14 @@ import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.plan.Solid;
+import io.github.rejatkrishnan.lodestar.season.Game;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Random;
@@ -97,8 +100,15 @@ public final class SimHardware implements RobotHardware {
     private final Map<String, SimServo> servos = new HashMap<>();
     private final List<SimCamera> cameras = new ArrayList<>();
 
+    /** Driving into something is worth a word if it is faster than so many in/s. That is known after so many seconds. */
+    private static final double HARD = 5, HITS_FOR = 0.1;
+    private int hitsTold;
+
     /** Other robots on the simulated field. */
     public final List<SimRobot> others = new ArrayList<>();
+
+    /** Balls that lie on it, see {@link Solid#ball}. The camera that looks for robots sees them, but the robot drives as if they weren't there. */
+    public final List<Solid> balls = new ArrayList<>();
     private SimPinpoint pinpoint; // of the latest OpMode
     private OtosOdometry optical; // what has read the OTOS last
     private String eye; // the name of the Pinpoint or the OTOS
@@ -269,9 +279,37 @@ public final class SimHardware implements RobotHardware {
         if (field != null && robot.game() != null) robot.game().begin(field);
     }
 
-    /** Puts the walls of a field around a robot of this size. */
+    /** Puts the field around a robot of this size: its walls, and what stands on it. */
     public void surround(LodestarRobot robot) {
         sim.walls(WALL, robot.length(), robot.width());
+        furnish(robot);
+    }
+
+    /** Puts everything on the field that stands on it, as far as it is in the way of this robot. */
+    public void furnish(LodestarRobot robot) {
+        Game game = robot.game();
+        if (game == null) return;
+        List<Solid> solids = game.solids();
+        for (Solid s : solids) sim.put(s, robot.height() > 0 ? robot.height() : game.tallest());
+        if (solids.isEmpty()) for (Obstacle o : robot.obstacles()) sim.put(o);
+    }
+
+    /**
+     * What the robot has driven into, in words, since somebody has asked this the last time. Only what it hit hard, because a robot may well be
+     * meant to touch something slowly. And not the walls, against which many robots line up.
+     *
+     * @param startedAt when START was, by the clock of the simulated world
+     */
+    public List<String> newHits(double startedAt) {
+        List<String> all = new ArrayList<>();
+        List<MecanumSim.Hit> hits = sim.hits();
+        for (; hitsTold < hits.size() && sim.seconds() - hits.get(hitsTold).time > HITS_FOR; hitsTold++) {
+            MecanumSim.Hit hit = hits.get(hitsTold);
+            if (hit.speed() < HARD || hit.time < startedAt) continue;
+            all.add(String.format(Locale.US, "After %.1f s, the robot drove into the %s at %.0f in/s. It was at x %.1f, y %.1f then.",
+                    hit.time - startedAt, hit.what, hit.speed(), hit.robot.x, hit.robot.y));
+        }
+        return all;
     }
 
     /**
@@ -527,6 +565,7 @@ public final class SimHardware implements RobotHardware {
         c.bend = 0.04 * lens.nextGaussian();
         c.late = 0.02 + 0.008 * lens.nextGaussian();
         c.others = others;
+        c.balls = balls;
         cameras.add(c);
         return c;
     }

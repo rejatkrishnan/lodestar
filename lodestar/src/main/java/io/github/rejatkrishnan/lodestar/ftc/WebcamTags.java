@@ -30,13 +30,14 @@ final class WebcamTags implements TagCamera {
     private final AprilTagProcessor processor;
     private final Lens lens = new Lens();
     private final VisionPortal portal;
-    private final WebcamRobots robots = new WebcamRobots(this::mount);
+    private final WebcamRobots robots;
     private volatile CameraMount mount;
     private boolean exposureSet;
 
     WebcamTags(WebcamName webcam, String name, CameraMount mount) {
         this.name = name;
         this.mount = mount;
+        robots = new WebcamRobots(name, mount, this::mount);
         processor = new AprilTagProcessor.Builder()
                 .setOutputUnits(DistanceUnit.INCH, AngleUnit.RADIANS)
                 .setDrawTagID(false)
@@ -136,7 +137,7 @@ final class WebcamTags implements TagCamera {
 
     @Override
     public RobotWatcher robots() {
-        return robots;
+        return robots.watcher;
     }
 
     @Override

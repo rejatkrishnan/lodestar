@@ -29,6 +29,7 @@ import io.github.rejatkrishnan.lodestar.path.PathSample;
 import io.github.rejatkrishnan.lodestar.plan.BrakeAssist;
 import io.github.rejatkrishnan.lodestar.plan.Lookout;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
 import io.github.rejatkrishnan.lodestar.plan.Traffic;
 import io.github.rejatkrishnan.lodestar.plan.WayFinder;
 import io.github.rejatkrishnan.lodestar.season.Game;
@@ -1811,11 +1812,13 @@ public final class Drive {
         return null;
     }
 
-    /** What the tags say is set up wrong about a camera, in words, or null when all is well. */
+    /** What the tags or the walls say is set up wrong about a camera, in words, or null when all is well. */
     public String cameraProblem() {
         for (int i = 0; i < cameras.size(); i++) {
             CameraReport report = estimator.report(cameras.get(i).mount());
             String problem = report == null ? null : report.problem();
+            RobotWatcher floor = problem == null ? cameras.get(i).robots() : null;
+            if (floor != null) problem = floor.problem();
             if (problem != null) return cameras.size() > 1 ? cameras.get(i).name() + ": " + problem : problem;
         }
         return null;

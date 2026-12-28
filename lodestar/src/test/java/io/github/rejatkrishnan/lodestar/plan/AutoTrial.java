@@ -87,6 +87,7 @@ public final class AutoTrial {
         world.saveCalibration(TestRobot.tunedOnce());
         Robot robot = new Robot(m.sensors);
         robot.connect(world);
+        world.furnish(robot);
         for (SimCamera c : world.cameras()) {
             if (!c.name().equals("wide")) continue;
             c.halfWidth = Robot.WIDE_X;

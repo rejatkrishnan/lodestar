@@ -68,13 +68,34 @@ A webcam's pictures blur while the robot drives. A short exposure keeps them sha
 [Safe mode](teleport.md#safe-or-aggressive) and the [smart autonomous](smart-auto.md#cameras) find other robots with a webcam that sees the floor in
 front of yours. A camera that looks up at the tags doesn't see it, so this is a second one, or one with a wide-angle lens.
 
-- **Measure its tilt to within a degree,** with the level in a phone. If it points one degree lower than you wrote, a robot at 5 feet seems to be
-  7 inches away from where it is. Or let the robot [measure it](#calibrate), with a printed tag that is taped low at a wall, so that this camera
-  sees it, too.
+- **Measure the height of its lens well.** Its tilt only has to be right to about 5 degrees. The robot finds out the rest by itself after START,
+  because it knows where the walls should begin in the picture.
 - **Leave the floor in front of it free while you press INIT,** for about 2 feet. That is where the robot learns what the floor looks like.
-- **No part of your own robot** may be in the picture.
-- **Try it before you rely on it.** So far it has only looked at simulated robots. Put something as large as a robot in the way, and look at the
-  [dashboard](dashboard.md): it shows where the robot sees others.
+- **A bit of your own robot** at the lower edge of the picture doesn't matter. Keep it below a fifth of the picture's height, because more than that
+  looks like a robot right in front of yours.
+
+**Look at its picture before you rely on it.** So far, this part of Lodestar has looked at simulated fields and at photos and videos of real ones, but
+not through a webcam on a robot. It takes a minute:
+
+1. Put the robot where one of your autonomous programs starts. Choose that program on the Driver Station and press INIT.
+2. Press the three dots at the top, and then **Camera Stream**. That is there only between INIT and START. With two webcams, it shows the one that
+   `Robot.java` names last.
+3. Put something as large as a robot on the floor, 3 to 5 feet in front of the camera. Tap the picture for a new one.
+
+| Set up right | It points 3 degrees higher than `Robot.java` says |
+|---|---|
+| ![A simulated picture: yellow marks where the floor ends, a red box around a robot 56 inches away, no marks at the balls, and a blue line where the far wall begins](images/camera-right.png) | ![The same, but the blue line hangs above the place where the wall begins, a piece of the wall has a red box, too, and the robot is said to be 42 inches away](images/camera-off.png) |
+
+These two are simulated. Compare yours with them:
+
+- **Yellow** is where the floor ends. Balls and tape on the floor get no marks. If there are yellow marks in the middle of the empty floor, something
+  there looks quite different, such as a hard shadow or a bright reflection.
+- **Red** is what the robot takes for another robot, with how far away from the lens that is. Is it right? Then you are done.
+- **Blue** is where the walls should begin. A clear wall begins with the black rail at its bottom. If the line hangs above that place, the camera
+  points higher than you wrote. Write a few degrees more, such as `pitchUp(-7)` instead of `pitchUp(-10)`. If it lies on the floor in front of the
+  wall, write a few degrees less.
+
+While the robot drives, the [dashboard](dashboard.md) shows where it sees others.
 
 ## In driver control
 
@@ -103,6 +124,8 @@ The dashboard shows the same messages at the top.
 |---|---|
 | The FTC SDK does not know the lens of "Webcam 1" | [Calibrate it](#calibrate) once. Until then the robot does not use this camera. |
 | The camera is set up as pitchUp(40), yawLeft(0), but the tags say pitchUp(30), yawLeft(12) | Type what the tags say into `Robot.java`. The robot already drives with the right numbers, but it has to find them again each time. |
+| The camera is set up as pitchUp(-10), but the walls say pitchUp(-14) | The same for a camera that looks for robots. Type what the walls say into `Robot.java`, so that the robot doesn't have to find it out in the first seconds of a match. |
+| The camera leans 6 degrees to the left, the walls say | Straighten it, or add what the message says to its line in `Robot.java`. |
 | The camera sees all tags 9 in too high | Measure the height of the lens again, and check `pitchUp`. |
 | The camera sees tags 24 in from where they should be | Before an autonomous: did you pick the right program, and does the robot stand where it starts? If so, look at the numbers in `Robot.java`. A minus sign is easily forgotten. |
 

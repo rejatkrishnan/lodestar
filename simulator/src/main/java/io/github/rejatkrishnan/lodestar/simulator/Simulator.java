@@ -70,6 +70,7 @@ public final class Simulator implements Dashboard.Runner {
     private volatile SimHardware last; // the same, but it also stays while the next one begins
     private boolean started, redTipped, withPage = true;
     private double running; // seconds since START
+    private double startedAt; // by the clock of the simulated world
     private long nextStep = System.nanoTime();
     private volatile String keys = "";
     private volatile List<String> troubles = Collections.emptyList();
@@ -174,6 +175,7 @@ public final class Simulator implements Dashboard.Runner {
             if (opMode == null && own == null || started) return;
             started = true;
             running = 0;
+            startedAt = hardware == null ? 0 : hardware.sim.seconds();
             if (own != null) own.start();
             else opMode.startPressed();
         });
@@ -337,9 +339,11 @@ public final class Simulator implements Dashboard.Runner {
             results.add(String.format(Locale.US, "  %-28s ", name) + (problem != null ? problem : String.format(Locale.US,
                     how + " x %.1f, y %.1f, heading %.1f", running, p.x, p.y, p.headingDegrees())));
             fine &= problem == null;
+            List<String> hits = hardware == null ? Collections.emptyList() : hardware.newHits(startedAt);
             end();
             String trouble = logs.names().equals(before) ? null : LastRun.trouble();
             if (trouble != null && !trouble.startsWith("The 30 seconds were over")) results.add("      " + trouble); // that is said
+            for (String hit : hits) results.add("      " + hit);
         }
         System.out.println();
         for (String line : results) System.out.println(line);
@@ -357,7 +361,7 @@ public final class Simulator implements Dashboard.Runner {
         try {
             for (int i = 0; i < 1000 && !auto.tickBeforeStart(); i++) hardware.advance(LOOP);
             auto.startPressed();
-            double startedAt = hardware.sim.seconds();
+            startedAt = hardware.sim.seconds();
             do {
                 auto.tick();
                 hardware.advance(LOOP);
@@ -379,6 +383,7 @@ public final class Simulator implements Dashboard.Runner {
         if (program == null) return DID_NOT_START;
         for (double waited = 0; waited < GETS_READY && !program.isReady() && !program.isDone(); waited += LOOP) step();
         started = true;
+        startedAt = hardware == null ? 0 : hardware.sim.seconds();
         program.start();
         while (running < AUTONOMOUS && !program.isDone()) step();
         if (program.hasFailed()) return HAS_FAILED;
@@ -546,6 +551,12 @@ public final class Simulator implements Dashboard.Runner {
         }
     }
 
+    /** In an autonomous, nobody means to drive into something. A driver sees it. */
+    private void sayWhatItHit() {
+        if (!withPage || !started || hardware == null || !isAutonomous(own != null ? own.type() : opMode.getClass())) return;
+        for (String hit : hardware.newHits(startedAt)) say(hit);
+    }
+
     /** One loop, in real time. Returns true if the program has ended. */
     private boolean step() throws InterruptedException {
         boolean isOver = false;
@@ -564,6 +575,7 @@ public final class Simulator implements Dashboard.Runner {
             }
         }
         if (started) running += LOOP;
+        sayWhatItHit();
         nextStep += (long) (LOOP * 1e9);
         long wait = nextStep - System.nanoTime();
         if (wait > 0) Thread.sleep(wait / 1000000, (int) (wait % 1000000));

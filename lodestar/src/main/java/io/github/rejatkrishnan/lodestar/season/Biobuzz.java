@@ -6,6 +6,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.plan.Solid;
 import io.github.rejatkrishnan.lodestar.sim.SimField;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -180,6 +181,11 @@ public final class Biobuzz implements Game {
         hives.resume(seconds);
     }
 
+    @Override
+    public double tallest() {
+        return TALLEST;
+    }
+
     /** For a robot that is as tall as the rules allow. */
     @Override
     public List<Obstacle> obstacles() {
@@ -203,6 +209,21 @@ public final class Biobuzz implements Game {
         all.add(Obstacle.circle("FLOWER", -68, -23.4, 3));
         all.add(Obstacle.circle("FLOWER", -23.4, 68, 3));
         all.add(Obstacle.circle("FLOWER", 68, 23.4, 3));
+        return all;
+    }
+
+    /** The two bars on the floor, the legs that stand on them, and the FLOWERs. The HIVEs themselves hang too high for a robot. */
+    @Override
+    public List<Solid> solids() {
+        List<Solid> all = new ArrayList<>();
+        for (int side = -1; side <= 1; side += 2) {
+            all.add(Solid.box("HIVE frame", 0, side * 23.74, 38.94, 1.98).between(0, 2.15));
+            for (int end = -1; end <= 1; end += 2) {
+                all.add(Solid.box("HIVE frame", end * 18.8, side * 23.96, 1.1, 1.14).between(0, 41).leaning(-end * LEANS_X, -side * LEANS_Y));
+            }
+            all.add(Solid.box("FLOWER", side * -23.39, side * 68.07, 5.95, 4.87).between(0, 21.4));
+            all.add(Solid.box("FLOWER", side * 68.07, side * 23.39, 4.87, 5.95).between(0, 21.4));
+        }
         return all;
     }
 

@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.plan;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,14 +55,14 @@ public class NearSideTest {
     /** What the camera sees of a robot, or null. If it looks like two, this is the larger part. */
     private static RobotSighting look(double ahead, double left, double size, double above, double turned) {
         List<RobotSighting> seen = new ArrayList<>();
-        List<double[]> robot = new ArrayList<>();
-        robot.add(new double[] {ahead, left, size / 2, size / 2, turned, above});
-        double c = Math.cos(turned), s = Math.sin(turned);
+        List<Solid> robot = new ArrayList<>();
+        Pose at = new Pose(ahead, left, turned);
+        robot.add(Solid.box("robot", at, size, size).between(above, 14));
         for (int i = 0; i < 4 && above > 0; i++) {
-            double x = (i < 2 ? 1 : -1) * (size / 2 - 2.4), y = (i % 2 == 0 ? 1 : -1) * (size / 2 - 0.8);
-            robot.add(new double[] {ahead + x * c - y * s, left + x * s + y * c, 1.2, 0.8, turned, 0});
+            Pose wheel = new Pose((i < 2 ? 1 : -1) * (size / 2 - 2.4), (i % 2 == 0 ? 1 : -1) * (size / 2 - 0.8), 0);
+            robot.add(Solid.box("wheel", at.plusLocal(wheel), 2.4, 1.6).between(0, 4));
         }
-        FloorScan.group(0, VIEW.scan(robot, VIEW), (t, a, l) -> false, seen);
+        FloorScan.group(0, VIEW.scan(robot, Pose.ZERO, VIEW), (t, a, l) -> false, seen);
         assertTrue("one robot looks like " + seen.size(), seen.size() < (above > 0 ? 3 : 2));
         RobotSighting most = null;
         for (RobotSighting one : seen) if (most == null || one.width > most.width) most = one;

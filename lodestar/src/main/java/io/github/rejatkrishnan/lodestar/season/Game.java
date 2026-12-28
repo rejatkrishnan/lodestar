@@ -4,6 +4,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.plan.Solid;
 import io.github.rejatkrishnan.lodestar.sim.SimField;
 import java.util.Collections;
 import java.util.List;
@@ -36,6 +37,19 @@ public interface Game {
     /** The same for a robot of this height in inches, if there is something that a low one can drive underneath. */
     default List<Obstacle> obstacles(double height) {
         return obstacles();
+    }
+
+    /** How many inches a robot may be tall. If a team doesn't say how tall its robot is, it is taken to be that tall. */
+    default double tallest() {
+        return Double.POSITIVE_INFINITY;
+    }
+
+    /**
+     * What stands on the field as it really is, apart from the walls. The simulated robot runs into it, and a camera that looks for other robots
+     * doesn't take it for one.
+     */
+    default List<Solid> solids() {
+        return Collections.emptyList();
     }
 
     /**

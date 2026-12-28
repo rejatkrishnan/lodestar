@@ -2,9 +2,12 @@ package io.github.rejatkrishnan.lodestar.sim;
 
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.plan.CameraTilt;
 import io.github.rejatkrishnan.lodestar.plan.FloorScan;
+import io.github.rejatkrishnan.lodestar.plan.FloorWatcher;
 import io.github.rejatkrishnan.lodestar.plan.RobotSighting;
 import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
+import io.github.rejatkrishnan.lodestar.plan.Solid;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,33 +26,49 @@ final class SimRobotWatcher implements RobotWatcher {
 
     private final MecanumSim sim;
     private final List<SimRobot> others;
+    private final List<Solid> balls;
     private final SimCamera camera;
     private final Random random;
-    private final ArrayDeque<List<FloorScan.Edge>> pictures = new ArrayDeque<>();
-    private final ArrayDeque<Double> times = new ArrayDeque<>();
-    private FloorScan view, real; // where the robot takes its camera to be, and where it is
+    private final FloorWatcher floor;
+    private final ArrayDeque<Picture> pictures = new ArrayDeque<>();
+    private FloorScan real; // how the camera really sits, wherever the robot takes it to be
     private double next;
 
-    SimRobotWatcher(MecanumSim sim, List<SimRobot> others, SimCamera camera, long seed) {
-        this.sim = sim;
-        this.others = others;
-        this.camera = camera;
-        this.random = new Random(seed);
+    /** What was in front of the camera at some time, and where the robot was then. */
+    private static final class Picture {
+        final double time;
+        final Pose robot;
+        final List<Solid> things;
+
+        Picture(double time, Pose robot, List<Solid> things) {
+            this.time = time;
+            this.robot = robot;
+            this.things = things;
+        }
     }
 
-    private FloorScan view() {
-        CameraMount mount = camera.mount();
-        if (view == null || !view.fits(mount)) {
-            int height = (int) Math.round(WIDTH * camera.halfHeight / camera.halfWidth);
-            view = new FloorScan(WIDTH, height, mount, WIDTH / 2.0 / camera.halfWidth);
-            real = view.at(camera.trueMount());
-        }
-        return view;
+    SimRobotWatcher(MecanumSim sim, List<SimRobot> others, List<Solid> balls, SimCamera camera, long seed) {
+        this.sim = sim;
+        this.others = others;
+        this.balls = balls;
+        this.camera = camera;
+        this.random = new Random(seed);
+        floor = new FloorWatcher(new CameraTilt(camera.mount()), camera::mount);
+    }
+
+    /** The camera comes up when somebody asks for it the first time. */
+    private FloorWatcher floor() {
+        if (real != null) return floor;
+        int height = (int) Math.round(WIDTH * camera.halfHeight / camera.halfWidth);
+        double focal = WIDTH / 2.0 / camera.halfWidth;
+        floor.begin(WIDTH, height, focal);
+        real = new FloorScan(WIDTH, height, camera.trueMount(), focal);
+        return floor;
     }
 
     @Override
     public boolean sees() {
-        return camera.knowsLens() && view().seesFloor();
+        return camera.knowsLens() && floor().sees();
     }
 
     @Override
@@ -57,61 +76,74 @@ final class SimRobotWatcher implements RobotWatcher {
         double now = sim.seconds();
         if (now >= next) {
             next = now + EVERY;
-            pictures.add(look());
-            times.add(now);
+            pictures.add(new Picture(now, sim.truePose(), things()));
         }
-        boolean fresh = false;
-        while (!times.isEmpty() && times.peek() + DELAY <= now) {
-            FloorScan.group(times.poll(), pictures.poll(), field, out);
-            fresh = true;
+        boolean isNew = false;
+        while (!pictures.isEmpty() && pictures.peek().time + DELAY <= now) {
+            Picture p = pictures.poll();
+            FloorScan view = floor().next();
+            if (view == null) continue;
+            floor.take(p.time, view.scan(p.things, p.robot, real));
+            isNew |= floor.collect(out, field);
         }
-        return fresh;
+        return isNew;
     }
 
-    /** What is in the picture. A robot can hide another one that is behind it, and two that touch look like one. */
-    private List<FloorScan.Edge> look() {
-        List<double[]> seen = new ArrayList<>();
+    @Override
+    public void matchStarted() {
+        floor.matchStarted();
+    }
+
+    @Override
+    public String problem() {
+        return floor.problem();
+    }
+
+    /** Everything that may be in the picture now. */
+    private List<Solid> things() {
+        List<Solid> seen = new ArrayList<>(sim.solids());
+        seen.addAll(balls);
         Pose p = sim.truePose();
         CameraMount mount = camera.trueMount();
-        double c = Math.cos(p.heading), s = Math.sin(p.heading);
+        double c = Math.cos(p.heading), s = Math.sin(p.heading), lensX = p.x + mount.forward * c - mount.left * s;
+        double lensY = p.y + mount.forward * s + mount.left * c;
         for (SimRobot o : others) {
             if (random.nextDouble() < MISSES) continue;
-            double dx = o.x - p.x, dy = o.y - p.y, ahead = dx * c + dy * s, left = -dx * s + dy * c;
-            double range = Math.hypot(ahead - mount.forward, left - mount.left), off = 0.4 + 0.0008 * range * range;
-            addRobot(seen, ahead + off * random.nextGaussian(), left + 0.02 * range * random.nextGaussian(), o.heading - p.heading);
+            double range = Math.hypot(o.x - lensX, o.y - lensY), ahead = (0.4 + 0.0008 * range * range) * random.nextGaussian();
+            double left = 0.02 * range * random.nextGaussian();
+            addRobot(seen, new Pose(o.x + ahead * c - left * s, o.y + ahead * s + left * c, o.heading));
         }
-        addWalls(seen, p);
-        return view().scan(seen, real);
+        addWalls(seen);
+        return seen;
     }
 
     /** The walls of the field, if there are any. */
-    private void addWalls(List<double[]> things, Pose p) {
-        double wall = sim.wall() + WALL / 2, c = Math.cos(p.heading), s = Math.sin(p.heading);
-        if (Double.isInfinite(wall)) return;
-        for (int i = 0; i < 4; i++) {
-            double dx = (i == 0 ? wall : i == 1 ? -wall : 0) - p.x, dy = (i == 2 ? wall : i == 3 ? -wall : 0) - p.y;
-            double halfX = i < 2 ? WALL / 2 : wall, halfY = i < 2 ? wall : WALL / 2;
-            things.add(new double[] {dx * c + dy * s, -dx * s + dy * c, halfX, halfY, -p.heading, 0});
+    private void addWalls(List<Solid> things) {
+        double middle = sim.wall() + WALL / 2;
+        if (Double.isInfinite(middle)) return;
+        for (int side = -1; side <= 1; side += 2) {
+            things.add(Solid.box("wall", side * middle, 0, WALL, 2 * middle));
+            things.add(Solid.box("wall", 0, side * middle, 2 * middle, WALL));
         }
     }
 
     /** A square frame on four wheels. The camera sees some of the floor under it. */
-    private static void addRobot(List<double[]> things, double ahead, double left, double turned) {
-        double c = Math.cos(turned), s = Math.sin(turned), half = SimRobot.HALF_SIDE;
-        things.add(new double[] {ahead, left, half, half, turned, GROUND_CLEARANCE});
+    private static void addRobot(List<Solid> things, Pose at) {
+        double side = 2 * SimRobot.HALF_SIDE;
+        things.add(Solid.box("robot", at, side, side).between(GROUND_CLEARANCE, Double.POSITIVE_INFINITY));
         for (int i = 0; i < 4; i++) {
-            double x = (i < 2 ? 1 : -1) * (half - 2.4), y = (i % 2 == 0 ? 1 : -1) * (half - 0.8);
-            things.add(new double[] {ahead + x * c - y * s, left + x * s + y * c, 1.2, 0.8, turned, 0});
+            Pose wheel = at.plusLocal(new Pose((i < 2 ? 1 : -1) * (side / 2 - 2.4), (i % 2 == 0 ? 1 : -1) * (side / 2 - 0.8), 0));
+            things.add(Solid.box("wheel", wheel, 2.4, 1.6));
         }
     }
 
     @Override
     public boolean notices(double ahead, double left) {
-        return view().notices(ahead, left);
+        return floor().notices(ahead, left);
     }
 
     @Override
     public boolean canSee(double ahead, double left) {
-        return view().canSee(ahead, left);
+        return floor().canSee(ahead, left);
     }
 }

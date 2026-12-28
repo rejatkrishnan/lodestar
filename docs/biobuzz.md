@@ -98,10 +98,13 @@ A game is one file: [`Biobuzz.java`](../lodestar/src/main/java/io/github/rejatkr
    when a path touches one of them, and [`findWayTo(...)`](paths.md#let-the-robot-find-its-own-way) drives around them. If a low robot can drive
    underneath something, `obstacles(height)` says for which height. In `offLimits(start)`, say where a robot has no business during an autonomous.
    If the rules let it go everywhere, leave that out.
-6. In `begin(...)`, put everything on the field that can move where it is before a match. The simulator and [dry runs](dashboard.md#dry-run)
+6. In `solids()`, list the same things as they really are: how high they begin and end, and which way they lean. The robot in the simulator runs into
+   them, and a camera that looks for other robots leaves them out. In `tallest()`, say how tall a robot may be. Without `solids()`, the simulator takes
+   the boxes and circles of `obstacles()`.
+7. In `begin(...)`, put everything on the field that can move where it is before a match. The simulator and [dry runs](dashboard.md#dry-run)
    start like that. If only the robots move, leave this out.
-7. In `Robot.java`, write `game(new TheNewGame())`.
-8. For teams that use [FTC Blocks](blocks.md): in `pathsForBlocks()`, write the paths that their path maker begins with. Then change one word in
+8. In `Robot.java`, write `game(new TheNewGame())`.
+9. For teams that use [FTC Blocks](blocks.md): in `pathsForBlocks()`, write the paths that their path maker begins with. Then change one word in
    [`BlocksRobot.java`](../lodestar/src/main/java/io/github/rejatkrishnan/lodestar/ftc/BlocksRobot.java): `SEASON = new TheNewGame()`.
    The programs in `download/blocks` drive these paths by their names. The tests run them, so you will hear about a name that is gone.
 

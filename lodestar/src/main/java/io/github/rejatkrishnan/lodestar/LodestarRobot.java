@@ -302,6 +302,12 @@ public abstract class LodestarRobot {
         return all;
     }
 
+    /** All of them hear of START, even a camera that is still on its way up. */
+    private void tellWatchers() {
+        for (RobotWatcher own : ownWatchers) own.matchStarted();
+        for (TagCamera camera : drive.cameras()) if (camera.robots() != null) camera.robots().matchStarted();
+    }
+
     private void findWatchers(List<RobotWatcher> all) {
         all.clear();
         all.addAll(ownWatchers);
@@ -621,7 +627,7 @@ public abstract class LodestarRobot {
             drive.width = width;
         }
         drive.obstacles = obstacles();
-        traffic = new Traffic(drive.obstacles, Game.FIELD_WALL);
+        traffic = new Traffic(drive.obstacles, game == null ? Collections.emptyList() : game.solids(), Game.FIELD_WALL);
         drive.traffic = traffic;
         notReady = from.isSimulated() ? null : whyNotReady(calibration);
         drive.trusted = notReady == null;
@@ -832,7 +838,7 @@ public abstract class LodestarRobot {
         double now = clock.seconds();
         if (game != null) game.sees(drive.sightings(), now);
         findWatchers(watchers);
-        traffic.look(watchers, now, drive.pose());
+        traffic.look(watchers, now, drive.pose(), drive.localization().isGuess());
         double dt = now - lastLoop;
         lastLoop = now;
         if (loops++ > 5) {
@@ -1246,7 +1252,7 @@ public abstract class LodestarRobot {
             started = true;
             isAuto = exact;
             startedAt = clock.seconds();
-            for (RobotWatcher w : robotWatchers()) w.matchStarted();
+            tellWatchers();
             aloneFor = 0; // before START, the program may take its time
             waiting = beingPlaced = false;
             if (log != null) {

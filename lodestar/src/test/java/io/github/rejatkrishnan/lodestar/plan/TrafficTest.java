@@ -40,9 +40,9 @@ public class TrafficTest {
         private double time;
         private List<FloorScan.Edge> picture;
 
-        void takes(double time, List<double[]> robots) {
+        void takes(double time, List<Solid> things, Pose here) {
             this.time = time;
-            picture = view.scan(robots, real);
+            picture = view.scan(things, here, real);
         }
 
         @Override
@@ -84,18 +84,18 @@ public class TrafficTest {
 
     /** The next picture of the webcam. Each robot is given as x, y, and how many radians it is turned. It is 16 inches square. */
     private void films(Pose here, double[]... robots) {
-        List<double[]> seen = new ArrayList<>();
-        double c = Math.cos(here.heading), s = Math.sin(here.heading);
+        List<Solid> seen = new ArrayList<>();
         for (double[] r : robots) {
-            double dx = r[0] - here.x, dy = r[1] - here.y, range = Math.hypot(dx, dy), off = 0.4 + 0.0008 * range * range;
-            seen.add(new double[] {dx * c + dy * s + off * random.nextGaussian(), dy * c - dx * s + 0.02 * range * random.nextGaussian(), 8, 8,
-                    r[2] - here.heading, 0});
+            Pose at = new Pose(r[0], r[1], r[2]).relativeTo(here);
+            double range = Math.hypot(at.x, at.y), off = 0.4 + 0.0008 * range * range;
+            double ahead = at.x + off * random.nextGaussian(), left = at.y + 0.02 * range * random.nextGaussian();
+            seen.add(Solid.box("robot", here.plusLocal(new Pose(ahead, left, at.heading)), 16, 16));
         }
         for (int i = 0; i < 4 && walls; i++) {
-            double side = i % 2 == 0 ? WALL + 1 : -WALL - 1, dx = (i < 2 ? side : 0) - here.x, dy = (i < 2 ? 0 : side) - here.y;
-            seen.add(new double[] {dx * c + dy * s, dy * c - dx * s, i < 2 ? 1 : 80, i < 2 ? 80 : 1, -here.heading, 0});
+            double side = i % 2 == 0 ? WALL + 1 : -WALL - 1;
+            seen.add(Solid.box("wall", i < 2 ? side : 0, i < 2 ? 0 : side, i < 2 ? 2 : 160, i < 2 ? 160 : 2));
         }
-        webcam.takes(time, seen);
+        webcam.takes(time, seen, here);
         look(webcam, here);
     }
 

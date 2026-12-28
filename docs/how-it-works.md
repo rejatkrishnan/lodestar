@@ -489,6 +489,19 @@ where the middle of the other one is, even if only a corner of it is in the pict
 has stood still for a while is parked, and will still be there later. The robot remembers it for 15 seconds without seeing it, and one that drives
 only for 2.
 
+**What is floor, and what isn't?** Tiles are gray, but so are many robots. What tells them apart is that tiles are smooth, and a robot with its wires,
+holes and screws isn't. At INIT, the robot learns how bright the floor in front of it is, and which color the light in that hall gives it. From there,
+it goes up the picture for as long as everything is smooth and looks like that. During the match it goes along with the light. Seams and tape are too
+low for a robot, and so are balls, which it knows by their bright colors. We tried this with 15 photos and video pictures of real fields. Where a robot
+stands in them, it finds the end of the floor in 94 of 100 places. Before, when it only went by the color, it was 57.
+
+**Not all that stands on the floor is a robot.** The picture shows the walls, the FLOWERs and the HIVE's frame, too, and the legs of that frame hang
+over the floor. The robot knows where all of them stand and which way they lean, so it leaves out what can be one of them. The walls even help it.
+Where they begin in the picture depends on how the camera is tilted, and nobody measures that to half a degree. So after START, it tries which tilt
+would put the walls just where the floor ends, and adds that up from picture to picture. If the walls are clear, it goes by the black rail at their
+bottom. In simulation, a camera that points 2 degrees beside what `Robot.java` says puts a robot that is 5 feet away 13 inches off at first. After 2
+seconds of driving it is 4 inches, and after 8 seconds 1.5.
+
 It also remembers which parts of the floor it has seen empty in the last 3 seconds. In every loop it asks itself: if I brake now, do I still stop in
 front of everything? As long as the answer is yes, it drives at full speed. Where nothing has looked at the floor, somebody could stand. So it turns
 there and looks before it sets off, and passes such places at 25 inches per second at most. When somebody is in the way, it looks for a way around

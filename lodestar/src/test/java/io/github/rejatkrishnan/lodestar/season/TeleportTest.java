@@ -107,6 +107,7 @@ public class TeleportTest {
         pad = driving.gamepad1;
         if (from != null) world.place(from);
         robot.connect(world);
+        world.furnish(robot);
         driving.prepare();
         for (int i = 0; i < 200; i++) {
             driving.tickBeforeStart();
