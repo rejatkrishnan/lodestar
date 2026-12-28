@@ -151,7 +151,7 @@ You can rule this out with all three libraries: **plug your odometry into the Co
 
 ## Why Lodestar follows more closely
 
-| | Lodestar 0.30.1 | Pedro Pathing 3.0.2 | Road Runner 1.0.1 |
+| | Lodestar 0.31.0 | Pedro Pathing 3.0.2 | Road Runner 1.0.1 |
 |---|---|---|---|
 | In a bend | Calculates the sideways push the bend needs and gives it to the wheels first | Corrects once the robot is already off the line | Gives the wheels the speed and the push that its plan needs at this moment |
 | Speed in a bend | Slows down exactly as much as the tires need | Full power, unless you set a limit | Limits for the speed of the wheels and of turning. It has none for the grip of the tires, but you can write your own |
@@ -304,9 +304,9 @@ On Windows, write `.\gradlew` instead. It takes about two minutes and needs Java
 `./gradlew -p benchmarks lostPinpoint` repeats the drives in which the Pinpoint, one of its wheels or a drive motor fails, two motors have
 each other's cables, or a hub has no power for a moment. That takes about two minutes, too.
 
-The numbers here were measured with version 0.30.1. On average, those of 0.13.0 to 0.30.0 were the same to within two hundredths. Version 0.9.0 strays
-a little further in the same simulator: 0.13 inches on a match day instead of 0.12, 0.18 on a rough day instead of 0.14, and 0.15 with the tall robot
-instead of 0.13.
+The numbers here were measured with version 0.31.0. Version 0.30.1 drives exactly the same, and those of 0.13.0 to 0.30.0 were the same on average, to
+within two hundredths. Version 0.9.0 strays a little further in the same simulator: 0.13 inches on a match day instead of 0.12, 0.18 on a rough day
+instead of 0.14, and 0.15 with the tall robot instead of 0.13.
 
 The code is in [`benchmarks/`](../benchmarks). If you know a fairer way to set up Pedro or Road Runner, please
 [open an issue](https://github.com/rejatkrishnan/lodestar/issues).

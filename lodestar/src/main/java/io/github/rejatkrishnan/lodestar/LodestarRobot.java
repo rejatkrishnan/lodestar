@@ -623,7 +623,6 @@ public abstract class LodestarRobot {
         drive.obstacles = obstacles();
         traffic = new Traffic(drive.obstacles, Game.FIELD_WALL);
         drive.traffic = traffic;
-        drive.watchers = this::robotWatchers;
         notReady = from.isSimulated() ? null : whyNotReady(calibration);
         drive.trusted = notReady == null;
         if (notReady == null && calibration.outdated && !from.isSimulated()) {

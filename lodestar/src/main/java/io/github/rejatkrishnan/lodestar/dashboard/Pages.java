@@ -42,7 +42,8 @@ final class Pages {
      * Java finds no other files of it. They are still in the .jar file that the team has uploaded.
      */
     private byte[] fromUploads(String name) {
-        File[] files = uploads == null ? null : uploads.listFiles();
+        if (uploads == null) return null;
+        File[] files = uploads.listFiles();
         if (files == null) return null;
         for (File each : files) {
             if (!each.getName().endsWith(".jar")) continue;

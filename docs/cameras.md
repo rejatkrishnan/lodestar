@@ -63,6 +63,19 @@ four [base autonomous programs](biobuzz.md), a camera that looks forward sees at
 A webcam's pictures blur while the robot drives. A short exposure keeps them sharp, if there is enough light:
 `CameraMount.at(7, 0, 9).pitchUp(40).exposure(6, 0.8)` is 6 milliseconds and 80% gain.
 
+### A camera that looks for robots
+
+[Safe mode](teleport.md#safe-or-aggressive) and the [smart autonomous](smart-auto.md#cameras) find other robots with a webcam that sees the floor in
+front of yours. A camera that looks up at the tags doesn't see it, so this is a second one, or one with a wide-angle lens.
+
+- **Measure its tilt to within a degree,** with the level in a phone. If it points one degree lower than you wrote, a robot at 5 feet seems to be
+  7 inches away from where it is. Or let the robot [measure it](#calibrate), with a printed tag that is taped low at a wall, so that this camera
+  sees it, too.
+- **Leave the floor in front of it free while you press INIT,** for about 2 feet. That is where the robot learns what the floor looks like.
+- **No part of your own robot** may be in the picture.
+- **Try it before you rely on it.** So far it has only looked at simulated robots. Put something as large as a robot in the way, and look at the
+  [dashboard](dashboard.md): it shows where the robot sees others.
+
 ## In driver control
 
 After an autonomous, driver control goes on from where the robot stands. It also keeps what the robot has learned about its

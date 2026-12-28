@@ -195,7 +195,7 @@ final class Recording {
      *     that error is taken off, so it can be a little less than nothing
      */
     double[] fit(double delay, double clean, double scale) {
-        double[] model = null;
+        double[] model = new double[3]; // the first pass finds it
         for (int pass = 0; pass < 3; pass++) {
             double[][] m = new double[3][4];
             double error = 0, noise = 0;
@@ -205,14 +205,14 @@ final class Recording {
                 if (Math.abs(speed) * scale < 5 || w.turnsBack) continue;
                 double volts = meanVolts(w, delay);
                 // Slipping tires hide what the motors are doing. Judge that by what the motors ask for, once known.
-                double push = model == null ? w.accel : (volts - model[0] * s - model[1] * speed) / model[2];
+                double push = pass == 0 ? w.accel : (volts - model[0] * s - model[1] * speed) / model[2];
                 if (Math.abs(push) > clean) continue;
                 double[] row = {volts, s, speed};
                 for (int a = 0; a < 3; a++) {
                     for (int b = 0; b < 3; b++) m[a][b] += row[a] * row[b];
                     m[a][3] += row[a] * w.accel;
                 }
-                if (model != null) {
+                if (pass > 0) {
                     double miss = w.accel - push;
                     error += miss * miss;
                     noise += w.noise;

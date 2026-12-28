@@ -53,7 +53,7 @@ drives the paths you write.
   and the real robot stands still. The simulated one is as heavy and as quick as yours
 - **A simulator**: run your real autonomous on your laptop, with no robot. Change your code, press Init, and it drives the new one
 
-> **Status: 0.30.1, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
+> **Status: 0.31.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
 > has driven complete autonomous programs with an early version. The changes since then have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 

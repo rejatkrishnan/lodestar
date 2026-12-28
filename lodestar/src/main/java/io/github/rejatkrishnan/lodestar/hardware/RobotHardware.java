@@ -7,6 +7,8 @@ import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import java.util.Collections;
+import java.util.List;
 import java.util.function.DoubleSupplier;
 
 /** Makes the parts of a robot. One version talks to the real hubs and another to the simulator. */
@@ -71,5 +73,10 @@ public interface RobotHardware extends Devices, Storage {
     /** Where a simulated robot really is, or null on a real one. */
     default Pose truePose() {
         return null;
+    }
+
+    /** Where the other robots on a simulated field really are. */
+    default List<Pose> trueOthers() {
+        return Collections.emptyList();
     }
 }

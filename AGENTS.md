@@ -360,6 +360,8 @@ Only in a copy of Lodestar's own repository. A team that uses Lodestar never cha
 - It runs on Android 7.1: no `java.time`, `java.nio.file`, `String.join` or anything else that came after API level 24. And no static methods of
   Java's own interfaces, such as `Comparator.naturalOrder()`, because FIRST's page for uploaded libraries can't translate them.
 - Nothing in the robot's loop may wait. A loop takes about 10 milliseconds, and most of that goes to FIRST's hubs.
+- No array may begin as `null` in a method that also reads from it, as in `double[] best = null; for (...) if (best == null || x[0] < best[0]) ...`.
+  Android 7.1 never translates such a method into quick code, so it takes 30 to 100 times as long. Remember a number instead: `all[best][0]`.
 - The classes in the package `lodestar` are the blocks for FTC Blocks. A program on a robot finds its blocks by class, name and types, so these never
   change once they are released. New ones may join them.
 - A version that is in `maven/` never changes again. How to make a new one is at the end of `docs/biobuzz.md`.

@@ -12,6 +12,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.Storage;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
@@ -19,6 +20,7 @@ import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import io.github.rejatkrishnan.lodestar.sim.SimRobot;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -483,6 +485,40 @@ public class DashboardTest {
             assertEquals(4, shown.size());
             assertEquals("circle", shown.get(2).get("kind"));
             assertEquals("something in the way", shown.get(3).get("text"));
+        }
+        robot.close();
+    }
+
+    /** A team can only find out on this page whether its camera really sees the others. */
+    @Test
+    @SuppressWarnings("unchecked")
+    public void showsOtherRobots() throws Exception {
+        SimHardware hardware = SimHardware.like(TestRobot.tunedOnce(), 1);
+        hardware.place(Pose.of(-40, -45, 0));
+        TestRobot robot = new TestRobot(false, false) {{ webcam("floor", CameraMount.at(7, 0, 9).pitchUp(-10)); }};
+        robot.connect(hardware);
+        while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
+        robot.drive.setPose(hardware.truePose());
+        robot.started(false);
+        Dashboard.attach(robot);
+        try (Socket page = TestPort.listen()) {
+            BufferedReader in = new BufferedReader(new InputStreamReader(page.getInputStream()));
+            hears(in, "plans");
+            Map<String, Object> alone = state(robot, hardware, in);
+            assertNull(alone.get("others"));
+            assertNull(alone.get("crowd"));
+            hardware.others.add(SimRobot.parked(5, -45));
+            for (int i = 0; i < 100; i++) {
+                robot.loop();
+                hardware.advance(0.010);
+            }
+            Map<String, Object> now = state(robot, hardware, in);
+            List<List<Double>> there = (List<List<Double>>) now.get("crowd"), seen = (List<List<Double>>) now.get("others");
+            assertEquals(1, there.size());
+            assertEquals(5, there.get(0).get(0), 1e-9);
+            assertEquals("robots that the camera sees", 1, seen.size());
+            assertEquals("where it sees that one", 0, Math.hypot(seen.get(0).get(0) - 5, seen.get(0).get(1) + 45), 4);
+            assertEquals("and that it stands", 0, Math.hypot(seen.get(0).get(2), seen.get(0).get(3)), 1e-9);
         }
         robot.close();
     }

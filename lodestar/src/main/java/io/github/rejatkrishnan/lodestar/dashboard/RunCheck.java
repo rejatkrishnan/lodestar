@@ -202,6 +202,11 @@ final class RunCheck {
         return Math.max(0, Math.min(last, i < 0 ? -i - 1 : i));
     }
 
+    /** The last one so far, or null if there is none. */
+    private static int[] latest(List<int[]> spans) {
+        return spans.isEmpty() ? null : spans.get(spans.size() - 1);
+    }
+
     private boolean isNear(List<int[]> spans, int from, int to, double before) {
         for (int[] s : spans) if (time[s[1]] > time[from] - before && s[0] <= to) return true;
         return false;
@@ -346,7 +351,7 @@ final class RunCheck {
             double change = Math.hypot(fx[i] - fx[before], fy[i] - fy[before]);
             if (mode[i] == RunReport.IDLE || change < HIT || time[i] - time[i - 1] > AT_ONCE) continue;
             if (read != null && read[i] == 2) continue; // it was a drive wheel that slipped
-            int[] latest = hits.isEmpty() ? null : hits.get(hits.size() - 1);
+            int[] latest = latest(hits);
             if (latest != null && time[before] - time[latest[1]] < 0.5) latest[1] = i;
             else hits.add(new int[] {before, i});
         }
@@ -746,7 +751,7 @@ final class RunCheck {
             if (worst == null) continue;
             sum += worst.often * worst.size;
             times += worst.size;
-            int[] latest = shakes.isEmpty() ? null : shakes.get(shakes.size() - 1);
+            int[] latest = latest(shakes);
             total += Math.max(0, time[b] - (latest == null ? time[a] : Math.max(time[a], time[latest[1]])));
             if (latest != null && time[a] - time[latest[1]] < 1) latest[1] = Math.max(b, latest[1]);
             else shakes.add(new int[] {a, b});

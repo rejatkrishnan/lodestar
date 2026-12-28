@@ -29,7 +29,6 @@ import io.github.rejatkrishnan.lodestar.path.PathSample;
 import io.github.rejatkrishnan.lodestar.plan.BrakeAssist;
 import io.github.rejatkrishnan.lodestar.plan.Lookout;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
-import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
 import io.github.rejatkrishnan.lodestar.plan.Traffic;
 import io.github.rejatkrishnan.lodestar.plan.WayFinder;
 import io.github.rejatkrishnan.lodestar.season.Game;
@@ -166,13 +165,13 @@ public final class Drive {
     double length, width;
     List<Obstacle> obstacles = Collections.emptyList();
 
-    /** Where the other robots are, as far as anybody knows, and who can see them. */
+    /** Where the other robots are, as far as anybody knows. */
     Traffic traffic;
-    Supplier<List<RobotWatcher>> watchers = Collections::emptyList;
 
     private List<Obstacle> avoided = Collections.emptyList(); // what else the team wants to stay away from
     private List<Obstacle> met = Collections.emptyList(); // what else has stood in the robot's way, on the way that it is on now
     private List<Obstacle> offLimits = Collections.emptyList(); // and where the robot has no business in this program
+    private double looksAt = Double.NaN; // since when it stands and looks at another robot that is in its way, or NaN
     private WayFinder wayFinder; // null as long as nobody wants to know
 
     /** How often a robot that finds its own way has looked for another one on the way, and why it did that the last time. */
@@ -474,9 +473,12 @@ public final class Drive {
         return secondsBetween(pose(), place);
     }
 
-    /** True while the robot stands in front of another one that is in its way, and waits for it, see {@link FindWay#safe}. */
+    /**
+     * True while the robot stands in front of another one that is in its way, or beside its goal because another one stands there. It waits until
+     * that is gone, see {@link FindWay#safe}.
+     */
     public boolean isWaiting() {
-        return follower.waits();
+        return follower.waits() || looksAt > 0;
     }
 
     /**
@@ -838,11 +840,21 @@ public final class Drive {
         /** At the end of its name in safe mode. The page of a run looks for that. */
         private static final String SAFE = ", safe";
 
+        /** A place closer than so many inches is where it is. And at full speed it needs less than so many to become slow. */
+        private static final double NEXT = 1.5, BRAKES = 25;
+
         /** A robot that is slower than so many inches per second stops by itself. */
         private static final double MOVES = 3;
 
         /** Another robot that moves out of the way by itself gets so many seconds for that. */
         private static final double YIELDS = 0.4;
+
+        /**
+         * When it is slower than so many in/s, it can turn on the spot to look around. Then it looks for so many seconds, and so many more for
+         * each radian that it has to turn. It needs so many inches of room around it. When it is that close to where it wants to face, in radians,
+         * it sees what it can see from there.
+         */
+        private static final double SLOW_ENOUGH = 15, LOOKS_FOR = 0.7, LOOKS_LONGER = 0.4, TURNING = 0.5, LOOKS_THERE = 0.06;
 
         /**
          * No robot may hold another one in its place for 3 seconds. It does until one of them is 24 inches away from there (in BIOBUZZ, rule G421).
@@ -863,7 +875,9 @@ public final class Drive {
         private String is = "find way"; // what the log and the dashboard call it, without its style
         private Object[] there = {};
         private Lookout lookout; // or null if it doesn't look out for other robots
-        private double heldUpSince, looksAt;
+        private double heldUpSince;
+        private Path ahead; // it has turned to look where this path goes on, or null
+        private double aheadFrom, looksTo, looksUntil, looksAgain; // from so many inches on, facing there, until then, and not again before that
         private Pose pushedAt; // where it began to push somebody, or null
         private double pushedTo; // and in which direction
         private double pushed, ranAt; // for so many seconds, and when it asked last
@@ -886,8 +900,9 @@ public final class Drive {
          * {@link Drive#isWaiting} is true meanwhile. If the other one stays, this never ends by itself, so an autonomous needs
          * {@code .timeout(seconds)}.
          *
-         * <p>That takes a camera that sees the floor, see {@code docs/cameras.md}. The robot turns so that the camera looks where it goes. Where
-         * no camera looks, it only goes at half speed, so that it does no harm. Without a camera, that is everywhere.
+         * <p>That takes a camera that sees the floor, see {@code docs/cameras.md}. Before the robot goes where no camera has looked for a few
+         * seconds, it turns to look there. It passes slowly what it can't see from where it stands. Without a camera, it goes at half speed
+         * everywhere, and it only notices another robot once it runs into it.
          */
         public FindWay safe() {
             style = Style.SAFE;
@@ -913,11 +928,12 @@ public final class Drive {
             waits = false;
             met = Collections.emptyList();
             heldUpSince = looksAt = Double.NaN;
+            ahead = null;
+            looksAgain = 0;
             pushedAt = null;
             letGo = false;
             ranAt = clock.seconds();
-            lookout = style == Style.SAFE ? new Lookout(sizeX, sizeY) : null;
-            if (lookout != null) lookout.ask(watchers.get());
+            lookout = style == Style.SAFE ? new Lookout(sizeX, sizeY, traffic.floor()) : null;
             return canGoTo(there) && (finds(null) || foundNone());
         }
 
@@ -930,7 +946,15 @@ public final class Drive {
         private boolean finds(String because) {
             named = avoided;
             WayFinder known = met.isEmpty() ? wayFinder() : wayFinder().besides(met);
-            return lookout == null ? finds(known, because) : findsPast(known.with(lookout), because) || finds(known.with(lookout), because);
+            if (lookout == null) return finds(known, because);
+            lookout.ask();
+            if (findsPast(known.with(lookout), because) || finds(known.with(lookout), because)) return true;
+            Pose here = pose();
+            if (!known.isNextTo(here, goal)) return false;
+            // It is right next to its goal, but another robot stands there. So it waits until that is gone.
+            looksAt = clock.seconds();
+            follower.hold(here, looksAt);
+            return true;
         }
 
         /** Finds a way past the other robots, or returns false if there are none, or no way. */
@@ -943,10 +967,12 @@ public final class Drive {
             Pose here = pose();
             Twist moves = velocity();
             double battery = volts;
-            Path way = worksOut(() -> finder.isNextTo(here, goal) ? null : finder.find(here, moves, goal, model, tuning, battery));
+            // Right next to its goal it goes straight there, unless somebody stands so close that it has to be careful.
+            boolean careful = lookout != null && here.distanceTo(goal) > NEXT && !lookout.isFree(goal, traffic.others());
+            Path way = worksOut(() -> !careful && finder.isNextTo(here, goal) ? null : finder.find(here, moves, goal, model, tuning, battery));
             lookedAt = clock.seconds();
             if (way != null) follower.follow(way, lookedAt, volts);
-            else if (finder.isNextTo(here, goal)) follower.hold(goal, lookedAt);
+            else if (!careful && finder.isNextTo(here, goal)) follower.hold(goal, lookedAt);
             else return false;
             if (style == Style.AGGRESSIVE) follower.pushesFor(2 * LETS_GO); // it lets go before that, see pushesTooLong
             if (because != null) {
@@ -978,12 +1004,10 @@ public final class Drive {
             double now = clock.seconds();
             boolean tooLong = style == Style.AGGRESSIVE && pushesTooLong(now);
             if (!follower.isDone()) stoodAt = now;
-            if (looksAt > 0) {
-                looksAtIt(now);
-                return;
-            }
-            if (lookout != null && !waits && follower.mode() == PathFollower.Mode.PATH) looksOut(now);
-            if (now - lookedAt < AGAIN) return;
+            if (ahead != null) looksAhead(now);
+            if (looksAt > 0) looksAtIt(now);
+            if (ahead == null && !(looksAt > 0) && lookout != null && !waits && follower.mode() == PathFollower.Mode.PATH) looksOut(now);
+            if (ahead != null || looksAt > 0 || now - lookedAt < AGAIN) return;
             if (waits) {
                 if (finds(NAMED)) {
                     waits = false;
@@ -998,18 +1022,21 @@ public final class Drive {
                 else if (follower.getsNowhere() && (style != Style.AGGRESSIVE || isAtSomething())) goesAround();
                 else if (Math.abs(follower.positionError()) > LOST) finds("far off");
                 else if (named != avoided) staysAway();
+            } else if (lookout != null && follower.mode() == PathFollower.Mode.HOLD && pose().distanceTo(goal) > LOST) {
+                finds("pushed away");
             }
         }
 
         @Override
         protected boolean isDone() {
-            return !waits && !(looksAt > 0) && super.isDone();
+            return !waits && ahead == null && !(looksAt > 0) && super.isDone();
         }
 
         @Override
         protected void end(boolean interrupted) {
             super.end(interrupted);
             met = Collections.emptyList();
+            looksAt = Double.NaN;
         }
 
         /** Something stands in its way that is not on the map. So it looks for a way around that. If there is none, that may go away. */
@@ -1084,8 +1111,11 @@ public final class Drive {
             double from = follower.distanceAlongPath();
             double free = lookout.free(follower.path(), from, follower::comes, traffic.others(), now);
             follower.stopsAt(free);
-            lookout.looks(pose(), now);
-            follower.slowsAt(lookout.seen(follower.path(), from, now), Lookout.SLOWLY);
+            Pose here = pose();
+            double unknown = lookout.seen(follower.path(), from, here, now), tight = lookout.tight();
+            if (tight < unknown || tight < from + BRAKES) follower.slowsAt(tight, Lookout.GENTLY);
+            else follower.slowsAt(unknown, lookout.slowly());
+            if (now > looksAgain && velocity().speed() < SLOW_ENOUGH && lookout.isBlind() && looksFirst(from, here, now)) return;
             if (free == Double.MAX_VALUE) heldUpSince = Double.NaN;
             else if (Double.isNaN(heldUpSince)) heldUpSince = now;
             boolean mayGo = lookout.itMoves() && now - heldUpSince < YIELDS;
@@ -1093,12 +1123,42 @@ public final class Drive {
             WayFinder known = met.isEmpty() ? wayFinder() : wayFinder().besides(met);
             boolean past = findsPast(known.with(lookout), "another robot");
             lookedAt = now;
-            Pose here = pose();
-            double turn = past || velocity().speed() > MOVES ? 0 : lookout.turnsToLook(here);
+            double turn = past || velocity().speed() > MOVES ? 0 : lookout.turnsToLook(here, this::hasRoomToTurn);
             if (turn != 0) {
-                follower.hold(new Pose(here.x, here.y, here.heading + turn), now);
+                follower.hold(turned(here.heading + turn), now);
                 looksAt = now;
             }
+        }
+
+        /** Somebody may stand in front of the robot where no camera has looked. If it can see that by turning on the spot, it does so first. */
+        private boolean looksFirst(double from, Pose here, double now) {
+            double turn = lookout.turnsToSee(here, this::hasRoomToTurn);
+            if (turn == 0) return false;
+            ahead = follower.path();
+            aheadFrom = from;
+            looksUntil = now + LOOKS_FOR + LOOKS_LONGER * Math.abs(turn);
+            looksTo = here.heading + turn;
+            follower.hold(turned(looksTo), now);
+            return true;
+        }
+
+        /** Once it has seen the floor in front of it, or after a while, it finds a way from there. */
+        private void looksAhead(double now) {
+            Pose here = pose();
+            lookout.seen(ahead, aheadFrom, here, now);
+            boolean looks = Math.abs(Angles.wrap(looksTo - here.heading)) > LOOKS_THERE || lookout.seesMoreSoon(here);
+            if (lookout.isBlind() && looks && now < looksUntil) return;
+            ahead = null;
+            looksAgain = now + LOOKS_FOR;
+            if (!finds(null)) looksAt = now; // somebody stands in the way, and there is none past
+        }
+
+        /** Whether the robot can turn so far on the spot without touching anything. */
+        private boolean hasRoomToTurn(double turn) {
+            Pose there = turned(pose().heading + turn);
+            for (Obstacle o : obstacles) if (o.touches(there, sizeX, sizeY, TURNING)) return false;
+            for (Obstacle o : avoided) if (o.touches(there, sizeX, sizeY, TURNING)) return false;
+            return lookout.isFree(there, traffic.others());
         }
 
         /** While it has turned to look at another robot, it asks again and again whether it can go on. */
@@ -1106,7 +1166,7 @@ public final class Drive {
             if (now - lookedAt < AGAIN) return;
             WayFinder known = met.isEmpty() ? wayFinder() : wayFinder().besides(met);
             boolean past = findsPast(known.with(lookout), "another robot");
-            if (!past && lookout.isFree(goal, traffic.others())) past = finds(known.with(lookout), "another robot");
+            if (!past && lookout.isFreeGoal(goal, traffic.others())) past = finds(known.with(lookout), "another robot");
             if (past) looksAt = Double.NaN;
             lookedAt = now;
         }

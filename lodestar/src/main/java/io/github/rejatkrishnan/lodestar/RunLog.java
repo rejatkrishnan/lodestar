@@ -178,7 +178,10 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         add(new Note(rows, "was off", "drive", String.format(Locale.US, "%.1f in and %.1f degrees", drive.offAtWall, drive.turnedAtWall)));
     }
 
-    /** Notices when a robot on its way has looked for another one. It says why: "far off", "named", or where something stood in its way. */
+    /**
+     * Notices when a robot on its way has looked for another one. It says why: "far off", "pushed away", "named", "another robot", or where
+     * something stood in its way.
+     */
     private void foundNewWay() {
         if (drive.newWays == newWays) return;
         newWays = drive.newWays;

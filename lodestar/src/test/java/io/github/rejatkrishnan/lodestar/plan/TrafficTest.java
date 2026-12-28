@@ -1,9 +1,11 @@
 package io.github.rejatkrishnan.lodestar.plan;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -31,9 +33,35 @@ public class TrafficTest {
         }
     }
 
+    /** A webcam at the front that looks down a little. It finds the outlines of square robots, and each of them hides what is behind it. */
+    private static final class Webcam implements RobotWatcher {
+        private final FloorScan view = new FloorScan(160, 122, CameraMount.at(7, 0, 9).pitchUp(-15), 160);
+        FloorScan real = view; // where the camera really is
+        private double time;
+        private List<FloorScan.Edge> picture;
+
+        void takes(double time, List<double[]> robots) {
+            this.time = time;
+            picture = view.scan(robots, real);
+        }
+
+        @Override
+        public boolean collect(List<RobotSighting> out, Field field) {
+            FloorScan.group(time, picture, field, out);
+            return true;
+        }
+
+        @Override
+        public boolean canSee(double ahead, double left) {
+            return view.canSee(ahead, left);
+        }
+    }
+
     private final Traffic traffic = new Traffic(Collections.<Obstacle>emptyList(), WALL);
     private final Eyes eyes = new Eyes();
+    private final Webcam webcam = new Webcam();
     private final Random random = new Random(3);
+    private boolean walls; // whether the webcam also sees the walls of the field
     private double time;
 
     /** The next picture: this robot is here, and the other one's middle is at (x, y). */
@@ -46,8 +74,38 @@ public class TrafficTest {
     }
 
     private void look(Pose here) {
-        traffic.look(Collections.<RobotWatcher>singletonList(eyes), time, here);
+        look(eyes, here);
+    }
+
+    private void look(RobotWatcher camera, Pose here) {
+        traffic.look(Collections.singletonList(camera), time, here);
         time += EVERY;
+    }
+
+    /** The next picture of the webcam. Each robot is given as x, y, and how many radians it is turned. It is 16 inches square. */
+    private void films(Pose here, double[]... robots) {
+        List<double[]> seen = new ArrayList<>();
+        double c = Math.cos(here.heading), s = Math.sin(here.heading);
+        for (double[] r : robots) {
+            double dx = r[0] - here.x, dy = r[1] - here.y, range = Math.hypot(dx, dy), off = 0.4 + 0.0008 * range * range;
+            seen.add(new double[] {dx * c + dy * s + off * random.nextGaussian(), dy * c - dx * s + 0.02 * range * random.nextGaussian(), 8, 8,
+                    r[2] - here.heading, 0});
+        }
+        for (int i = 0; i < 4 && walls; i++) {
+            double side = i % 2 == 0 ? WALL + 1 : -WALL - 1, dx = (i < 2 ? side : 0) - here.x, dy = (i < 2 ? 0 : side) - here.y;
+            seen.add(new double[] {dx * c + dy * s, dy * c - dx * s, i < 2 ? 1 : 80, i < 2 ? 80 : 1, -here.heading, 0});
+        }
+        webcam.takes(time, seen);
+        look(webcam, here);
+    }
+
+    /** The one that is closest to a place, and at most so many inches away from there. */
+    private Traffic.Other at(double x, double y, double off) {
+        Traffic.Other best = null;
+        for (Traffic.Other o : traffic.others()) if (best == null || Math.hypot(o.x - x, o.y - y) < Math.hypot(best.x - x, best.y - y)) best = o;
+        assertTrue("nobody is at " + x + ", " + y, best != null);
+        assertTrue("the closest one to " + x + ", " + y + " is at " + best.x + ", " + best.y, Math.hypot(best.x - x, best.y - y) < off);
+        return best;
     }
 
     private Traffic.Other only() {
@@ -57,10 +115,10 @@ public class TrafficTest {
 
     @Test
     public void aParkedRobotStandsStill() {
-        for (int i = 0; i < 30; i++) sees(Pose.of(-60 + 2 * i, 0, 0), 55 - 1e-3 * i, 10);
+        for (int i = 0; i < 30; i++) sees(Pose.of(-60 + 2 * i, 0, 0), 40 - 1e-3 * i, 10);
         Traffic.Other o = only();
         assertTrue("its speed: " + o.vx + ", " + o.vy, o.still());
-        assertEquals(55, o.x, 3);
+        assertEquals(40, o.x, 3);
         assertEquals(10, o.y, 3);
     }
 
@@ -121,12 +179,217 @@ public class TrafficTest {
         assertEquals("robots on the field, once the camera sees nobody there", 0, traffic.others().size());
     }
 
+    /** This robot turns around within half a second. Then it doesn't see the other one any more. */
+    private void turnsAround(Pose from) {
+        for (int i = 1; i <= 10; i++) look(new Pose(from.x, from.y, from.heading + i * Math.PI / 10));
+    }
+
     @Test
-    public void oneBehindTheCameraIsRememberedForAWhile() {
-        for (int i = 0; i < 10; i++) sees(Pose.of(-30, 0, 0), 20, 0);
+    public void aParkedOneBehindTheCameraIsRememberedForLong() {
+        for (int i = 0; i < 20; i++) sees(Pose.of(-30, 0, 0), 20, 0);
+        turnsAround(Pose.of(-30, 0, 0));
+        for (int i = 0; i < 200; i++) look(Pose.of(-30, 0, 180));
+        assertEquals("robots on the field, 10 seconds later", 1, traffic.others().size());
+        for (int i = 0; i < 120; i++) look(Pose.of(-30, 0, 180));
+        assertEquals("robots on the field, 16 seconds later", 0, traffic.others().size());
+    }
+
+    /** This robot has only seen it for a moment, from the other side of the field. It isn't sure that it is parked, but it may well be there later. */
+    @Test
+    public void oneThatWasOnlySeenShortlyIsRemembered() {
+        for (int i = 0; i < 4; i++) sees(Pose.of(-45, 0, 0), 35, 0);
+        assertFalse(only().isParked());
+        turnsAround(Pose.of(-45, 0, 0));
+        for (int i = 0; i < 70; i++) look(Pose.of(-45, 0, 180));
+        assertEquals("robots on the field, 4 seconds later", 1, traffic.others().size());
+        for (int i = 0; i < 40; i++) look(Pose.of(-45, 0, 180));
+        assertEquals("robots on the field, 6 seconds later", 0, traffic.others().size());
+    }
+
+    /** Two seconds later, that one may be anywhere. */
+    @Test
+    public void oneThatMovesIsForgottenSooner() {
+        for (int i = 0; i < 20; i++) sees(Pose.of(-30, 0, 0), 20, -20 + 40 * EVERY * i);
+        assertFalse(only().still());
+        turnsAround(Pose.of(-30, 0, 0));
+        assertEquals("robots on the field, half a second later", 1, traffic.others().size());
         for (int i = 0; i < 40; i++) look(Pose.of(-30, 0, 180));
-        assertEquals("robots on the field, 2 seconds later", 1, traffic.others().size());
-        for (int i = 0; i < 140; i++) look(Pose.of(-30, 0, 180));
-        assertEquals("robots on the field, 9 seconds later", 0, traffic.others().size());
+        assertEquals("robots on the field, 2.5 seconds later", 0, traffic.others().size());
+    }
+
+    /** From far away, a parked robot is never seen at exactly the same place twice. */
+    @Test
+    public void aParkedOneNeverLooksAsIfItMoved() {
+        int pictures = 0, moves = 0;
+        for (int run = 0; run < 20; run++) {
+            traffic.forget(-1);
+            double[] a = {35, 12 * random.nextDouble(), 2 * random.nextDouble()}, b = {25, -15 - 10 * random.nextDouble(), 2 * random.nextDouble()};
+            for (int i = 0; i < 40; i++) {
+                films(Pose.of(-30 + 0.25 * i, 0, -8), a, b);
+                for (Traffic.Other o : traffic.others()) {
+                    pictures++;
+                    if (!o.still()) moves++;
+                }
+            }
+            assertEquals("robots on the field", 2, traffic.others().size());
+            at(a[0], a[1], 3.5);
+            at(b[0], b[1], 3.5);
+        }
+        assertTrue("in " + moves + " of " + pictures + " pictures", moves < 0.01 * pictures);
+    }
+
+    /** This one stops, sets off again, and stops. */
+    @Test
+    public void noticesWhenOneSetsOffOrStops() {
+        double y = -20;
+        for (int i = 0; i < 90; i++) {
+            boolean drives = i >= 30 && i < 60;
+            if (drives) y += 30 * EVERY;
+            films(Pose.of(-30, 0, 0), new double[] {25, y, 0.3});
+            if (i == 29) assertTrue("it is parked", only().still());
+            if (i == 42) assertFalse("it has been on its way for 0.6 seconds", only().still());
+            if (i == 59) assertEquals("in/s", 30, only().vy, 12);
+            if (i == 80) assertTrue("it has stood for a second", only().still());
+        }
+        at(25, y, 4);
+    }
+
+    /** A picture can be wrong, for example because of a shadow. A single one says nothing about a robot that has stood there for a second. */
+    @Test
+    public void oneWrongPictureMovesNobody() {
+        Pose here = Pose.of(-20, 0, 0);
+        for (int i = 0; i < 20; i++) sees(here, 20, 0);
+        for (int i = 0; i < 10; i++) {
+            eyes.now.add(new RobotSighting(time, 31, i % 2 == 0 ? 9 : -9, 16));
+            look(here);
+            assertTrue("it is still parked", only().still());
+            at(20, 0, 3);
+            for (int k = 0; k < 5; k++) sees(here, 20, 0);
+        }
+    }
+
+    /** There isn't room for two robots at almost the same place. */
+    @Test
+    public void remembersNobodyTwice() {
+        int three = 0, far = 0;
+        for (int run = 0; run < 100; run++) {
+            traffic.forget(-1);
+            double x = 10 + 15 * random.nextDouble(), y = -10 + 20 * random.nextDouble(), direction = 2 * Math.PI * random.nextDouble();
+            double apart = 18 + 8 * random.nextDouble();
+            double[] a = {x, y, random.nextDouble()}, b = {x + apart * Math.cos(direction), y + apart * Math.sin(direction), random.nextDouble()};
+            for (int i = 0; i < 40; i++) {
+                films(Pose.of(-40 + 0.3 * i, 0, 8 * Math.sin(i / 5.0)), a, b);
+                if (traffic.others().size() > 2) three++;
+            }
+            // One of them may be hidden behind the other all the time.
+            assertFalse("it sees nobody", traffic.others().isEmpty());
+            for (Traffic.Other o : traffic.others()) {
+                if (Math.min(Math.hypot(o.x - a[0], o.y - a[1]), Math.hypot(o.x - b[0], o.y - b[1])) > 8) far++;
+            }
+        }
+        // Two that almost touch look like one long thing, so it can't always tell.
+        assertTrue("times out of 4000 that there were three: " + three, three < 80);
+        assertTrue("times out of 100 that one was somewhere else: " + far, far <= 6);
+    }
+
+    /**
+     * This camera points a degree and a half higher than the robot thinks. So the floor seems to end up to 13 inches before the walls. All the
+     * same, there is nobody on the field.
+     */
+    @Test
+    public void takesNoWallForARobot() {
+        walls = true;
+        webcam.real = webcam.view.at(CameraMount.at(7, 0, 9).pitchUp(-13.5));
+        int looksNearer = 0;
+        for (int i = 0; i < 400; i++) {
+            double turn = i * 0.05;
+            Pose here = new Pose(35 * Math.cos(turn / 3), 35 * Math.sin(turn / 2), turn);
+            films(here);
+            for (FloorScan.Edge e : webcam.picture) {
+                double c = Math.cos(here.heading), s = Math.sin(here.heading);
+                double x = here.x + e.ahead * c - e.left * s, y = here.y + e.ahead * s + e.left * c;
+                if (Math.max(Math.abs(x), Math.abs(y)) < WALL - 6) looksNearer++;
+            }
+            assertEquals("robots on the field after " + i + " pictures", 0, traffic.others().size());
+        }
+        assertTrue("places that look more than 6 in too near: " + looksNearer, looksNearer > 5000);
+    }
+
+    /** One that stands right at a wall is seen, too, from up to 45 in away. And it isn't forgotten when this robot goes further away again. */
+    @Test
+    public void seesARobotAtTheWall() {
+        walls = true;
+        double[] robot = {62, 10, 0};
+        for (int i = 0; i < 20; i++) films(Pose.of(16, 0, 0), robot);
+        assertEquals("robots on the field", 1, traffic.others().size());
+        at(62, 10, 3);
+        for (int i = 0; i < 40; i++) films(Pose.of(16 - i, 0, 0), robot);
+        for (int i = 0; i < 40; i++) films(Pose.of(-24, 0, 0), robot);
+        assertEquals("robots on the field", 1, traffic.others().size());
+        at(62, 10, 5);
+
+        // Along the wall, it sees one from further away, because there is no wall behind that.
+        double[] other = {20, -60, 0};
+        for (int i = 0; i < 20; i++) films(Pose.of(-40, -60, 0), other);
+        at(20, -60, 5);
+    }
+
+    /** No picture shows one robot twice. So whoever comes out from behind a parked one is not that one. */
+    @Test
+    public void knowsWhoIsWhoWhenOnePassesBehindAnother() {
+        double y = 0;
+        for (int i = 0; i < 60; i++) {
+            y = -21 + 30 * EVERY * Math.max(0, i - 10);
+            films(Pose.of(-25, 0, 0), new double[] {20, 0, 0.5}, new double[] {44, Math.min(21, y), 0.2});
+            assertTrue("robots on the field: " + traffic.others().size(), traffic.others().size() <= 2);
+            if (i > 5) assertTrue("the one in front stands", at(20, 0, 3).still());
+        }
+        assertEquals("robots on the field", 2, traffic.others().size());
+        at(44, 21, 5);
+    }
+
+    /** It sees two. Then it goes on, and the front one hides the one behind it. That one is still there. */
+    @Test
+    public void doesNotForgetWhoIsHidden() {
+        double[] front = {16, 0, 0}, behind = {44, 10, 0.4};
+        for (int i = 0; i < 20; i++) films(Pose.of(-25, 14, -10), front, behind);
+        assertEquals("robots on the field", 2, traffic.others().size());
+        for (int i = 0; i <= 20; i++) films(Pose.of(-25, 14 - i, i - 10), front, behind);
+        for (int i = 0; i < 100; i++) films(Pose.of(-25, -6, 10), front, behind);
+        assertEquals("robots on the field, 5 seconds later", 2, traffic.others().size());
+        at(behind[0], behind[1], 5);
+    }
+
+    /** Right in front of the camera, a robot is larger than the picture. When this one turns a little, the other one stays where it is. */
+    @Test
+    public void oneThatFillsThePictureStaysWhereItIs() {
+        double[] robot = {30, 3, 0};
+        for (int i = 0; i <= 40; i++) films(Pose.of(-30 + i, 0, 0), robot);
+        for (int i = 0; i < 80; i++) {
+            films(Pose.of(10, 0, 12 * Math.sin(i / 8.0)), robot);
+            assertEquals("robots on the field", 1, traffic.others().size());
+            at(30, 3, 4);
+        }
+    }
+
+    /** Side by side, two robots are one wide thing in the picture. */
+    @Test
+    public void twoThatTouchAreTwo() {
+        for (int i = 0; i < 20; i++) films(Pose.of(-40, 0, 0), new double[] {10, -8, 0}, new double[] {10, 8, 0});
+        assertEquals("robots on the field", 2, traffic.others().size());
+        at(10, -8, 3);
+        at(10, 8, 3);
+    }
+
+    /** It has seen an AprilTag, and now it knows better where it is. Everybody else is somewhere else, too. */
+    @Test
+    public void startsAgainWhenItFindsOutWhereItIs() {
+        for (int i = 0; i < 10; i++) films(Pose.of(-30, 0, 0), new double[] {20, 0, 0});
+        assertEquals(1, traffic.others().size());
+        for (int i = 0; i < 2; i++) films(Pose.of(-30, 15, 0), new double[] {20, 15, 0});
+        assertEquals("robots on the field", 0, traffic.others().size());
+        for (int i = 0; i < 10; i++) films(Pose.of(-30, 15, 0), new double[] {20, 15, 0});
+        assertEquals("robots on the field", 1, traffic.others().size());
+        at(20, 15, 3);
     }
 }

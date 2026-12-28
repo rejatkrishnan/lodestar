@@ -549,7 +549,7 @@ public final class PoseEstimator {
         // Which of its resting places is it at? The height tells, and which one fits better.
         double heightVaries = out * out * p[cam + PITCH][cam + PITCH] + alongHeight * alongHeight;
         double best = Double.MAX_VALUE, nearest = Double.MAX_VALUE, heightX = 0, heightY = 0;
-        double[] place = null, atItsHeight = null; // the one that fits best, and the one whose height does
+        int fits = -1, atItsHeight = 0; // the one that fits best, and the one whose height does
         for (int i = 0; i < t.landmark.places.size(); i++) {
             double[] q = t.landmark.places.get(i);
             Learned known = knownPlace(q);
@@ -564,7 +564,7 @@ public final class PoseEstimator {
             double dz = zz - qz;
             if (Math.abs(dz) < Math.abs(nearest)) {
                 nearest = dz;
-                atItsHeight = q;
+                atItsHeight = i;
                 heightX = qx;
                 heightY = qy;
             }
@@ -573,14 +573,14 @@ public final class PoseEstimator {
             double miss = Math.hypot(gx * c + gy * sn - zx, -gx * sn + gy * c - zy) + Math.abs(dz);
             if (miss < best) {
                 best = miss;
-                place = q;
+                fits = i;
             }
         }
-        if (place != null && !checked && farthest == Double.POSITIVE_INFINITY) {
+        if (fits >= 0 && !checked && farthest == Double.POSITIVE_INFINITY) {
             if (t.time - look.searched >= PlaceSearch.EVERY) {
                 look.searched = t.time;
                 double ch = Math.cos(thenHeading), sh = Math.sin(thenHeading);
-                search.add(t.time, atItsHeight, thenX + zx * ch - zy * sh, thenY + zx * sh + zy * ch, heightX, heightY,
+                search.add(t.time, t.landmark.places.get(atItsHeight), thenX + zx * ch - zy * sh, thenY + zx * sh + zy * ch, heightX, heightY,
                         3 + 0.06 * reach);
             }
             if (t.time - searched >= 0.2) {
@@ -589,7 +589,7 @@ public final class PoseEstimator {
             }
             if (guess) return false;
         }
-        if (place == null) {
+        if (fits < 0) {
             if (guess) return false;
             rejected++;
             camera.ignore(t.time, seconds, 0, nearest);
@@ -597,6 +597,7 @@ public final class PoseEstimator {
             return false;
         }
         offHeight = 0;
+        double[] place = t.landmark.places.get(fits);
         if (look.place != place) { // a HIVE that has tipped shows something new
             look.place = place;
             look.since = t.time;

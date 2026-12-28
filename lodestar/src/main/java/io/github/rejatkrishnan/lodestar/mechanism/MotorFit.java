@@ -123,18 +123,15 @@ final class MotorFit {
      * into a difference of positions and leaves the equation exact.
      */
     private double[] guess(double slow) {
-        double[] x = null;
+        double[] x = new double[ALL + 1];
         for (int round = 0; round < 4; round++) { // each round knows better when the motor coasted
-            double best = Double.MAX_VALUE;
-            double[] answer = null;
+            double[] answer = new double[ALL + 1];
+            answer[ALL] = Double.MAX_VALUE;
             for (double d = 0; d <= 0.0601; d += 0.005) {
-                double[] now = guess(slow, d, x == null ? 0 : x[KV]);
-                if (now != null && now[ALL] < best) {
-                    best = now[ALL];
-                    answer = now;
-                }
+                double[] now = guess(slow, d, x[KV]);
+                if (now != null && now[ALL] < answer[ALL]) answer = now;
             }
-            if (answer == null || answer[KV] <= 0) return null;
+            if (answer[KV] <= 0) return null;
             x = answer;
             x[KS] = Math.max(0, x[KS]);
             x[KA] = Math.max(x[KA], x[KV] * 0.01);

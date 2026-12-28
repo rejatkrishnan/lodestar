@@ -27,6 +27,7 @@ import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -271,6 +272,16 @@ public final class SimHardware implements RobotHardware {
     /** Puts the walls of a field around a robot of this size. */
     public void surround(LodestarRobot robot) {
         sim.walls(WALL, robot.length(), robot.width());
+    }
+
+    /**
+     * Puts so many more robots on the field, away from this one. They drive from place to place around these things, and rest at some of them. They
+     * brake for this one.
+     *
+     * @param length how long this one is, in inches, and {@code width} how wide
+     */
+    public void crowd(int robots, List<Obstacle> field, double length, double width) {
+        for (int i = 0; i < robots; i++) others.add(SimRobot.wandering(field, others, truePose(), random.nextLong()).against(length, width));
     }
 
     /** Puts a robot where its program begins. One that has to find out where it is may stand anywhere, for example in front of its driver. */
@@ -601,6 +612,13 @@ public final class SimHardware implements RobotHardware {
     @Override
     public Pose truePose() {
         return sim.truePose();
+    }
+
+    @Override
+    public List<Pose> trueOthers() {
+        List<Pose> all = new ArrayList<>();
+        for (SimRobot o : others) all.add(new Pose(o.x, o.y, o.heading));
+        return all;
     }
 
     @Override

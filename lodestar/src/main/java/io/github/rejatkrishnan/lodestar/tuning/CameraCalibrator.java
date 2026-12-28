@@ -117,10 +117,10 @@ public final class CameraCalibrator {
                     + Words.code("from Robot.java's map", "of this season's field") + " in the middle of the view, 3 to 4 feet away, and try again.";
             return null;
         }
-        double[] x = null;
-        for (double lens : camera.knowsLens() ? KNOWN_LENS : ANY_LENS) {
-            double[] found = fit(lens);
-            if (x == null || found[found.length - 1] < x[x.length - 1]) x = found;
+        double[] lenses = camera.knowsLens() ? KNOWN_LENS : ANY_LENS, x = fit(lenses[0]);
+        for (int i = 1; i < lenses.length; i++) {
+            double[] found = fit(lenses[i]);
+            if (found[found.length - 1] < x[x.length - 1]) x = found;
         }
         CameraMount mount = mount(x);
         double[] misses = new double[views.size()], spot = new double[3];

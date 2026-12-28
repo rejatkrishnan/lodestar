@@ -4,6 +4,39 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.31.0, December 28, 2026
+
+Safe mode runs into others far less often, and a robot with a webcam gets through its loop quicker. You don't have to tune again.
+
+**[Safe mode](docs/teleport.md#safe-or-aggressive),** the X button of the teleport and `.safe()` in your own code. All numbers are from simulated drives
+among three other robots:
+
+- **It drove into a parked robot in 0.3% of the drives with one webcam,** and in 0.7% with two. With 0.30.1 it was 24% and 15%. If the others drive
+  around, too, it is 8% and 10% instead of 23% and 18%.
+- **It looks before it sets off.** The robot turns until its camera has seen the floor on its way, and goes slowly where it can't look. That costs a
+  few tenths of a second per drive.
+- **It waits beside a place that somebody has taken,** and goes there once they are gone. For an autonomous, add a `.timeout(seconds)`.
+- **It doesn't push back.** If somebody pushes the robot away, it looks for a new way from there.
+- **It takes a narrow gap** if the way around is much longer.
+
+**Seeing other robots,** also for the [smart autonomous](docs/smart-auto.md#seeing-other-robots):
+
+- **The robot knows better where the others are.** It tells from a corner in the picture which way a robot is turned, and tells parked ones from those
+  that drive. It remembers a parked one for 15 seconds.
+- **A wall is no robot any more.** If the webcam points one degree beside what `Robot.java` says, 0.29.0 to 0.30.1 took a far wall for a robot in
+  every seventh picture. Now it is one in 170.
+- **The smart autonomous touches a parked partner in its way half as often,** 0.6 times a match instead of 1.1, and gets 1.5 points more.
+- New in the guide: [how to set up a camera that looks for robots](docs/cameras.md#a-camera-that-looks-for-robots).
+
+**Quicker loops with a webcam.** Control Hubs run Android 7.1, and that never compiles a method in which an array begins as `null` in a certain way.
+Seven of Lodestar's were written like that, and ran 30 to 100 times slower than the others. On a computer with the same Android, looking for robots in a
+picture now takes a 28th of the time, a loop with AprilTags a third on average, and the longest pause in which Auto Tune thinks a sixth.
+
+**On the [dashboard](docs/dashboard.md):**
+
+- It shows the other robots where a camera has seen them last. So you see whether yours works.
+- The simulator has a new button, **Other robots**. It puts three of them on the field, and you can try safe mode on your laptop.
+
 ## 0.30.1, December 27, 2026
 
 Four fixes. You don't have to tune again.

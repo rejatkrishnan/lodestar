@@ -483,11 +483,16 @@ program names it with `avoid(...)` while they drive, they don't touch it.
 In 3,200 more drives between random places, half of them begun while the robot was driving somewhere else, all robots arrived. They were a quarter
 of an inch off on average. One of them touched something on its way, by 0.3 inches.
 
-**In safe mode** it also looks out for other robots. A webcam that sees the floor finds things that stand on it and are taller than a ball. The robot
-remembers where it has seen one, how that one moves, and which parts of the floor it has seen empty in the last moments. In every loop it asks itself:
-if I brake now, do I still stop in front of everything? As long as the answer is yes, it drives at full speed. Where nothing has looked at the floor,
-somebody could stand, so it goes at 25 inches per second at most. When somebody is in the way, it looks for a way around them, or waits.
-[What that is worth](teleport.md#safe-or-aggressive)
+**In safe mode** it also looks out for other robots. A webcam that sees the floor finds things that stand on it and are taller than a ball. In the
+picture, that is where the floor ends. The robot tries which way a square robot would have to be turned to end the floor just there. So it knows about
+where the middle of the other one is, even if only a corner of it is in the picture. Then it follows each of them from picture to picture. One that
+has stood still for a while is parked, and will still be there later. The robot remembers it for 15 seconds without seeing it, and one that drives
+only for 2.
+
+It also remembers which parts of the floor it has seen empty in the last 3 seconds. In every loop it asks itself: if I brake now, do I still stop in
+front of everything? As long as the answer is yes, it drives at full speed. Where nothing has looked at the floor, somebody could stand. So it turns
+there and looks before it sets off, and passes such places at 25 inches per second at most. When somebody is in the way, it looks for a way around
+them, or waits. [What that is worth](teleport.md#safe-or-aggressive)
 
 ## Mechanisms
 

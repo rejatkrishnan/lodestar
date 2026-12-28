@@ -16,6 +16,7 @@ import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
@@ -195,18 +196,27 @@ public class WayFinderTest {
         assertTrue(room(through) > 0.6);
         assertEquals("with its short side", 90, Math.abs(Math.IEEEremainder(through.poseAt(0.35).headingDegrees(), 180)), 10);
 
-        // If nobody knows exactly where these things are, it rather goes all the way around the HIVE.
-        WayFinder careful = new WayFinder(length, width, WALL, CLOSED, NOTHING).besides(gap);
-        Path around = find(careful, from, Twist.ZERO, to);
-        assertTrue(around.length() + " in", around.length() > 150);
-        assertTrue(room(around) > 1);
-
-        // Unless there is no other way.
+        // It also does that if nobody knows exactly where these things are, and there is no other way.
         List<Obstacle> closed = new ArrayList<>(gap);
         closed.add(Obstacle.box("fence", -24, 25, -12, 71));
         Path only = find(new WayFinder(length, width, WALL, CLOSED, NOTHING).besides(closed), from, Twist.ZERO, to);
         assertTrue(only.length() + " in", only.length() < 110);
         assertTrue(room(only) > 0);
+    }
+
+    /** Nobody knows exactly where the other robots are. So it rather goes around them than through between them, unless that is much longer. */
+    @Test
+    public void passesBetweenTwoRobotsIfThatIsMuchShorter() {
+        length = 14;
+        width = 18;
+        Pose from = Pose.of(-45, 0, 90), to = Pose.of(45, 0, 90);
+        for (double end : new double[] {24, 40}) {
+            things = Arrays.asList(Obstacle.box("one", -6, -71, 6, -9.5), Obstacle.box("another", -6, 9.5, 6, end)); // 19 in apart
+            assertEquals("inches", 90, find(from, to).length(), 1);
+            Path way = find(new WayFinder(length, width, WALL, NOTHING, NOTHING).besides(things), from, Twist.ZERO, to);
+            assertEquals("inches", end == 24 ? 123 : 90, way.length(), 3);
+            assertTrue(room(way) > (end == 24 ? 1 : 0.6));
+        }
     }
 
     /** The red robot that this is about stands in the way to the other side of its half. Blue's half would be free. */

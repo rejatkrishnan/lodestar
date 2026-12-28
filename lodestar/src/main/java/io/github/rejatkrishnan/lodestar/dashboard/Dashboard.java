@@ -19,6 +19,7 @@ import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.plan.Traffic;
 import io.github.rejatkrishnan.lodestar.season.FieldDrawing;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.io.File;
@@ -230,6 +231,7 @@ public final class Dashboard {
             return;
         }
         startServer(hardware.isSimulated(), hardware.uploads());
+        hub.forget("state"); // that was another program's
         hub.publishInfo(describe());
         hub.publish("path", "[]");
         hub.publish("plans", "[]");
@@ -665,6 +667,18 @@ public final class Dashboard {
         j.key("pose").openList().number(p.x).number(p.y).number(p.heading).closeList();
         Pose truth = r.hardware().truePose();
         if (truth != null) j.key("truth").openList().number(truth.x).number(truth.y).number(truth.heading).closeList();
+        List<Pose> crowd = r.hardware().trueOthers();
+        if (!crowd.isEmpty()) {
+            j.key("crowd").openList();
+            for (Pose o : crowd) j.openList().number(o.x).number(o.y).number(o.heading).closeList();
+            j.closeList();
+        }
+        List<Traffic.Other> others = r.traffic().others(); // those that its cameras see
+        if (!others.isEmpty()) {
+            j.key("others").openList();
+            for (Traffic.Other o : others) j.openList().number(o.x).number(o.y).number(o.vx).number(o.vy).closeList();
+            j.closeList();
+        }
         if (f.mode() != PathFollower.Mode.IDLE) {
             Pose g = f.target();
             j.key("target").openList().number(g.x).number(g.y).number(g.heading).closeList();

@@ -96,6 +96,12 @@ final class WebcamRobots implements RobotWatcher, VisionProcessor {
     }
 
     @Override
+    public boolean notices(double ahead, double left) {
+        FloorScan s = scan;
+        return s != null && s.notices(ahead, left);
+    }
+
+    @Override
     public boolean canSee(double ahead, double left) {
         FloorScan s = scan;
         return s != null && s.canSee(ahead, left);

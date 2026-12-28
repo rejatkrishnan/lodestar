@@ -125,6 +125,11 @@ final class OwnProgram implements OwnOpMode.World {
         return its != null && its.stage().equals("Ready for START");
     }
 
+    /** The robot that it has asked for, or null so far. */
+    LodestarRobot robot() {
+        return robot;
+    }
+
     /** What it is busy with. It may go on meanwhile. */
     List<Command> running() {
         List<Command> now = new ArrayList<>();

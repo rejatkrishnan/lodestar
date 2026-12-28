@@ -14,14 +14,29 @@ public final class RobotSighting {
     /** True if it may also be nearer, in the same direction, because the camera can't see its lower end any more. */
     public final boolean orNearer;
 
-    /** True if it goes on beyond the left edge of the picture, or beyond the right one, so that its middle is further that way. */
+    /**
+     * True if it goes on to the left, or to the right, but outside of the picture or behind something that is nearer. So its middle is further
+     * that way.
+     */
     public final boolean onLeft, onRight;
+
+    /** Its near side, and where its middle is if it is a robot. */
+    final NearSide side;
+
+    /** How many inches ahead and left of this robot's center the camera is. */
+    final double lensAhead, lensLeft;
 
     public RobotSighting(double time, double ahead, double left, double width) {
         this(time, ahead, left, width, false, false, false);
     }
 
     public RobotSighting(double time, double ahead, double left, double width, boolean orNearer, boolean onLeft, boolean onRight) {
+        this(time, ahead, left, width, orNearer, onLeft, onRight, side(ahead, left, width, orNearer), 0, 0);
+    }
+
+    RobotSighting(
+            double time, double ahead, double left, double width, boolean orNearer, boolean onLeft, boolean onRight, NearSide side, double lensAhead,
+            double lensLeft) {
         this.time = time;
         this.ahead = ahead;
         this.left = left;
@@ -29,5 +44,17 @@ public final class RobotSighting {
         this.orNearer = orNearer;
         this.onLeft = onLeft;
         this.onRight = onRight;
+        this.side = side;
+        this.lensAhead = lensAhead;
+        this.lensLeft = lensLeft;
+        side.fit(onLeft, onRight);
+    }
+
+    /** A side that is flat. */
+    private static NearSide side(double ahead, double left, double width, boolean orNearer) {
+        double range = Math.max(1, Math.hypot(ahead, left)), a = -left / range * width / 2, l = ahead / range * width / 2;
+        NearSide side = new NearSide(3, 0, 0);
+        for (int i = -1; i <= 1; i++) side.add(ahead + i * a, left + i * l, orNearer);
+        return side;
     }
 }

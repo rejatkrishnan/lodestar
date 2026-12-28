@@ -186,7 +186,7 @@ public final class Simulator implements Dashboard.Runner {
 
     @Override
     public List<String> tricks() {
-        return Arrays.asList("Push the robot", "Tip red HIVE");
+        return Arrays.asList("Push the robot", "Tip red HIVE", "Other robots");
     }
 
     @Override
@@ -198,6 +198,10 @@ public final class Simulator implements Dashboard.Runner {
                 if (name.startsWith("Push")) {
                     double way = Math.random() * 2 * Math.PI;
                     world.sim.bump(45 * Math.cos(way), 45 * Math.sin(way), 2 * Math.random() - 1);
+                } else if (name.startsWith("Other")) {
+                    LodestarRobot robot = opMode != null ? opMode.robot() : own == null ? null : own.robot();
+                    if (!world.others.isEmpty()) world.others.clear();
+                    else if (robot != null) world.crowd(3, robot.obstacles(), robot.length(), robot.width());
                 } else if (world.field != null) {
                     redTipped = !redTipped;
                     Biobuzz.lean(world.field, redTipped, false);

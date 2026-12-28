@@ -24,9 +24,12 @@ public final class WayFinder {
     /** The robot stays so many inches away from everything. Where it can't, it tries it with the next number. */
     private static final double[] ROOMS = {2, 1, 0.3};
 
-    /** The last net is for gaps through which the robot only fits if it doesn't turn. It takes them if any other way is so much longer. */
+    /**
+     * The last net is for gaps through which the robot only fits if it doesn't turn. It takes them if any other way is so many inches longer. The
+     * second number is for a field with other robots on it, because nobody knows exactly where they are.
+     */
     private static final int NARROW = ROOMS.length, NETS = NARROW + 1;
-    private static final double DETOUR = 20;
+    private static final double DETOUR = 20, LONG_DETOUR = 40;
 
     /**
      * The bends of the rope get rounded over so many inches to both sides. Where that comes too close, it tries the next number. With the
@@ -115,7 +118,7 @@ public final class WayFinder {
 
     /**
      * Finds the ways for a robot that has to go around these things, too. Nobody knows exactly where they are. So it only passes through a
-     * narrow gap if there is no other way.
+     * narrow gap if any other way is much longer.
      */
     public WayFinder besides(List<Obstacle> others) {
         List<Obstacle> all = new ArrayList<>(things);
@@ -186,7 +189,7 @@ public final class WayFinder {
             Rope wide = null;
             for (int i = 0; i < NARROW && wide == null; i++) wide = rope(i);
             Rope gap = rope(NARROW);
-            boolean worthIt = exact && gap != null && (wide == null || gap.length < wide.length - DETOUR);
+            boolean worthIt = gap != null && (wide == null ? exact : gap.length < wide.length - (exact ? DETOUR : LONG_DETOUR));
             Path found = worthIt ? quick(NARROW, MISSES) : null;
             for (int i = 0; i < NARROW && found == null; i++) found = quick(i, MISSES);
             for (int i = 0; i < NARROW && found == null; i++) found = withStop(i);
@@ -240,7 +243,7 @@ public final class WayFinder {
                     }
                 }
             }
-            return best == null ? null : best.path(caution);
+            return best == null ? null : best.path();
         }
 
         /** Next to a wall there may be no room to turn on the way. Then the robot stops where it can, and turns there. */
@@ -262,7 +265,7 @@ public final class WayFinder {
             points.headings = new double[points.x.length];
             Arrays.fill(points.headings, to.heading);
             boolean fits = points.fits(new Limits(net, net.room, from, to, points.length()), net.room, MISSES);
-            return fits ? points.path(caution) : null;
+            return fits ? points.path() : null;
         }
     }
 
@@ -363,10 +366,8 @@ public final class WayFinder {
             return (int) Math.round(inches * (s.length - 1) / length());
         }
 
-        Path path(Caution caution) {
-            double[] fastest = caution == null ? null : new double[x.length];
-            for (int i = 0; caution != null && i < x.length; i++) fastest[i] = caution.fastest(Turning.way(x, y, i) - headings[i]);
-            return Path.along(x, y, headings, fastest);
+        Path path() {
+            return Path.along(x, y, headings);
         }
 
         /** Whether the robot has so much room everywhere, or as much as there should be. It may miss that by a little. */

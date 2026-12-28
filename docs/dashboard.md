@@ -98,11 +98,13 @@ Then open <http://localhost:8888>. It is the same dashboard with a few more butt
 2. For driver control, use the keyboard. **W A S D** is the left stick, **Q E** the right one, and the arrows are the dpad.
    **1** to **4** are A, B, X and Y, **5** and **6** the bumpers, **7** and **8** the triggers. The box **Drive the simulated robot**
    says whether the keys are gamepad 1 or 2. Gamepads plugged into your laptop work too, the first one as gamepad 1.
-3. **Push the robot** and **Tip red HIVE** show how it copes.
+3. **Push the robot** and **Tip red HIVE** show how it copes. **Other robots** puts three of them on the field, which is good for trying
+   [safe mode](teleport.md#safe-or-aggressive). They brake for yours, which not every driver does. Click it again, and they are gone.
 4. Is there a camera in your `Robot.java`? Then start driver control first and turn the robot toward a HIVE. It
    [finds out where it is](cameras.md#in-driver-control).
 
-The solid robot is where it really is, and the outline is where it thinks it is.
+The solid robot is where it really is, and the outline is where it thinks it is. The gray squares are other robots, and the circles are where
+a camera of yours has seen them last.
 
 Click **Paths** at the top to [draw your paths](paths.md#draw-it-in-your-browser) on the field, and **Runs** to see
 [what the robot did](runs.md) in the last runs.
@@ -111,7 +113,7 @@ Click **Paths** at the top to [draw your paths](paths.md#draw-it-in-your-browser
 on, the robot in the simulator is as heavy and as quick as yours, with your lifts and launchers. Until then it is a typical one, and mechanisms
 that you have not tuned yet move with made-up numbers.
 
-The simulator is good for checking routes, order and timing. It has no game pieces and no other robots.
+The simulator is good for checking routes, order and timing. It has no game pieces.
 
 It lists every OpMode that uses your `Robot.java`, [also those that you have written in your own way](own-opmodes.md#try-it-in-the-simulator). If
 one is missing, the terminal says which files the simulator had to leave out, and why. The rest runs without them.

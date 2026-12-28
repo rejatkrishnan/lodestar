@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.plan;
 
+import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +29,34 @@ public final class FloorScan {
 
     private static final double STEP = 1; // columns
 
+    /** Columns that are no further apart are side by side. Something nearer by so many inches hides what is behind it. */
+    private static final int BESIDE = 2;
+    private static final double IN_FRONT = 4;
+
+    /**
+     * Two things with more inches of floor between them are two robots. The second number is enough if both of them go on where the camera doesn't
+     * see them, because one robot can't be that wide.
+     */
+    private static final double GAP = 7, LITTLE_GAP = 3;
+
+    /** A robot is wider than so many inches, and seldom wider than the second number. What is wider than the last one is two robots side by side. */
+    private static final double NARROWEST = 3.5, WIDEST = 20, TWO = 28;
+
+    /**
+     * Between the wheels of a robot, the camera sees some of the floor under it. So there it looks further away, by up to this share of the distance.
+     * And by less than the second number unless its front is open.
+     */
+    private static final double OPEN = 0.35, UNDER = 0.25;
+
+    /** Floor between two parts of something tells so many times as much as a jump of as many inches in how far away they are. */
+    private static final double BETWEEN = 3;
+
+    /** Where the edges go away from the lens so many times as far as to the side, that may only be the upper part of a robot. */
+    private static final double STEEP = 8;
+
+    /** It finds a robot when everything of it is in the picture that is further than so many inches from its middle, on one side. */
+    private static final double PART = 5;
+
     private final int width, height;
     private final CameraMount mount;
     private final double focal;
@@ -52,11 +81,47 @@ public final class FloorScan {
         /** 1 for the first columns on the left of the picture, -1 for the last ones on the right. */
         final int side;
 
-        Edge(double ahead, double left, boolean orNearer, int side) {
+        /** Where it is in the picture, counted from the left, and how many inches from the lens. */
+        final int column;
+        final double away;
+        final CameraMount camera;
+
+        Edge(double ahead, double left, boolean orNearer, int side, int column, double away, CameraMount camera) {
             this.ahead = ahead;
             this.left = left;
             this.orNearer = orNearer;
             this.side = side;
+            this.column = column;
+            this.away = away;
+            this.camera = camera;
+        }
+
+        /** Whether it is so much further away than the next one that this is hardly the side of a robot. */
+        boolean isFarBehind(Edge next) {
+            return away - next.away > STEEP * beside(next);
+        }
+
+        /**
+         * Whether this is the upper part of something upright that stands at another edge. Upright things lean outward in the picture of a camera
+         * that looks down. So a few columns beside a robot show floor first and then the upper part of the robot, as if that stood far behind it.
+         * They do so far out as it leans at the height where this line of sight passes, give or take a column.
+         */
+        boolean isAbove(Edge foot) {
+            double below = aside(foot.ahead, foot.left, 0), leans = aside(foot.ahead, foot.left, camera.up * (1 - foot.away / away)) - below;
+            return leans / (aside(ahead, left, 0) - below) > 1 - 1.0 / Math.abs(column - foot.column);
+        }
+
+        /** How far to the left something is in the picture. */
+        private double aside(double ahead, double left, double up) {
+            double[] p = new double[3];
+            camera.toCamera(ahead, left, up, p);
+            return p[1] / p[0];
+        }
+
+        /** How many inches this is beside another one, as the camera sees it. */
+        double beside(Edge other) {
+            double x = other.ahead - camera.forward, y = other.left - camera.left;
+            return Math.abs((ahead - other.ahead) * y - (left - other.left) * x) / Math.max(1, other.away);
         }
 
         /** Whether this is something that belongs to the field. */
@@ -162,12 +227,62 @@ public final class FloorScan {
                     gap = 0;
                 }
             }
-            if (bottom < 0 || !tall(bottom, top, col)) continue;
-            int i = bottom * width + col;
-            int side = col < 3 ? 1 : col > width - 4 ? -1 : 0;
-            edges.add(new Edge(mount.forward + dirX[i] * range[i], mount.left + dirY[i] * range[i], bottom == height - 1, side));
+            if (bottom >= 0 && tall(bottom, top, col)) edges.add(edge(bottom, col));
         }
         return edges;
+    }
+
+    private Edge edge(int row, int col) {
+        int i = row * width + col, side = col < 3 ? 1 : col > width - 4 ? -1 : 0;
+        return new Edge(mount.forward + dirX[i] * range[i], mount.left + dirY[i] * range[i], row == height - 1, side, col, range[i], mount);
+    }
+
+    /**
+     * What {@link #scan(byte[])} would find in a picture of boxes. Each is given as inches ahead of this robot's center to its middle, to the left,
+     * half its length and half its width, how far it is turned to the left, in radians, and how many inches it is above the floor. Such as the frame
+     * of a robot on wheels: the camera sees some of the floor under it. The simulator asks this.
+     *
+     * @param real where the camera really is, which this may have slightly wrong
+     */
+    public List<Edge> scan(List<double[]> things, FloorScan real) {
+        List<Edge> edges = new ArrayList<>();
+        double[][] boxes = new double[things.size()][];
+        for (int i = 0; i < boxes.length; i++) boxes[i] = real.fromLens(things.get(i));
+        for (int col = width - 1; col >= 0; col -= STEP) {
+            for (int row = height - 1; row >= 0; row--) {
+                int i = row * width + col;
+                if (real.range[i] > FURTHEST) break;
+                if (real.range[i] < 3 || !real.isHidden(i, boxes)) continue;
+                if (range[i] <= FURTHEST) edges.add(edge(row, col));
+                break;
+            }
+        }
+        return edges;
+    }
+
+    /**
+     * A box as the lens sees it: where its middle is, along its length and along its width, which way it is turned, half its length and width, how
+     * much further away the floor under it ends, and how many inches away the closest place of it is.
+     */
+    private double[] fromLens(double[] t) {
+        double dx = t[0] - mount.forward, dy = t[1] - mount.left, c = Math.cos(t[4]), s = Math.sin(t[4]), x = dx * c + dy * s, y = dy * c - dx * s;
+        double further = mount.up / (mount.up - t[5]);
+        double closest = Math.hypot(Math.max(0, Math.abs(x) - t[2]), Math.max(0, Math.abs(y) - t[3]));
+        return new double[] {x, y, c, s, t[2], t[3], further, closest * further};
+    }
+
+    /** Whether one of these boxes hides the floor at a pixel. */
+    private boolean isHidden(int pixel, double[][] boxes) {
+        double ux = dirX[pixel], uy = dirY[pixel], far = range[pixel];
+        for (double[] b : boxes) {
+            if (b[7] > far) continue;
+            // From where to where the line of sight is between two opposite sides of it, and between the other two
+            double alongX = ux * b[2] + uy * b[3], alongY = uy * b[2] - ux * b[3];
+            double x0 = (b[0] - b[4]) / alongX, x1 = (b[0] + b[4]) / alongX, y0 = (b[1] - b[5]) / alongY, y1 = (b[1] + b[5]) / alongY;
+            double in = Math.max(Math.min(x0, x1), Math.min(y0, y1)), out = Math.min(Math.max(x0, x1), Math.max(y0, y1));
+            if (in > 0 && in < out && in * b[6] <= far) return true;
+        }
+        return false;
     }
 
     private boolean tall(int bottom, int top, int col) {
@@ -176,31 +291,100 @@ public final class FloorScan {
 
     /** Puts edges that belong together into one sighting each, and leaves out what is part of the field. */
     public static void group(double time, List<Edge> edges, RobotWatcher.Field field, List<RobotSighting> out) {
-        List<Edge> group = new ArrayList<>();
-        for (int i = 0; i <= edges.size(); i++) {
-            Edge e = i < edges.size() ? edges.get(i) : null;
-            if (e != null && e.isIn(field, time)) continue;
-            Edge last = group.isEmpty() ? null : group.get(group.size() - 1);
-            if (last != null && (e == null || Math.hypot(e.ahead - last.ahead, e.left - last.left) > 7)) {
-                add(time, group, out);
-                group.clear();
+        int[] its = new int[edges.size()]; // the edges of one group
+        boolean[] above = new boolean[edges.size()];
+        for (int i = 0; i < above.length; i++) above[i] = isAbove(edges, i, -1) || isAbove(edges, i, 1);
+        int n = 0;
+        for (int i = 0; i < edges.size(); i++) {
+            Edge e = edges.get(i);
+            if (above[i] || e.isIn(field, time)) continue;
+            if (n > 0 && isAnother(edges, its[n - 1], i)) {
+                add(time, edges, above, its, 0, n, out);
+                n = 0;
             }
-            if (e != null) group.add(e);
+            its[n++] = i;
+        }
+        add(time, edges, above, its, 0, n, out);
+    }
+
+    /** Whether an edge is only the upper part of something that stands beside it in the picture, on that side. */
+    private static boolean isAbove(List<Edge> edges, int i, int side) {
+        Edge e = edges.get(i), beyond = next(edges, i, -side);
+        // If it goes on at about the same distance on the other side, it is something that stands behind.
+        if (beyond != null && !beyond.isFarBehind(e)) return false;
+        for (int k = i; ; k += side) {
+            Edge foot = next(edges, k, side);
+            if (foot == null || !edges.get(k).isFarBehind(foot)) return false;
+            if (e.isAbove(foot)) return true;
         }
     }
 
-    private static void add(double time, List<Edge> group, List<RobotSighting> out) {
-        Edge a = group.get(0), b = group.get(group.size() - 1);
-        double across = Math.hypot(a.ahead - b.ahead, a.left - b.left);
-        if (group.size() < 3 || across < 3.5) return;
-        double ahead = 0, left = 0;
-        int nearer = 0;
-        for (Edge e : group) {
-            ahead += e.ahead;
-            left += e.left;
+    /** The edge right beside another one in the picture, or null if there is only floor. */
+    private static Edge next(List<Edge> edges, int i, int step) {
+        if (i + step < 0 || i + step >= edges.size()) return null;
+        Edge next = edges.get(i + step);
+        return Math.abs(next.column - edges.get(i).column) <= BESIDE ? next : null;
+    }
+
+    /** Whether something that is nearer hides where this goes on. */
+    private static boolean isHidden(List<Edge> edges, boolean[] above, int i, int step) {
+        Edge next = next(edges, i, step);
+        return next != null && next.away < edges.get(i).away - (above[i + step] ? 0 : IN_FRONT);
+    }
+
+    /** Whether two edges belong to two different things. Those between them are part of the field. */
+    private static boolean isAnother(List<Edge> edges, int a, int b) {
+        double one = edges.get(a).away, other = edges.get(b).away;
+        return floorBetween(edges, a, b) > GAP || Math.abs(one - other) > OPEN * Math.min(one, other);
+    }
+
+    /** How many inches of floor the camera sees between two edges. What something nearer hides, such as a leg of a HIVE's frame, doesn't count. */
+    private static double floorBetween(List<Edge> edges, int a, int b) {
+        Edge right = edges.get(a), left = edges.get(b);
+        double hidden = 0, nearest = Math.min(right.away, left.away);
+        for (int i = a + 1; i < b; i++) if (edges.get(i).away < nearest) hidden++;
+        return left.beside(right) * (1 - hidden / (right.column - left.column));
+    }
+
+    private static double across(Edge a, Edge b) {
+        return Math.hypot(a.ahead - b.ahead, a.left - b.left);
+    }
+
+    /**
+     * Adds the edges from {@code from} on until before {@code to}, which are one thing. If that is too wide, they are two: one behind the other, or
+     * side by side.
+     */
+    private static void add(double time, List<Edge> edges, boolean[] above, int[] its, int from, int to, List<RobotSighting> out) {
+        int n = to - from, nearer = 0, behind = -1;
+        if (n < 3) return;
+        Edge right = edges.get(its[from]), left = edges.get(its[to - 1]);
+        double across = across(right, left), sumAhead = 0, sumLeft = 0, sumAway = 0, jump = 0, gap = 0;
+        if (across < NARROWEST) return;
+        NearSide side = new NearSide(n, right.camera.forward, right.camera.left);
+        for (int i = from; i < to; i++) {
+            Edge e = edges.get(its[i]);
+            side.add(e.ahead, e.left, e.orNearer);
+            sumAhead += e.ahead;
+            sumLeft += e.left;
+            sumAway += e.away;
             if (e.orNearer) nearer++;
+            if (i == from) continue;
+            double floor = floorBetween(edges, its[i - 1], its[i]), here = Math.max(Math.abs(e.away - edges.get(its[i - 1]).away), BETWEEN * floor);
+            if (here <= jump) continue;
+            jump = here;
+            gap = floor;
+            behind = i;
         }
-        out.add(new RobotSighting(time, ahead / group.size(), left / group.size(), across, 2 * nearer > group.size(), b.side > 0, a.side < 0));
+        boolean onLeft = left.side > 0 || isHidden(edges, above, its[to - 1], 1), onRight = right.side < 0 || isHidden(edges, above, its[from], -1);
+        boolean jumps = jump > UNDER * sumAway / n;
+        if (across > (jumps ? WIDEST : TWO) || onLeft && onRight && gap > LITTLE_GAP) {
+            if (!jumps && jump < IN_FRONT) behind = from + n / 2;
+            add(time, edges, above, its, from, behind, out);
+            add(time, edges, above, its, behind, to, out);
+            return;
+        }
+        out.add(new RobotSighting(
+                time, sumAhead / n, sumLeft / n, across, 2 * nearer > n, onLeft, onRight, side, right.camera.forward, right.camera.left));
     }
 
     /** How far in front of the lens the floor begins to be in the picture, in the middle of it, in inches. Infinite if it never does. */
@@ -227,6 +411,17 @@ public final class FloorScan {
         next.redness = redness;
         next.learned = learned;
         return next;
+    }
+
+    /**
+     * Would it find a robot whose middle is at this place, in inches from this robot's center? It is enough when a part of it is in the picture.
+     * Its lower end may be below that.
+     */
+    public boolean notices(double ahead, double left) {
+        double dx = ahead - mount.forward, dy = left - mount.left, away = Math.sqrt(dx * dx + dy * dy);
+        if (away > FURTHEST * 0.8) return false;
+        double beside = Math.abs(Angles.wrap(Math.atan2(dy, dx) - Math.toRadians(mount.yaw)));
+        return beside - (away > PART ? Math.asin(PART / away) : Math.PI / 2) < Math.atan(width * 0.45 / focal);
     }
 
     /** Is this spot on the floor in the picture? Inches from the robot's center. */

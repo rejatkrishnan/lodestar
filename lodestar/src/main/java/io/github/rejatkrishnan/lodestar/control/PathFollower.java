@@ -281,6 +281,7 @@ public final class PathFollower {
     public void comes(double step, double[] seconds) {
         int on = leg;
         double place = s, v = Math.hypot(observer.pvx, observer.pvy), t = 0, gets = GETS * Math.min(model.maxAccelX, model.maxAccelY);
+        double unknown = slowAt - before - s; // so many inches from here
         for (int i = 0; i < seconds.length; i++) {
             seconds[i] = t;
             double turns = 0;
@@ -290,7 +291,8 @@ public final class PathFollower {
                 turns += SpeedPlan.turnSeconds(turnAfter(legs, on++), model, 12, observer.loads.dead);
                 v = 0;
             }
-            double next = Math.max(WAITS, Math.min(Math.min(pathSpeedCap, plannedSpeed(on, place)), Math.sqrt(v * v + 2 * gets * step)));
+            double most = (i + 1) * step > unknown ? Math.min(slowly, pathSpeedCap) : pathSpeedCap;
+            double next = Math.max(WAITS, Math.min(Math.min(most, plannedSpeed(on, place)), Math.sqrt(v * v + 2 * gets * step)));
             t += turns + 2 * step / (v + next);
             v = next;
         }

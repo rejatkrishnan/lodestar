@@ -47,7 +47,7 @@ public final class MecanumSim implements Drivetrain, Clock {
     /** Which motors are connected to the hub, and which it brakes when their power is zero. */
     final boolean[] connected = {true, true, true, true}, brakes = {true, true, true, true};
     private double sag, others; // volts lost, and amps for the robot's other motors
-    private double wall = 1e9, halfLength, halfWidth;
+    private double wall = Double.POSITIVE_INFINITY, halfLength, halfWidth;
     private final List<double[]> posts = new ArrayList<>(); // where their middles are, and how thick they are
     private double wallX, wallY, wallTorque; // what the walls and posts do to the robot, in the field's directions
 
@@ -79,6 +79,11 @@ public final class MecanumSim implements Drivetrain, Clock {
         halfLength = robotLength / 2 * INCH;
         halfWidth = robotWidth / 2 * INCH;
         comeInside();
+    }
+
+    /** How many inches the walls are from the middle of the field. Infinite if there are none. */
+    double wall() {
+        return wall / INCH;
     }
 
     /** Puts something round on the field that the robot can't push away, such as a ball that lies against a wall. Sizes in inches. */

@@ -60,8 +60,9 @@ final class RunReport {
     final List<Drive> drives = new ArrayList<>();
 
     /**
-     * The rows in which a robot that finds its own way set out on another one, and why: "far off" its old one, "named" if the team's code has
-     * named something that stands in its way, "another robot" if its camera saw one there, or the place where it ran into something.
+     * The rows in which a robot that finds its own way set out on another one, and why: "far off" its old one, "pushed away" from its goal,
+     * "named" if the team's code has named something that stands in its way, "another robot" if its camera saw one there, or the place where it ran
+     * into something.
      */
     final NavigableMap<Integer, String> newWays = new TreeMap<>();
     final List<RunCheck.Finding> findings;

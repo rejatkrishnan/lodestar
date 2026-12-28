@@ -172,8 +172,9 @@ when(() -> gamepad1.b).onPress(robot.drive.findWayTo(44, -12.75, 180).aggressive
 ```
 
 - **Safe** stops for other robots, or goes around them. For that it needs [a webcam that sees the floor](smart-auto.md#seeing-other-robots), or a
-  `RobotWatcher` of your own, for example for distance sensors. Where nothing has looked at the floor yet, the robot goes at half speed. If somebody
-  stands on the place where it should go, it waits in front of it.
+  `RobotWatcher` of your own, for example for distance sensors. Before the robot sets off, it turns to look at the floor on its way, and where nothing
+  has looked, it goes slowly. If somebody stands on the place where it should go, it waits beside it. That can take long, so give it a
+  `.timeout(seconds)` in an autonomous.
 - **Aggressive** pushes them aside at full speed. It never pins anybody for longer than 2 seconds.
 
 [When to use which, and what the rules say](teleport.md#safe-or-aggressive)

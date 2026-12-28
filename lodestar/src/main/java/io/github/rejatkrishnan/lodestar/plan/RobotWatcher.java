@@ -20,6 +20,15 @@ public interface RobotWatcher {
     /** Can this place, in inches from this robot's center, be seen? It lets an empty picture count as "gone". */
     boolean canSee(double ahead, double left);
 
+    /**
+     * Would it notice a robot whose middle is at this place, in inches from this robot's center? It is enough when a part of it can be seen, and
+     * a robot that is too close to see its lower end still hides the floor further away.
+     */
+    default boolean notices(double ahead, double left) {
+        for (double further = 1; further < 4; further *= 1.5) if (canSee(further * ahead, further * left)) return true;
+        return false;
+    }
+
     /** False for a camera that is tilted up too far to see the floor in front of the robot, or whose lens nobody knows yet. */
     default boolean sees() {
         return true;

@@ -114,7 +114,7 @@ The Driver Station always shows what the robot believes.
 ## Safe or aggressive?
 
 **Safe (X).** When another robot is in the way, yours goes around it, or stops in front of it and waits. The gamepad buzzes twice then. If somebody
-stands on your launch place, it takes one beside it, as far from the opening.
+stands on your launch place, it takes one beside it, as far from the opening. If somebody pushes it away, it doesn't push back.
 
 This needs a camera that sees the floor in front of the robot, a second one besides the one for the HIVE:
 
@@ -122,10 +122,14 @@ This needs a camera that sees the floor in front of the robot, a second one besi
 webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));   // looks a little down
 ```
 
-- **Where no camera has seen the floor, the robot goes at half speed,** so that it does no harm. Without a camera, that is everywhere.
-- **It is no promise.** A webcam sees about 53 degrees from left to right. In simulation, with three robots parked on the field, 187 of 400 drives
-  ran into one of them without safe mode. In safe mode it was 77 with one webcam, and 43 with a second one that looks back, at half the speed.
-  [What a camera can't see](smart-auto.md#seeing-other-robots)
+- **It looks first.** Before the robot sets off, it turns until the camera has seen the floor on its way. Where no camera has looked, it goes slowly, so
+  that it does no harm. Without a camera, that is everywhere, and then it doesn't stop for anybody.
+- **That takes time:** in simulation 4.6 seconds for a drive among three other robots, instead of 2.4. A second webcam that looks back, or one with a
+  wide-angle lens, saves half a second of that.
+- **It is no promise.** With three robots parked on the field, almost every second simulated drive ran into one of them without safe mode. In safe
+  mode, 4 of 1,200 did. But when the others drove around, too, it was every 13th. Most of them came in from the side, where the camera doesn't look: a
+  webcam only sees about 53 degrees from left to right. [What else a camera can't see](smart-auto.md#seeing-other-robots)
+- **Try it on your laptop first.** In the [simulator](dashboard.md#the-simulator), the button **Other robots** puts three of them on the field.
 
 **Aggressive (B).** Full speed, whoever is in the way. The rules allow normal contact, and here is where they end:
 

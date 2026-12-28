@@ -91,8 +91,8 @@ There is nothing to switch on for either job. The program shows after INIT wheth
 
 ### Seeing other robots
 
-The robot looks at the floor in the picture, and finds things that stand on it and are taller than a ball. **It cannot promise that you never
-collide.** It does not see:
+The robot looks at the floor in the picture, and finds things that stand on it and are taller than a ball.
+[How to set up that camera](cameras.md#a-camera-that-looks-for-robots). **It cannot promise that you never collide.** It does not see:
 
 - behind or beside the robot, unless there is a camera there too
 - a robot behind the HIVE's frame or a FLOWER
@@ -135,7 +135,7 @@ many balls the robot launched into an opening that was down. The time that a Con
 |---|---|---|---|
 | No camera | 43.0 | 79% | 1.3 |
 | One webcam, looks up at the HIVE | 45.7 | 88% | 0 |
-| One webcam, wide-angle | 43.1 | 75% | 0 |
+| One webcam, wide-angle | 43.1 | 76% | 0 |
 | Two webcams | 45.7 | 88% | 0 |
 | No camera, 75% of the shots go in | 35.3 | 50% | 3.1 |
 | One webcam at the HIVE, 75% | 40.2 | 61% | 0 |
@@ -152,19 +152,19 @@ With another robot, "contacts" is how often this one drove into it in a match:
 |---|---|---|---|---|
 | Stands in the way | none | 42.9 | 100% | 3.6 |
 | | HIVE | 45.7 | 100% | 2.9 |
-| | HIVE and robots | 44.9 | 99% | 0.3 |
-| | wide-angle | 43.0 | 100% | 0.3 |
+| | HIVE and robots | 45.2 | 100% | 0.6 |
+| | wide-angle | 42.6 | 99% | 0.4 |
 | Tips the HIVE once, then parks | none | 45.8 | 100% | 3.4 |
 | | HIVE | 47.0 | 100% | 3.1 |
-| | HIVE and robots | 46.8 | 96% | 0.5 |
-| | wide-angle | 44.2 | 100% | 0.7 |
+| | HIVE and robots | 47.0 | 99% | 1.0 |
+| | wide-angle | 44.3 | 99% | 0.8 |
 | Drives through the whole area all the time | none | 42.1 | 100% | 3.1 |
 | | HIVE | 45.2 | 95% | 2.8 |
-| | HIVE and robots | 38.8 | 91% | 2.1 |
-| | wide-angle | 37.4 | 94% | 2.1 |
+| | HIVE and robots | 39.3 | 98% | 2.2 |
+| | wide-angle | 37.2 | 96% | 1.9 |
 
-So a camera for robots avoids most contacts with a partner that stands or parks. With one that never stops it helps little and costs points, because
-the robot keeps waiting: agree on who drives where instead. Accuracy still matters most.
+So a camera for robots avoids 4 of 5 contacts with a partner that stands in the way, and 2 of 3 with one that tips the HIVE and then parks. With one
+that never stops it helps little and costs points, because the robot keeps waiting: agree on who drives where instead. Accuracy still matters most.
 
 These numbers compare choices. They are not a forecast for a real match: how balls bounce, how a real intake empties a FLOWER, and what a real camera
 sees are not simulated. Repeat them with [`AutoTrial`](../lodestar/src/test/java/io/github/rejatkrishnan/lodestar/plan/AutoTrial.java).

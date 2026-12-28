@@ -268,17 +268,23 @@ public final class Teleport {
         double deep = Math.abs(Math.sin(heading)) > 0.5 ? length : width, sign = here.x < ZONE ? -1 : 1;
         Pose near = alliance.pose(new Pose(ZONE + sign * BESIDE, ZONE_ENDS + deep / 2 - INTO, heading));
         Pose far = alliance.pose(new Pose(ZONE - sign * BESIDE, ZONE_ENDS + deep / 2 - INTO, heading));
-        return isFree(near) || !isFree(far) ? near : far;
+        return isFree(near) || room(far) < room(near) ? near : far;
     }
 
     /** Whether no other robot stands there, as far as this one knows. */
     private boolean isFree(Pose place) {
+        return room(place) >= ROOM;
+    }
+
+    /** How many inches away the closest other robot would be. */
+    private double room(Pose place) {
         List<Traffic.Other> others = robot.traffic().others();
+        double least = Double.MAX_VALUE;
         for (int i = 0; i < others.size(); i++) {
             Traffic.Other o = others.get(i);
-            if (Obstacle.circle("robot", o.x, o.y, o.radius()).clearance(place, length, width) < ROOM) return false;
+            least = Math.min(least, Obstacle.circle("robot", o.x, o.y, o.radius()).clearance(place, length, width));
         }
-        return true;
+        return least;
     }
 
     private boolean knowsPlace() {
