@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /** Plays simulated autonomous periods and keeps the score. {@code main} plays many and prints the averages. */
@@ -30,7 +31,7 @@ public final class AutoTrial {
     /** Tilt of the level cameras and of the wide one, in degrees. */
     static final double LEVEL = Double.parseDouble(System.getProperty("level", "0")), TILT = Double.parseDouble(System.getProperty("tilt", "14"));
 
-    public static final class Robot extends LodestarRobot {
+    public static class Robot extends LodestarRobot {
         /** A wide-angle lens sees twice as much as an ordinary webcam. */
         private static final double WIDE_X = 0.97, WIDE_Y = 0.73, WIDE_FOCAL = 330;
 
@@ -59,6 +60,10 @@ public final class AutoTrial {
         public BiobuzzAuto.Settings settings = new BiobuzzAuto.Settings();
         /** What the robot does with its balls, if it is not as usual. */
         public Function<SimBiobuzz, BiobuzzRobot> own = game -> game;
+        /** Another robot, for the letters that say which sensors it has. */
+        public Function<String, Robot> robot = Robot::new;
+        /** Something about the simulated world is different. */
+        public Consumer<SimHardware> change = world -> {};
 
         public Match() {
             if (System.getProperty("garden") == null) settings.firstFlowerBalls = settings.secondFlowerBalls = 4;
@@ -85,9 +90,10 @@ public final class AutoTrial {
         SimHardware world = new SimHardware(config, m.seed);
         world.sim.walls(70.6, LENGTH, WIDTH);
         world.saveCalibration(TestRobot.tunedOnce());
-        Robot robot = new Robot(m.sensors);
+        Robot robot = m.robot.apply(m.sensors);
         robot.connect(world);
         world.furnish(robot);
+        m.change.accept(world);
         for (SimCamera c : world.cameras()) {
             if (!c.name().equals("wide")) continue;
             c.halfWidth = Robot.WIDE_X;

@@ -16,10 +16,10 @@ public final class SeenBall extends Moving {
     private static final double LAST = 0.5;
 
     /**
-     * The closer the robot comes, the better it sees where the ball lies. All pictures from one place are off by the same, up to this share of what
-     * one may be off, because the camera sits a little differently from what the program says.
+     * The closer the robot comes, the better it sees where the ball lies. All pictures from one place are off by nearly the same, because the camera
+     * sits a little differently from what the program says. So many pictures are not much better than one: they are off by this share of that.
      */
-    private static final double SAME = 0.5;
+    private static final double SAME = 0.8;
 
     public final BallKind kind;
     private final double most; // its middle can't be further away from the middle of the field, along x or y

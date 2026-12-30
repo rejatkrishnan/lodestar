@@ -4,6 +4,24 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.33.1, December 30, 2026
+
+Update to this one if your robot picks up balls by itself. That is new in 0.33.0, and it made two serious mistakes. You don't have to tune again.
+
+- **The robot remembers how many balls it has.** In 0.33.0 it forgot them when you let go of the button, and on its way to the HIVE. So it could take
+  more than the 4 that the rules allow.
+- **Does the same roller pick up the balls and push them into the launcher?** Then the launcher now stops while the robot collects, in driver control
+  and in the smart autonomous. Since 0.29.0 it kept turning, so each new ball would have flown away at once.
+- **For your own program** there is a new command, [`robot.launcher.brake()`](docs/mechanisms.md#one-roller-for-both). It stops a heavy wheel about as
+  quickly as it has started, while `off()` lets it turn for seconds. Do you launch and collect with one roller? Then put it in between.
+- **With 4 balls inside, the button doesn't get a fifth one.** The gamepad buzzes once. If the robot has miscounted, press again within 3 seconds.
+- **It knows how many are left** when you stop a launch in the middle, or push balls out with the intake turning backward.
+- **It counts better:** it also has a ball that its intake just touches when you let go. It doesn't take a ball for two any more because it has first
+  seen it from far away. And a ball that is stuck between the robot and a wall can't roll away.
+- **A `collect()` of your own may have several steps,** such as `intake.out().timeout(0.1).then(intake.in())`. So far, its last step went on after the
+  fourth ball.
+- [What it still doesn't know](docs/teleport.md#what-it-doesnt-know). Build your robot so that no more than 4 balls fit in.
+
 ## 0.33.0, December 30, 2026
 
 Hold a button, and the robot picks up balls by itself. It sees them with the same webcam that looks out for other robots. You don't have to tune

@@ -58,6 +58,7 @@ public class MyAuto extends LodestarAuto {
                 waitSeconds(() -> delay),
                 robot.drive.follow(toLaunch).with(robot.launcher.spin(2600)),
                 robot.launch(),
+                robot.launcher.brake(),                              // the intake feeds it, so the next ball would fly away at once
                 robot.drive.follow(toLoading).with(robot.intake.in()));
     }
 
@@ -149,6 +150,7 @@ robot.intake.in()                         // out(), spin(0.5), off()
 robot.launcher.spinUp(2600)               // finishes at that speed. spin(2600) goes on, off() ends it
 robot.launcher.trackDistance(() -> robot.drive.distanceTo(new Vec2(0, 0)))
 robot.launcher.ready()
+robot.launcher.brake()                    // stops it quickly, and finishes once it hardly turns
 robot.launcher.correct(50)                // 50 RPM faster for shots from here. No command, just a call
 robot.lift.to(18)                         // finishes when it is there, and holds
 robot.lift.manual(() -> -gamepad2.left_stick_y)

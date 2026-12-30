@@ -78,11 +78,12 @@ public abstract class OpenSideAuto extends LodestarAuto {
                 launch(),
 
                 // 2. Collect more from the LOADING ZONE.
+                // TODO: if the intake also feeds the launcher, put  robot.launcher.brake(),  here. Otherwise the next balls fly away at once.
                 robot.drive.follow(toLoading), // TODO: add  .with(robot.intake.in())
                 waitSeconds(1.0),
 
                 // 3. Launch into the opening that is up now.
-                robot.drive.follow(toLaunchAgain),
+                robot.drive.follow(toLaunchAgain), // TODO: add  .with(robot.launcher.trackDistance(...))  again
                 launch(),
 
                 // 4. Park.

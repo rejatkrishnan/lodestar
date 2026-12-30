@@ -7,7 +7,7 @@
 Describe your robot in one short file. Press one button. It tunes itself in about a minute, and then it
 drives the paths you write.
 
-![The Lodestar dashboard: field with the planned and driven paths, subsystems moving, and numbers you can change](docs/images/dashboard.png)
+![In the simulator, while the driver only holds the right trigger: the robot drives over four balls that its webcam sees, goes to its launch place, launches them, and gets the next four](docs/images/collect.gif)
 
 **For BIOBUZZ 2026-27**
 
@@ -54,7 +54,9 @@ drives the paths you write.
   and the real robot stands still. The simulated one is as heavy and as quick as yours
 - **A simulator**: run your real autonomous on your laptop, with no robot. Change your code, press Init, and it drives the new one
 
-> **Status: 0.33.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
+![The Lodestar dashboard: the field with the robot, its planned and its driven path, balls and other robots that its webcam has seen, mechanisms that move, and numbers to change](docs/images/dashboard.png)
+
+> **Status: 0.33.1, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
 > has driven complete autonomous programs with an early version. The changes since then have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
@@ -112,7 +114,8 @@ public class MyAuto extends LodestarAuto {
                 .build();
         return sequence(
                 robot.launcher.spinUp(2600),
-                robot.intake.in().timeout(1),
+                robot.intake.in().timeout(1),                // pushes the balls into it
+                robot.launcher.brake(),                      // otherwise the next ones fly away at once
                 robot.drive.follow(toLoading).with(robot.intake.in()),
                 robot.claw.to("closed"));
     }

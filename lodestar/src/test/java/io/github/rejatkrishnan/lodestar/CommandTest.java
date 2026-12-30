@@ -311,6 +311,52 @@ public class CommandTest {
         }
     }
 
+    /** A command that runs another one may be done while that isn't. Whatever is going on in there has to stop, in every kind of group. */
+    @Test
+    public void nothingGoesOnInACommandThatHasEnded() {
+        for (int kind = 0; kind < 6; kind++) {
+            Command turns = new Command() {
+                @Override
+                protected void run() {
+                    log.add("turns");
+                }
+
+                @Override
+                protected void end(boolean interrupted) {
+                    log.add(interrupted ? "cut" : "ended");
+                }
+            };
+            Command group = kind == 0 ? say("first").then(turns, say("never")) : kind == 1 ? turns.with(never("rest")) : kind == 2 ? turns.timeout(9)
+                    : kind == 3 ? turns.repeatedly() : kind == 4 ? turns.finallyDo(() -> {}) : Commands.together(turns, never("rest"));
+            scheduler.start(new Command() {
+                @Override
+                protected void start() {
+                    startChild(group);
+                }
+
+                @Override
+                protected void run() {
+                    stepChild(group);
+                }
+
+                @Override
+                protected boolean isDone() {
+                    return elapsed() > 0.055;
+                }
+
+                @Override
+                protected void end(boolean interrupted) {
+                    endChild(group, interrupted);
+                }
+            });
+            loops(10);
+            assertTrue(scheduler.running().isEmpty());
+            assertEquals("group " + kind + ": " + log, 1, Collections.frequency(log, "cut"));
+            assertEquals("cut", log.get(log.size() - 1));
+            log.clear();
+        }
+    }
+
     /** Two parts of the same command take something for now, and give it back in any order. */
     @Test
     public void eachPartGivesBackWhatItHasTaken() {

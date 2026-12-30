@@ -50,7 +50,7 @@ final class SeenBalls {
      */
     private static final double ABOVE = 1, INTO = 0, DEEP = 6;
 
-    /** At a wall, the robot has a ball that it nearly touches, up to so many inches away. */
+    /** At a wall, the robot has a ball that it nearly touches, up to so many inches away. The same if its intake stops right then. */
     private static final double NEARLY = 0.7;
 
     /**
@@ -58,6 +58,12 @@ final class SeenBalls {
      * knows about the floor around there any more.
      */
     private static final double TOUCHES = 0.4, ROLLS = 14;
+
+    /**
+     * But it can't get away if it is no more than so many inches away from a wall, and a side of the robot that is about parallel to that wall touches
+     * it. The second number is the cosine of the angle between them at most.
+     */
+    private static final double AT_WALL = 1, PARALLEL = 0.9;
 
     /**
      * A ball may get in and out again, or the robot only pushes it. So if one turns up within so many seconds and inches where there was none in
@@ -124,7 +130,7 @@ final class SeenBalls {
     private final BallSearch search;
     private double length, width;
     private Intake intake;
-    private boolean takes = true; // its intake runs
+    private boolean takes = true, stops; // its intake runs, or it has just stopped
     private BallKind kind; // the one that it looks for where it has seen none lately, or null
 
     SeenBalls(List<Obstacle> known, double wall) {
@@ -146,6 +152,7 @@ final class SeenBalls {
 
     /** Whether its intake runs now. If not, it pushes the balls in front of that away. */
     void takes(boolean itDoes) {
+        stops = takes && !itDoes;
         takes = itDoes;
     }
 
@@ -167,7 +174,7 @@ final class SeenBalls {
             double x = now[0], y = now[1], dx = x - here.x, dy = y - here.y;
             double over = Math.abs(dx * c + dy * s) - length / 2, beside = Math.abs(dy * c - dx * s) - width / 2;
             double into = into(dx, dy, here.heading);
-            if (b.wasSure && takes && into > INTO && into < DEEP) {
+            if (b.wasSure && (takes || stops) && into > (takes ? INTO : -b.kind.thick / 2 - NEARLY) && into < DEEP) {
                 getsIn(b, time);
                 continue;
             }
@@ -176,12 +183,20 @@ final class SeenBalls {
             if (under || b.age > (b.lies() && !b.pushed ? FORGETS : FORGETS_ROLLING) || isAtRobot(x, y, robots)) {
                 balls.remove(i);
             } else if (b.wasSure && !(takes && into > -b.kind.thick)
-                    && Math.hypot(Math.max(0, over), Math.max(0, beside)) < b.kind.thick / 2 - TOUCHES) {
+                    && Math.hypot(Math.max(0, over), Math.max(0, beside)) < b.kind.thick / 2 - TOUCHES && !isStuck(b, x, y, over, beside, c, s)) {
                 b.rollsAway();
                 search.forget(x, y, ROLLS);
             }
         }
+        stops = false;
         for (int i = drivenOver.size() - 1; i >= 0; i--) if (time > drivenOver.get(i)[2]) drivenOver.remove(i);
+    }
+
+    /** Whether a ball is between a side of this robot and a wall. It is so many inches in front of it or behind it, and so many beside it. */
+    private boolean isStuck(SeenBall b, double x, double y, double over, double beside, double c, double s) {
+        double from = wall - b.kind.thick / 2 - AT_WALL;
+        boolean atX = Math.abs(x) > from, atY = Math.abs(y) > from, alongX = Math.abs(c) > PARALLEL, alongY = Math.abs(s) > PARALLEL;
+        return (atX && alongX || atY && alongY) && over > -ABOVE && beside <= 0 || (atX && alongY || atY && alongX) && beside > -ABOVE && over <= 0;
     }
 
     /**
@@ -240,6 +255,16 @@ final class SeenBalls {
 
     void emptied() {
         inside.clear();
+    }
+
+    /** So many of them have left it. The first one in is the first one out. */
+    void launched(int howMany) {
+        for (int i = 0; i < howMany && !inside.isEmpty(); i++) inside.remove(0);
+    }
+
+    /** The same, but its intake has turned backward. The last one in is the first one out. */
+    void spatOut(int howMany) {
+        for (int i = 0; i < howMany && !inside.isEmpty(); i++) inside.remove(inside.size() - 1);
     }
 
     /** If this ball wasn't there a moment ago, it is one that the robot has pushed away, or one that it had, or was about to have. */

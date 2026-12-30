@@ -114,9 +114,10 @@ public class LimelightTest {
         long[] came = {5, 3_600_000, -3_600_000, 0}; // milliseconds ago, by a clock that may have been set meanwhile
         double[] old = {0.005, 0.010, 0, 0};
         for (int i = 0; i < came.length; i++) {
+            long before = System.nanoTime();
             camera.newest = sees(i + 1, came[i]);
-            double now = 100.010 + 0.010 * i;
-            assertEquals("result " + i, now - 0.040 - old[i], collect(now).get(0).time, 0.004);
+            double now = 100.010 + 0.010 * i, its = collect(now).get(0).time, meanwhile = (System.nanoTime() - before) / 1e9;
+            assertEquals("result " + i, now - 0.040 - old[i], its, 0.002 + meanwhile); // a busy computer needs a while for that
         }
     }
 

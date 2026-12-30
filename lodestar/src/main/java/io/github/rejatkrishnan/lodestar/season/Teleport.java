@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
+import io.github.rejatkrishnan.lodestar.mechanism.Roller;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.plan.SeenBall;
 import io.github.rejatkrishnan.lodestar.plan.Traffic;
@@ -62,8 +63,14 @@ public final class Teleport {
     /** Once the last ball is at the front of the robot, the intake needs so many more seconds to pull it in. */
     private static final double PULLS = 0.3;
 
-    /** After the robot has pushed balls into its launcher for so many seconds, by whichever button, it has none any more. */
+    /** After a button of the team's own has pushed balls into the launcher for so many seconds, the robot has none any more. */
     private static final double LAUNCHES = 0.3;
+
+    /** Whoever stops a launch after this share of its time has mostly seen the last ball fly. */
+    private static final double NEARLY_ALL = 0.7;
+
+    /** A driver who presses the button again within so many seconds knows better how many balls there are. */
+    private static final double ASKS_AGAIN = 3;
 
     /** The middle of the LOADING ZONE along x, half its length, and where it ends along y. The robot reaches so many inches into it. */
     private static final double ZONE = -35.25, HALF_ZONE = 11.35, ZONE_ENDS = -59.1, INTO = 4;
@@ -79,12 +86,16 @@ public final class Teleport {
     private final Hives hives;
     private final LaunchPlaces places;
     private final List<Flywheel> launchers;
-    private final List<Object> feeders = new ArrayList<>(); // the mechanisms that push balls into them
+    private final List<Object> feeders; // the mechanisms that push balls into them
+    private final List<Roller> rollers = new ArrayList<>(); // those that turn while it launches
     private final double length, width;
     private boolean launches;
     private final List<Object> intake; // what picks balls up
     private boolean keepsIntake; // a trip is only a step of something that also collects, so nobody else has the intake, but it doesn't run
     private double feedsSince = Double.NaN;
+    private boolean isLaunching; // a trip does, and counts the balls that are gone
+    private double each = Balls.EACH; // it needs so many seconds to launch one ball
+    private double wasFull = Double.NEGATIVE_INFINITY; // when it last said that it has enough balls
     private Pose cameFrom; // where the last trip began, or null
     private boolean wasAggressive;
     private double endedAt = Double.NEGATIVE_INFINITY, askedAt = Double.NEGATIVE_INFINITY, home;
@@ -108,13 +119,15 @@ public final class Teleport {
         width = robot.width() > 0 ? robot.width() : LARGEST;
         launches = !(balls instanceof Balls.OnlyDrives);
         launchers = Balls.launchers(balls);
-        for (Object m : balls.launch(1).needs()) if (!launchers.contains(m) && !balls.collect().needs().contains(m)) feeders.add(m);
-        if (feeders.isEmpty()) for (Object m : balls.launch(1).needs()) if (!launchers.contains(m)) feeders.add(m);
+        feeders = Balls.feeders(balls);
+        for (Object m : balls.launch(1).needs()) if (m instanceof Roller) rollers.add((Roller) m);
         intake = balls.collect().needs();
         BooleanSupplier collects = Balls.collects(robot, balls);
         robot.traffic().takesBallsWhen(() -> !keepsIntake && collects.getAsBoolean());
         robot.scheduler().when(this::isTimeToPark).onPress(() -> robot.buzz(4));
         robot.scheduler().when(this::hasLaunched).onPress(robot::emptied).onRelease(Commands.run(robot::emptied));
+        robot.scheduler().when(this::spitsOut).whileHeld(Commands.waitSeconds(Balls.EACH).then(Commands.run(() -> robot.traffic().spatOut(1)))
+                .repeatedly().named("teleport, balls get out"));
     }
 
     /** It drives to the launch place and gets the launcher ready, but the driver launches with another button. */
@@ -292,15 +305,33 @@ public final class Teleport {
         return counted >= 0 ? counted : robot.traffic().holds();
     }
 
-    /** Whether the robot launches right now, no matter who has told it to: its launcher is fast enough, and something pushes the balls into it. */
+    /** Whether a button of the team's own launches right now: the launcher is fast enough, and something pushes the balls into it. */
     private boolean hasLaunched() {
-        boolean feeds = false;
-        for (int i = 0; i < feeders.size(); i++) feeds |= !robot.scheduler().isIdle(feeders.get(i));
-        for (int i = 0; i < launchers.size(); i++) feeds &= launchers.get(i).ready();
+        boolean feeds = !isLaunching && pushes() && isFast();
         double now = robot.secondsSinceStart();
         if (!feeds) feedsSince = Double.NaN;
         else if (Double.isNaN(feedsSince)) feedsSince = now;
         return now - feedsSince > LAUNCHES;
+    }
+
+    private boolean isFast() {
+        for (int i = 0; i < launchers.size(); i++) if (!launchers.get(i).ready()) return false;
+        return true;
+    }
+
+    /** Whether something pushes balls toward the launcher. A roller knows that. Anything else does so for as long as a command uses it. */
+    private boolean pushes() {
+        for (int i = 0; i < feeders.size(); i++) {
+            Object its = feeders.get(i);
+            if (its instanceof Roller ? ((Roller) its).power() > 0 : !robot.scheduler().isIdle(its)) return true;
+        }
+        return false;
+    }
+
+    /** Whether the intake turns backward. Then the balls get out again, one after the other. */
+    private boolean spitsOut() {
+        for (int i = 0; i < intake.size(); i++) if (intake.get(i) instanceof Roller && ((Roller) intake.get(i)).power() < 0) return true;
+        return false;
     }
 
     /** For the Driver Station: which opening is up as far as the robot knows, and what else there is to say. */
@@ -410,7 +441,7 @@ public final class Teleport {
         Collecting() {
             named("teleport, collect");
             doing(alliance);
-            needs(balls.collect().needs().toArray());
+            needs(Balls.collect(balls).needs().toArray());
             runsOthers();
         }
 
@@ -420,15 +451,26 @@ public final class Teleport {
             fullAt = Double.NaN;
             failure = null;
             says = "";
-            // A camera may have miscounted. So if the driver asks for more, there is one more.
-            until = balls.held() < 0 ? Math.max(MOST, held() + 1) : MOST;
-            if (canCollect()) {
-                intake = balls.collect();
-                startChild(intake);
-            } else {
-                failure = "no intake";
-                done = true;
+            until = MOST;
+            if (!canCollect()) failure = "no intake";
+            else if (held() >= MOST && !takesOneMore()) failure = "full";
+            done = failure != null;
+            if (done) return;
+            intake = Balls.collect(balls);
+            startChild(intake);
+        }
+
+        /** A camera may have miscounted. So a driver who asks for more twice gets one more. */
+        private boolean takesOneMore() {
+            if (uses(robot.drive)) return false; // it is a step of something that launches them now
+            double now = robot.secondsSinceStart();
+            if (balls.held() < 0 && now - wasFull < ASKS_AGAIN) {
+                until = held() + 1;
+                return true;
             }
+            wasFull = now;
+            refuses("The robot has " + held() + " balls, and more are not allowed." + (balls.held() < 0 ? " Press again if it miscounted." : ""));
+            return false;
         }
 
         @Override
@@ -503,7 +545,7 @@ public final class Teleport {
         @Override
         protected void end(boolean interrupted) {
             if (driving != null) endChild(driving, interrupted);
-            if (intake != null) endChild(intake, interrupted);
+            if (intake != null) endChild(intake, true); // it would go on
             driving = null;
             intake = null;
         }
@@ -525,6 +567,9 @@ public final class Teleport {
         private Pose goal;
         private double lookedAt;
         private String failure;
+        private int asked; // it launches so many balls
+        private double lastLoop, pushed; // so many seconds of balls going into the launcher
+        private boolean fast;
 
         Trip(boolean aggressive) {
             this.aggressive = aggressive;
@@ -619,7 +664,8 @@ public final class Teleport {
                 ends();
                 return;
             }
-            next = balls.launch(held < 0 ? MOST : held);
+            asked = held < 0 ? Math.max(MOST, held()) : held;
+            next = balls.launch(asked);
             takes(next.needs().toArray());
         }
 
@@ -627,11 +673,7 @@ public final class Teleport {
             if (hives.audienceIsOpen(alliance) != audienceSide) {
                 // It has tipped. Balls may only go into the opening that is up (rule G417), so whatever is left goes to the other side.
                 next = null;
-                if (launching != null) {
-                    endChild(launching, true);
-                    robot.emptied();
-                }
-                launching = null;
+                if (launching != null) stopsLaunching(true);
                 if (balls.held() > 0) setsOut();
                 else ends();
                 return;
@@ -643,13 +685,40 @@ public final class Teleport {
                     endChild(helping, false);
                     helping = null;
                 }
+                lastLoop = elapsed();
+                pushed = 0;
+                fast = false;
+                isLaunching = true;
                 startChild(launching);
             }
-            if (launching != null && !stepChild(launching)) return;
-            if (launching != null) endChild(launching, false);
-            launching = null;
-            robot.emptied();
+            if (launching != null) {
+                boolean finished = stepChild(launching);
+                watch();
+                if (!finished) return;
+                if (pushed > 0) each = pushed / asked;
+                pushed = Double.POSITIVE_INFINITY;
+                stopsLaunching(false);
+            }
             ends();
+        }
+
+        /** For how long balls have gone into the launcher by now. Each of them slows that down for a moment, but it goes on. */
+        private void watch() {
+            double now = elapsed();
+            boolean turns = rollers.isEmpty();
+            for (int i = 0; i < rollers.size(); i++) turns |= rollers.get(i).power() != 0;
+            fast |= isFast();
+            if (fast && turns) pushed += now - lastLoop;
+            lastLoop = now;
+        }
+
+        /** If somebody stops it half way, the rest counts for the next time. */
+        private void stopsLaunching(boolean interrupted) {
+            endChild(launching, interrupted);
+            launching = null;
+            isLaunching = false;
+            if (pushed > NEARLY_ALL * each * asked) robot.emptied();
+            else robot.traffic().launched((int) (pushed / each));
         }
 
         /** The driver feels that it is their turn again. */
@@ -666,10 +735,7 @@ public final class Teleport {
         @Override
         protected void end(boolean interrupted) {
             if (driving != null) endChild(driving, interrupted);
-            if (launching != null) {
-                endChild(launching, interrupted);
-                robot.emptied(); // whoever stops it has mostly seen the last ball fly
-            }
+            if (launching != null) stopsLaunching(interrupted);
             if (helping != null) endChild(helping, interrupted);
             driving = launching = helping = next = null;
             keepsIntake = false;

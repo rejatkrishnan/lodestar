@@ -78,7 +78,7 @@ final class Groups {
 
         @Override
         protected void end(boolean interrupted) {
-            if (interrupted && index < steps.length) cut(steps[index]);
+            if (index < steps.length) cut(steps[index]); // whatever runs it may be done although this is not
         }
 
         @Override

@@ -24,7 +24,8 @@ robot.launcher.spin(2600)          // keep spinning at 2600 RPM
 robot.launcher.spinUp(2600)        // the same, and finish once it is up to speed
 robot.launcher.trackDistance(() -> robot.drive.distanceTo(Biobuzz.hive(alliance, true)))
 robot.launcher.ready()             // is it at speed?
-robot.launcher.off()
+robot.launcher.off()               // it turns for a while after that
+robot.launcher.brake()             // stop it quickly, and finish once it hardly turns
 ```
 
 **Don't you know yet how fast it has to be?** Then leave out the `.shot(...)`. It begins with half of its top speed, and you correct it while you
@@ -76,6 +77,17 @@ next `to()` tries again with all of its power.
 ```java
 robot.claw.to("closed")
 ```
+
+## One roller for both
+
+Does the same roller pick up the balls and push them into the launcher? Then each new ball flies away at once if the launcher still turns. So stop
+that before the roller runs. After `off()`, a heavy wheel goes on turning for seconds, but `brake()` stops it about as quickly as it has started:
+
+```java
+robot.launcher.brake().then(robot.intake.in())
+```
+
+[Driver control for BIOBUZZ](teleport.md) and the [smart autonomous](smart-auto.md) do that by themselves.
 
 ## From autonomous to driver control
 

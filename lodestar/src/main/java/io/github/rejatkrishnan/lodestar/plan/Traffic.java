@@ -367,6 +367,16 @@ public final class Traffic {
         balls.emptied();
     }
 
+    /** This robot has launched so many balls. */
+    public synchronized void launched(int howMany) {
+        balls.launched(howMany);
+    }
+
+    /** The intake has turned backward, and so many balls got out again. */
+    public synchronized void spatOut(int howMany) {
+        balls.spatOut(howMany);
+    }
+
     /** The robot stands in front of a wall, and has done that for a while with its intake on, to get this ball. So it has it now if that is there. */
     public synchronized void stoodBefore(SeenBall ball, Pose here) {
         balls.stoodBefore(ball, now, here);

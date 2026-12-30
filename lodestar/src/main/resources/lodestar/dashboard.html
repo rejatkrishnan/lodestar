@@ -340,7 +340,7 @@ function live() {
   cells.forEach((c, i) => { const d = box.children[i]; d.firstChild.textContent = c[0]; d.lastChild.textContent = c[1] + ' '; const s = document.createElement('small'); s.textContent = c[2]; d.lastChild.append(s); });
   $('running').textContent = state.running.length ? state.running.join('\n') : 'Nothing';
   $('linesbox').hidden = !state.lines.length;
-  $('lines').replaceChildren(...state.lines.map(l => { const d = document.createElement('div'); d.textContent = l; return d; }));
+  $('lines').replaceChildren(...state.lines.flatMap(l => l.split('\n')).map(l => { const d = document.createElement('div'); d.textContent = l; return d; }));
   $('recorded').textContent = Math.round(record[record.length - 1].t - record[0].t) + ' s recorded';
 }
 

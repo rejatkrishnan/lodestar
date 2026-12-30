@@ -8,6 +8,8 @@
 It is a page on the robot itself, so it works without internet, and only for people on the robot's Wi-Fi. It is there as soon as the robot
 has started.
 
+![The Lodestar dashboard: the field with the robot, its planned and its driven path, balls and other robots that its webcam has seen, mechanisms that move, and numbers to change](images/dashboard.png)
+
 > **At a competition, switch it off.** FIRST's rule R704 in the [Competition Manual](https://ftc-resources.firstinspires.org/ftc/game/manual-12)
 > doesn't allow pages like this one, or FTC Dashboard and Panels, on a robot's Wi-Fi. Run **Lodestar 6: Web Pages On or Off** on the Driver Station
 > and press START. All of Lodestar's pages stay off then, also after the robot has been turned off, until you run it again. INIT alone only shows

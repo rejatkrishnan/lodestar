@@ -59,6 +59,9 @@ public final class Flywheel extends Mechanism {
     /** Amps that a motor draws at 12 V when something blocks it. All motors for launchers are close to that. */
     private static final double STALLED = 9;
 
+    /** With this share of its top speed, it doesn't launch anything. */
+    private static final double HARDLY = 0.05;
+
     /** Volts more than a wheel makes by itself. They bring any wheel forward, or draw at least 2 amps. */
     private static final double HARD = 3;
 
@@ -74,7 +77,7 @@ public final class Flywheel extends Mechanism {
     /** Without any shot in the code, it launches with this share of its top speed. */
     private static final double GUESS = 0.5;
 
-    /** After so many seconds against something that blocks it, only this many volts lean on it. More would burn the motor. */
+    /** After so many seconds against something that blocks it, only this many volts lean on it. More would burn the motor. Braking ends then, too. */
     private static final double GIVES_UP = 3, LEANS = 3;
 
     private final String[] names;
@@ -118,6 +121,7 @@ public final class Flywheel extends Mechanism {
     private boolean away; // its hub does not answer
     private int restarts; // of its hub, which was without power each time
     private boolean ready, slowing;
+    private boolean stops; // somebody wants it to stand still soon, and not only to coast
     private double closeSince = -1; // when it came close enough to its target
     private final boolean[] powerFlipped;
 
@@ -209,7 +213,7 @@ public final class Flywheel extends Mechanism {
         for (Double atRpm : shots.values()) most = Math.max(most, 1.2 * atRpm);
         target = power = rpm = 0;
         distance = Double.NaN;
-        ready = slowing = false;
+        ready = slowing = stops = false;
         closeSince = -1;
         time = from.clock().seconds();
         startsCounting();
@@ -349,6 +353,31 @@ public final class Flywheel extends Mechanism {
         return aimsFor("off", 0);
     }
 
+    /**
+     * Stops the wheel about as quickly as it has started, and finishes once it hardly turns any more. With {@link #off} it still turns for a while.
+     *
+     * <p>If the same roller collects balls and pushes them into this wheel, that has to stand still before the robot collects.
+     */
+    public Command brake() {
+        return new Command() {
+            @Override
+            protected void start() {
+                set(0);
+                stops = true;
+            }
+
+            @Override
+            protected boolean isDone() {
+                return rpm < HARDLY * maxRpm || elapsed() > GIVES_UP;
+            }
+
+            @Override
+            protected boolean isStillDone() {
+                return target == 0 && stops;
+            }
+        }.needs(this).named(name() + " brake").doing();
+    }
+
     /** The speed from the {@link #shot} table for a distance. */
     public double rpmFor(double inches) {
         if (shots.isEmpty()) return fromAnywhere();
@@ -409,7 +438,9 @@ public final class Flywheel extends Mechanism {
 
     /** Sets the speed directly, without a command. */
     public void set(double atRpm) {
-        if (isNumber(atRpm, "speed")) target = atRpm;
+        if (!isNumber(atRpm, "speed")) return;
+        target = atRpm;
+        stops = false;
     }
 
     private boolean isSetTo(double atRpm) {
@@ -464,10 +495,11 @@ public final class Flywheel extends Mechanism {
         powerCheck.see(Math.max(0, power * battery - motor.kV * motor.speed), motor.delay, time);
         judge();
         if (target <= 0) {
-            slowing = false;
-            send(0);
+            slowing = stops && rpm > tolerance;
+            send(slowing ? -against() : 0);
             return;
         }
+        stops = false;
         double soon = wheel.speedAt(time + motor.delay), wrong = target - soon;
         double settling = motor.kA / motor.kV, stays = Math.exp(-loopTime / settling); // the share of its speed after a loop without power
         // Brake only on the way down to a lower speed, and not if one loop of that takes away too much. Otherwise friction is enough.
@@ -477,13 +509,27 @@ public final class Flywheel extends Mechanism {
             send(-BRAKES);
             return;
         }
-        // Volts for each RPM: so many bring it to its target within one loop, and so many without a hurry.
-        double quick = motor.kV * stays / (1 - stays), calm = motor.kV * (stays - Math.exp(-CALM * loopTime)) / (1 - stays);
+        double quick = motor.kV * stays / (1 - stays), calm = calm(stays); // volts for each RPM: so many bring it to its target within one loop
         double doubt = 2 * wheel.doubt(), all = wrong * wrong + doubt * doubt;
         double sure = all > 0 && all < Double.MAX_VALUE ? wrong * wrong / all : 1;
         double volts = motor.kS + wheel.load + motor.kV * target + (calm + (quick - calm) * sure) * wrong;
         if (isBlocked()) volts = Math.min(volts, LEANS);
         send(Math.max(1e-3, volts / battery));
+    }
+
+    /**
+     * The power that stops the wheel soon. The motor of a heavy one pushes the other way for that, but never draws more current than when the wheel
+     * starts. The slower the wheel is, the less it pushes, so that it doesn't end up turning backward.
+     */
+    private double against() {
+        if (silent) return BRAKES;
+        double soon = Math.max(0, wheel.speedAt(time + motor.delay)), stays = Math.exp(-loopTime * motor.kV / motor.kA);
+        return Math.max(BRAKES, Math.min(calm(stays) * soon, battery - motor.kV * soon) / battery);
+    }
+
+    /** So many volts for each RPM bring it to its target without a hurry. Without any, this share of its speed stays after a loop. */
+    private double calm(double stays) {
+        return motor.kV * (stays - Math.exp(-CALM * loopTime)) / (1 - stays);
     }
 
     /** A wheel that gets slower and slower while its motor pushes hard? Then the motor's cable may have come off. */

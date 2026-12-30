@@ -52,7 +52,7 @@ The other two are made for any season, and leave this season's game to your team
 | [The smart autonomous](docs/smart-auto.md) | Plans for itself, and launches into the opening of the HIVE that is up. For a robot that also takes balls from the FLOWERs, and with 85% of its shots going in: 43.0 points in 30 seconds without a camera, and 45.6 with one webcam that looks up at the HIVE |
 | [Teleport](docs/teleport.md) | One button in driver control, and the robot drives to its launch place and launches. From anywhere on an empty field it gets there in 2.1 seconds on average |
 | … in safe mode, among three other robots | If they are parked, it drives into one of them in 6 of 1,200 trips with one webcam, instead of in almost every 2nd. If they drive around, in every 13th. It takes 4.5 seconds instead of 2.4 |
-| [Picking up balls](docs/teleport.md#picking-up-balls) | Hold one button, and the robot collects the balls that its webcam sees, drives to its launch place, launches, and begins again. In matches of two minutes it launched 46 balls alone on the field, and 26 among three other robots. How balls roll and how well an intake works are guesses there |
+| [Picking up balls](docs/teleport.md#picking-up-balls) | Hold one button, and the robot collects the balls that its webcam sees, drives to its launch place, launches, and begins again. In matches of two minutes it launched 45 balls alone on the field, and 26 among three other robots. How balls roll and how well an intake works are guesses there |
 | [Its own way around things](docs/paths.md#let-the-robot-find-its-own-way) | Of 3,000 ways from anywhere to anywhere, none touched the frame of the HIVE or a FLOWER |
 | Slowing down before the HIVE when you drive by hand | With the sticks held in any direction for 2.5 seconds, the robot touches the frame or a FLOWER half as often, at 8 inches per second instead of 32 |
 
@@ -86,7 +86,7 @@ about 12 times slower. That is still little next to the 5 to 15 milliseconds in 
 
 ### How it is tested
 
-- **1,224 automatic tests** run after every change, and every autonomous drives in the simulator. The badge at the top of the
+- **1,246 automatic tests** run after every change, and every autonomous drives in the simulator. The badge at the top of the
   [front page](README.md) shows the last result.
 - **On the Android of a Control Hub:** the tests also pass on the Java machine of Android 7.1, which behaves differently from a laptop's.
 - **With FIRST's own software:** complete programs run with FIRST's code for hubs and motors, and in FIRST's Robot Controller app on an emulated hub.

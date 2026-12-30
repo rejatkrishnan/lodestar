@@ -32,7 +32,12 @@ import java.util.function.DoubleSupplier;
  * }</pre>
  */
 public interface BiobuzzRobot {
-    /** Takes balls in until it is stopped. It starts just before the robot gets to them. */
+    /**
+     * Takes balls in until it is stopped. It starts just before the robot gets to them.
+     *
+     * <p>If {@link #launch} needs nothing else than this and a {@code Flywheel}, the same roller does both. Then the robot first stops the flywheel,
+     * because otherwise it would launch each ball as soon as that comes in.
+     */
     Command collect();
 
     /** Launches so many balls and then finishes. The robot is standing still and aimed. */

@@ -138,6 +138,7 @@ public class AskingInEveryLoopTest {
         doesTheSame(2, r -> r.intake.out().until(() -> r.lift.position() < 1));
         doesTheSame(2, r -> r.launcher.spinUp(2800));
         doesTheSame(2, r -> r.launcher.trackDistance(() -> 45));
+        doesTheSame(2, r -> r.launcher.brake());
         doesTheSame(3, r -> r.lift.to(18));
         doesTheSame(3, r -> r.lift.manual(() -> 0.4));
         doesTheSame(3, r -> r.turret.follow(() -> 60 * Math.sin(r.pose().x)));
@@ -224,7 +225,8 @@ public class AskingInEveryLoopTest {
             int kind = random.nextInt(3), which = free.get(random.nextInt(free.size()));
             double much = random.nextDouble();
             if (which == 0) return kind == 0 ? r.intake.in() : kind == 1 ? r.intake.out() : r.intake.spin(much);
-            if (which == 1) return kind == 0 ? r.launcher.spinUp(1500 + 2000 * much) : kind == 1 ? r.launcher.off() : r.launcher.spin(3000 * much);
+            if (which == 1 && kind == 1) return much < 0.5 ? r.launcher.off() : r.launcher.brake();
+            if (which == 1) return kind == 0 ? r.launcher.spinUp(1500 + 2000 * much) : r.launcher.spin(3000 * much);
             if (which == 2) return r.lift.to(25 * much);
             if (which == 3) return kind == 0 ? r.turret.to(200 * much - 100) : r.turret.follow(() -> 100 * Math.sin(r.pose().y / 20));
             if (which == 4) return r.claw.to(kind == 0 ? "open" : "closed");

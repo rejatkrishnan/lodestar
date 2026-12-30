@@ -51,10 +51,11 @@ public class ExampleAuto extends LodestarAuto {
                 robot.drive.follow(toLaunch),
                 robot.launch(),
 
-                robot.drive.follow(toLoading),
+                // The intake also pushes the balls into the launcher. If that still turned, each new ball would fly away at once.
+                robot.drive.follow(toLoading).with(robot.launcher.brake()),
                 robot.intake.in().timeout(1.0),
 
-                robot.drive.follow(toLaunchAgain),
+                robot.drive.follow(toLaunchAgain).with(robot.launcher.spin(robot.launcher.rpmFor(28))),
                 robot.launch(),
                 robot.launcher.off(),
 

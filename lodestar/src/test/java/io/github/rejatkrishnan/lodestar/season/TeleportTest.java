@@ -17,6 +17,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
+import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
 import io.github.rejatkrishnan.lodestar.sim.SimBalls;
 import io.github.rejatkrishnan.lodestar.sim.SimBiobuzz;
@@ -26,6 +27,7 @@ import io.github.rejatkrishnan.lodestar.sim.SimRobot;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import org.junit.Before;
 import org.junit.Test;
@@ -673,12 +675,12 @@ public class TeleportTest {
 
     // ---- Picking up balls -------------------------------------------------------------------------------------
 
-    /** A robot with an intake and a launcher, and with a webcam that sees the floor if it has one. */
-    private static class Collector extends Robot {
+    /** A robot with a launcher and one roller, which collects and also pushes the balls into it. It has a webcam that sees the floor, if it has one. */
+    private static class OneRoller extends Robot {
         final Flywheel launcher = add(new Flywheel("launcher").ticksPerTurn(28).shot(28, 3000));
-        final Roller intake = add(new Roller("intake")), feeder = add(new Roller("feeder"));
+        final Roller intake = add(new Roller("intake"));
 
-        Collector(boolean camera) {
+        OneRoller(boolean camera) {
             super(camera, new Biobuzz());
             intakeWidth(11);
         }
@@ -686,15 +688,74 @@ public class TeleportTest {
         boolean collects() {
             return intake.power() > 0;
         }
+
+        /** Whether something pushes balls into the launcher. */
+        boolean pushes() {
+            return intake.power() > 0;
+        }
+    }
+
+    /** It has a second roller for that. So the launcher may turn all the time. */
+    private static class Collector extends OneRoller {
+        final Roller feeder = add(new Roller("feeder"));
+
+        Collector(boolean camera) {
+            super(camera);
+        }
+
+        @Override
+        boolean pushes() {
+            return feeder.power() > 0;
+        }
+    }
+
+    /** Its intake pushes them into the launcher, but only while a gate is open. */
+    private static class WithGate extends OneRoller implements BiobuzzRobot {
+        final Positions gate = add(new Positions("gate").at("open", 0.2).at("closed", 0.6).startAt("closed"));
+
+        WithGate(boolean camera) {
+            super(camera);
+        }
+
+        @Override
+        public Command collect() {
+            return intake.in();
+        }
+
+        @Override
+        public Command getReady(DoubleSupplier inchesToHive) {
+            return launcher.trackDistance(inchesToHive);
+        }
+
+        @Override
+        public Command launch(int balls) {
+            return Commands.sequence(Commands.waitUntil(launcher::ready).timeout(1), gate.to("open"), intake.in().timeout(0.4 * balls))
+                    .finallyDo(() -> gate.set("closed"));
+        }
+
+        @Override
+        boolean pushes() {
+            return intake.power() > 0 && gate.position().equals("open");
+        }
+    }
+
+    /** One of each kind. */
+    private static OneRoller ofKind(int kind) {
+        return kind == 0 ? new OneRoller(true) : kind == 1 ? new Collector(true) : new WithGate(true);
     }
 
     private Collector standsBefore(int balls, boolean camera, Pose from) {
         return standsBefore(balls, camera, from, 4.5);
     }
 
-    /** The robot stands there, and so many POLLEN lie in front of it, so far to its left and to its right. Its intake never loses one. */
     private Collector standsBefore(int balls, boolean camera, Pose from, double aside) {
         Collector robot = new Collector(camera);
+        standsBefore(robot, balls, from, aside);
+        return robot;
+    }
+
+    /** The robot stands there, and so many POLLEN lie in front of it, so far to its left and to its right. Its intake never loses one. */
+    private void standsBefore(OneRoller robot, int balls, Pose from, double aside) {
         start(robot, Alliance.RED, null, from);
         world.scatter(robot);
         world.loose.all.clear();
@@ -705,7 +766,31 @@ public class TeleportTest {
             world.loose.add(Biobuzz.POLLEN, at.x, at.y);
         }
         drive(0.5); // the camera sees them
-        return robot;
+    }
+
+    /** Holds a button, 1 for the right bumper and 2 for the right trigger, or 0 for none. */
+    private void holds(int button) {
+        pad.right_bumper = button == 1;
+        pad.right_trigger = button == 2 ? 1 : 0;
+    }
+
+    /** Goes on until something happens, for so many seconds at most. */
+    private void until(double most, BooleanSupplier happens) {
+        for (double end = world.sim.seconds() + most; !happens.getAsBoolean(); ) {
+            assertTrue("nothing has happened for " + most + " s", world.sim.seconds() < end);
+            loop();
+        }
+    }
+
+    /** It picks up so many with the right bumper, and then nobody holds that any more. */
+    private void picksUp(int balls) {
+        int before = world.loose.all.size();
+        holds(1);
+        until(8, () -> robot.ballsInside().size() == balls && world.loose.all.size() == before - balls);
+        drive(0.4);
+        holds(0);
+        drive(0.2);
+        felt.clear();
     }
 
     private static final Pose OPEN = Pose.of(-55, 45, 0);
@@ -713,7 +798,7 @@ public class TeleportTest {
     @Test
     public void picksUpFourBallsWhileAButtonIsHeld() {
         Collector robot = standsBefore(4, true, OPEN, 2);
-        for (int side : new int[] {-1, 1}) world.loose.add(Biobuzz.POLLEN, OPEN.x + 65, OPEN.y + 4 * side); // so far away that it doesn't touch them
+        for (int side : new int[] {-1, 1}) world.loose.add(Biobuzz.POLLEN, OPEN.x + 65, OPEN.y + 8 * side); // so far away that it doesn't touch them
         drive(0.5);
         assertEquals("nothing happens before that", 0, world.truePose().distanceTo(OPEN), 0.2);
         assertFalse(robot.collects());
@@ -728,12 +813,324 @@ public class TeleportTest {
         assertEquals("[long]", felt.toString());
         drive(0.5);
         assertFalse("then the driver has it back, although the button is still held", isBusy() || robot.collects());
-        // The camera may have miscounted. Whoever presses the button once more gets one more.
-        pad.right_bumper = false;
+        // More are not allowed. But the camera may have miscounted, so whoever insists on it gets one more.
+        holds(0);
+        drive(1);
+        holds(1);
+        drive(1);
+        assertFalse(isBusy() || robot.collects());
+        assertEquals("[long, 1]", felt.toString());
+        assertTrue(driving.teleport.status(), driving.teleport.status().contains("has 4 balls, and more are not allowed. Press again if it miscounted."));
+        holds(0);
         drive(0.1);
-        pad.right_bumper = true;
-        for (int i = 0; i < 600 && felt.size() < 2; i++) loop();
+        holds(1);
+        until(6, () -> felt.size() > 2);
+        assertEquals("[long, 1, long]", felt.toString());
         assertEquals(1, world.loose.all.size());
+        assertEquals(5, robot.ballsInside().size());
+        holds(0);
+        drive(4);
+        holds(1);
+        drive(1);
+        assertEquals("a while later, it has to be asked twice again", 1, world.loose.all.size());
+        assertEquals("[long, 1, long, 1]", felt.toString());
+        // Then it also launches one more.
+        holds(0);
+        pressX();
+        until(12, robot::pushes);
+        double began = world.sim.seconds();
+        until(3, () -> !robot.pushes());
+        assertEquals("seconds for 5 balls", 5 * 0.35, world.sim.seconds() - began, 0.05);
+        drive(0.1);
+        assertEquals(0, robot.ballsInside().size());
+    }
+
+    /** A sensor doesn't miscount. */
+    @Test
+    public void takesNoMoreThanFourIfItCountsThem() {
+        class Counts extends Collector implements BiobuzzRobot {
+            Counts() {
+                super(true);
+            }
+
+            @Override
+            public Command collect() {
+                return intake.in();
+            }
+
+            @Override
+            public Command launch(int balls) {
+                return feeder.in().timeout(0.35 * balls);
+            }
+
+            @Override
+            public int held() {
+                return 4;
+            }
+        }
+        Counts robot = new Counts();
+        standsBefore(robot, 3, OPEN, 2);
+        for (int times = 1; times < 4; times++) {
+            holds(1);
+            drive(0.5);
+            assertFalse(isBusy() || robot.collects());
+            assertEquals(times, felt.size());
+            assertTrue(driving.teleport.status(), driving.teleport.status().endsWith("The robot has 4 balls, and more are not allowed."));
+            holds(0);
+            drive(0.1);
+        }
+    }
+
+    /** Whoever lets go of a button still has the balls that are in the robot, no matter what it did before, and which kind of robot it is. */
+    @Test
+    public void stillKnowsItsBallsWhenTheDriverLetsGo() {
+        for (int kind = 0; kind < 3; kind++) {
+            freshApp();
+            OneRoller robot = ofKind(kind);
+            String its = robot.getClass().getSimpleName();
+            standsBefore(robot, 2, OPEN, 2);
+            for (int i = 0; i < 2; i++) world.loose.add(Biobuzz.POLLEN, OPEN.x + 58 + 7 * i, OPEN.y); // not right behind the others
+            holds(2);
+            for (int round = 0; round < 2; round++) {
+                until(20, () -> robot.ballsInside().size() == 2);
+                for (int times = 0; times < 2; times++) {
+                    holds(0);
+                    drive(0.5);
+                    assertEquals(its + ", round " + round, 4 - world.loose.all.size(), robot.ballsInside().size());
+                    holds(times == 0 ? 1 : 2);
+                    drive(0.1);
+                }
+                until(20, () -> robot.pushes() && robot.launcher.ready());
+                assertEquals("on the floor", 0, world.loose.all.size());
+                assertEquals(its + ", round " + round, 4, robot.ballsInside().size());
+                until(5, () -> robot.ballsInside().isEmpty());
+                for (int i = 0; i < 4; i++) world.loose.add(Biobuzz.POLLEN, 44, 20 + 7 * i + (i < 2 ? 0 : 16));
+            }
+        }
+    }
+
+    /** The driver takes a stick while the robot launches. So the last ones don't fly, and are still in the robot. */
+    @Test
+    public void hasTheRestWhenTheDriverStopsALaunch() {
+        double[] after = {0.05, 0.8, 1.15}; // seconds of the 1.4 that it needs for four
+        int[] keeps = {4, 2, 0};
+        for (int i = 0; i < after.length; i++) {
+            freshApp();
+            Collector robot = standsBefore(4, true, OPEN, 2);
+            world.simMotor("launcher").timeConstant = 1;
+            picksUp(4);
+            pressB();
+            until(12, robot::pushes);
+            for (double t = 0, ball = 0.1; t < after[i]; t += 0.01) {
+                loop();
+                if (t < ball) continue;
+                world.simMotor("launcher").disturb(0.15); // the wheel needs a moment after each ball
+                ball += 0.35;
+            }
+            assertEquals(4, robot.ballsInside().size());
+            pad.left_stick_y = 1;
+            drive(0.1);
+            assertFalse(isBusy() || robot.pushes());
+            assertEquals("stopped after " + after[i] + " s", keeps[i], robot.ballsInside().size());
+        }
+    }
+
+    /** Something else has to happen first: the wheel turns, but the roller doesn't, or it is the other way around. */
+    @Test
+    public void noBallLeavesBeforeTheLaunchHasBegun() {
+        class Waits extends Collector implements BiobuzzRobot {
+            final Positions kicker = add(new Positions("kicker").at("down", 0.2).at("up", 0.6).startAt("down"));
+            final boolean kicks;
+
+            Waits(boolean kicks) {
+                super(true);
+                this.kicks = kicks;
+            }
+
+            @Override
+            public Command collect() {
+                return intake.in();
+            }
+
+            @Override
+            public Command launch(int balls) {
+                Command kick = kicker.to("up").then(Commands.waitSeconds(0.2), kicker.to("down"), Commands.waitSeconds(0.15));
+                return kicks ? launcher.spinUp(3000).then(kick.repeatedly().timeout(0.35 * balls))
+                        : launcher.spin(3000).then(Commands.waitSeconds(3), feeder.in().timeout(0.35 * balls));
+            }
+        }
+        for (int i = 0; i < 4; i++) {
+            freshApp();
+            boolean kicks = i < 2, hasBegun = i % 2 == 1;
+            Waits robot = new Waits(kicks);
+            standsBefore(robot, 4, OPEN, 2);
+            world.simMotor("launcher").timeConstant = 1.5; // a heavy wheel
+            picksUp(4);
+            pressB();
+            until(12, () -> robot.launcher.targetRpm() > 0);
+            if (hasBegun) until(6, () -> kicks ? robot.launcher.ready() : robot.pushes());
+            drive(hasBegun ? 0.8 : kicks ? 1 : 2.9);
+            assertEquals("the wheel is fast", hasBegun || !kicks, robot.launcher.ready());
+            pad.left_stick_y = 1;
+            drive(0.1);
+            assertEquals((kicks ? "kicker" : "roller") + (hasBegun ? ", two of four are gone" : ", none is gone"), hasBegun ? 2 : 4, robot.ballsInside().size());
+        }
+    }
+
+    /** This one needs more than twice as long for a ball. Once it has launched all of them, it knows that. */
+    @Test
+    public void learnsHowLongItNeedsForABall() {
+        class Slow extends Collector implements BiobuzzRobot {
+            Slow() {
+                super(true);
+            }
+
+            @Override
+            public Command collect() {
+                return intake.in();
+            }
+
+            @Override
+            public Command getReady(DoubleSupplier inchesToHive) {
+                return launcher.trackDistance(inchesToHive);
+            }
+
+            @Override
+            public Command launch(int balls) {
+                return Commands.waitUntil(launcher::ready).then(feeder.in().timeout(0.8 * balls));
+            }
+        }
+        Slow robot = new Slow();
+        standsBefore(robot, 4, OPEN, 2);
+        picksUp(4);
+        pressB();
+        until(12, robot::pushes);
+        until(4, () -> !robot.pushes());
+        drive(0.1);
+        assertEquals(0, robot.ballsInside().size());
+        for (int i = 0; i < 4; i++) world.loose.add(Biobuzz.POLLEN, 44 + (i % 2 == 0 ? 2 : -2), 20 + 7 * i);
+        holds(1);
+        until(20, () -> robot.ballsInside().size() == 4);
+        holds(0);
+        pressB();
+        until(12, robot::pushes);
+        drive(1.8);
+        pad.left_stick_y = 1;
+        drive(0.1);
+        assertEquals("two of them have left it", 2, robot.ballsInside().size());
+    }
+
+    /** It has four already, so it launches them, and only then fetches the next one. */
+    @Test
+    public void launchesFirstIfItIsFull() {
+        Collector robot = standsBefore(4, true, OPEN, 2);
+        for (int side : new int[] {-1, 1}) world.loose.add(Biobuzz.POLLEN, OPEN.x + 65, OPEN.y + 8 * side);
+        drive(0.5);
+        picksUp(4);
+        assertEquals("[POLLEN, POLLEN]", robot.seenBalls().stream().map(b -> b.kind.name).collect(java.util.stream.Collectors.toList()).toString());
+        holds(2);
+        until(12, () -> {
+            assertFalse("a fifth one", robot.collects());
+            return robot.pushes();
+        });
+        assertTrue("there is nothing to say about it", felt.isEmpty());
+        until(5, () -> !robot.pushes());
+        until(12, () -> robot.ballsInside().size() == 2);
+    }
+
+    /** The driver lets the last ones out again through the intake, because they are too many or somebody else needs them. */
+    @Test
+    public void knowsWhatGetsOutThroughTheIntake() {
+        Collector robot = standsBefore(3, true, OPEN, 2);
+        picksUp(3);
+        robot.run(robot.intake.out().timeout(0.8));
+        drive(0.2);
+        assertEquals("the first one needs a moment", 3, robot.ballsInside().size());
+        drive(1);
+        assertEquals(1, robot.ballsInside().size());
+        drive(1);
+        assertEquals(1, robot.ballsInside().size());
+        robot.run(robot.intake.out().timeout(1.5));
+        drive(2);
+        assertEquals(0, robot.ballsInside().size());
+    }
+
+    /** This intake also pushes the balls into the launcher. If that still turned while the robot collects, each ball would fly away at once. */
+    @Test
+    public void aLauncherWithoutAFeederStandsStillWhileTheRobotCollects() {
+        OneRoller robot = new OneRoller(true);
+        standsBefore(robot, 8, OPEN, 4.5);
+        world.simMotor("launcher").timeConstant = 1; // most real ones are that heavy
+        holds(2);
+        int left = 8, launches = 0;
+        for (boolean before = false; launches < 2 || before; ) {
+            assertTrue("it launched " + launches + " times", world.sim.seconds() - began < 45);
+            loop();
+            double rpm = world.simMotor("launcher").trueSpeed() / 28 * 60;
+            if (world.loose.all.size() < left) assertTrue("a ball gets in while the launcher turns at " + rpm + " RPM", rpm < 300);
+            left = world.loose.all.size();
+            boolean now = robot.pushes() && rpm > 2000;
+            if (now && !before) {
+                launches++;
+                assertTrue("" + world.truePose(), world.truePose().distanceTo(driving.teleport.launchPlace()) < 1.5);
+                assertTrue(robot.launcher.ready());
+            }
+            before = now;
+        }
+        // With the button that only collects, too.
+        for (int i = 0; i < 3; i++) world.loose.add(Biobuzz.POLLEN, world.truePose().x + (world.truePose().x > 0 ? 25 : -25), 20 + 7 * i);
+        robot.run(robot.launcher.spin(3000));
+        holds(0);
+        drive(2);
+        assertTrue(robot.launcher.ready());
+        holds(1);
+        until(1, () -> {
+            loop();
+            return robot.collects();
+        });
+        assertEquals(0, robot.launcher.targetRpm(), 0);
+        assertTrue(robot.launcher.rpm() + " RPM", robot.launcher.rpm() < 350);
+    }
+
+    /** All others launch sooner if theirs goes on. */
+    @Test
+    public void aLauncherWithAFeederOrAGateGoesOn() {
+        for (int kind = 1; kind < 3; kind++) {
+            freshApp();
+            OneRoller robot = ofKind(kind);
+            standsBefore(robot, 3, OPEN, 4.5);
+            robot.run(robot.launcher.spin(3000));
+            drive(2);
+            holds(1);
+            drive(1);
+            assertTrue(robot.collects() && robot.launcher.ready());
+        }
+    }
+
+    /** A team may have found that out by itself. */
+    @Test
+    public void aTeamMayStopItsLauncherItself() {
+        class Stops extends OneRoller implements BiobuzzRobot {
+            Stops() {
+                super(true);
+            }
+
+            @Override
+            public Command collect() {
+                return intake.in().with(launcher.off());
+            }
+
+            @Override
+            public Command launch(int balls) {
+                return launcher.spinUp(3000).then(intake.in().timeout(0.35 * balls));
+            }
+        }
+        Stops robot = new Stops();
+        standsBefore(robot, 4, OPEN, 2);
+        holds(2);
+        until(20, () -> robot.pushes() && robot.launcher.ready());
+        until(5, () -> robot.ballsInside().isEmpty());
+        assertEquals(0, world.loose.all.size());
     }
 
     @Test
@@ -928,6 +1325,61 @@ public class TeleportTest {
         }
     }
 
+    /** A team may want several things to happen before its intake runs. When the robot has enough balls, that has to stop anyway. */
+    @Test
+    public void stopsAnIntakeOfAnyKind() {
+        class OwnWay extends Collector implements BiobuzzRobot {
+            final boolean inSteps;
+
+            OwnWay(boolean inSteps) {
+                super(true);
+                this.inSteps = inSteps;
+            }
+
+            @Override
+            public Command collect() {
+                if (inSteps) return intake.out().timeout(0.1).then(intake.in());
+                Command runs = intake.in();
+                return new Command() {
+                    @Override
+                    protected void start() {
+                        startChild(runs);
+                    }
+
+                    @Override
+                    protected void run() {
+                        stepChild(runs);
+                    }
+
+                    @Override
+                    protected void end(boolean interrupted) {
+                        if (interrupted) endChild(runs, true); // otherwise there is something left to do, the team thinks
+                    }
+                }.needs(intake);
+            }
+
+            @Override
+            public Command launch(int balls) {
+                return feeder.in().timeout(0.35 * balls);
+            }
+        }
+        for (boolean inSteps : new boolean[] {true, false}) {
+            freshApp();
+            OwnWay robot = new OwnWay(inSteps);
+            standsBefore(robot, 4, OPEN, 2);
+            holds(1);
+            until(8, () -> felt.contains("long"));
+            drive(0.5);
+            assertEquals(0, robot.intake.power(), 0);
+            holds(2);
+            until(12, () -> {
+                assertEquals("on its way to the HIVE", 0, robot.intake.power(), 0);
+                return robot.pushes();
+            });
+            assertEquals(4, robot.ballsInside().size());
+        }
+    }
+
     /** Two launchers are too much to understand, but there is only one roller. */
     @Test
     public void aRobotWithoutAUsualLauncherCollectsToo() {
@@ -993,6 +1445,16 @@ public class TeleportTest {
      */
     @Test
     public void countsNoBallsOnItsWayToTheHive() {
+        countsNoBallsOnItsWay(true);
+    }
+
+    /** The same if the driver first collects, and then lets it launch. */
+    @Test
+    public void countsNoBallsOnItsWayToTheHiveWithTwoButtons() {
+        countsNoBallsOnItsWay(false);
+    }
+
+    private void countsNoBallsOnItsWay(boolean withOneButton) {
         boolean[] collects = {false};
         class Own extends Robot implements BiobuzzRobot {
             Own() {
@@ -1002,38 +1464,28 @@ public class TeleportTest {
 
             @Override
             public Command collect() {
-                return new Command() {
-                    @Override
-                    protected void run() {
-                        collects[0] = true;
-                    }
+                return belt(collects);
+            }
 
-                    @Override
-                    protected void end(boolean interrupted) {
-                        collects[0] = false;
-                    }
-                }.needs("belt");
+            @Override
+            public Command getReady(DoubleSupplier inchesToHive) {
+                return new Command() {}.needs("wheel");
             }
 
             @Override
             public Command launch(int balls) {
-                return Commands.waitSeconds(1).needs("pusher");
+                return Commands.waitSeconds(1).needs("wheel", "pusher");
             }
         }
         Own robot = new Own();
-        start(robot, Alliance.RED, null, OPEN);
-        world.loose.intake = new SimBalls.Intake() {
-            @Override
-            public boolean runs() {
-                return collects[0];
-            }
-        };
-        world.loose.intake.loses = 0;
-        for (int i = 0; i < 4; i++) world.loose.add(Biobuzz.POLLEN, OPEN.x + 28 + 5 * i, OPEN.y + (i % 2 == 0 ? 2 : -2));
-        drive(0.5);
-        pad.right_trigger = 1;
+        standsBefore(robot, collects);
+        holds(withOneButton ? 2 : 1);
         for (int i = 0; i < 800 && (i < 10 || collects[0]); i++) loop();
         assertEquals("all four are in it", 0, world.loose.all.size());
+        if (!withOneButton) {
+            holds(0);
+            pressB();
+        }
         SimBalls.Ball ball = null;
         Pose there = null;
         PathFollower follower = robot.drive.follower();
@@ -1049,23 +1501,135 @@ public class TeleportTest {
         assertTrue("it has pushed the ball away", Math.hypot(ball.x - there.x, ball.y - there.y) > 5);
     }
 
+    /** Moves balls into the robot for as long as it runs. Lodestar doesn't know such a mechanism. */
+    private static Command belt(boolean[] runs) {
+        return new Command() {
+            @Override
+            protected void run() {
+                runs[0] = true;
+            }
+
+            @Override
+            protected void end(boolean interrupted) {
+                runs[0] = false;
+            }
+        }.needs("belt");
+    }
+
+    /** Four POLLEN lie in front of a robot that takes them in as long as its own mechanism runs. */
+    private void standsBefore(Robot robot, boolean[] runs) {
+        start(robot, Alliance.RED, null, OPEN);
+        world.loose.intake = new SimBalls.Intake() {
+            @Override
+            public boolean runs() {
+                return runs[0];
+            }
+        };
+        world.loose.intake.loses = 0;
+        for (int i = 0; i < 4; i++) world.loose.add(Biobuzz.POLLEN, OPEN.x + 28 + 5 * i, OPEN.y + (i % 2 == 0 ? 2 : -2));
+        drive(0.5);
+    }
+
+    /** The team has written all of its mechanisms itself, and the same one collects and launches. Nobody can tell when it does what, except here. */
+    @Test
+    public void countsBallsWithUnknownMechanisms() {
+        boolean[] runs = {false};
+        class Own extends Robot implements BiobuzzRobot {
+            Own() {
+                super(true, new Biobuzz());
+                intakeWidth(11);
+            }
+
+            @Override
+            public Command collect() {
+                return belt(runs);
+            }
+
+            @Override
+            public Command launch(int balls) {
+                return belt(runs).timeout(0.35 * balls);
+            }
+        }
+        Own robot = new Own();
+        standsBefore(robot, runs);
+        for (int balls = 2; balls <= 4; balls += 2) {
+            int most = balls;
+            holds(1);
+            until(8, () -> robot.ballsInside().size() == most);
+            holds(0);
+            drive(0.5);
+            assertEquals(balls, robot.ballsInside().size());
+        }
+        pressB();
+        trip(12);
+        assertEquals(0, robot.ballsInside().size());
+    }
+
     /** Whichever button launches them, the balls are gone then. */
     @Test
     public void knowsThatItIsEmptyAfterAnyLaunch() {
-        Collector robot = standsBefore(3, true, OPEN, 2);
-        pad.right_bumper = true;
-        for (int i = 0; i < 800 && robot.ballsInside().size() < 3; i++) loop();
-        pad.right_bumper = false;
-        drive(0.1);
-        assertEquals(3, robot.ballsInside().size());
-        robot.run(robot.feeder.in().timeout(1));
-        drive(0.6);
-        assertEquals("the launcher doesn't turn yet, so that only moved them inside of the robot", 3, robot.ballsInside().size());
+        for (boolean stillHeld : new boolean[] {false, true}) {
+            freshApp();
+            Collector robot = standsBefore(3, true, OPEN, 2);
+            picksUp(3);
+            if (stillHeld) holds(1); // while somebody else launches
+            robot.run(robot.feeder.in().timeout(1));
+            drive(0.6);
+            assertEquals("the launcher doesn't turn yet, so that only moved them inside of the robot", 3, robot.ballsInside().size());
+            robot.run(robot.launcher.spin(3000));
+            drive(3);
+            assertTrue(robot.launcher.ready());
+            robot.run(robot.feeder.in().timeout(0.6));
+            drive(0.8);
+            assertEquals(0, robot.ballsInside().size());
+            assertEquals(stillHeld, robot.collects());
+        }
+    }
+
+    /** Nobody can ask a gate whether balls go through it. But a command that uses it launches them. */
+    @Test
+    public void knowsThatItIsEmptyAfterALaunchThroughAGate() {
+        WithGate robot = new WithGate(true);
+        standsBefore(robot, 3, OPEN, 2);
+        picksUp(3);
         robot.run(robot.launcher.spin(3000));
-        drive(3);
-        assertTrue(robot.launcher.ready());
-        robot.run(robot.feeder.in().timeout(0.6));
-        drive(0.8);
+        drive(2);
+        assertEquals("nothing opens the gate", 3, robot.ballsInside().size());
+        robot.run(robot.launch(3));
+        drive(1.5);
+        assertEquals(0, robot.ballsInside().size());
+    }
+
+    /** With a gate and a roller, the roller tells whether the balls go into the launcher. */
+    @Test
+    public void asksTheRollerIfThereIsOne() {
+        class Both extends Collector implements BiobuzzRobot {
+            final Positions gate = add(new Positions("gate").at("open", 0.2).at("closed", 0.6).startAt("closed"));
+
+            Both() {
+                super(true);
+            }
+
+            @Override
+            public Command collect() {
+                return intake.in();
+            }
+
+            @Override
+            public Command launch(int balls) {
+                return gate.to("open").then(feeder.in().timeout(0.35 * balls)).finallyDo(() -> gate.set("closed"));
+            }
+        }
+        Both robot = new Both();
+        standsBefore(robot, 3, OPEN, 2);
+        picksUp(3);
+        robot.run(robot.launcher.spin(3000));
+        drive(2);
+        robot.run(robot.gate.to("open").then(Commands.waitSeconds(1), robot.gate.to("closed")));
+        drive(2);
+        assertEquals("the gate was open, but nothing pushed them", 3, robot.ballsInside().size());
+        robot.run(robot.launch(3));
+        drive(2);
         assertEquals(0, robot.ballsInside().size());
     }
 

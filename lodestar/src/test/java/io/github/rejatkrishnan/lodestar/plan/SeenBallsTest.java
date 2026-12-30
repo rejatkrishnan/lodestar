@@ -127,6 +127,46 @@ public class SeenBallsTest {
         knows(0, 0);
     }
 
+    /** The ball touches the front of the robot when the driver lets go of the button. The intake still pulls it in. */
+    @Test
+    public void hasTheBallThatItsIntakeTouchesWhenItStops() {
+        for (boolean touches : new boolean[] {true, false}) {
+            balls.clear();
+            memory.emptied();
+            memory.forget();
+            memory.takes(true);
+            ball(-20, -44);
+            Pose there = drives(START, 35 - LENGTH / 2 - (touches ? 1.8 : 3));
+            knows(1, 0);
+            memory.takes(false);
+            look(there);
+            knows(touches ? 0 : 1, touches ? 1 : 0);
+            if (!touches) continue;
+            // If it still lies there, the camera shows that once the robot has backed away.
+            drives(there, -20);
+            knows(1, 0);
+        }
+    }
+
+    /** The launcher takes the ball that came in first, and the intake gives back the one that came in last. */
+    @Test
+    public void knowsWhichOfThemHaveLeftIt() {
+        for (int i = 0; i < 4; i++) ball(-22 + 7 * i, -45);
+        drives(START, 60);
+        knows(0, 4);
+        List<SeenBall> had = memory.inside();
+        memory.launched(1);
+        assertEquals(had.subList(1, 4), memory.inside());
+        memory.spatOut(1);
+        assertEquals(had.subList(1, 3), memory.inside());
+        memory.launched(0);
+        knows(0, 2);
+        memory.launched(5);
+        knows(0, 0);
+        memory.spatOut(1);
+        knows(0, 0);
+    }
+
     /** With its intake off, it only pushes them, so it has none of them. */
     @Test
     public void countsNoneWhileItsIntakeIsOff() {
@@ -152,6 +192,41 @@ public class SeenBallsTest {
     }
 
     /** One rolls out in front of it, where a moment ago there was none. That must be the one that it had. */
+    /** The driver has let go of the button right in front of balls at a wall, so the robot only pushes against them. */
+    @Test
+    public void aBallBetweenTheRobotAndAWallCanNotGetAway() {
+        double at = Game.FIELD_WALL - Biobuzz.POLLEN.thick / 2, front = LENGTH / 2 + 0.8, side = WIDTH / 2 + 0.8;
+        double[][] stuck = {{0, front, 0}, {180, front, 0}, {180, front, 6}, {0, front, -7}, {90, side, 0}, {-90, side, 5}, {15, front + 0.2, 0}};
+        double[][] corner = {{45, 11.8, 0}, {30, 11.6, 2.2}}, along = {{90, 6.8, -front}, {-90, 6.8, -front}, {0, 8.3, -side}, {180, 8.3, -side}};
+        for (int wall = 0; wall < 4; wall++) {
+            for (double[] it : stuck) assertEquals(Arrays.toString(it) + " at wall " + wall, 1, pushed(at, it, wall, false));
+            for (double[] it : corner) assertEquals(Arrays.toString(it) + " at wall " + wall, 0, pushed(at, it, wall, false));
+            for (double[] it : along) assertEquals(Arrays.toString(it) + " along wall " + wall, 0, pushed(at, it, wall, true));
+        }
+        assertEquals("the wall is too far away", 0, pushed(at - 3, stuck[0], 0, false));
+    }
+
+    /**
+     * How many balls the robot still knows after it has touched one with its intake off.
+     *
+     * @param at how far the ball is from the middle of the field
+     * @param robot its heading if the wall is ahead, how far its middle is from the ball, and how far to the left of the ball it is, as one looks at the wall
+     * @param along it comes along the wall, and not straight to it
+     */
+    private int pushed(double at, double[] robot, int wall, boolean along) {
+        balls.clear();
+        memory.forget();
+        memory.takes(false);
+        Pose turn = Pose.of(0, 0, 90 * wall), b = turn.plusLocal(new Pose(at, 45, 0));
+        ball(b.x, b.y);
+        sees(turn.plusLocal(new Pose(at - 40, 45, 0)), 5);
+        only();
+        for (double left = 8; left >= 0; left -= 0.5) {
+            look(turn.plusLocal(Pose.of(at - robot[1] - (along ? 0 : left), 45 + robot[2] - (along ? left : 0), robot[0])));
+        }
+        return memory.all().size();
+    }
+
     @Test
     public void oneThatComesOutAgainIsNotInIt() {
         double[] ball = ball(-20, -44);
@@ -328,6 +403,21 @@ public class SeenBallsTest {
         }
         assertEquals(-20, only().x, 1);
         assertTrue(only().lies());
+    }
+
+    /** However many pictures there are from far away, all of them are off by nearly the same, so they are not much better than one. */
+    @Test
+    public void manyLooksFromFarAwayAreNoBetterThanAFew() {
+        further = 16; // somebody has bumped into the camera
+        ball(-20, -44);
+        sees(Pose.of(55, -45, 180), 60);
+        double x = only().x;
+        assertTrue("it seems to be at " + x, x < -31);
+        for (int i = 0; i < 12; i++) {
+            sees(Pose.of(10, -45, 180));
+            only(); // it is that ball, and not a second one
+        }
+        assertEquals(-20, only().x, 2);
     }
 
     /** The robot stops in front of balls at a wall. It only has those that it nearly touches. */

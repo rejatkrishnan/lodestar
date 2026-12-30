@@ -14,7 +14,8 @@ audience side**, **SMART RED far side**, **SMART BLUE far side** and **SMART BLU
 There is no autonomous to write.
 
 1. **Take away the `//` in front of your intake and your launcher in `Robot.java`.** If you have a second roller, which pushes the balls into the
-   flywheel, add that one, too. Then find the speed at which the balls go in, once, [in driver control](teleport.md#how-fast-the-launcher-turns).
+   flywheel, add that one, too. If the intake does that itself, the launcher stops while the robot collects. Then find the speed at which the balls
+   go in, once, [in driver control](teleport.md#how-fast-the-launcher-turns).
 2. **Say what only you know,** in `settings()` at the top of `SmartAuto.java`:
 
 | Setting | What it is |

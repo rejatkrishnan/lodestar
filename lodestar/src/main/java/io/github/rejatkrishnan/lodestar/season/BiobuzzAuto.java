@@ -383,6 +383,10 @@ public final class BiobuzzAuto extends Command {
             arrive();
             return;
         }
+        if (next.launch == 0 && next.go != Place.PARK) {
+            helping = Balls.brake(balls); // so that the launcher stands still before the first ball comes in
+            if (helping != null) startChild(helping);
+        }
         goal = isLine(next.go.ordinal()) ? lineStart : goal(next.go);
         squeezes = 0;
         setOut(now);
@@ -452,8 +456,7 @@ public final class BiobuzzAuto extends Command {
         boolean collecting = action.launch == 0 && action.go != Place.PARK;
         if (collecting && !collects && left < 16) {
             collects = true; // only once, because a team's own command may end by itself
-            helping = balls.collect();
-            startChild(helping);
+            collect();
         }
         // Touching a FLOWER or the wall a little early is as good as being there.
         double near = action.go == Place.PARK ? 5 : collecting ? 2.5 : 3;
@@ -551,15 +554,18 @@ public final class BiobuzzAuto extends Command {
             launchWhenUp();
             return;
         }
-        if (helping == null) {
-            helping = balls.collect();
-            startChild(helping);
-        }
+        if (helping == null) collect();
         if (isLine(action.go.ordinal())) {
             double push = settings.intakeAtBack ? -PUSHES : PUSHES;
             acting = robot.drive.sticks(() -> push, () -> 0, () -> 0).robotCentric();
             startChild(acting);
         }
+    }
+
+    private void collect() {
+        stopHelping(true);
+        helping = Balls.collect(balls);
+        startChild(helping);
     }
 
     /** Launches, or first waits for the partner to tip the HIVE. */

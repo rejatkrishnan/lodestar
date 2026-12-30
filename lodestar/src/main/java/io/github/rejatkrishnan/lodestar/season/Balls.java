@@ -16,7 +16,8 @@ import java.util.function.DoubleSupplier;
 /** Works out what a robot does with its balls from the mechanisms in Robot.java, see {@link BiobuzzRobot}. */
 final class Balls {
     /** Seconds that a roller needs to push one ball into the flywheel, and how long to wait for the flywheel at most. */
-    private static final double EACH = 0.35, SPINS_UP = 1;
+    static final double EACH = 0.35;
+    private static final double SPINS_UP = 1;
 
     private Balls() {}
 
@@ -70,6 +71,49 @@ final class Balls {
             for (int i = 0; i < its.size(); i++) if (!robot.scheduler().isIdle(its.get(i))) return true;
             return false;
         };
+    }
+
+    /**
+     * What tells that balls go into the launchers. That is whatever only launching uses, or else the intake. Rollers are the better choice, because
+     * they know at any moment whether they push. Of anything else, only its command is known. So that must not get the launcher ready as well, and it
+     * must not collect, unless the launcher itself tells whether it turns. The list is empty if nobody can tell.
+     */
+    static List<Object> feeders(BiobuzzRobot balls) {
+        List<Object> all = pushers(balls), rollers = new ArrayList<>(), its = balls.collect().needs();
+        if (!areTheIntake(all, balls)) all.removeAll(its);
+        for (Object each : all) if (each instanceof Roller) rollers.add(each);
+        if (!rollers.isEmpty()) return rollers;
+        all.removeAll(balls.getReady(() -> 0).needs());
+        if (launchers(balls).isEmpty()) all.removeAll(its);
+        return all;
+    }
+
+    private static List<Object> pushers(BiobuzzRobot balls) {
+        List<Object> all = new ArrayList<>(balls.launch(1).needs());
+        all.removeAll(launchers(balls));
+        return all;
+    }
+
+    private static boolean areTheIntake(List<Object> pushers, BiobuzzRobot balls) {
+        return balls.collect().needs().containsAll(pushers);
+    }
+
+    /**
+     * Takes balls in, see {@link BiobuzzRobot#collect}. If nothing but the intake itself pushes them into the launcher, that stops first. Otherwise it
+     * would launch each ball right away, wherever the robot is.
+     */
+    static Command collect(BiobuzzRobot balls) {
+        Command collect = balls.collect(), brake = brake(balls);
+        return brake == null ? collect : brake.then(collect);
+    }
+
+    /** Stops the launchers of a robot that can't collect while they turn, see {@link #collect}. Null for all others. */
+    static Command brake(BiobuzzRobot balls) {
+        List<Object> pushers = pushers(balls), its = balls.collect().needs();
+        if (pushers.isEmpty() || !areTheIntake(pushers, balls)) return null;
+        List<Command> all = new ArrayList<>();
+        for (Flywheel each : launchers(balls)) if (!its.contains(each)) all.add(each.brake());
+        return all.isEmpty() ? null : Commands.together(all.toArray(new Command[0]));
     }
 
     /** Whether the robot has something that takes balls in, as far as anybody can tell. */

@@ -8,6 +8,8 @@ import io.github.rejatkrishnan.lodestar.Alliance;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
+import io.github.rejatkrishnan.lodestar.mechanism.Roller;
 import io.github.rejatkrishnan.lodestar.season.BiobuzzPlanner;
 import io.github.rejatkrishnan.lodestar.season.BiobuzzPlanner.Place;
 import io.github.rejatkrishnan.lodestar.season.BiobuzzRobot;
@@ -134,6 +136,71 @@ public class BiobuzzAutoTest {
         });
         assertTrue("launched only " + s.launched + ": " + s.log, s.launched >= 6);
         assertEquals("still in the robot: " + s.log, 0, s.left);
+    }
+
+    /** A real launcher, and one real roller that collects and pushes the balls into it. The simulated game does the rest. */
+    private static final class OneRoller extends AutoTrial.Robot implements BiobuzzRobot {
+        final Flywheel launcher = add(new Flywheel("launcher").ticksPerTurn(28).shot(28, 3000));
+        final Roller intake = add(new Roller("intake"));
+        SimBiobuzz game;
+        int had = 4, collected;
+        double fastest; // it was when a ball came in, in RPM
+        double launchedAt, waited; // for how long the intake had to wait for the launcher, although the launch was over long ago
+
+        OneRoller(String sensors) {
+            super(sensors);
+        }
+
+        @Override
+        public Command collect() {
+            double asked = secondsSinceStart();
+            boolean[] runs = {false};
+            return intake.in().with(game.collect(), Commands.repeat(() -> {
+                if (!runs[0] && asked - launchedAt > 1) waited = Math.max(waited, secondsSinceStart() - asked);
+                runs[0] = true;
+                if (game.held > had) {
+                    collected++;
+                    fastest = Math.max(fastest, launcher.rpm());
+                }
+                had = game.held;
+            }));
+        }
+
+        @Override
+        public Command getReady(DoubleSupplier inchesToHive) {
+            return launcher.trackDistance(inchesToHive);
+        }
+
+        @Override
+        public Command launch(int balls) {
+            return Commands.waitUntil(launcher::ready).then(Commands.race(game.launch(balls), intake.in())).then(() -> {
+                had = game.held;
+                launchedAt = secondsSinceStart();
+            });
+        }
+    }
+
+    /** Otherwise each ball would fly away as soon as it comes in. So the launcher begins to stop right after a launch, and the intake waits for it. */
+    @Test
+    public void aLauncherWithoutAFeederStandsStillWhileTheRobotCollects() {
+        for (int seed = 1; seed <= 6; seed++) {
+            double slowness = seed <= 4 ? 1.5 : 5;
+            OneRoller[] own = new OneRoller[1];
+            AutoTrial.Match m = new AutoTrial.Match();
+            m.seed = seed;
+            m.sensors = "h";
+            m.robot = sensors -> own[0] = new OneRoller(sensors);
+            m.change = world -> world.simMotor("launcher").timeConstant = slowness;
+            m.own = game -> {
+                own[0].game = game;
+                return own[0];
+            };
+            AutoTrial.Score s = AutoTrial.play(m);
+            assertTrue("collected only " + own[0].collected + ": " + s.log, own[0].collected >= 4);
+            assertTrue("a ball came in while the launcher turned at " + own[0].fastest + " RPM", own[0].fastest < 350);
+            if (slowness < 2) assertTrue("the intake waited for " + own[0].waited + " s", own[0].waited < 0.05);
+            assertTrue("launched only " + s.launched + ": " + s.log, s.launched >= 8);
+        }
     }
 
     /** A team's own command may end by itself. Then it begins once on the way, and once more where the balls are, but not on every loop. */

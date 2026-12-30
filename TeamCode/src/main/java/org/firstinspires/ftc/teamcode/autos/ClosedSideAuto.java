@@ -79,15 +79,16 @@ public abstract class ClosedSideAuto extends LodestarAuto {
 
         return sequence(
                 // 1. Go to the launching spot and wait for the HIVE to tip.
-                together(robot.drive.follow(toLaunch), waitSeconds(() -> partnerTipsBy)),
+                together(robot.drive.follow(toLaunch), waitSeconds(() -> partnerTipsBy)), // TODO: add  .with(robot.launcher.trackDistance(...))
                 launch(),
 
                 // 2. Collect more from the LOADING ZONE.
+                // TODO: if the intake also feeds the launcher, put  robot.launcher.brake(),  here. Otherwise the next balls fly away at once.
                 robot.drive.follow(toLoading), // TODO: add  .with(robot.intake.in())
                 waitSeconds(1.0),
 
                 // 3. Launch again.
-                robot.drive.follow(backToLaunch),
+                robot.drive.follow(backToLaunch), // TODO: add  .with(robot.launcher.trackDistance(...))  again
                 launch(),
 
                 // 4. Park.

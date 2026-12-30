@@ -44,6 +44,9 @@ private Command launch() {
 }
 ```
 
+If the intake feeds the launcher as here, each ball that it picks up flies away at once while the launcher turns. So put a `robot.launcher.brake(),`
+in front of the drive to the LOADING ZONE, and let the launcher turn again on the way back.
+
 [`ExampleAuto.java`](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/examples/ExampleAuto.java) is a finished one for
 a made-up robot. Watch it in the [simulator](dashboard.md#the-simulator). Would you rather have `init()`, `loop()` and a state machine? Then begin
 with [`ExampleOwnAuto.java`](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/examples/ExampleOwnAuto.java). [How that works](own-opmodes.md)

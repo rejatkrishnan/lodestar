@@ -59,6 +59,10 @@ Whatever was changed last counts: change a speed in `Robot.java`, and the robot 
 
 After a launch, the launcher keeps turning, so that the next one can begin sooner. If you don't want that, put `robot.launcher.off()` on a button.
 
+**Does the same roller pick up the balls and push them into the launcher?** Then each new ball would fly away at once. So the launcher of such a robot
+stops while it [picks up balls by itself](#picking-up-balls), and you don't have to do anything for that. On a button of your own, that is
+[one line more](mechanisms.md#one-roller-for-both).
+
 ### Your own launch place
 
 **Show it to the robot.** Drive to a place from which your shots go in, and hold up on the D-pad for a second. The gamepad buzzes twice. The robot
@@ -125,8 +129,13 @@ Let go of the sticks and **hold the right bumper**. The robot drives over the ba
 FLOWERs and other robots. If it sees no ball, it goes where it hasn't looked for a while. Once 4 are in, the gamepad gives a long buzz. With 2 or 3 it
 does that, too, if the next one is far away. Now press X.
 
+![In the simulator, while the driver only holds the right trigger: the robot drives over four balls that its webcam sees, goes to its launch place, launches them, and gets the next four](images/collect.gif)
+
 - **Let go of the button,** and it stops. **Push a stick,** and you drive. The intake goes on until you let go of the button.
-- **It only takes what it may:** no more than 4 (rule G407), and no NECTAR of the other alliance (G408).
+- **It only takes what it may:** no more than 4 (rule G407), and no NECTAR of the other alliance (G408). If it has 4 already, the gamepad buzzes
+  once instead. Has it miscounted? Then press again within 3 seconds, and it gets one more.
+- **It keeps count when you let go of the button,** also in the middle of a launch. And if your intake is a `Roller`, balls that you push out again
+  with it don't count any more.
 - **Hold the right trigger,** and it does everything: 4 balls, launch, the next 4.
 - **If the webcam fails,** for example because its cable is loose, the gamepad buzzes once, and you drive. With the right trigger, the robot first
   launches what it has.
@@ -146,12 +155,15 @@ Say a little less for the intake than too much. Is it at the back? Then write `i
 ### What it doesn't know
 
 - **It counts the balls that it drives over.** It misses one that the webcam has never seen, such as one right in front of the robot, or behind
-  another ball. **So if your robot has room for more than 4, it needs a sensor.** Override [`held()`](#if-your-robot-works-differently). It is worth
-  it for others, too: in the simulated matches below, a robot with a sensor launched 50 balls instead of 46.
-- Your intake may lose a ball, and then the robot thinks that it has one more than it really has. Hold the button again, and it gets another one.
+  another ball. A sensor makes it exact: override [`held()`](#if-your-robot-works-differently). In the simulated matches below, a robot with a sensor
+  launched 49 balls instead of 45.
+- **Build your robot so that no more than 4 fit in.** Balls that lie together come in at the same time, so a robot with more room took a fifth one in
+  every 4th round of the simulated matches, and even with a sensor in every 6th. If that happens again and again, it may count as on purpose. Then
+  G407 costs a major foul and a yellow card.
+- Your intake may lose a ball, and then the robot thinks that it has one more than it really has. Press the button twice, and it gets another one.
 - **It only sees robots in front of the webcam.** Watch the others, and push a stick when one comes from the side.
 - **Nobody has tried it with a real webcam on a real robot yet.** In simulated matches with the right trigger held for all two minutes, a robot
-  launched 46 balls when it was alone on the field, and 26 among three other robots. Among others it touched the HIVE or a FLOWER in every 15th
+  launched 45 balls when it was alone on the field, and 26 among three other robots. Among others it touched the HIVE or a FLOWER in every 15th
   match, mostly right after somebody had pushed it. How balls roll there, and how well an intake works, are guesses. So count your own.
 
 **Try it on your laptop:** in the [simulator](dashboard.md#the-simulator), the button **Balls** puts 28 of them on the field.

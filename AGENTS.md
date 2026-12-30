@@ -130,6 +130,7 @@ public abstract class MyAuto extends LodestarAuto {
         return sequence(
                 robot.drive.follow(toLaunch).with(robot.launcher.spin(2600)),
                 robot.launch(),
+                robot.launcher.brake(),                                  // here the intake feeds it, so the next ball would fly away at once
                 robot.drive.follow(toLoading).with(robot.intake.in()),   // the intake runs until the robot is there
                 robot.claw.to("closed"));
     }
@@ -240,7 +241,7 @@ To ask: `robot.drive.pose()` (`.x`, `.y`, `.headingDegrees()`), `robot.drive.isB
 | | Commands | To ask |
 |---|---|---|
 | `Roller` | `in()`, `out()`, `spin(power)`, `off()` | |
-| `Flywheel` | `spinUp(rpm)` (ends at that speed, and the wheel goes on), `spin(rpm)`, `trackDistance(() -> inches)`, `off()` | `ready()`, `rpm()`, `isBlocked()` |
+| `Flywheel` | `spinUp(rpm)` (ends at that speed, and the wheel goes on), `spin(rpm)`, `trackDistance(() -> inches)`, `off()`, `brake()` (ends once it hardly turns) | `ready()`, `rpm()`, `isBlocked()` |
 | `PositionMotor` | `to(value)` (ends when it is there, and holds), `follow(() -> value)`, `manual(() -> stick)`, `homeAgainstStop(-0.3, 0)` | `position()`, `atGoal()`, `isBlocked()` |
 | `Positions` | `to("closed")` | `position()` |
 

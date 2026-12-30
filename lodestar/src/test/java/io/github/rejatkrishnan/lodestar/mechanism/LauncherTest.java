@@ -270,6 +270,55 @@ public class LauncherTest {
     }
 
     /** Someone forgot to plug it in. The wheel must neither run away nor keep an autonomous waiting. */
+    /** Some robots can't collect while the launcher turns. So it has to stop soon, and not only to coast. But the motor must not suffer from that. */
+    @Test
+    public void standsStillSoonAfterItBrakes() {
+        for (double slowness : new double[] {0.15, 0.25, 0.6, 1.3}) {
+            double[] took = new double[3];
+            for (int i = 0; i < took.length; i++) {
+                build(slowness);
+                robot.run(robot.launcher.spin(3000));
+                double starts = 0, most = 0; // the most amps that it draws
+                while (world.sim.seconds() < 3) {
+                    loopOnce();
+                    starts = Math.max(starts, motor.amps());
+                }
+                assertTrue(robot.launcher.ready());
+                Command stops = i == 0 ? robot.launcher.off() : robot.launcher.brake();
+                robot.run(stops);
+                loopOnce();
+                assertEquals("it may take a while until it stands still", i > 0, stops.isRunning());
+                if (i == 2) robot.run(robot.launcher.off()); // somebody has changed their mind
+                double began = world.sim.seconds();
+                while (rpm() > 300 && world.sim.seconds() < 30) {
+                    loopOnce();
+                    most = Math.max(most, motor.amps());
+                }
+                assertTrue(most + " amps, and " + starts + " when it started", most < 1.1 * starts);
+                for (int k = 0; k < 4; k++) loopOnce();
+                assertFalse("whatever comes next can begin", stops.isRunning());
+                took[i] = world.sim.seconds() - began;
+                for (int k = 0; k < 300; k++) {
+                    loopOnce();
+                    assertTrue("it turns backward at " + rpm(), rpm() > -30);
+                    assertFalse(robot.launcher.ready());
+                }
+                robot.run(robot.launcher.spin(3000));
+                assertEquals("slowness " + slowness, 0, secondsUntil(2950), 0.17 + 0.8 * slowness);
+                for (int k = 0; k < 40; k++) loopOnce();
+                holds(3000, 2);
+                assertEquals(null, robot.launcher.problem());
+                Command cut = robot.launcher.brake();
+                motor.powerOff = true; // its cable has come off, so it can't brake
+                robot.run(cut);
+                while (cut.isRunning()) loopOnce();
+                assertTrue("it still turns, but whatever comes next begins at some time", rpm() > 1000);
+            }
+            assertEquals("seconds, with a slowness of " + slowness, 0, took[1], 0.14 + 0.4 * slowness);
+            assertTrue(took[0] + " s and " + took[2] + " s, but off means that it coasts", took[0] > 5 && took[2] > 0.8 * took[0]);
+        }
+    }
+
     @Test
     public void launchesWithoutItsEncoder() {
         for (double slowness : new double[] {0.25, 0.4, 0.7}) {
