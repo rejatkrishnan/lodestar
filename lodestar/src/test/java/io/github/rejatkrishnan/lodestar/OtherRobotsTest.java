@@ -282,6 +282,79 @@ public class OtherRobotsTest {
         assertEquals("times that it ran into the other one", 0, seen.hits);
     }
 
+    /**
+     * Others stand side by side from the wall to the HIVE. There is a way around the HIVE, but it takes 3 seconds longer, and they may be gone soon. So
+     * the robot only takes it if they stay. When they leave, it may already have set out on it, but not often.
+     */
+    @Test
+    public void safeModeTakesALongWayAroundOnlyIfTheyStay() {
+        Random random = new Random(7);
+        int longWays = 0, touched = 0;
+        for (int i = 0; i < 12; i++) {
+            boolean stay = i % 2 == 0;
+            SimRobot[] others = {SimRobot.parked(61.5, 12), SimRobot.parked(43.5, 12), SimRobot.parked(26, 12)};
+            Run run = new Run(Pose.of(54 + 4 * random.nextDouble(), 50, -100 + 20 * random.nextDouble()), true, others);
+            Drive.FindWay go = run.robot.drive.findWayTo(LAUNCH).safe();
+            run.drive(go, 0.5);
+            if (!stay) for (SimRobot o : others) o.x -= 200;
+            double furthest = 70;
+            for (int k = 0; k < 2500 && go.isRunning(); k++) {
+                run.loop();
+                furthest = Math.min(furthest, run.hardware.truePose().x);
+            }
+            assertFalse("it still drives", go.isRunning());
+            assertEquals("inches from the place", 0, run.missing(), 1);
+            if (stay) assertTrue("it has gone around the HIVE, on the other side of that: x " + furthest, furthest < -20);
+            else if (furthest < 20) longWays++;
+            if (others[0].hits + others[1].hits + others[2].hits > 0) touched++;
+        }
+        assertTrue("times out of 6 that it takes the long way although they are gone: " + longWays, longWays <= 2);
+        assertTrue("times out of 12 that it touches one of them: " + touched, touched <= 2);
+    }
+
+    /**
+     * Two others stand side by side across the straight way. Close in front of them, the camera only sees one wide thing. This robot knows all the
+     * same that there are two, and goes around both. It can't always see all of them, so a corner may touch one now and then, but not at speed.
+     */
+    @Test
+    public void safeModeGoesAroundTwoSideBySide() {
+        Random random = new Random(6);
+        int touched = 0, arrived = 0, trips = 16;
+        for (int i = 0; i < trips; i++) {
+            Pose from = Pose.ZERO, to = Pose.ZERO;
+            SimRobot[] others = new SimRobot[2];
+            for (boolean fits = false; !fits; ) {
+                from = anywhere(random);
+                to = anywhere(random);
+                double dx = to.x - from.x, dy = to.y - from.y, turned = Math.atan2(dy, dx) + Math.PI / 2 + random.nextDouble() - 0.5;
+                double off = 8.75 + 2 * random.nextDouble(), share = 0.35 + 0.3 * random.nextDouble();
+                fits = Math.hypot(dx, dy) > 60;
+                for (int k = -1; k <= 1; k += 2) {
+                    double x = from.x + share * dx + k * off * Math.cos(turned), y = from.y + share * dy + k * off * Math.sin(turned);
+                    Vec2 place = new Vec2(x, y);
+                    fits &= Math.max(Math.abs(x), Math.abs(y)) < 61 && Math.min(from.distanceTo(place), to.distanceTo(place)) > 26;
+                    for (Obstacle o : new Biobuzz().obstacles()) fits &= o.distanceTo(x, y) > 10;
+                    others[(k + 1) / 2] = SimRobot.parked(x, y);
+                }
+            }
+            Run run = new Run(from, true, others);
+            Drive.FindWay go = run.robot.drive.findWayTo(to).safe();
+            run.robot.run(go);
+            int hits = 0;
+            for (int k = 0; k < 1400 && go.isRunning(); k++) {
+                run.loop();
+                if (others[0].hits + others[1].hits == hits) continue;
+                hits = others[0].hits + others[1].hits;
+                double speed = run.robot.drive.velocity().speed();
+                assertTrue("trip " + i + ", from " + from + " to " + to + ": it touches one at " + speed + " in/s", speed < 15);
+            }
+            if (hits > 0) touched++;
+            if (!go.isRunning()) arrived++;
+        }
+        assertTrue("trips of " + trips + " with a touch: " + touched, touched <= 2);
+        assertTrue("trips of " + trips + " that arrive: " + arrived, arrived >= trips - 1);
+    }
+
     @Test
     public void whereNoCameraLooksItGoesSlowly() {
         Run blind = new Run(FROM, false);
@@ -313,6 +386,29 @@ public class OtherRobotsTest {
             assertFalse(from + " to " + to + ": it still drives after " + seconds + " s", go.isRunning());
             assertEquals(from + " to " + to + ": inches from there", 0, run.hardware.truePose().distanceTo(to), 1);
         }
+    }
+
+    /** It stands right beside the HIVE, and turns on the spot to look at the floor. Its corners must stay away from the HIVE's frame meanwhile. */
+    @Test
+    public void safeModeOnlyTurnsAsFarAsItHasRoom() {
+        Pose[] places = {Pose.of(30.5, -18.5, 187), Pose.of(-30.2, -19.1, 350), Pose.of(-30.3, -18, 308), Pose.of(-27.6, -33.4, 60)};
+        double turned = 0;
+        for (Pose from : places) {
+            for (Pose to : new Pose[] {LAUNCH, LAUNCH.rotated().plusLocal(new Pose(0, 25.5, 0))}) {
+                Run run = new Run(from, CameraMount.at(7, 0, 9).pitchUp(-10));
+                run.robot.run(run.robot.drive.findWayTo(to).safe());
+                for (int i = 0; i < 300 && run.hardware.truePose().distanceTo(from) < 1; i++) {
+                    run.loop();
+                    Pose here = run.hardware.truePose();
+                    turned = Math.max(turned, Math.abs(here.headingErrorDegrees(from)));
+                    for (Obstacle o : new Biobuzz().obstacles()) {
+                        assertTrue(from + " to " + to + ": the " + o.name + " is " + o.clearance(here, LENGTH, WIDTH) + " in away from " + here,
+                                o.clearance(here, LENGTH, WIDTH) > 0.55);
+                    }
+                }
+            }
+        }
+        assertTrue("degrees at most: " + turned, turned > 45);
     }
 
     private static Pose anywhere(Random random) {

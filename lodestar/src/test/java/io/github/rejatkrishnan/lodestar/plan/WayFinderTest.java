@@ -90,7 +90,7 @@ public class WayFinderTest {
         things = CLOSED;
         Path way = find(Pose.of(44, -12.75, 180), Pose.of(-44, -12.75, 0));
         assertEquals(1, way.legs().size());
-        assertEquals(2, room(way), 0.5);
+        assertEquals(3, room(way), 0.5);
         assertTrue(way.length() + " in", way.length() < 112);
     }
 
@@ -113,6 +113,35 @@ public class WayFinderTest {
         Path large = find(from, to);
         assertTrue("with " + room(large) + " in of room", room(large) > 0.6);
         assertTrue(large.length() + " in", large.length() < 100);
+    }
+
+    /**
+     * Another robot stands against this one. Cameras are off by an inch or two, so on the map the two overlap. It can't stay away from that one at
+     * first, but that is no reason to drive into the HIVE.
+     */
+    @Test
+    public void staysAwayFromTheHiveNextToAnotherRobot() {
+        Random random = new Random(33);
+        int ways = 0, none = 0, close = 0;
+        while (ways < 200) {
+            Pose from = new Pose(-35 + 70 * random.nextDouble(), -40 + 80 * random.nextDouble(), 2 * Math.PI * random.nextDouble()), to = anywhere(random);
+            double has = room(from), way = 2 * Math.PI * random.nextDouble(), away = 25;
+            if (has < 1.2 || has > 4 || room(to) < 1.2) continue;
+            Obstacle other;
+            do {
+                away -= 0.05;
+                other = Obstacle.circle("robot", from.x + away * Math.cos(way), from.y + away * Math.sin(way), 9.5);
+            } while (other.clearance(from, length, width) > -2.5);
+            boolean free = Math.max(Math.abs(other.x), Math.abs(other.y)) < WALL - 9.5 && other.clearance(to, length, width) > 1;
+            for (Obstacle o : FIELD) free &= o.distanceTo(other.x, other.y) > 9.5;
+            if (!free) continue;
+            ways++;
+            Path found = find(new WayFinder(length, width, WALL, FIELD, NOTHING).besides(Collections.singletonList(other)), from, Twist.ZERO, to);
+            if (found == null) none++;
+            else if (room(found) < 0.4) close++;
+        }
+        assertTrue("no way in " + none, none < 0.15 * ways);
+        assertTrue("too close to the HIVE or a wall in " + close, close < 0.03 * ways);
     }
 
     /** Exactly ahead, back or to a side it is the quickest. */
@@ -173,11 +202,11 @@ public class WayFinderTest {
         things.add(Obstacle.box("partner", -10, -70, 10, -52));
         things.add(Obstacle.circle("balls", 44, -36, 6));
         Pose from = Pose.of(58, -55, 90), to = Pose.of(-50, -50, 0);
-        assertEquals(2, room(find(from, to)), 0.5);
+        assertEquals(3, room(find(from, to)), 0.5);
         // The same if somebody only finds out about them later.
         List<Obstacle> all = things, more = things.subList(CLOSED.size(), all.size());
         Path later = find(new WayFinder(length, width, WALL, CLOSED, NOTHING).besides(more), from, Twist.ZERO, to);
-        assertEquals(2, room(later), 0.5);
+        assertEquals(3, room(later), 0.5);
         things = CLOSED;
         assertTrue("without them, there is a shorter one", find(from, to).length() < later.length() - 3);
     }
@@ -214,8 +243,8 @@ public class WayFinderTest {
             things = Arrays.asList(Obstacle.box("one", -6, -71, 6, -9.5), Obstacle.box("another", -6, 9.5, 6, end)); // 19 in apart
             assertEquals("inches", 90, find(from, to).length(), 1);
             Path way = find(new WayFinder(length, width, WALL, NOTHING, NOTHING).besides(things), from, Twist.ZERO, to);
-            assertEquals("inches", end == 24 ? 123 : 90, way.length(), 3);
-            assertTrue(room(way) > (end == 24 ? 1 : 0.6));
+            assertEquals("inches", end == 24 ? 118 : 90, way.length(), 3);
+            assertTrue(room(way) > (end == 24 ? 2 : 0.6));
         }
     }
 

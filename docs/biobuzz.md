@@ -101,12 +101,15 @@ A game is one file: [`Biobuzz.java`](../lodestar/src/main/java/io/github/rejatkr
 6. In `solids()`, list the same things as they really are: how high they begin and end, and which way they lean. The robot in the simulator runs into
    them, and a camera that looks for other robots leaves them out. In `tallest()`, say how tall a robot may be. Without `solids()`, the simulator takes
    the boxes and circles of `obstacles()`.
-7. In `begin(...)`, put everything on the field that can move where it is before a match. The simulator and [dry runs](dashboard.md#dry-run)
+7. In `balls()`, list the balls of the game: a name, how thick they are, and their color. Then a webcam finds them, and a robot can
+   [drive over them](paths.md#drive-over-balls). Only bright colors work, because the tiles are gray. In `scatter(...)`, put some on the floor for
+   the button **Balls** of the simulator. A game without balls leaves both out.
+8. In `begin(...)`, put everything on the field that can move where it is before a match. The simulator and [dry runs](dashboard.md#dry-run)
    start like that. If only the robots move, leave this out.
-8. In `Robot.java`, write `game(new TheNewGame())`.
-9. For teams that use [FTC Blocks](blocks.md): in `pathsForBlocks()`, write the paths that their path maker begins with. Then change one word in
-   [`BlocksRobot.java`](../lodestar/src/main/java/io/github/rejatkrishnan/lodestar/ftc/BlocksRobot.java): `SEASON = new TheNewGame()`.
-   The programs in `download/blocks` drive these paths by their names. The tests run them, so you will hear about a name that is gone.
+9. In `Robot.java`, write `game(new TheNewGame())`.
+10. For teams that use [FTC Blocks](blocks.md): in `pathsForBlocks()`, write the paths that their path maker begins with. Then change one word in
+    [`BlocksRobot.java`](../lodestar/src/main/java/io/github/rejatkrishnan/lodestar/ftc/BlocksRobot.java): `SEASON = new TheNewGame()`.
+    The programs in `download/blocks` drive these paths by their names. The tests run them, so you will hear about a name that is gone.
 
 Three more things are only for BIOBUZZ, and each season needs its own: the [smart autonomous](smart-auto.md), [teleport](teleport.md), and `Hives.java`,
 which finds out how the HIVEs are tipped. They are in the same folder as `Biobuzz.java`. Nothing else in the library knows about the game. The base

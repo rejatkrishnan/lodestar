@@ -71,6 +71,25 @@ final class NearSide {
         below[n++] = orNearer;
     }
 
+    /** How many places there are. */
+    int places() {
+        return n;
+    }
+
+    /** One of them, in inches ahead of this robot's center, and left of it. */
+    double ahead(int i) {
+        return lensAhead + ahead[i];
+    }
+
+    double left(int i) {
+        return lensLeft + left[i];
+    }
+
+    /** Whether this one is only the end of the picture, and the robot is nearer. */
+    boolean isNearer(int i) {
+        return below[i];
+    }
+
     /** Works out where its middle is. The robot may go on to the left or to the right, where the camera doesn't see it. */
     void fit(boolean onLeft, boolean onRight) {
         double sumAhead = 0, sumLeft = 0;

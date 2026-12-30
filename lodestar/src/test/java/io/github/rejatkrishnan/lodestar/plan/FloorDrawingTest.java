@@ -7,14 +7,17 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.stream.Collectors;
 import org.junit.Test;
 
 /** The picture of the webcam on the Driver Station shows a team whether the camera is set up right. */
 public class FloorDrawingTest {
     private static final CameraMount SAID = CameraMount.at(7, 0, 9).pitchUp(-10);
-    private static final int YELLOW = 0xffd500, BLUE = 0x4da3ff, RED = 0xff4030, WIDTH = 160, HEIGHT = 120;
+    private static final int YELLOW = 0xffd500, BLUE = 0x4da3ff, RED = 0xff4030, GREEN = 0x30e070, WIDTH = 160, HEIGHT = 120;
 
     /** What somebody has drawn. */
     private static final class Paper implements FloorDrawing.Pen {
@@ -51,6 +54,7 @@ public class FloorDrawingTest {
     private final Biobuzz game = new Biobuzz();
     private final List<Solid> things = new ArrayList<>(game.solids());
     private final Traffic traffic = new Traffic(game.obstacles(14), game.solids(), 70.67);
+    private List<BallSighting> balls; // that the camera has seen, or null if it doesn't look for any
 
     /** A picture from here, by a camera that really sits like this. */
     private Paper draw(Pose here, CameraMount real, boolean knowsItsPlace) {
@@ -66,7 +70,8 @@ public class FloorDrawingTest {
         FloorScan.group(0, edges, traffic.field, seen);
         for (RobotSighting s : seen) if (traffic.field.isRobot(s)) robots.add(s);
         Paper paper = new Paper();
-        FloorDrawing.draw(view, edges, robots, knowsItsPlace ? here : null, traffic.field, paper);
+        BallPicture seenBalls = balls == null ? null : new BallPicture(0, balls, view, new double[WIDTH]);
+        FloorDrawing.draw(view, edges, robots, seenBalls, knowsItsPlace ? here : null, traffic.field, paper);
         return paper;
     }
 
@@ -108,6 +113,34 @@ public class FloorDrawingTest {
         assertEquals("it stands where the floor ends", paper.down(YELLOW, 0.5), bottom, 0.02);
         assertTrue("it is higher than wide lines", bottom - top > 0.2);
         assertTrue(paper.texts.toString(), paper.texts.contains("35 in away") || paper.texts.contains("36 in away"));
+    }
+
+    @Test
+    public void aBallIsInAGreenCircle() {
+        balls = Arrays.asList(new BallSighting(Biobuzz.POLLEN, 25, 4, 18.4), new BallSighting(Biobuzz.RED_NECTAR, 45, -6, 38.5));
+        Paper paper = draw(Pose.of(-30, -40, 0), SAID, true);
+        List<double[]> all = paper.of(GREEN);
+        assertEquals(32, all.size());
+        double left = 1, right = 0, top = 1, bottom = 0;
+        for (double[] l : all.subList(0, 16)) {
+            left = Math.min(left, Math.min(l[0], l[2]));
+            right = Math.max(right, Math.max(l[0], l[2]));
+            top = Math.min(top, Math.min(l[1], l[3]));
+            bottom = Math.max(bottom, Math.max(l[1], l[3]));
+        }
+        // Its middle is 18 in ahead of the lens, 4 to the left and 7.6 below, and the camera looks down by 10 degrees. That is 19.05 in along its
+        // view.
+        assertEquals(0.29, (left + right) / 2, 0.005);
+        assertEquals(0.805, (top + bottom) / 2, 0.005);
+        assertEquals("2.8 in wide", 2.8 / 19.05, right - left, 0.005);
+        assertEquals("and as high, in a picture that is less high than wide", 2.8 / 19.05 * WIDTH / HEIGHT, bottom - top, 0.005);
+        assertTrue(paper.texts.toString(), paper.texts.contains("18 in") && paper.texts.contains("39 in") || paper.texts.contains("38 in"));
+        assertEquals("[yellow: the floor ends here, red: taken for a robot, green: taken for a ball, blue: a wall should begin here]",
+                paper.texts.stream().filter(t -> t.contains(":")).collect(Collectors.toList()).toString());
+        balls = Collections.emptyList();
+        paper = draw(Pose.of(-30, -40, 0), SAID, true);
+        assertTrue(paper.of(GREEN).isEmpty());
+        assertTrue("so that a team knows what green means", paper.texts.contains("green: taken for a ball"));
     }
 
     /** The robot drives over tape, and a ball doesn't stop it. A line below each of them would only confuse. */

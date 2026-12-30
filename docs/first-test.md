@@ -132,6 +132,8 @@ This number is the robot's own opinion, so the tape matters most. Write both dow
       asks for it, run **Lodestar 4: Calibrate Camera**.
 - [ ] With a launcher, on a real field: run **Drive RED** or **Drive BLUE**, and press **X**. The robot drives to its launch place and launches. Press up or down
       on the D-pad of the second gamepad until the balls go in. [How that works](teleport.md)
+- [ ] With a webcam that sees the floor: [look at its picture](cameras.md#see-what-it-sees) first. Then run the same program, put a few balls on the
+      floor, and hold the right bumper. The robot drives over them. [How that works](teleport.md#picking-up-balls)
 - [ ] Without a camera, but with a real field: measure the robot for `size(...)` in `Robot.java`, and take away the `//` in front of
       `squareUp()` in `DriverControl.java`. Near a wall, press down on the D-pad. The robot lays itself flat against the wall, and
       [knows its exact place again](paths.md#take-the-exact-place-from-a-wall).

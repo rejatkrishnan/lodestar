@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/rejatkrishnan/lodestar/actions/workflows/tests.yml/badge.svg)](https://github.com/rejatkrishnan/lodestar/actions/workflows/tests.yml)
 
-**Exact driving, a full autonomous and launching with one button, for FIRST Tech Challenge.**
+**Exact driving, a full autonomous, and one button each to collect and to launch, for FIRST Tech Challenge.**
 
 Describe your robot in one short file. Press one button. It tunes itself in about a minute, and then it
 drives the paths you write.
@@ -11,8 +11,9 @@ drives the paths you write.
 
 **For BIOBUZZ 2026-27**
 
-- **[One button to launch](docs/teleport.md)**: the driver only collects. From wherever the robot is, it drives to its launch place, on the side where
-  the HIVE is open now, and launches. In safe mode it stops for robots that its camera sees. In aggressive mode it pushes through
+- **[One button to collect](docs/teleport.md#picking-up-balls)**: hold it, and the robot drives over the balls that its webcam sees, until it is full
+- **[One button to launch](docs/teleport.md)**: from wherever the robot is, it drives to its launch place, on the side where the HIVE is open now,
+  and launches. In safe mode it stops for robots that its camera sees. In aggressive mode it pushes through
 - **[An autonomous that plans for itself](docs/smart-auto.md)**: it decides what to collect, where to launch and how to get there. If a camera sees
   the HIVE, it launches on the side that is really up
 - **It knows the field**: it [finds its own way](docs/paths.md#let-the-robot-find-its-own-way) past the FLOWERs, and around the frame of the HIVE or
@@ -53,7 +54,7 @@ drives the paths you write.
   and the real robot stands still. The simulated one is as heavy and as quick as yours
 - **A simulator**: run your real autonomous on your laptop, with no robot. Change your code, press Init, and it drives the new one
 
-> **Status: 0.32.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
+> **Status: 0.33.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
 > has driven complete autonomous programs with an early version. The changes since then have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
@@ -90,7 +91,8 @@ along the strip. On the Driver Station, run **Lodestar 1: Auto Tune**. After abo
 
 **5. Drive.** Add your intake and your launcher to `Robot.java`, and run **Drive RED** or **Drive BLUE**. With X, the robot
 [drives to its launch place and launches](docs/teleport.md). With the same two lines, the four programs that begin with **SMART** are
-[a full autonomous](docs/smart-auto.md).
+[a full autonomous](docs/smart-auto.md). Add a webcam that sees the floor, and the robot also
+[picks up balls by itself](docs/teleport.md#picking-up-balls) while you hold the right bumper.
 
 **6. Or write your own autonomous.**
 
@@ -147,7 +149,7 @@ it opens there by itself and says [what went wrong](docs/runs.md).
 | [Paths and driving](docs/paths.md) | Field coordinates, writing or drawing paths, doing things on the way |
 | [Mechanisms and commands](docs/mechanisms.md) | Intake, launcher, lift, claw, your own mechanisms, buttons |
 | [Cameras](docs/cameras.md) | Mounting and setting up a webcam or Limelight, and what its messages mean |
-| [Teleport](docs/teleport.md) | BIOBUZZ driver control: one button to the right launch place, safe and aggressive, and driving home in time |
+| [Teleport](docs/teleport.md) | BIOBUZZ driver control: one button to pick up balls, one to the right launch place, safe and aggressive, and driving home in time |
 | [The smart autonomous](docs/smart-auto.md) | BIOBUZZ: plans for itself, sees which way the HIVE is tipped, and what it scores in simulation |
 | [BIOBUZZ](docs/biobuzz.md) | The base autonomous for each side, field numbers, and updating for next season |
 | [Dashboard, dry run and simulator](docs/dashboard.md) | Changing numbers from a laptop, and trying programs without a field or without a robot |

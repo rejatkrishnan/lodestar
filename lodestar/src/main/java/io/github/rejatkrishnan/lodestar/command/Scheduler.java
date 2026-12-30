@@ -31,7 +31,9 @@ public final class Scheduler {
      * takes long, but it must not be disturbed.
      */
     public interface Turns {
-        /** Lodestar's own code comes next. This returns once nobody else runs a loop any more, and says whose code came before: true for Lodestar's. */
+        /**
+         * Lodestar's own code comes next. This returns once nobody else runs a loop any more, and says whose code came before: true for Lodestar's.
+         */
         boolean take();
 
         /** From here on, the code that came before goes on. */
@@ -309,6 +311,18 @@ public final class Scheduler {
         if (it != null && active.remove(it)) it.finish(true);
     }
 
+    /** A driver takes over a mechanism. The command that uses it stops, unless it can go on without that. */
+    public void takeOver(Object mechanism) {
+        Command command = using(mechanism), it = command == null ? null : command.doer();
+        boolean ours = turns.take(), goesOn = false;
+        try {
+            goesOn = it != null && it.letsGoOf(mechanism);
+        } finally {
+            turns.giveBack(ours);
+        }
+        if (!goesOn) takeOverFrom(command);
+    }
+
     /** Stops a command, because a driver takes over. It does not begin again as long as the program goes on asking for it in every loop. */
     public void takeOverFrom(Command command) {
         if (command == null) return;
@@ -337,6 +351,12 @@ public final class Scheduler {
     public boolean isBusy(Object mechanism) {
         Command c = wanting(mechanism);
         return c != null && !c.isEndless(false) && !defaults.contains(c);
+    }
+
+    /** True while nobody wants anything from this mechanism. So it does nothing, or what {@link #whenIdle} says. */
+    public boolean isIdle(Object mechanism) {
+        Command c = wanting(mechanism);
+        return c == null || defaults.contains(c);
     }
 
     /** The command that uses a mechanism, or will do so as soon as it may, or null. */

@@ -248,7 +248,7 @@ function choose() {
   const band = $('dry'), says = dry && !simulator ? dry.says : '';
   band.hidden = !dries && !says; band.className = dries ? 'on' : ''; band.firstChild.hidden = !dries;
   band.lastChild.textContent = (dries ? 'A simulated robot drives here. The real one stands still. ' : '') + says;
-  $('fieldkey').textContent = (simulator || dries ? 'Solid robot: where it really is. Outline: where it thinks it is. ' : '') + 'Dashed: planned paths. Dots: AprilTags, filled when seen. Circles: where a camera has seen other robots last.';
+  $('fieldkey').textContent = (simulator || dries ? 'Solid robot: where it really is. Outline: where it thinks it is. Faint: where other robots and balls really are. ' : '') + 'Dashed: planned paths. Dots: AprilTags, filled when seen. Circles: other robots, where a camera has seen them last, and in color the balls that it has seen.';
   warn((!ended && state && state.problems) || []);
 }
 let beginning = false;
@@ -376,6 +376,10 @@ function drawField() {
     for (const o of state.crowd || []) { g.save(); g.translate(X(o[0]), Y(o[1])); g.rotate(-o[2]); g.fillStyle = css('--faint'); g.globalAlpha = .6; g.fillRect(-8 * scale, -8 * scale, 16 * scale, 16 * scale); g.restore(); }
     g.strokeStyle = css('--ink'); g.lineWidth = 2;
     for (const o of !state.lost && state.others || []) { g.beginPath(); g.arc(X(o[0]), Y(o[1]), 9 * scale, 0, 7); g.moveTo(X(o[0]), Y(o[1])); g.lineTo(X(o[0] + o[2] / 2), Y(o[1] + o[3] / 2)); g.stroke(); }
+    // Balls: faint where they are in the simulator, and with a ring where the robot knows of one
+    const ball = b => { g.fillStyle = '#' + b[3].toString(16).padStart(6, '0'); g.beginPath(); g.arc(X(b[0]), Y(b[1]), Math.max(3, b[2] / 2 * scale), 0, 7); g.fill(); };
+    g.globalAlpha = .45; (state.loose || []).forEach(ball); g.globalAlpha = 1; g.lineWidth = 1.5;
+    for (const b of !state.lost && state.balls || []) { ball(b); g.stroke(); }
   }
   const seen = new Set(((!ended && state && state.seen) || []).map(k => k.split('#')[0]));
   for (const t of (info && info.tags) || []) for (const p of t.places) {

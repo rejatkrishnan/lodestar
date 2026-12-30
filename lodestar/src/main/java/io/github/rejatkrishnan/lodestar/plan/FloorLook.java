@@ -85,6 +85,49 @@ final class FloorLook {
         return Math.abs(b - blue * l) > blue * most || Math.abs(r - red * l) > red * most;
     }
 
+    /**
+     * A pixel has the color of a ball if it is so far from gray, and points so much in the same direction. Less than so much light is mostly noise.
+     * If tiles were as bright as the last number, a color would be as bright as it is written down. One that is brighter than tiles, but looks darker
+     * than it should, has to be stronger: in warm light, a shadow on the floor is brown, and not yellow.
+     */
+    private static final double COLORED = 0.3, SAME_COLOR = 0.8, FAINT = 12, TILES = 130;
+
+    /**
+     * Which of these colors a pixel has, or -1 if it has none of them. The floor tells what color the light has. But not all light in a hall is the
+     * same, so it has to be that color in white light, too.
+     *
+     * @param colors what {@link #direction} says about each
+     */
+    int color(byte[] rgb, int i, double[][] colors) {
+        double r = rgb[i * 3] & 255, b = rgb[i * 3 + 2] & 255, l = brightness(r, rgb[i * 3 + 1] & 255, b), bright = l * TILES / light;
+        int here = color(l, b, r, 1 + blueness, 1 + redness, bright, colors);
+        return here < 0 || color(l, b, r, 1, 1, bright, colors) != here ? -1 : here;
+    }
+
+    /** The same, if so much of something gray is blue, and so much is red. */
+    private static int color(double l, double b, double r, double blue, double red, double bright, double[][] colors) {
+        double u = (b - blue * l) / Math.max(FAINT, blue * l), v = (r - red * l) / Math.max(FAINT, red * l), far = Math.sqrt(u * u + v * v);
+        if (far < COLORED) return -1;
+        int best = -1;
+        double most = SAME_COLOR * far;
+        for (int k = 0; k < colors.length; k++) {
+            double same = u * colors[k][0] + v * colors[k][1];
+            if (same < most || far * bright < COLORED * colors[k][2]) continue;
+            most = same;
+            best = k;
+        }
+        return best;
+    }
+
+    /**
+     * In which direction a color is from gray: how much more blue and how much more red it is than bright. Together, their squares make 1. The third
+     * number is how bright it is, from 0 to 255, or 0 if tiles are brighter than that.
+     */
+    static double[] direction(int color) {
+        double r = color >> 16 & 255, b = color & 255, l = brightness(r, color >> 8 & 255, b), far = Math.hypot(b - l, r - l);
+        return new double[] {(b - l) / far, (r - l) / far, l > TILES ? l : 0};
+    }
+
     private static boolean isLike(double l, double blue, double red, double light, double blueness, double redness) {
         return l < light * BRIGHTER && Math.abs(blue - blueness) < COLOR && Math.abs(red - redness) < COLOR;
     }

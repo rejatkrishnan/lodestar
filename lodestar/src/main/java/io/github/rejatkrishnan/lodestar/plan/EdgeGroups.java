@@ -20,7 +20,8 @@ final class EdgeGroups {
      * Even a little part of a robot is wider than so many inches, and all of it is wider than the second number, which is more than a ball. It is
      * seldom wider than the third number. What is wider than the last one is two robots side by side.
      */
-    private static final double NARROWEST = 3.5, LITTLE = 4.2, WIDEST = 20, TWO = 28;
+    private static final double NARROWEST = 3.5, LITTLE = 4.2, WIDEST = 20;
+    static final double TWO = 28;
 
     /** Balls that touch each other are seldom wider than so many inches. What is wider may be the colorful bumper of a robot. */
     private static final double BALLS = 11;
@@ -191,6 +192,11 @@ final class EdgeGroups {
      * or side by side.
      */
     private void add(int from, int to) {
+        add(from, to, false, false);
+    }
+
+    /** @param moreOnLeft whether it goes on to the left in any case, and {@code moreOnRight} to the right, because this is only a part of something */
+    private void add(int from, int to, boolean moreOnLeft, boolean moreOnRight) {
         int n = to - from, nearer = 0, behind = -1;
         if (n < 3) return;
         Edge right = edges.get(its[from]), left = edges.get(its[to - 1]);
@@ -211,12 +217,20 @@ final class EdgeGroups {
             gap = floor;
             behind = i;
         }
-        boolean onLeft = left.side > 0 || isHidden(its[to - 1], 1), onRight = right.side < 0 || isHidden(its[from], -1);
-        boolean jumps = jump > UNDER * sumAway / n;
-        if (across > (jumps ? WIDEST : TWO) || onLeft && onRight && gap > LITTLE_GAP) {
-            if (!jumps && jump < IN_FRONT) behind = from + n / 2;
-            add(from, behind);
-            add(behind, to);
+        boolean onLeft = moreOnLeft || left.side > 0 || isHidden(its[to - 1], 1), onRight = moreOnRight || right.side < 0 || isHidden(its[from], -1);
+        boolean jumps = jump > UNDER * sumAway / n, sideBySide = !jumps && jump < IN_FRONT;
+        if (!sideBySide && (across > (jumps ? WIDEST : TWO) || onLeft && onRight && gap > LITTLE_GAP)) {
+            add(from, behind, moreOnLeft, moreOnRight);
+            add(behind, to, moreOnLeft, moreOnRight);
+            return;
+        }
+        // Nobody can see where one of them ends and the next one begins. But if the outer end of one is in the picture, that tells where it stands.
+        if (sideBySide && across > TWO && !(onLeft && onRight)) {
+            int next = onRight ? to - 1 : from;
+            while (across(edges.get(its[next]), onRight ? left : right) < WIDEST) next += onRight ? -1 : 1;
+            if (onRight) next++;
+            add(from, next, true, moreOnRight);
+            add(next, to, moreOnLeft, true);
             return;
         }
         out.add(new RobotSighting(

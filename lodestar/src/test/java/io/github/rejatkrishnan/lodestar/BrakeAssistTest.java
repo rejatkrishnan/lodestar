@@ -100,6 +100,18 @@ public class BrakeAssistTest {
         assertEquals(seconds[0], seconds[1], 0.02);
     }
 
+    /** Close beside the end of the frame, or a FLOWER, a driver goes on at full speed. Only right beside it the robot may touch it. */
+    @Test
+    public void passesThingsAtFullSpeed() {
+        for (double inches : new double[] {0, 3, 5, 10}) {
+            Obstacle beside = Obstacle.box("box", 14, 8 + inches, 40, 20 + inches); // 6 in ahead of the robot, and so far to its left
+            double straight = limit(60, 0, 0, 270, beside).vx(), toward = limit(60, 60, 0, 270, beside).vx();
+            if (inches < 1) assertTrue("it could touch that: " + straight, straight < 25);
+            else assertEquals(inches + " in beside it", 60, straight, 1e-6);
+            if (inches < 4) assertTrue("the driver steers toward that: " + toward, toward < 25);
+        }
+    }
+
     /** The corners of a robot that turns come closer, too. */
     @Test
     public void doesNotHitWithItsCorners() {

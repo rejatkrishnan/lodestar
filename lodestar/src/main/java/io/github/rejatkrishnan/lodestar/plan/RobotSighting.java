@@ -50,6 +50,11 @@ public final class RobotSighting {
         side.fit(onLeft, onRight);
     }
 
+    /** Whether this is wider than one robot. */
+    boolean isWide() {
+        return width > EdgeGroups.TWO;
+    }
+
     /** A side that is flat. */
     private static NearSide side(double ahead, double left, double width, boolean orNearer) {
         double range = Math.max(1, Math.hypot(ahead, left)), a = -left / range * width / 2, l = ahead / range * width / 2;

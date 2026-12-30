@@ -74,7 +74,9 @@ public class Robot extends LodestarRobot {
 
 - Odometry, one of: `pinpoint(name, pod)`, `otos(name)`, `twoWheels(forward, strafe, pod)`, `threeWheels(left, right, strafe, pod)`,
   `driveEncoders()`. Pods: `OdometryPod.GOBILDA_4_BAR`, `GOBILDA_SWINGARM`, `REV_35_MM`, `OdometryPod.wheel(diameterInInches, ticksPerTurn)`.
-- `limelight(name, mount)` instead of `webcam(...)`. A second webcam that looks down a little, `.pitchUp(-10)`, sees other robots.
+- `limelight(name, mount)` instead of `webcam(...)`. A second webcam that looks down a little, `.pitchUp(-10)`, sees other robots, and balls on the
+  floor. For a robot that drives over balls by itself, say how many inches wide the opening is that they go into: `intakeWidth(12)`, or
+  `intakeWidth(12, 180)` if it is at the back.
 - `Roller`: `.servo()` for continuous servos, `.reversed()`, `.power(in, out)`.
 - `Flywheel`: `.maxRpm(rpm)`, `.ticksPerTurn(ticks)`, `.tolerance(rpm)`, `.reversed()`. Nobody knows how fast it has to be? Leave out the
   `.shot(...)`. It then begins with a guess, and the drivers correct it (see driver control).
@@ -224,6 +226,11 @@ HIVE's frame. Both also take a `Pose`, or a `Supplier<Pose>` for a place that th
 `robot.drive.avoid(Obstacle.box("partner", x0, y0, x1, y1))`, or `Obstacle.circle("partner", x, y, radius)`, names more things that `findWayTo`
 stays away from. That is no command. Each call replaces the one before, and it may come in every loop.
 
+`robot.drive.overBalls(ball -> ball.kind == Biobuzz.POLLEN, 4).with(robot.intake.in())` drives over the balls that a webcam sees, until 4 are in the
+robot. It only drives, so the intake has to run with it. Without balls in sight it goes on looking, so give it a `.timeout(seconds)`.
+`robot.seenBalls()` has the balls on the floor, `robot.ballsInside()` those that the robot has driven over, and `robot.emptied()` says that they
+are gone.
+
 To ask: `robot.drive.pose()` (`.x`, `.y`, `.headingDegrees()`), `robot.drive.isBusy()`, `robot.drive.distanceTo(new Vec2(x, y))`,
 `robot.drive.secondsTo(pose)` (how long `findWayTo` would take). To say where the robot is: `robot.drive.setPose(pose)`,
 `robot.drive.setHeading(degrees)`.
@@ -311,7 +318,7 @@ paths, `tuning().grip = 0.5;` helps.
 Start at the audience side `Pose.of(61.6, -12.75, 180)` (18 inch robot, its back at the wall), launch from `(44, -12.75, 180)`, or from
 `(-44, -12.75, 0)` on the far side, LOADING ZONE `(-35, -57, -90)`. The two sides of the HIVE's frame stand from x -19.5 to 19.5, one from y -24.8 to
 -15.4 and one from y 15.4 to 24.8. A path may lead through between them in driver control, because nothing hangs lower than 30 inches there. In an
-autonomous it goes around, because of rule G402. `findWayTo` does all of that by itself. FLOWERs, with a radius of 3 inches: (23.4, -68),
+autonomous it goes around, because of rule G402. `findWayTo` does all of that by itself. FLOWERs, 6 inches wide and 5 deep at the wall: (23.4, -68),
 (-68, -23.4), (-23.4, 68), (68, 23.4). The walls are at ±70.6.
 `Biobuzz.hive(alliance, audienceSide)` is the opening to aim at. The Competition Manual is right wherever it says something else.
 
@@ -320,13 +327,15 @@ These do whole jobs, and need nothing but the intake and the launcher in `Robot.
 - **Driver control, `Teleport`:** `Teleport teleport = new Teleport(robot, alliance);` in `bindings()`. Then `teleport.safe()` and
   `teleport.aggressive()` drive to the opening that is up, and launch. `back()`, `park()`, and `teleport.status()` for a line on the Driver Station.
   Without a camera, `teleport.leftIsUp()` and `teleport.rightIsUp()` say which opening is up. `teleport.launchFaster()` and `teleport.launchSlower()`
-  correct the launcher. More: `docs/teleport.md`
+  correct the launcher. With a webcam that sees the floor, `.whileHeld(teleport.collect())` picks up balls by itself, and
+  `.whileHeld(teleport.cycles())` also launches them, again and again. More: `docs/teleport.md`
 - **A whole autonomous, `BiobuzzAuto`:** `new BiobuzzAuto(robot, alliance, startPose(), settings)` is a command that plans by itself. It is in
   `autos/SmartAuto.java`, with all of its settings. More: `docs/smart-auto.md`
 - **Which opening is up:** `Hives.of(robot).opening(alliance)`
 
 Does the robot launch in a way of its own, for example with a gate? Then write `public class Robot extends LodestarRobot implements BiobuzzRobot`, and
-give it `collect()`, `getReady(DoubleSupplier inchesToHive)` and `launch(int balls)`. Both of the above use these.
+give it `collect()`, `getReady(DoubleSupplier inchesToHive)` and `launch(int balls)`. Both of the above use these. If a sensor counts the balls, add
+`held()`, and if the robot can take the large balls, too, `takesNectar()`.
 
 ## Try it before you say that it works
 
@@ -337,8 +346,9 @@ give it `collect()`, `getReady(DoubleSupplier inchesToHive)` and `launch(int bal
 ./gradlew push                           puts the code on the robot within seconds, if one is connected. Ask first. See docs/push.md
 ```
 
-On Windows it is `.\gradlew`. The simulator only knows the project if the folder `simulator` is in it. It has no game pieces, and it can't tell
-whether a servo position or a launcher speed is right. Say so, and let the team try those on the robot.
+On Windows it is `.\gradlew`. The simulator only knows the project if the folder `simulator` is in it. The button **Balls** on its page puts balls on
+the floor. It can't tell whether a servo position or a launcher speed is right, or how well an intake works. Say so, and let the team try those on
+the robot.
 
 There is another way without any project on the computer, also for OnBot Java and FTC Blocks: a **dry run**. On <http://192.168.43.1:8888>, over the
 robot's Wi-Fi, somebody chooses a program and presses **Dry run**. It then runs on the robot and drives a simulated one on that page, while the
@@ -360,6 +370,7 @@ Only in a copy of Lodestar's own repository. A team that uses Lodestar never cha
 - It runs on Android 7.1: no `java.time`, `java.nio.file`, `String.join` or anything else that came after API level 24. And no static methods of
   Java's own interfaces, such as `Comparator.naturalOrder()`, because FIRST's page for uploaded libraries can't translate them.
 - Nothing in the robot's loop may wait. A loop takes about 10 milliseconds, and most of that goes to FIRST's hubs.
+- Whatever runs on a camera's thread has to catch its own mistakes, as `WebcamRobots` does. If it doesn't, FIRST's app stops the whole program.
 - No array may begin as `null` in a method that also reads from it, as in `double[] best = null; for (...) if (best == null || x[0] < best[0]) ...`.
   Android 7.1 never translates such a method into quick code, so it takes 30 to 100 times as long. Remember a number instead: `all[best][0]`.
 - The classes in the package `lodestar` are the blocks for FTC Blocks. A program on a robot finds its blocks by class, name and types, so these never

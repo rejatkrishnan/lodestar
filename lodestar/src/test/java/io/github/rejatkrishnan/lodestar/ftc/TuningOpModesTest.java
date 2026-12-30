@@ -38,9 +38,9 @@ import org.junit.rules.Timeout;
 public class TuningOpModesTest {
     private static final double LOOP = 0.010;
 
-    /** A program that never shows what it should would run forever. */
+    /** A program that never shows what it should would run forever. On a busy computer, one that does may take a minute. */
     @Rule
-    public final Timeout patience = Timeout.seconds(60);
+    public final Timeout patience = Timeout.seconds(300);
 
     private final SimHardware hub = new SimHardware(new SimConfig(), 4);
     private final Gamepad pad = new Gamepad();

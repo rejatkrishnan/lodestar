@@ -6,15 +6,15 @@ import java.util.List;
 
 /**
  * For a robot that somebody drives by hand: right before it would run into something that stands on the field, it slows down to a crawl. Only the
- * part of its speed that goes there gets less, so it slides along things instead of getting stuck. It never stops all the way, because the robot
- * may be a little off about its own place, and then the driver knows better.
+ * part of its speed that goes there gets less, so it slides along things instead of getting stuck, and it is as fast as ever when it only passes
+ * them. It never stops all the way, because the robot may be a little off about its own place, and then the driver knows better.
  */
 public final class BrakeAssist {
     /** With so many inches per second it may still touch something. */
     private static final double CRAWL = 8;
 
-    /** It crawls already so many inches before that. */
-    private static final double ROOM = 1.5;
+    /** It crawls already so many inches before that. It doesn't slow down at all for what it passes at a distance of so many more. */
+    private static final double ROOM = 1.5, PASSES = 1.5;
 
     /** It brakes with so many in/s^2. All wheels can do that, and a robot that tips easily uses less of what it has. */
     private static final double BRAKES = 120, SHARE = 0.7;
@@ -50,7 +50,12 @@ public final class BrakeAssist {
                 double turning = (thing.clearance(robot.x, robot.y, cTurned, sTurned, reach, side) - inches) / STEP;
                 double comes = -(alongX * now.vx + alongY * now.vy) + Math.max(0, -turning * now.omega);
                 double left = inches - ROOM - LATE * Math.max(0, comes), most = Math.sqrt(CRAWL * CRAWL + 2 * brakes * Math.max(0, left));
-                slowDown(alongX, alongY, turning, most);
+                double goes = Math.max(0, -turning * omega) - (alongX * vx + alongY * vy);
+                if (goes <= most) continue;
+                double soon = Math.max(0, inches) / goes, there = robot.heading + omega * soon; // when and how it is beside that, or in front of it
+                double past = thing.clearance(robot.x + vx * soon, robot.y + vy * soon, Math.cos(there), Math.sin(there), reach, side);
+                double free = Math.max(0, Math.min(1, (past - ROOM) / PASSES));
+                slowDown(alongX, alongY, turning, most + free * (goes - most));
             }
         }
     }

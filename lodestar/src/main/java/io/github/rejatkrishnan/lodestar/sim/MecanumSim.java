@@ -117,6 +117,15 @@ public final class MecanumSim implements Drivetrain, Clock {
         return wall / INCH;
     }
 
+    /** How large the robot is, in inches. That is only known if there are walls. */
+    double length() {
+        return 2 * halfLength / INCH;
+    }
+
+    double width() {
+        return 2 * halfWidth / INCH;
+    }
+
     /** Puts something round on the field that the robot can't push away, such as a ball that lies against a wall. Sizes in inches. */
     public void post(double x, double y, double radius) {
         blocks.add(new Block(null, Obstacle.circle("post", x, y, radius)));

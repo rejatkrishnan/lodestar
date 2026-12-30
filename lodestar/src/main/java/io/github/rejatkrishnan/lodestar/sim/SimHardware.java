@@ -27,6 +27,7 @@ import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import io.github.rejatkrishnan.lodestar.plan.Intake;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.plan.Solid;
 import io.github.rejatkrishnan.lodestar.season.Game;
@@ -109,6 +110,9 @@ public final class SimHardware implements RobotHardware {
 
     /** Balls that lie on it, see {@link Solid#ball}. The camera that looks for robots sees them, but the robot drives as if they weren't there. */
     public final List<Solid> balls = new ArrayList<>();
+
+    /** Balls that lie on it, too, but these roll, and the robot can take them in. */
+    public final SimBalls loose;
     private SimPinpoint pinpoint; // of the latest OpMode
     private OtosOdometry optical; // what has read the OTOS last
     private String eye; // the name of the Pinpoint or the OTOS
@@ -127,6 +131,7 @@ public final class SimHardware implements RobotHardware {
         this.otos = new SimOtos(sim, pods, seed + 9, this::cannotSee);
         this.random = new Random(seed + 77);
         this.current = new Random(seed + 78);
+        this.loose = new SimBalls(this, seed + 79);
         this.seed = seed;
     }
 
@@ -189,6 +194,7 @@ public final class SimHardware implements RobotHardware {
             }
             sim.othersDraw(draws * sim.config.stallCurrent);
             for (int i = 0; i < others.size(); i++) others.get(i).advance(dt, sim);
+            loose.advance(dt);
             for (SimCamera c : cameras) c.advance();
             expansionHub.step();
             left -= dt;
@@ -292,6 +298,18 @@ public final class SimHardware implements RobotHardware {
         List<Solid> solids = game.solids();
         for (Solid s : solids) sim.put(s, robot.height() > 0 ? robot.height() : game.tallest());
         if (solids.isEmpty()) for (Obstacle o : robot.obstacles()) sim.put(o);
+    }
+
+    /**
+     * Puts the balls of its game onto the floor, as they lie there in the middle of a match, and this robot's intake can take them in. Connect the
+     * robot first.
+     */
+    public void scatter(LodestarRobot robot) {
+        if (robot.game() == null) return;
+        robot.game().scatter(loose, robot);
+        Intake its = robot.traffic().intake();
+        loose.intake.width = 2 * its.half;
+        loose.intake.faces = Math.toDegrees(its.faces);
     }
 
     /**
@@ -566,6 +584,7 @@ public final class SimHardware implements RobotHardware {
         c.late = 0.02 + 0.008 * lens.nextGaussian();
         c.others = others;
         c.balls = balls;
+        c.loose = loose;
         cameras.add(c);
         return c;
     }
@@ -657,6 +676,13 @@ public final class SimHardware implements RobotHardware {
     public List<Pose> trueOthers() {
         List<Pose> all = new ArrayList<>();
         for (SimRobot o : others) all.add(new Pose(o.x, o.y, o.heading));
+        return all;
+    }
+
+    @Override
+    public List<Solid> trueBalls() {
+        List<Solid> all = new ArrayList<>(balls);
+        loose.addTo(all);
         return all;
     }
 

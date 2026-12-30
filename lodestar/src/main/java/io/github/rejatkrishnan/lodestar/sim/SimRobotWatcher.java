@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar.sim;
 
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.plan.BallPicture;
 import io.github.rejatkrishnan.lodestar.plan.CameraTilt;
 import io.github.rejatkrishnan.lodestar.plan.FloorScan;
 import io.github.rejatkrishnan.lodestar.plan.FloorWatcher;
@@ -18,15 +19,14 @@ final class SimRobotWatcher implements RobotWatcher {
     private static final int WIDTH = 160;
     private static final double EVERY = 1 / 20.0, DELAY = 0.08;
 
-    /** In this share of the pictures it doesn't find a robot, for example because of a shadow. */
-    private static final double MISSES = 0.1;
+    /** In this share of the pictures it doesn't find a robot, for example because of a shadow. The second number is for a ball. */
+    private static final double MISSES = 0.1, MISSES_BALLS = 0.04;
 
     /** Inches between the floor and the frame of the others, and how thick a wall is. */
     private static final double GROUND_CLEARANCE = 1, WALL = 2;
 
     private final MecanumSim sim;
     private final List<SimRobot> others;
-    private final List<Solid> balls;
     private final SimCamera camera;
     private final Random random;
     private final FloorWatcher floor;
@@ -47,10 +47,9 @@ final class SimRobotWatcher implements RobotWatcher {
         }
     }
 
-    SimRobotWatcher(MecanumSim sim, List<SimRobot> others, List<Solid> balls, SimCamera camera, long seed) {
+    SimRobotWatcher(MecanumSim sim, List<SimRobot> others, SimCamera camera, long seed) {
         this.sim = sim;
         this.others = others;
-        this.balls = balls;
         this.camera = camera;
         this.random = new Random(seed);
         floor = new FloorWatcher(new CameraTilt(camera.mount()), camera::mount);
@@ -76,17 +75,21 @@ final class SimRobotWatcher implements RobotWatcher {
         double now = sim.seconds();
         if (now >= next) {
             next = now + EVERY;
-            pictures.add(new Picture(now, sim.truePose(), things()));
+            if (camera.sends) pictures.add(new Picture(now, sim.truePose(), things()));
         }
         boolean isNew = false;
         while (!pictures.isEmpty() && pictures.peek().time + DELAY <= now) {
             Picture p = pictures.poll();
-            FloorScan view = floor().next();
-            if (view == null) continue;
-            floor.take(p.time, view.scan(p.things, p.robot, real));
+            if (floor().next() == null) continue;
+            floor.take(p.time, p.things, p.robot, real);
             isNew |= floor.collect(out, field);
         }
         return isNew;
+    }
+
+    @Override
+    public BallPicture balls() {
+        return floor.balls();
     }
 
     @Override
@@ -102,7 +105,9 @@ final class SimRobotWatcher implements RobotWatcher {
     /** Everything that may be in the picture now. */
     private List<Solid> things() {
         List<Solid> seen = new ArrayList<>(sim.solids());
-        seen.addAll(balls);
+        List<Solid> balls = new ArrayList<>(camera.balls);
+        if (camera.loose != null) camera.loose.addTo(balls);
+        for (Solid b : balls) if (random.nextDouble() >= MISSES_BALLS) seen.add(b);
         Pose p = sim.truePose();
         CameraMount mount = camera.trueMount();
         double c = Math.cos(p.heading), s = Math.sin(p.heading), lensX = p.x + mount.forward * c - mount.left * s;

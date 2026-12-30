@@ -61,12 +61,19 @@ public final class SeenFloor {
     private final List<Traffic.Other> others;
     private int part;
     private boolean sees;
+    private double halfLength, halfWidth; // of this robot
 
     /** @param others all that may be on the field, as far as the traffic knows them. They hide what is behind them */
     SeenFloor(Traffic traffic, List<Traffic.Other> others) {
         this.traffic = traffic;
         this.others = others;
         forget();
+    }
+
+    /** How large this robot is, in inches. */
+    void robotIs(double length, double width) {
+        halfLength = length / 2;
+        halfWidth = width / 2;
     }
 
     /** This robot turned out to be somewhere else, so the cameras have looked at other places. */
@@ -103,6 +110,7 @@ public final class SeenFloor {
             double dy = middle(row) - here.y;
             for (int col = 0, i = row * SQUARES; col < SQUARES; col++, i++) {
                 double dx = middle(col) - here.x;
+                if (Math.abs(dx * c + dy * s) < halfLength && Math.abs(dy * c - dx * s) < halfWidth) seenAt[i] = now; // nobody else can be there
                 boolean seen = notices(dx, dy, c, s) && !isHidden(dx, dy, here) && !traffic.looksLikeWall(here, middle(col), middle(row));
                 if (!seen) inViewSince[i] = Double.NaN;
                 else if (Double.isNaN(inViewSince[i])) inViewSince[i] = now;

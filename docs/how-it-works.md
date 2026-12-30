@@ -364,7 +364,8 @@ Once its plug sits tight again, that motor draws current, and from then on it co
 All this is simulation so far. In 480 random programs a motor died on the way. Half of the robots noticed it within half a second, and nine
 of ten within 1.1 seconds. All of them together gave up 31 steps of their programs, against 177 with the version before. In 60 hours in
 which simulated drivers rammed walls, slipped and got shoved, it took three good motors for dead: two for a moment, and one as long as
-the robot leaned on a wall. It needs no other cables than the ones that are there anyway, and works with every kind of odometry.
+the robot leaned on a wall. It needs no other cables than the ones that are there anyway, and works with every kind of odometry. But it
+needs the numbers of your robot, so it only begins after Auto Tune, which tests each motor by itself.
 
 ### Which motor sits at which wheel?
 
@@ -441,8 +442,8 @@ All this only happens after START, so nothing moves before that. A robot that is
 robot face meanwhile?
 
 **A rope.** Where the robot stays half of its own diagonal and 2 inches away from everything, it can turn any way that it likes. So imagine a round
-post around each corner of the HIVE, just that thick, and one around each FLOWER. Now lay a rope from the robot to its goal, and pull it tight. That
-is the shortest way: straight lines that touch the posts, and arcs around them. All the straight lines between the posts are worked out once, during
+post around each corner of the HIVE and of each FLOWER, just that thick. Now lay a rope from the robot to its goal, and pull it tight. That is the
+shortest way: straight lines that touch the posts, and arcs around them. All the straight lines between the posts are worked out once, during
 INIT. When the robot has to go somewhere, only those from the robot and from its goal join them. Then Lodestar looks for the shortest rope of them all.
 
 **Exactly ahead is the quickest.** A mecanum robot is fastest when it drives exactly ahead, back or to a side. A few degrees off, its rollers have to
@@ -452,9 +453,10 @@ robot can be there, whichever way it faced one stage before. At the goal it look
 is called dynamic programming.
 
 **Closer to the corners.** A robot that passes a corner with one of its flat sides doesn't need room for its own corners. So Lodestar pulls the rope
-closer to such a post, and works out everything once more, three times altogether. If the robot has to turn by more than 120 degrees, it tries that
-both ways around. At the end it goes along each of these ways inch by inch, with the real outline of the robot, and takes the quickest one on which
-nothing comes too close.
+closer to such a post, until 3 inches of room are left, and works out everything once more, three times altogether. With 2 inches it would arrive a
+hundredth of a second sooner, but the robot may be an inch or two off, and others may push it. If it has to turn by more than 120 degrees, it tries
+that both ways around. At the end it goes along each of these ways inch by inch, with the real outline of the robot, and takes the quickest one on
+which nothing comes too close.
 
 How good is that? For 40 ways around corners we let a search try 24,000 random changes to each way, for several seconds. It ended up only 1% quicker
 on average than what Lodestar finds in half a millisecond on the same computer. For 8 of them it found nothing better, and in the worst case
@@ -465,14 +467,24 @@ each side is a thing of its own. Its legs lean inward, so the taller a robot is,
 where the legs are at a height of 29 inches, the most that FIRST allows. From one launch side to the other, the robot needs 2.6 seconds on
 average, instead of 2.9 around the frame.
 
-**While it looks for a way,** the robot must not drive on blindly. A Control Hub should need about 0.03 seconds for one, or two to three loops. That is
-an estimate, from how long the first real robot took to plan its paths. Meanwhile a [second thread](#what-if-your-code-takes-its-time) runs the robot's
-loops. If the robot is on another path, it goes on along that one, and if a driver has moved it until now, it brakes. The very first time takes much
-longer, so the robot [practices](#why-is-it-quick-from-the-first-loop) that, too.
+**While it looks for a way,** the robot must not drive on blindly. A Control Hub should need about 0.03 seconds for one, or two to three loops, and
+about 0.1 for a way over four balls. That is an estimate, from how long the first real robot took to plan its paths. Meanwhile a
+[second thread](#what-if-your-code-takes-its-time) runs the robot's loops. If a driver has moved the robot until now, it brakes. If it is on another
+path, it goes on along that one, and in 0.1 seconds that can be 5 inches. So a new way doesn't begin where the robot is when it starts to think. It
+begins where the robot will be when the way is ready, and the piece of the old way up to there belongs to it. If that took longer than ever before,
+and the robot is an inch beside its new way by then, it thinks once more. The very first time takes much longer, so the robot
+[practices](#why-is-it-quick-from-the-first-loop) that, too.
 
 **Where there is little room.** If there is no way with 2 inches of room, it looks for one with less. A robot that stands at a wall can't turn there,
 so it first drives away from the wall. And between two things that stand close together it may only fit if it faces just right. It takes such a gap
 only if any other way is much longer, and if it knows exactly where the two things stand.
+
+**The last inch.** Where the robot will come closer than an inch to something, it slows down before it gets there, down to 4 inches per second where
+no room is left at all. For that it looks 14 inches ahead along its way. If another robot has just pushed it 2 inches to the side, it counts on
+staying as far beside its way. So it also slows down when somebody pushes it toward the HIVE. But only what comes closer counts: beside a thing that
+it already stands at, it goes on as usual. Otherwise anybody could hold it at the HIVE by leaning against it. In 192 simulated matches among three
+other robots, it touched the HIVE or a FLOWER 13 times, at 11 inches per second on average. Without this and with 2 inches of room, that was 28
+times, at 18 inches per second.
 
 **On the way.** A robot at full speed needs 10 inches to stop, so its way first goes on in the same direction and then bends. When something pushes the
 robot more than 6 inches off its way, it finds a new one. And when it pushes for half a second without getting any further, there has to be something
@@ -489,6 +501,10 @@ where the middle of the other one is, even if only a corner of it is in the pict
 has stood still for a while is parked, and will still be there later. The robot remembers it for 15 seconds without seeing it, and one that drives
 only for 2.
 
+Two robots side by side are harder. Close in front of them, the picture shows one wide thing without an end. So it only tells how far away they are.
+For the rest, the robot goes by what it has seen before. Once it knows well where one of them stands, anything more than 8 inches beside that is
+another one.
+
 **What is floor, and what isn't?** Tiles are gray, but so are many robots. What tells them apart is that tiles are smooth, and a robot with its wires,
 holes and screws isn't. At INIT, the robot learns how bright the floor in front of it is, and which color the light in that hall gives it. From there,
 it goes up the picture for as long as everything is smooth and looks like that. During the match it goes along with the light. Seams and tape are too
@@ -504,8 +520,39 @@ seconds of driving it is 4 inches, and after 8 seconds 1.5.
 
 It also remembers which parts of the floor it has seen empty in the last 3 seconds. In every loop it asks itself: if I brake now, do I still stop in
 front of everything? As long as the answer is yes, it drives at full speed. Where nothing has looked at the floor, somebody could stand. So it turns
-there and looks before it sets off, and passes such places at 25 inches per second at most. When somebody is in the way, it looks for a way around
-them, or waits. [What that is worth](teleport.md#safe-or-aggressive)
+there and looks before it sets off. If it still can't see the floor right in front of it, it creeps, and beside its way it passes such places at 40
+inches per second at most.
+
+**Around them, or wait?** Most robots drive on soon. So if somebody is in the way, the robot takes a way around them at once only if that costs less
+than a second more. The longer they have stood there, the longer that way may be. [What safe mode is worth](teleport.md#safe-or-aggressive)
+
+## How does it find balls?
+
+The driver only [holds a button](teleport.md#picking-up-balls). So the robot has to answer four questions by itself.
+
+**What is a ball in the picture?** The webcam that looks out for other robots also sees the balls. Yellow, red and blue look different in every hall.
+In warm light even the gray floor looks yellow. But the robot has learned from the floor which color the light has, and a yellow ball has much less
+blue in it than that floor, in any light. A wall, a sign on a robot or a line of tape can have the same color. So a ball also has to be round, and
+just as large as one on the floor would be at that place in the picture. In 400 painted pictures of a field, it found 98 of 100 clearly visible balls
+up to 5 feet away. At 5 feet, their places were off by an inch on average. In dark pictures from a Limelight on a real field, it found 15 of 16
+clearly visible ones, but only 1 of 28 that were far away or half hidden.
+
+**Which ones are still there?** The robot remembers a ball for 15 seconds without seeing it, and one that rolls for 3. Does it lie still, or does it
+roll? One picture can't tell. So the robot has two guesses for each ball, and goes by the one that fits the pictures better. It also knows that a
+rolling ball gets slower and slower, and that it bounces off a wall. So it drives to where the ball will stop, and waits in front of that place if it
+is too early. From far away, a camera can't see exactly where a ball is. So such a look doesn't change what the robot has seen from nearby before.
+When it pushes a ball away with its frame, it forgets it until a picture shows it again. When its intake has gone over a ball, that one counts as
+inside. If it still lies there afterwards, it doesn't count.
+
+**In which order?** The robot has to go straight over each ball with its intake in front, and it tries 16 directions for each of the nearest 12. Some
+of them end in a wall, or take a ball along that it may not have. What is left are short pieces of a way, and now it strings them together, one ball
+after the other. There are far too many orders to try them all. So after each ball it goes on only with the quickest few of these unfinished ways. In
+the end it puts the best three together for real, around everything on the field, and takes the quickest one. A ball that costs more than 3 seconds
+stays where it is, unless there is no other one. While the robot drives, it looks for a better way every 0.4 seconds.
+
+**Where to look?** It remembers when a camera has looked at each part of the floor. The longer ago that was, the more likely is a ball there by now.
+When it knows of no ball, it goes to the place from which it sees the most of such floor for the time that it takes to get there. Often it only has
+to turn.
 
 ## Mechanisms
 

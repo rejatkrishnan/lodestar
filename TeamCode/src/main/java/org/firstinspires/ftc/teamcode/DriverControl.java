@@ -9,7 +9,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 
 /**
  * Driver control. Pick up balls and press X. The robot drives to the opening of the HIVE that is up, launches, and the sticks are yours again.
- * See docs/teleport.md.
+ * With a webcam that sees the floor, it also picks up the balls by itself. See docs/teleport.md.
  *
  * <p>The robot goes on from where autonomous ended. No autonomous before it? Then put it into the corner at your left hand, its back against
  * your wall, and hold BACK for a second.
@@ -62,6 +62,13 @@ public abstract class DriverControl extends LodestarTeleOp {
         // Left trigger: park in the LOADING ZONE. The gamepad buzzes four times when it is time for that.
         when(() -> gamepad1.left_trigger > 0.5).onPress(teleport.park());
 
+        // Hold the right bumper: the intake runs. With a webcam that sees the floor, the robot also drives over the balls by itself, until 4 are in.
+        // Let go of the sticks first. Push one, and you steer again.
+        when(() -> gamepad1.right_bumper).whileHeld(teleport.collect());
+
+        // Hold the right trigger: it picks up balls and launches them, again and again. This needs the webcam.
+        when(() -> gamepad1.right_trigger > 0.5).whileHeld(teleport.cycles());
+
         // Left and right on the D-pad: this opening is up now, as you see it. You only need that if no camera looks at the HIVE.
         when(() -> gamepad1.dpad_left).onPress(teleport::leftIsUp);
         when(() -> gamepad1.dpad_right).onPress(teleport::rightIsUp);
@@ -91,11 +98,11 @@ public abstract class DriverControl extends LodestarTeleOp {
         // Before you use this, write how large your robot really is into size(...) in Robot.java.
         // when(() -> gamepad1.dpad_down).onPress(drive.squareUp());
 
-        // TODO: your mechanisms. For example:
-        // when(() -> gamepad1.right_bumper).whileHeld(robot.intake.in());
+        // TODO: your other mechanisms. For example:
+        // when(() -> gamepad2.right_bumper).whileHeld(robot.intake.out());
         // when(() -> gamepad2.a).onPress(robot.claw.to("closed"));
         // when(() -> gamepad2.b).onPress(robot.claw.to("open"));
-        // when(() -> gamepad1.right_trigger > 0.5).whileHeld(
+        // when(() -> gamepad2.right_trigger > 0.5).whileHeld(
         //         robot.launcher.trackDistance(() -> drive.distanceTo(teleport.opening())));
     }
 

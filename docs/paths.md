@@ -137,7 +137,7 @@ when the place only turns out during the match. For BIOBUZZ, [teleport](teleport
 - **It takes the quickest way that it can find.** The robot drives along its wheels where it goes straight, turns where that costs little time,
   and passes a corner of the HIVE with one of its flat sides. [How it does that](how-it-works.md#how-does-it-find-its-own-way)
 - **Press the button at any time,** also while the robot drives. It can't turn off at once then, so its way begins with a bend.
-- **Measure your robot** for `size(length, width)` in `Robot.java`, with everything that sticks out. It stays 2 inches away from everything on
+- **Measure your robot** for `size(length, width)` in `Robot.java`, with everything that sticks out. It stays 3 inches away from everything on
   the field, and comes closer only where there is less room. Without `size(...)`, it takes itself for 18 by 18 inches.
 - **Does something push it away,** by 6 inches or more? Then it finds a new way from there.
 - **It drives through underneath the HIVE** in driver control. The frame stands on two bars on the floor, 45 inches apart, and nothing between them
@@ -178,6 +178,26 @@ when(() -> gamepad1.b).onPress(robot.drive.findWayTo(44, -12.75, 180).aggressive
 - **Aggressive** pushes them aside at full speed. It never pins anybody for longer than 2 seconds.
 
 [When to use which, and what the rules say](teleport.md#safe-or-aggressive)
+
+## Drive over balls
+
+```java
+when(() -> gamepad1.right_bumper).whileHeld(
+        robot.drive.overBalls(ball -> ball.kind == Biobuzz.POLLEN, 4).with(robot.intake.in()));
+```
+
+The robot drives over the balls that a webcam sees, intake first, until 4 are in it. It chooses the order by itself, so that all of them together take
+the least time. For BIOBUZZ, [teleport](teleport.md#picking-up-balls) does this and more: it keeps to the rules, counts, and tells the driver. For a
+program of your own:
+
+- **It needs a webcam that sees the floor,** and `intakeWidth(inches)` in `Robot.java`. [Both are explained here](teleport.md#picking-up-balls).
+- **It only drives.** So let the intake run `with` it.
+- **You choose the balls.** The other kinds are `Biobuzz.RED_NECTAR`, `Biobuzz.BLUE_NECTAR` and `Biobuzz.nectar(alliance)`. A ball also has a place,
+  so `ball -> ball.x < -40` takes only those over there. The robot drives around the balls that you leave out.
+- **It counts the balls that it drives over.** `robot.ballsInside()` has them. Call `robot.emptied()` when they are gone. And say when your intake
+  runs, because without that it only pushes balls: `robot.traffic().takesBallsWhen(() -> robot.intake.power() > 0);`
+- **It doesn't end by itself while it finds none.** It goes where it hasn't looked for a while, again and again. So in an autonomous it needs a
+  `.timeout(seconds)`, and balls on your own side of the field only (rule G402).
 
 ## Take the exact place from a wall
 
@@ -235,10 +255,10 @@ the field for blue. That fits BIOBUZZ, whose field looks the same from both side
   out is about a fifth of the top speed, so there is room for exact driving. `speed(0.4)` makes everything 40% as fast.
 - Let go of the stick and the robot brakes until it stands.
 - `brakesForObstacles()` slows the robot down right before it would touch the HIVE's frame or a FLOWER, in the last 1.5 inches to 8 inches per
-  second. In every other direction it stays as fast as before, and it never stops all the way, because the robot could be wrong about its place.
-  Ramming the HIVE can cost a major foul (G417). In simulation, with the sticks held right at one of these things for 2.5 seconds, a robot touched
-  something in 142 of 600 drives instead of 276, and mostly at about 8 inches per second instead of 34. It has to know its place for that, from an
-  autonomous, a camera or a wall.
+  second. In every other direction it stays as fast as before, also where it only passes such a thing, 3 inches or more beside it. It never stops
+  all the way, because the robot could be wrong about its place. Ramming the HIVE can cost a major foul (G417). In simulation, with the sticks held
+  in any direction for 2.5 seconds, a robot touched one of these in 133 of 600 drives instead of 280, and mostly at about 8 inches per second
+  instead of 32. It has to know its place for that, from an autonomous, a camera or a wall.
 - Touch a stick to take over from a drive command.
 - After a hard hit, `squareUp()` on a button [takes the robot's exact place from a wall](#take-the-exact-place-from-a-wall).
 - With `findWayTo` on a button, the robot [finds its own way](#let-the-robot-find-its-own-way) to a place, from wherever it is. There it holds its

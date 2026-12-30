@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
@@ -12,6 +13,7 @@ import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import org.junit.Test;
@@ -215,6 +217,137 @@ public class CommandTest {
             loops(1);
         }
         assertEquals(Arrays.asList("launched"), log);
+    }
+
+    /** Collects as long as somebody wants, and drives to the balls meanwhile. A driver may have the drive if it goes on without that. */
+    private Command collects(boolean goesOn, boolean[] uses) {
+        return new Command() {
+            private boolean asked;
+
+            @Override
+            protected void start() {
+                asked = false;
+            }
+
+            @Override
+            protected void run() {
+                uses[0] = uses("drive") && uses("intake") && !uses("launcher");
+                if (!asked) takes("drive");
+                else log.add("collects");
+                asked = true;
+            }
+
+            @Override
+            protected boolean goesOnWithout(Object mechanism) {
+                log.add("without the " + mechanism);
+                return goesOn;
+            }
+
+            @Override
+            protected void end(boolean interrupted) {
+                log.add(interrupted ? "cut short" : "done");
+            }
+        }.needs("intake");
+    }
+
+    @Test
+    public void goesOnWithoutWhatADriverTakes() {
+        Command sticks = endless("sticks").needs("drive");
+        scheduler.whenIdle("drive", sticks);
+        for (boolean goesOn : new boolean[] {true, false}) {
+            boolean[] uses = {false};
+            Command collects = collects(goesOn, uses);
+            loops(2);
+            assertTrue(scheduler.isIdle("drive") && scheduler.isIdle("intake"));
+            scheduler.start(collects);
+            loops(4);
+            assertTrue(uses[0]);
+            assertEquals(collects, scheduler.using("drive"));
+            assertFalse(scheduler.isIdle("drive") || scheduler.isIdle("intake"));
+            assertFalse(scheduler.isRunning(sticks));
+            scheduler.takeOver("drive");
+            loops(2);
+            assertEquals("it has noticed that", goesOn, !uses[0]);
+            assertTrue("the driver has the sticks", scheduler.isRunning(sticks));
+            assertTrue(scheduler.isIdle("drive"));
+            assertEquals(goesOn, scheduler.isRunning(collects));
+            assertEquals(goesOn, !scheduler.isIdle("intake"));
+            assertEquals(collects.needs().toString(), 1, collects.needs().size());
+            List<String> want = new ArrayList<>(Arrays.asList("collects", "collects", "collects", "without the drive"));
+            want.addAll(goesOn ? Arrays.asList("collects", "collects") : Arrays.asList("cut short"));
+            assertEquals(want, log);
+            scheduler.takeOver("intake");
+            loops(1);
+            assertFalse("without its intake it can do nothing", scheduler.isRunning(collects));
+            assertEquals("cut short", log.get(log.size() - 1));
+            log.clear();
+        }
+    }
+
+    /** The same as a step of something. But if that needs the drive for another step anyway, all of it stops. */
+    @Test
+    public void aStepGoesOnUnlessTheOthersNeedWhatADriverTakes() {
+        for (boolean needsIt : new boolean[] {false, true}) {
+            boolean[] uses = {false};
+            Command inner = collects(true, uses).finallyDo(() -> log.add("light off")), next = say("next");
+            Command all = inner.then(needsIt ? next.needs("drive") : next);
+            scheduler.start(all);
+            loops(4);
+            assertTrue(uses[0]);
+            assertEquals(all, scheduler.using("drive"));
+            scheduler.takeOver("drive");
+            loops(2);
+            assertEquals(!needsIt, scheduler.isRunning(all));
+            assertNull(scheduler.using("drive"));
+            assertEquals(needsIt, uses[0]);
+            List<String> want = new ArrayList<>(Arrays.asList("collects", "collects", "collects"));
+            want.addAll(needsIt ? Arrays.asList("cut short", "light off") : Arrays.asList("without the drive", "collects", "collects"));
+            assertEquals(want, log);
+            scheduler.takeOver("nothing that anybody uses");
+            scheduler.cancel(all);
+            loops(1);
+            assertEquals(needsIt ? 2 : 1, all.needs().size());
+            log.clear();
+        }
+    }
+
+    /** Two parts of the same command take something for now, and give it back in any order. */
+    @Test
+    public void eachPartGivesBackWhatItHasTaken() {
+        class Takes extends Command {
+            final String what;
+            boolean ends;
+
+            Takes(String what) {
+                this.what = what;
+            }
+
+            @Override
+            protected void run() {
+                takes(what, "always");
+                if (!uses(what)) log.add("doesn't have the " + what);
+            }
+
+            @Override
+            protected boolean isDone() {
+                return ends;
+            }
+        }
+        Takes one = new Takes("arm"), two = new Takes("claw"), three = new Takes("lift");
+        Command all = Commands.together(one, two, three).needs("always");
+        scheduler.start(all);
+        loops(3);
+        assertEquals(Arrays.asList("always", "arm", "claw", "lift"), all.needs());
+        two.ends = true;
+        loops(1);
+        assertEquals(Arrays.asList("always", "arm", "lift"), all.needs());
+        assertNull(scheduler.using("claw"));
+        assertEquals(all, scheduler.using("lift"));
+        one.ends = three.ends = true;
+        loops(1);
+        assertFalse(scheduler.isRunning(all));
+        assertEquals(Arrays.asList("always"), all.needs());
+        assertEquals(Collections.emptyList(), log);
     }
 
     /** One that nobody said when to end, like an intake that turns. */

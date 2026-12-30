@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar.plan;
 
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import java.util.Collections;
 import java.util.List;
 
 /** Looks for other robots. A camera, a distance sensor, or whatever a team thinks of. */
@@ -34,6 +35,11 @@ public interface RobotWatcher {
             return null;
         }
 
+        /** The kinds of balls to look for. If nobody wants to know, there are none. */
+        default List<BallKind> balls() {
+            return Collections.emptyList();
+        }
+
         /**
          * How many inches the wall of the field is away from a place on it, in this direction, or NaN if something else that is known may stand in
          * between. Every thread may ask this.
@@ -49,6 +55,11 @@ public interface RobotWatcher {
      * @return true when there was a new picture, even one with nothing in it
      */
     boolean collect(List<RobotSighting> out, Field field);
+
+    /** The balls in the picture that {@link #collect} has just taken in, or null if it doesn't look for any. */
+    default BallPicture balls() {
+        return null;
+    }
 
     /** Can this place, in inches from this robot's center, be seen? It lets an empty picture count as "gone". */
     boolean canSee(double ahead, double left);

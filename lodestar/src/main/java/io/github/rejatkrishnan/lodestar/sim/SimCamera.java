@@ -37,7 +37,7 @@ public final class SimCamera implements TagCamera {
     private final Random random;
     private final ArrayDeque<Frame> frames = new ArrayDeque<>();
     private final Map<String, double[]> slow = new HashMap<>(); // for each group of tags: its three errors, and since when
-    private double nextFrame;
+    private double nextFrame, lastPicture = Double.NEGATIVE_INFINITY;
 
     public double focalPixels = 580, halfWidth = 0.50, halfHeight = 0.38; // tangent of half the view
     public double framesPerSecond = 25, delay = 0.055;
@@ -62,9 +62,13 @@ public final class SimCamera implements TagCamera {
     /** The other robots on the field, and the balls. */
     List<SimRobot> others = new ArrayList<>();
     List<Solid> balls = new ArrayList<>();
+    SimBalls loose; // or null
 
     private SimRobotWatcher robots;
     private final long seed;
+
+    /** False while its cable is loose. */
+    public boolean sends = true;
 
     /** False for a webcam that the FTC SDK has no lens data for. */
     public boolean knowsLens = true;
@@ -92,7 +96,7 @@ public final class SimCamera implements TagCamera {
     /** Takes pictures when it is time. */
     public void advance() {
         double now = sim.seconds();
-        if (now < nextFrame) return;
+        if (now < nextFrame || !sends) return;
         nextFrame = Math.max(nextFrame + 1 / framesPerSecond, now);
         Frame f = new Frame(now + delay * (0.9 + 0.2 * random.nextDouble()));
         Pose p = sim.truePose();
@@ -124,6 +128,7 @@ public final class SimCamera implements TagCamera {
             f.tags.add(new TagSighting(now + late, l, ahead / (1 + nearer), la * ahead, ua * ahead, mount, focalPixels));
         }
         if (!f.tags.isEmpty()) frames.add(f);
+        lastPicture = f.ready;
     }
 
     private double[] slowErrors(String key, double now) {
@@ -144,10 +149,15 @@ public final class SimCamera implements TagCamera {
         }
     }
 
+    @Override
+    public double lastPicture() {
+        return Math.min(sim.seconds(), lastPicture);
+    }
+
     /** A Limelight only sends what it has found, and no pictures. */
     @Override
     public RobotWatcher robots() {
-        if (robots == null && seesClusters) robots = new SimRobotWatcher(sim, others, balls, this, seed + 77);
+        if (robots == null && seesClusters) robots = new SimRobotWatcher(sim, others, this, seed + 77);
         return robots;
     }
 

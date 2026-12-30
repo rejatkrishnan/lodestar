@@ -28,8 +28,12 @@ public final class Solid {
     /** It is a ball, as thick as this is long. */
     final boolean isBall;
 
+    /** Which one, or null if that is not known. */
+    public final BallKind kind;
+
     private Solid(
-            String name, Pose at, double halfLength, double halfWidth, double from, double to, double leansX, double leansY, boolean isBall) {
+            String name, Pose at, double halfLength, double halfWidth, double from, double to, double leansX, double leansY, boolean isBall,
+            BallKind kind) {
         this.name = name;
         this.x = at.x;
         this.y = at.y;
@@ -41,6 +45,7 @@ public final class Solid {
         this.leansX = leansX;
         this.leansY = leansY;
         this.isBall = isBall;
+        this.kind = kind;
     }
 
     /** Stands on the floor with its middle at a place, and is higher than any robot. It is so long along x, and so wide along y. */
@@ -50,22 +55,27 @@ public final class Solid {
 
     /** The same for something that is turned, such as a robot. */
     public static Solid box(String name, Pose at, double length, double width) {
-        return new Solid(name, at, length / 2, width / 2, 0, Double.POSITIVE_INFINITY, 0, 0, false);
+        return new Solid(name, at, length / 2, width / 2, 0, Double.POSITIVE_INFINITY, 0, 0, false, null);
     }
 
     /** A colored ball that lies on the floor there, so many inches thick. */
     public static Solid ball(double x, double y, double thick) {
-        return new Solid("ball", new Pose(x, y, 0), thick / 2, thick / 2, 0, thick, 0, 0, true);
+        return new Solid("ball", new Pose(x, y, 0), thick / 2, thick / 2, 0, thick, 0, 0, true, null);
+    }
+
+    /** The same for a ball that a camera knows. */
+    public static Solid ball(double x, double y, BallKind kind) {
+        return new Solid(kind.name, new Pose(x, y, 0), kind.thick / 2, kind.thick / 2, 0, kind.thick, 0, 0, true, kind);
     }
 
     /** It begins so many inches above the floor, and ends there. */
     public Solid between(double lower, double upper) {
-        return new Solid(name, new Pose(x, y, heading), halfLength, halfWidth, lower, upper, leansX, leansY, isBall);
+        return new Solid(name, new Pose(x, y, heading), halfLength, halfWidth, lower, upper, leansX, leansY, isBall, kind);
     }
 
     /** It leans: for each inch further up, it is so many inches further along x and y. */
     public Solid leaning(double alongX, double alongY) {
-        return new Solid(name, new Pose(x, y, heading), halfLength, halfWidth, from, to, alongX, alongY, isBall);
+        return new Solid(name, new Pose(x, y, heading), halfLength, halfWidth, from, to, alongX, alongY, isBall, kind);
     }
 
     /** Whether it leans at all. */

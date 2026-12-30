@@ -48,9 +48,10 @@ public class Robot extends LodestarRobot {
         // STEP 3 (optional): cameras. Inches in front of the robot's center, left of it, and above the floor.
         // webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));     // sees which opening of the HIVE is up
         // limelight("limelight", CameraMount.at(7, 0, 9).pitchUp(40)); // the same
-        // webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));    // sees other robots
+        // webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));    // sees other robots, and balls on the floor
 
         game(new Biobuzz());
         size(18, 18); // length and width in inches, with everything that sticks out. The robot goes by it when it finds its own way
+        // intakeWidth(12); // how many inches wide the opening is that balls go into, if it is at the front. The robot drives over balls with it
     }
 }

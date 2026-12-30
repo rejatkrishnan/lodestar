@@ -64,7 +64,10 @@ final class Net {
     /** So many inches the robot stays away from everything. */
     final double room;
 
-    private final double length, width, wall, reach, turns, field, corner;
+    /** The robot among the things that this net goes around. */
+    final Surroundings surroundings;
+
+    private final double wall, reach, turns, field;
     private final Obstacle[] things;
 
     private final int posts;
@@ -80,13 +83,11 @@ final class Net {
      * @param wall inches from the middle of the field to a wall
      */
     Net(double length, double width, boolean narrow, double room, double wall, List<Obstacle> things) {
-        this.length = length;
-        this.width = width;
         this.room = room;
         this.wall = wall;
         this.things = things.toArray(new Obstacle[0]);
-        corner = Math.hypot(length, width) / 2;
-        turns = corner + room;
+        surroundings = new Surroundings(length / 2, width / 2, wall, things);
+        turns = Math.hypot(length, width) / 2 + room;
         reach = narrow ? Math.min(length, width) / 2 + room : turns;
         field = wall - reach;
         int n = 0;
@@ -213,43 +214,9 @@ final class Net {
         return true;
     }
 
-    private double toWall(double px, double py, double c, double s) {
-        double ac = Math.abs(c), as = Math.abs(s);
-        return wall - Math.max(Math.abs(px) + (length * ac + width * as) / 2, Math.abs(py) + (length * as + width * ac) / 2);
-    }
-
-    /**
-     * How far away from everything the robot is, walls included. Below 0, so many inches of it are inside of something. Where one of its
-     * corners points at another one, it may be a little farther away.
-     */
-    double clearance(double px, double py, double c, double s) {
-        return clearance(px, py, c, s, Double.MAX_VALUE);
-    }
-
-    /** The same, or {@code most} if everything is farther away than that. */
-    double clearance(double px, double py, double c, double s, double most) {
-        double least = Math.min(most, toWall(px, py, c, s));
-        for (Obstacle o : things) {
-            double dx = o.x - px, dy = o.y - py, far = least + o.farthest + corner;
-            if (far < 0 || dx * dx + dy * dy < far * far) least = Math.min(least, o.clearance(px, py, c, s, length / 2, width / 2));
-        }
-        return least;
-    }
-
-    /** The same exactly. That takes longer. */
-    double distance(double px, double py, double c, double s) {
-        double least = clearance(px, py, c, s), a = length / 2, b = width / 2;
-        if (least <= 0) return least;
-        least = toWall(px, py, c, s);
-        double x0 = px - a * c + b * s, y0 = py - a * s - b * c; // back right corner
-        for (int i = 0; i < 4; i++) { // back right to front right, front left, back left and back right
-            double go = i % 2 == 0 ? length : width, wx = i % 2 == 0 ? c : -s, wy = i % 2 == 0 ? s : c, sign = i < 2 ? 1 : -1;
-            double x1 = x0 + sign * go * wx, y1 = y0 + sign * go * wy;
-            for (Obstacle o : things) if (!o.isAwayFromLine(x0, y0, x1, y1, least)) least = Math.min(least, o.distanceToLine(x0, y0, x1, y1));
-            x0 = x1;
-            y0 = y1;
-        }
-        return least;
+    /** How close the robot may be to everything when it goes away from there. It faces the same way all the time. */
+    private Surroundings.Limits from(Pose p, double away) {
+        return surroundings.new Limits(room, room, away, surroundings.each(p), null, 0);
     }
 
     /** The closest places where a robot that stands there can turn, or where it can have turned before it comes there. */
@@ -262,12 +229,13 @@ final class Net {
             all.add(here);
             return all;
         }
-        double c = Math.cos(p.heading), s = Math.sin(p.heading), has = clearance(p.x, p.y, c, s), closest = FARTHEST;
+        Surroundings.Limits limits = from(p, AWAY);
+        double c = Math.cos(p.heading), s = Math.sin(p.heading), closest = FARTHEST;
         for (int i = 0; i < DIRECTIONS; i++) {
             double way = 2 * Math.PI * i / DIRECTIONS, dx = Math.cos(way), dy = Math.sin(way);
             for (double far = STEP; far <= FARTHEST; far += STEP) {
                 double px = p.x + far * dx, py = p.y + far * dy;
-                if (clearance(px, py, c, s) < Math.min(room, has + AWAY * far) - TINY) break;
+                if (limits.lacks(far, px, py, c, s) > TINY) break;
                 if (!canTurn(px, py)) continue;
                 Place there = new Place();
                 there.x = px;
@@ -293,10 +261,11 @@ final class Net {
      * turn back there by more than {@code back}, the rope only begins there.
      */
     Rope find(Pose from, double way, double inches, double back, Pose to) {
-        double c = Math.cos(from.heading), s = Math.sin(from.heading), least = Math.min(room, clearance(from.x, from.y, c, s)), on = 0;
-        while (on < inches && clearance(from.x + on * Math.cos(way), from.y + on * Math.sin(way), c, s) > least - TINY) on += STEP;
+        Surroundings.Limits limits = from(from, 0);
+        double c = Math.cos(from.heading), s = Math.sin(from.heading), dx = Math.cos(way), dy = Math.sin(way), on = 0;
+        while (on < inches && limits.lacks(on, from.x + on * dx, from.y + on * dy, c, s) < TINY) on += STEP;
         on = Math.max(0, Math.min(inches, on) - STEP);
-        Pose there = new Pose(from.x + on * Math.cos(way), from.y + on * Math.sin(way), from.heading);
+        Pose there = new Pose(from.x + on * dx, from.y + on * dy, from.heading);
         Rope rope = find(there, to);
         return rope == null || on == 0 || Math.abs(Angles.wrap(rope.firstWay() - way)) > back ? rope : rope.after(from.x, from.y);
     }

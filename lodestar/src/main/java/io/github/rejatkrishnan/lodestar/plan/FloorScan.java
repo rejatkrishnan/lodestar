@@ -5,6 +5,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -229,8 +230,18 @@ public final class FloorScan {
         return look.isLearned();
     }
 
+    /** Where the line of sight through a pixel meets the floor, in inches from the lens. */
+    double range(int pixel) {
+        return range[pixel];
+    }
+
+    /** What the floor looks like to this camera, as far as it knows. */
+    FloorLook look() {
+        return look;
+    }
+
     /** Which pixels of a picture show the floor. It is asked column by column, from the bottom up. */
-    private interface Picture {
+    interface Picture {
         default void begin() {}
 
         boolean isFloor(int pixel);
@@ -244,7 +255,11 @@ public final class FloorScan {
      * picture is what {@link #learn} takes.
      */
     public List<Edge> scan(byte[] rgb, byte[] rough) {
-        return scan(new Picture() {
+        return scan(picture(rgb, rough));
+    }
+
+    Picture picture(byte[] rgb, byte[] rough) {
+        return new Picture() {
             @Override
             public void begin() {
                 look.begin();
@@ -259,10 +274,41 @@ public final class FloorScan {
             public boolean isBall(int pixel) {
                 return look.isBall(rgb, pixel);
             }
-        });
+        };
     }
 
-    private List<Edge> scan(Picture picture) {
+    /**
+     * Leaves out what only looks tall because balls lie one behind the other. Without them, there is nothing tall in that column.
+     *
+     * @param balls which pixels show balls
+     */
+    List<Edge> withoutBalls(List<Edge> edges, Picture picture, boolean[] balls) {
+        boolean any = false;
+        for (Edge e : edges) any |= e.isBall && !e.isLow;
+        if (!any) return edges;
+        boolean[] isTall = new boolean[width];
+        for (Edge e : scan(new Picture() {
+            @Override
+            public void begin() {
+                picture.begin();
+            }
+
+            @Override
+            public boolean isFloor(int pixel) {
+                return balls[pixel] || picture.isFloor(pixel);
+            }
+
+            @Override
+            public boolean isBall(int pixel) {
+                return picture.isBall(pixel);
+            }
+        })) isTall[e.column] |= !e.isLow;
+        List<Edge> out = new ArrayList<>();
+        for (Edge e : edges) if (!e.isBall || e.isLow || isTall[e.column]) out.add(e);
+        return out;
+    }
+
+    List<Edge> scan(Picture picture) {
         Edge[] found = new Edge[width];
         List<Edge> low = new ArrayList<>(), rails = new ArrayList<>();
         Parts parts = new Parts();
@@ -437,43 +483,76 @@ public final class FloorScan {
      * @param real where the camera really is, which this may have slightly wrong
      */
     public List<Edge> scan(List<Solid> things, Pose robot, FloorScan real) {
-        Thing[] seen = new Thing[things.size()];
-        for (int i = 0; i < seen.length; i++) seen[i] = new Thing(things.get(i), robot, real);
-        return scan(new Picture() {
-            @Override
-            public boolean isFloor(int pixel) {
-                return real.whatIs(pixel, seen, false) == null;
-            }
-
-            @Override
-            public boolean isBall(int pixel) {
-                Thing its = real.whatIs(pixel, seen, true);
-                return its != null && its.its.isBall;
-            }
-        });
+        return scan(real.picture(things, robot));
     }
 
-    /** What a pixel shows, or null for the floor. If it doesn't have to be the nearest thing in that direction, this is quicker. */
-    private Thing whatIs(int pixel, Thing[] things, boolean nearest) {
-        int col = pixel % width;
-        Thing best = null;
-        double least = Double.POSITIVE_INFINITY;
-        for (Thing t : things) {
-            if (col < t.first || col > t.last || range[pixel] < t.nearest) continue;
-            double away = t.from(dirX[pixel], dirY[pixel], rise[pixel]);
-            if (!(away < least)) continue;
-            if (!nearest) return t;
-            best = t;
-            least = away;
+    /** What one would see from here in a picture of these things, if this robot was there. */
+    Scene picture(List<Solid> things, Pose robot) {
+        return new Scene(things, robot);
+    }
+
+    /** What a simulated camera sees. It works out only the pixels that somebody asks for. */
+    final class Scene implements Picture {
+        private final List<List<Thing>> columns = new ArrayList<>(); // what may be in each column of the picture, the nearest things first
+        private final Thing[] seen = new Thing[width * height];
+        private final boolean[] known = new boolean[width * height];
+
+        private Scene(List<Solid> things, Pose robot) {
+            for (int i = 0; i < width; i++) columns.add(new ArrayList<>());
+            double[] point = new double[3];
+            List<Thing> all = new ArrayList<>();
+            for (Solid s : things) all.add(new Thing(s, robot, FloorScan.this, point));
+            Collections.sort(all, (a, b) -> Double.compare(a.nearest, b.nearest));
+            for (Thing t : all) {
+                for (int col = (int) Math.ceil(Math.max(0, t.first)); col <= Math.min(width - 1, t.last); col++) columns.get(col).add(t);
+            }
         }
-        return best;
-    }
 
-    /** In which column of the picture a place is, or NaN if it isn't in front of the camera. */
-    private double column(double ahead, double left, double up) {
-        double[] p = new double[3];
-        mount.toCamera(ahead, left, up, p);
-        return p[0] < 1 ? Double.NaN : width / 2.0 - 0.5 - focal * p[1] / p[0];
+        @Override
+        public boolean isFloor(int pixel) {
+            return nearest(pixel) == null;
+        }
+
+        @Override
+        public boolean isBall(int pixel) {
+            Thing its = nearest(pixel);
+            return its != null && its.its.isBall;
+        }
+
+        /** What a pixel shows, or null for the floor. */
+        private Thing nearest(int pixel) {
+            if (known[pixel]) return seen[pixel];
+            int row = pixel / width;
+            Thing best = null;
+            double least = Double.POSITIVE_INFINITY;
+            for (Thing t : columns.get(pixel % width)) {
+                if (t.nearest > range[pixel] || t.nearest > least) break;
+                if (row < t.top || row > t.bottom) continue;
+                double away = t.from(dirX[pixel], dirY[pixel], rise[pixel]);
+                if (!(away < least)) continue;
+                best = t;
+                least = away;
+            }
+            known[pixel] = true;
+            return seen[pixel] = best;
+        }
+
+        /** Which pixels show balls of which kinds: for each one the number of the kind, or -1. A ball has the name of its kind. */
+        int[] balls(List<BallKind> kinds) {
+            int[] out = new int[width * height];
+            Arrays.fill(out, -1);
+            for (int col = 0; col < width; col++) {
+                for (Thing t : columns.get(col)) {
+                    int kind = -1;
+                    for (int k = 0; k < kinds.size() && t.its.isBall; k++) if (kinds.get(k).name.equals(t.its.name)) kind = k;
+                    if (kind < 0 || t.nearest > BallScan.FURTHEST * 1.2) continue;
+                    for (int row = (int) Math.ceil(Math.max(0, t.top)); row <= Math.min(height - 1, t.bottom); row++) {
+                        if (nearest(row * width + col) == t) out[row * width + col] = kind;
+                    }
+                }
+            }
+            return out;
+        }
     }
 
     /**
@@ -487,8 +566,9 @@ public final class FloorScan {
         private final double lower, upper; // its ends, from the height of the lens
         final double nearest; // the floor nearer than so many inches is in front of it
         double first = Double.POSITIVE_INFINITY, last = Double.NEGATIVE_INFINITY; // it is only between these columns
+        double top = Double.POSITIVE_INFINITY, bottom = Double.NEGATIVE_INFINITY; // and between these rows
 
-        Thing(Solid its, Pose robot, FloorScan camera) {
+        Thing(Solid its, Pose robot, FloorScan camera, double[] point) {
             this.its = its;
             CameraMount lens = camera.mount;
             Pose seen = new Pose(its.x, its.y, its.heading).relativeTo(robot);
@@ -506,18 +586,27 @@ public final class FloorScan {
             upper = its.to - lens.up;
             double highest = Math.min(its.to, lens.up + 2 * MIN_HEIGHT); // nobody looks at what is above that
             nearest = its.leans() ? 0 : Math.hypot(Math.max(0, Math.abs(x) - its.halfLength), Math.max(0, Math.abs(y) - its.halfWidth));
+            int behind = 0; // so many of its corners are behind the camera
             for (int i = 0; i < 8; i++) {
                 double along = (i & 1) == 0 ? its.halfLength : -its.halfLength, across = (i & 2) == 0 ? its.halfWidth : -its.halfWidth;
                 double up = i < 4 ? its.from : highest;
-                double col = camera.column(seen.x + along * c - across * s + leansAhead * up, seen.y + along * s + across * c + leansLeft * up, up);
-                if (Double.isNaN(col)) { // it goes on behind the camera
-                    first = Double.NEGATIVE_INFINITY;
-                    last = Double.POSITIVE_INFINITY;
-                    break;
+                lens.toCamera(seen.x + along * c - across * s + leansAhead * up, seen.y + along * s + across * c + leansLeft * up, up, point);
+                if (point[0] < 1) {
+                    behind++;
+                    continue;
                 }
+                double col = camera.width / 2.0 - 0.5 - camera.focal * point[1] / point[0];
+                double row = camera.height / 2.0 - 0.5 - camera.focal * point[2] / point[0];
                 first = Math.min(first, col - 1);
                 last = Math.max(last, col + 1);
+                top = Math.min(top, row - 1);
+                bottom = Math.max(bottom, row + 1);
             }
+            if (behind > 0 && behind < 8) { // it goes on behind the camera
+                first = top = Double.NEGATIVE_INFINITY;
+                last = bottom = Double.POSITIVE_INFINITY;
+            }
+            if (highest < its.to) top = Double.NEGATIVE_INFINITY;
         }
 
         /** How many inches of floor are in front of it in this direction, or infinite. The line of sight rises so much in every inch. */

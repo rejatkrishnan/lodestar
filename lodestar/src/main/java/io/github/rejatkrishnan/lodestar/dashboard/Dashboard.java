@@ -19,6 +19,8 @@ import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.plan.SeenBall;
+import io.github.rejatkrishnan.lodestar.plan.Solid;
 import io.github.rejatkrishnan.lodestar.plan.Traffic;
 import io.github.rejatkrishnan.lodestar.season.FieldDrawing;
 import io.github.rejatkrishnan.lodestar.season.Game;
@@ -677,6 +679,18 @@ public final class Dashboard {
         if (!others.isEmpty()) {
             j.key("others").openList();
             for (Traffic.Other o : others) j.openList().number(o.x).number(o.y).number(o.vx).number(o.vy).closeList();
+            j.closeList();
+        }
+        List<Solid> loose = r.hardware().trueBalls();
+        if (!loose.isEmpty()) {
+            j.key("loose").openList();
+            for (Solid b : loose) if (b.kind != null) j.openList().number(b.x).number(b.y).number(b.kind.thick).number(b.kind.color).closeList();
+            j.closeList();
+        }
+        List<SeenBall> balls = r.traffic().ballsSoFar(); // those that they know of
+        if (!balls.isEmpty()) {
+            j.key("balls").openList();
+            for (SeenBall b : balls) j.openList().number(b.x).number(b.y).number(b.kind.thick).number(b.kind.color).closeList();
             j.closeList();
         }
         if (f.mode() != PathFollower.Mode.IDLE) {

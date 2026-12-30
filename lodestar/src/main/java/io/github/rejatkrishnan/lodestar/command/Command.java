@@ -28,9 +28,8 @@ import java.util.function.DoubleSupplier;
  */
 public abstract class Command {
     private final List<Object> needs = new ArrayList<>(2);
-    private int extra; // so many of them at the end are only for now, see takes
-    private List<Object> taken; // the ones that this command has taken, or null
-    private Command takenFor; // the command that has them as long as this one runs: itself, or the one that it is a part of
+    private final List<Command> takers = new ArrayList<>(0); // whoever has taken the last of these only for now: itself, or parts of it
+    private Command takenFor; // the command that has what this one has taken: itself, or the one that it is a part of. Or null
     private String name;
     private Scheduler scheduler;
     private double startTime;
@@ -134,7 +133,7 @@ public abstract class Command {
      */
     public final Command needs(Object... mechanisms) {
         for (Object m : mechanisms) {
-            if (m != null && !needs.contains(m)) needs.add(m);
+            if (m != null && !needs.contains(m)) needs.add(always(), m);
         }
         return this;
     }
@@ -144,28 +143,69 @@ public abstract class Command {
      * with them in the next one. This is for a command that needs a mechanism only for a part of its time: a driver may use it until then.
      */
     protected final void takes(Object... mechanisms) {
-        Command whole = scheduler.whole() == null ? this : scheduler.whole();
+        Command whole = whole();
         for (Object m : mechanisms) {
             if (m == null || whole.needs.contains(m)) continue;
             scheduler.cancel(scheduler.using(m));
             whole.needs.add(m);
-            whole.extra++;
-            if (taken == null) taken = new ArrayList<>(2);
-            taken.add(m);
+            whole.takers.add(this);
             takenFor = whole;
         }
     }
 
+    /** This command doesn't need a mechanism any more that it has taken. So whoever wants that may have it, such as a driver. */
+    protected final void gives(Object mechanism) {
+        if (takenFor == null || takenFor.taker(mechanism) != this) return;
+        takenFor.takers.remove(takenFor.needs.indexOf(mechanism) - takenFor.always());
+        takenFor.needs.remove(mechanism);
+        if (!takenFor.takers.contains(this)) takenFor = null;
+    }
+
     private void givesBack() {
-        if (takenFor == null) return;
-        for (Object m : taken) if (takenFor.needs.remove(m)) takenFor.extra--;
-        taken.clear();
-        takenFor = null;
+        while (takenFor != null) gives(takenFor.needs.get(takenFor.always() + takenFor.takers.indexOf(this)));
+    }
+
+    /** Whether this command uses a mechanism right now, or the one that it is a part of, such as a sequence. Ask for it in {@link #run}. */
+    protected final boolean uses(Object mechanism) {
+        return whole().needs.contains(mechanism);
+    }
+
+    private Command whole() {
+        return scheduler.whole() == null ? this : scheduler.whole();
+    }
+
+    /** It needs so many mechanisms all the time. The others in the list are only for now. */
+    private int always() {
+        return needs.size() - takers.size();
+    }
+
+    /** Which part of this command has taken a mechanism for now, or null. */
+    private Command taker(Object mechanism) {
+        int i = needs.indexOf(mechanism) - always();
+        return i < 0 ? null : takers.get(i);
+    }
+
+    /**
+     * A driver takes over a mechanism that this command has taken, see {@link #takes}. Return true if this command goes on without it. Otherwise
+     * it ends.
+     */
+    protected boolean goesOnWithout(Object mechanism) {
+        return false;
+    }
+
+    /** A driver wants a mechanism that this command uses. Returns false if it can't go on without that. */
+    final boolean letsGoOf(Object mechanism) {
+        Command taker = running ? taker(mechanism) : null;
+        if (taker == null) return false;
+        boolean ours = scheduler.beginsCode(taker), goesOn = taker.goesOnWithout(mechanism);
+        scheduler.endsCode(ours);
+        if (goesOn) taker.gives(mechanism);
+        return goesOn;
     }
 
     private boolean needsTheSameAs(Command other) {
-        int n = needs.size() - extra;
-        return n == other.needs.size() - other.extra && needs.subList(0, n).equals(other.needs.subList(0, n));
+        int n = always();
+        return n == other.always() && needs.subList(0, n).equals(other.needs.subList(0, n));
     }
 
     /** The mechanisms this command uses. */

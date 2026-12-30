@@ -4,6 +4,68 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.33.0, December 30, 2026
+
+Hold a button, and the robot picks up balls by itself. It sees them with the same webcam that looks out for other robots. You don't have to tune
+again.
+
+**[Picking up balls](docs/teleport.md#picking-up-balls),** in driver control for BIOBUZZ:
+
+- **Hold the right bumper,** and the robot drives over the balls that its webcam sees, intake first, until 4 are in. It goes around the HIVE, the
+  FLOWERs and other robots, and leaves the other alliance's NECTAR alone. If it sees no ball, it goes where it hasn't looked for a while. Push a
+  stick, and you drive.
+- **Hold the right trigger,** and it collects and launches, again and again. In simulated matches of two minutes it launched 46 balls when it was
+  alone on the field, and 26 among three other robots. Nobody has tried it on a real robot yet.
+- **Two lines in `Robot.java`** are all it needs: the webcam, and `intakeWidth(inches)`. Do you have a `DriverControl.java` of your own? Then add
+  [two more lines](docs/teleport.md#in-your-own-driver-control) there.
+- **It knows where a ball that rolls will stop,** also off a wall. It takes those first that lie still, and then waits for the others.
+- **It counts the balls that it drives over,** and the Driver Station shows how many are in. If you have a sensor for that, override `held()`. If
+  your robot can take the large balls, too, override `takesNectar()`.
+- **In a program of your own:** [`robot.drive.overBalls(...)`](docs/paths.md#drive-over-balls), `robot.seenBalls()` and `robot.ballsInside()`.
+- **See what it sees:** the [Camera Stream](docs/cameras.md#see-what-it-sees) on the Driver Station draws a green circle around each ball that it
+  knows, and the dashboard shows where they are. The simulator has a new button, **Balls**, which puts 28 on the field. So you can try it on your
+  laptop.
+- [How it finds them](docs/how-it-works.md#how-does-it-find-balls), and which one it takes first.
+
+**[Safe mode](docs/teleport.md#safe-or-aggressive) takes 0.1 to 0.3 seconds less per drive** among other robots, and runs into them as rarely as
+before:
+
+- It goes a long way around somebody only if they have stood there for a while. Most robots drive on soon.
+- It passes floor that it can't see at 40 inches per second instead of 25, as long as it isn't right in front of it.
+- **It knows when two robots stand side by side.** Close up, they look like one wide thing, and it took them for one. In 240 simulated drives with two
+  of them across the straight way, it touched one of them in 37, and now in 12, mostly with a corner at walking pace.
+- It doesn't give up a long drive any more only because it had to go slowly.
+
+**When the robot finds its own way,** with `findWayTo(...)`, teleport or the smart autonomous:
+
+- **A new way begins where the robot will be.** To work out a way takes a Control Hub some hundredths of a second, and the robot drives on meanwhile.
+  So far, its new way began where it had been before that, and it had to swerve.
+- **It keeps its distance from the HIVE also when it begins right next to something else,** such as another robot. Since 0.28.0, it could then come
+  just as close to the HIVE's frame later on its way, and even cut a corner of it by up to 2.5 inches.
+- **The FLOWERs have corners.** On the map they were round, and their corners stuck out by up to 0.8 inches.
+- **It stays 3 inches away from corners** where it can, instead of 2. Where less than an inch is left, it goes slowly. In 192 simulated matches among
+  three other robots, it touched the HIVE or a FLOWER 13 times instead of 28, and not as hard.
+- **It takes more room to turn** when it isn't sure where exactly it is.
+- **If you name something with `avoid(...)` right in front of a robot that drives,** it now brakes while it looks for another way.
+
+**Cameras:**
+
+- **A Limelight tells the time by another clock,** and since 0.3.0 Lodestar took all of its pictures for brand-new. That put the robot 1.4 inches off on
+  average while it drove, and now 0.5, in simulation. Webcams never had this mistake.
+- **If a camera sends no pictures,** the Driver Station says which one, also before START. Its cable may be loose. The robot goes on without it.
+- **If something goes wrong with one picture of a webcam,** the robot goes on without that one. So far, FIRST's app would have stopped the whole
+  program, even in a match.
+
+**`brakesForObstacles()` only brakes for what you would hit.** Since 0.29.0 it also slowed down a driver who only wanted to pass the HIVE's frame,
+for a moment from 58 to 28 inches per second at 4 inches beside it.
+
+**Before you run Auto Tune,** the robot no longer says that a drive motor does nothing although it is fine, and no longer drives with three
+wheels then. Since 0.16.0 that happened up to once a minute, most of all with slow motors or three odometry wheels.
+
+**In the simulator,** two robots that hold each other up stand still. Before, the wheels of yours rolled on, and it lost its place.
+
+**For next season:** list the balls of the game in `balls()`. [What a new season needs](docs/biobuzz.md#update-it-for-next-season)
+
 ## 0.32.0, December 28, 2026
 
 A webcam that looks for other robots now finds gray ones, too, and is easy to set up and to check. And in the simulator, the field is as solid as the
@@ -19,7 +81,7 @@ the first time we tried this with photos and videos of real fields and robots, a
 - **The camera's tilt only has to be right to about 5 degrees.** While it drives, the robot finds out the rest by the walls, also by clear ones. If you
   are far off, it says what to write into `Robot.java`.
 - **See what it sees.** Between INIT and START, the Camera Stream on the Driver Station shows where the floor ends, what the robot takes for another
-  one, and where the walls should begin. [How to check your camera with it](docs/cameras.md#a-camera-that-looks-for-robots)
+  one, and where the walls should begin. [How to check your camera with it](docs/cameras.md#see-what-it-sees)
 - **It gets along with** shadows, yellow light, dark halls, a carpet, light that changes during a match, and a bit of your own robot in the picture.
 - A robot that is only partly in the picture is placed right more often.
 - **How safe is safe mode?** With the whole field in the simulated picture, it drove into a parked robot in 8 of 1,200 drives, and into one that drives
@@ -57,7 +119,7 @@ among three other robots:
 - **A wall is no robot any more.** If the webcam points one degree beside what `Robot.java` says, 0.29.0 to 0.30.1 took a far wall for a robot in
   every seventh picture. Now it is one in 170.
 - **The smart autonomous touches a parked partner in its way half as often,** 0.6 times a match instead of 1.1, and gets 1.5 points more.
-- New in the guide: [how to set up a camera that looks for robots](docs/cameras.md#a-camera-that-looks-for-robots).
+- New in the guide: [how to set up a camera that looks for robots](docs/cameras.md#a-camera-that-sees-the-floor).
 
 **Quicker loops with a webcam.** Control Hubs run Android 7.1, and that never compiles a method in which an array begins as `null` in a certain way.
 Seven of Lodestar's were written like that, and ran 30 to 100 times slower than the others. On a computer with the same Android, looking for robots in a

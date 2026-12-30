@@ -124,6 +124,9 @@ public final class PathFollower {
      */
     private static final double BRAKES = 0.8, WAITS = 4;
 
+    /** It works out where it will be soon in steps of so many seconds. */
+    private static final double SOON = 0.01;
+
     /** A robot that wants to go faster than so many in/s, and is slower than so many, pushes against something. */
     private static final double WANTS = 20, PUSHES = 12;
 
@@ -152,7 +155,9 @@ public final class PathFollower {
     private double startedAt, expected, pathSpeedCap = Double.MAX_VALUE;
     private double stopAt = Double.MAX_VALUE; // so many inches along its path something stands in the way
     private double slowAt = Double.MAX_VALUE, slowly; // from there on it goes no faster than that
+    private double mostNow = Double.MAX_VALUE; // it goes no faster than that right now
     private boolean waits; // it stands in front of that
+    private double slowed; // it goes slower than planned because of these three, by this share
     private double givesUpAfter = NO_CLOSER, watchedAt;
     private boolean begins; // true until the first loop of a path
     private double settledBy; // the end of its time to get exact at the end of a path, NaN before it is there
@@ -243,7 +248,7 @@ public final class PathFollower {
         resting = false;
         mode = Mode.PATH;
         target = newPath.end();
-        stopAt = slowAt = Double.MAX_VALUE;
+        stopAt = slowAt = mostNow = Double.MAX_VALUE;
         givesUpAfter = NO_CLOSER;
         watchedAt = now;
     }
@@ -260,6 +265,11 @@ public final class PathFollower {
     public void slowsAt(double inches, double inchesPerSecond) {
         slowAt = inches;
         slowly = inchesPerSecond;
+    }
+
+    /** On this path, the robot goes no faster than that, until this says something else. {@code Double.MAX_VALUE} means as fast as it can. */
+    public void goesAtMost(double inchesPerSecond) {
+        mostNow = inchesPerSecond;
     }
 
     /** True while the robot stands in front of what {@link #stopsAt} has told it, and waits. */
@@ -296,6 +306,29 @@ public final class PathFollower {
             t += turns + 2 * step / (v + next);
             v = next;
         }
+    }
+
+    /**
+     * Where on its path the robot will be in so many seconds: how many inches along it, and how many inches per second it will drive there. It
+     * doesn't look further than to the next place where it has to stop.
+     */
+    public double[] comesTo(double inSeconds) {
+        double place = s, v = Math.hypot(observer.pvx, observer.pvy), stops = Math.min(stopAt - before, legs.get(leg).length()), brake = brake();
+        double top = Math.min(model.topSpeedForward(12), model.topSpeedStrafe(12)), gets = GETS * Math.min(model.maxAccelX, model.maxAccelY);
+        for (double t = 0; t < inSeconds; t += SOON) {
+            if (place >= stops) return new double[] {before + place, 0};
+            double most = Math.min(Math.min(Math.min(pathSpeedCap, mostNow), plannedSpeed(place)), Math.sqrt(2 * brake * (stops - place)));
+            if (before + place > slowAt) most = Math.min(most, slowly);
+            v = v > most ? Math.max(most, v - brake * SOON) : Math.min(most, v + gets * Math.max(0, 1 - v / top) * SOON);
+            place += v * SOON;
+        }
+        return new double[] {before + place, v};
+    }
+
+    /** How hard it brakes for something that stands in its way, in in/s^2. */
+    public double brake() {
+        double firmly = Math.min(model.maxBrakeX, model.maxBrakeY);
+        return BRAKES * Math.min(SpeedPlan.SPARE * tuning.hardestPush(), tuning.grip * Math.min(1, observer.floor()) * firmly);
     }
 
     /** How many seconds the whole path should take, by its plans and on this floor. */
@@ -574,6 +607,7 @@ public final class PathFollower {
         Path on = legs.get(leg);
         boolean last = leg + 1 == legs.size();
         waits = false;
+        slowed = 0;
         if (Double.isNaN(cornerSince)) findPlace(on, s);
         if (begins) {
             double turns = SpeedPlan.turnSeconds(Angles.wrap(at.heading - observer.pHeading), model, 12, observer.loads.dead);
@@ -656,12 +690,14 @@ public final class PathFollower {
         double planned = soon < 0 ? Math.sqrt(begin * begin - 2 * stopping * soon) : plannedSpeed(s + soon);
         targetSpeed = Math.min(planned, pathSpeedCap);
         waits = stopAt < before + s + STOPS_TURNING;
-        if (Math.min(stopAt, slowAt) < Double.MAX_VALUE) {
-            double here = before + s + Math.max(0, soon), firmly = Math.min(model.maxBrakeX, model.maxBrakeY);
-            double brake = BRAKES * Math.min(most, tuning.grip * Math.min(1, observer.floor()) * firmly);
+        if (Math.min(Math.min(stopAt, slowAt), mostNow) < Double.MAX_VALUE) {
+            double here = before + s + Math.max(0, soon), brake = brake();
             double slower = approach(Math.max(0, stopAt - here), tuning.stoppingGain(), brake);
             waits &= slower < WAITS;
-            targetSpeed = Math.min(targetSpeed, Math.min(slower, Math.sqrt(slowly * slowly + 2 * brake * Math.max(0, slowAt - here))));
+            slower = Math.min(slower, Math.sqrt(slowly * slowly + 2 * brake * Math.max(0, slowAt - here)));
+            slower = Math.min(targetSpeed, Math.min(slower, mostNow));
+            slowed = targetSpeed > 0 ? 1 - slower / targetSpeed : 0;
+            targetSpeed = slower;
         }
         double off = Math.abs(crossTrack);
         if (off > FAR_OFF) targetSpeed *= Math.max(0.25, 1 - (off - FAR_OFF) / 8);
@@ -1157,9 +1193,10 @@ public final class PathFollower {
     /** Ends a path or a turn that is blocked or takes far too long, so an autonomous never freezes. */
     private void watch(double now) {
         nowhere = false;
-        double waited = waits() ? now - watchedAt : 0;
+        double since = now - watchedAt, waited = waits() ? since : 0;
         watchedAt = now;
         if (finished) return;
+        startedAt += slowed * (since - waited);
         if (waited > 0) {
             startedAt += waited;
             closer.reset();
@@ -1392,6 +1429,11 @@ public final class PathFollower {
     /** Limits speed from now on, in inches per second. Use {@code Double.MAX_VALUE} for no limit. */
     public void limitSpeed(double inchesPerSecond) {
         if (!Double.isNaN(inchesPerSecond)) pathSpeedCap = Math.max(1, inchesPerSecond);
+    }
+
+    /** Says that nobody has tuned the robot. Then it doesn't look for a motor that does nothing, because it needs its numbers for that. */
+    public void trustsMotors() {
+        observer.motors.looks = false;
     }
 
     /**

@@ -12,6 +12,7 @@ import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import java.util.Arrays;
 import java.util.Random;
 import org.junit.Test;
 
@@ -54,6 +55,49 @@ public class FollowingTest {
         assertTrue(follow(sCurve()) < 0.4);
         assertTrue(hardware.sim.truePose().distanceTo(sCurve().end()) < 0.8);
         assertEquals(0, hardware.sim.truePose().headingErrorDegrees(sCurve().end()), 2);
+    }
+
+    /** Where it can't see, or beside another robot, it goes slowly on purpose. That is no reason to give up. */
+    @Test
+    public void takesItsTimeWhereItShouldGoSlowly() {
+        Path path = Path.from(-40, -40, 0).lineTo(20, -40).build();
+        begin(new SimConfig(), path.start(), false);
+        Command drive = robot.drive.follow(path);
+        robot.run(drive);
+        double began = hardware.sim.seconds(), fastest = 0;
+        while (robot.scheduler().isRunning(drive)) {
+            robot.drive.follower().slowsAt(0, 10);
+            robot.loop();
+            hardware.advance(0.012);
+            fastest = Math.max(fastest, robot.drive.velocity().speed());
+            assertTrue("took too long", hardware.sim.seconds() - began < 9);
+        }
+        assertFalse("gave up", robot.drive.follower().gaveUp());
+        assertEquals("inches from the end", 0, hardware.sim.truePose().distanceTo(path.end()), 0.8);
+        assertTrue(fastest + " in/s", fastest < 14);
+    }
+
+    /** Something close beside its path slows the robot down for a moment. Its next path knows nothing of that. */
+    @Test
+    public void goesNoFasterThanItIsTold() {
+        Path path = Path.from(-40, -40, 0).lineTo(30, -40).build(), back = Path.from(30, -40, 0).lineTo(-40, -40).build();
+        begin(new SimConfig(), path.start(), false);
+        double[] fastest = new double[3]; // before it, there, and on the next path
+        for (Path way : new Path[] {path, back}) {
+            Command drive = robot.drive.follow(way);
+            robot.run(drive);
+            while (robot.scheduler().isRunning(drive)) {
+                robot.loop();
+                hardware.advance(0.012);
+                double x = hardware.sim.truePose().x;
+                int part = way == back ? 2 : x < -20 ? 0 : x > -5 && x < 10 ? 1 : -1;
+                if (part >= 0) fastest[part] = Math.max(fastest[part], robot.drive.velocity().speed());
+                if (way == path) robot.drive.follower().goesAtMost(x < -20 ? Double.MAX_VALUE : 20);
+                if (part == 1) assertEquals("half a second later", 10, robot.drive.follower().comesTo(0.5)[0] - (x + 40), 2);
+            }
+            assertEquals("inches from the end", 0, hardware.sim.truePose().distanceTo(way.end()), 0.8);
+        }
+        assertTrue(Arrays.toString(fastest), fastest[0] > 35 && fastest[1] < 26 && fastest[2] > 45);
     }
 
     /**

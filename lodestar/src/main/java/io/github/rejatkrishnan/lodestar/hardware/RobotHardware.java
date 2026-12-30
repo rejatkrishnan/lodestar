@@ -7,6 +7,7 @@ import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
+import io.github.rejatkrishnan.lodestar.plan.Solid;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.DoubleSupplier;
@@ -77,6 +78,11 @@ public interface RobotHardware extends Devices, Storage {
 
     /** Where the other robots on a simulated field really are. */
     default List<Pose> trueOthers() {
+        return Collections.emptyList();
+    }
+
+    /** The balls on a simulated field. */
+    default List<Solid> trueBalls() {
         return Collections.emptyList();
     }
 }

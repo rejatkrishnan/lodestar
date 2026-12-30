@@ -21,7 +21,19 @@ public class SimRobotTest {
             assertEquals(3, hardware.others.size());
             double[] x = new double[3], y = new double[3], since = new double[3], left = new double[3], right = new double[3];
             for (double t = 0; t < 180; t += 0.1) {
-                hardware.advance(0.1);
+                double[] fromX = new double[3], fromY = new double[3], fast = new double[3];
+                for (int i = 0; i < 3; i++) {
+                    fromX[i] = hardware.others.get(i).x;
+                    fromY[i] = hardware.others.get(i).y;
+                }
+                for (int j = 0; j < 10; j++) {
+                    hardware.advance(0.01);
+                    for (int i = 0; i < 3; i++) fast[i] += Math.hypot(hardware.others.get(i).vx, hardware.others.get(i).vy) / 10;
+                }
+                for (int i = 0; i < 3; i++) {
+                    double way = Math.hypot(hardware.others.get(i).x - fromX[i], hardware.others.get(i).y - fromY[i]);
+                    assertTrue("it says " + fast[i] + " in/s, but something holds it", way > 0.1 * fast[i] / 2 - 0.3);
+                }
                 for (int i = 0; i < 3; i++) {
                     SimRobot o = hardware.others.get(i);
                     if (t < 0.05) assertTrue("it begins right beside this robot", Math.hypot(o.x, o.y) > 30);

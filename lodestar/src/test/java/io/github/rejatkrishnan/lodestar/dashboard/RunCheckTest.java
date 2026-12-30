@@ -479,7 +479,8 @@ public class RunCheckTest {
             }
         }, "LOOK 0 The robot drove on where the wall should be, and nothing held it: square up. It was somewhere else than it thought, or"
                 + " `size(...)` in Robot.java is too large.");
-        says(new AtTheWall(0, 0, 11), "LOOK 0 The robot did not lie flat against the wall: square up. A ball may have been in between, or"
+        // With a few more degrees, one of its corners hits the wall hard on the way to the second place, and the page says that, too.
+        says(new AtTheWall(0, 0, 10), "LOOK 0 The robot did not lie flat against the wall: square up. A ball may have been in between, or"
                 + " it was turned another way than it thought. If one of its sides is not flat, name the others, such as"
                 + " `squareUp(180, 90)`.");
         says(new Run() {

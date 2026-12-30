@@ -51,6 +51,11 @@ public interface BiobuzzRobot {
         return -1;
     }
 
+    /** Whether the robot can also pick up NECTAR, the larger balls. It never takes those of the other alliance (rule G408). */
+    default boolean takesNectar() {
+        return false;
+    }
+
     /** Inches from the middle of the HIVE's opening to the middle of the robot when it launches. */
     default double launchFrom() {
         return LaunchPlaces.USUAL;

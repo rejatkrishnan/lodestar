@@ -29,6 +29,9 @@ final class Turning {
     /** So many steps it may turn on one stage then. */
     private static final double TURNS_TO_LOOK = 3;
 
+    /** To look closer, it cuts a stage into so many pieces. */
+    private static final int PIECES = 4;
+
     /** What it costs to come too close to something, in seconds, and for each inch of that. */
     private static final double TOO_CLOSE = 0.3, PER_INCH = 1;
 
@@ -50,6 +53,9 @@ final class Turning {
     /** About how long the way takes that was planned last, in seconds. Too little room counts as time, too. */
     double seconds;
 
+    /** Whether it looks closer at the first and the last inches. It only has to where the robot turns right next to something. */
+    boolean looksCloser;
+
     /** @param grip how hard the robot may take a bend, in in/s^2 */
     Turning(DriveModel model, double volts, double grip, Caution caution) {
         this.m = model;
@@ -60,9 +66,12 @@ final class Turning {
         push = GETS * Math.min(model.maxAccelX, model.maxAccelY);
     }
 
-    /** How much room the robot needs at a place on its way, in inches. */
+    /** Knows how much room the robot needs on its way. */
     interface Room {
-        double at(double distance);
+        /**
+         * By how many inches it is too close to something at a place that is so many inches from the start, facing with this cosine and sine, or 0.
+         */
+        double lacks(double distance, double x, double y, double c, double s);
     }
 
     /**
@@ -72,7 +81,7 @@ final class Turning {
      * @param from the heading at the start, and {@code turn} how far the robot turns from there to the goal, both in radians
      * @param speed how fast the robot already is at the start
      */
-    double[] plan(double[] x, double[] y, double[] s, double from, double turn, double speed, Net net, Room room) {
+    double[] plan(double[] x, double[] y, double[] s, double from, double turn, double speed, Room room) {
         int points = x.length;
         double length = s[points - 1];
         int stages = Math.max(2, (int) Math.round(length / STAGE));
@@ -109,16 +118,17 @@ final class Turning {
             double inches = Math.max(1e-6, s[end] - s[ends[i - 1]]), bends = bend(x, y, middle), way = way(x, y, middle);
             double top = Math.min(fastest, Math.sqrt(grip / Math.max(1e-6, Math.abs(bends))));
             double can = Math.sqrt(2 * push * Math.max(0.5, Math.min(s[middle] + speed * speed / (2 * push), length - s[middle])));
-            double needs = i == stages ? -NEVER : room.at(s[end]);
+            boolean last = i == stages, closer = looksCloser && (i == 1 || last);
             Arrays.fill(next, NEVER);
             for (int k = 0; k < n; k++) {
-                if (i == stages && k != goal) continue;
+                if (last && k != goal) continue;
                 double face = faces[i][k], close = Double.NaN;
                 for (int j = 0; j < n; j++) {
                     double turns = face - faces[i - 1][j];
                     if (soon[j] >= NEVER || Math.abs(turns) > most) continue;
-                    if (Double.isNaN(close)) {
-                        double less = i == stages ? 0 : needs - net.clearance(x[end], y[end], Math.cos(face), Math.sin(face));
+                    if (Double.isNaN(close) || closer) {
+                        double less = last ? 0 : room.lacks(s[end], x[end], y[end], Math.cos(face), Math.sin(face));
+                        if (closer) less = Math.max(less, between(x, y, s, ends[i - 1], end, face - turns, face, room));
                         close = less > 0 ? TOO_CLOSE + PER_INCH * less : 0;
                     }
                     double goes = way - face + turns / 2, allowed = caution == null ? top : Math.min(top, caution.fastest(goes));
@@ -147,6 +157,17 @@ final class Turning {
             headings[p] = at[i - 1] + (at[i] - at[i - 1]) * share;
         }
         return headings;
+    }
+
+    /** By how many inches the robot is too close to something between two points, if it turns evenly from one heading to the other. */
+    private static double between(double[] x, double[] y, double[] s, int from, int to, double before, double after, Room room) {
+        double lacks = 0;
+        for (int i = 1; i < PIECES; i++) {
+            int p = from + (to - from) * i / PIECES;
+            double face = before + (after - before) * (s[p] - s[from]) / Math.max(1e-6, s[to] - s[from]);
+            lacks = Math.max(lacks, room.lacks(s[p], x[p], y[p], Math.cos(face), Math.sin(face)));
+        }
+        return lacks;
     }
 
     /**

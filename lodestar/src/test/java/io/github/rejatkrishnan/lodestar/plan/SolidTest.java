@@ -84,9 +84,7 @@ public class SolidTest {
                 for (Vec2 corner : each.below(height).corners()) {
                     double away = 99;
                     for (Obstacle o : game.obstacles(height)) away = Math.min(away, o.distanceTo(corner.x, corner.y));
-                    // The map has round FLOWERs. The corners here are only those of a box around them.
-                    double most = each.name.equals("FLOWER") ? 1 : 0.1;
-                    assertTrue(each + " sticks out by " + away + " for a robot " + height + " in tall", away < most);
+                    assertTrue(each + " sticks out by " + away + " for a robot " + height + " in tall", away < 0.1);
                 }
             }
         }

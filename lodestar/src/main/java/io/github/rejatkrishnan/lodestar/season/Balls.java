@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 
 /** Works out what a robot does with its balls from the mechanisms in Robot.java, see {@link BiobuzzRobot}. */
@@ -28,23 +29,52 @@ final class Balls {
             if (m instanceof Flywheel) launchers.add((Flywheel) m);
             if (m instanceof Roller) rollers.add((Roller) m);
         }
-        if (launchers.isEmpty() && rollers.isEmpty()) return new OnlyDrives();
+        if (launchers.isEmpty() && rollers.isEmpty()) return new OnlyDrives(null);
         if (launchers.size() != 1 || rollers.isEmpty() || rollers.size() > 2) {
             throw new IllegalStateException("This robot doesn't have one launcher and one or two rollers, so nobody can know what does what."
                     + " Say it in Robot.java with \"implements BiobuzzRobot\", see docs/smart-auto.md.");
         }
-        Roller intake = rollers.get(0), last = rollers.get(rollers.size() - 1);
-        for (Roller r : rollers) if (r.name().toLowerCase(Locale.US).contains("intake")) intake = r;
+        Roller intake = intake(rollers), last = rollers.get(rollers.size() - 1);
+        if (intake == null) intake = rollers.get(0);
         return new Usual(intake, last == intake ? rollers.get(0) : last, launchers.get(0));
     }
 
-    /** The same, but a robot that nobody understands only drives. */
+    /** The same, but a robot that nobody understands only drives, and picks balls up if it is clear what its intake is. */
     static BiobuzzRobot ofAny(LodestarRobot robot) {
         try {
             return of(robot);
         } catch (IllegalStateException e) {
-            return new OnlyDrives();
+            List<Roller> rollers = new ArrayList<>();
+            for (Mechanism m : robot.mechanisms()) if (m instanceof Roller) rollers.add((Roller) m);
+            return new OnlyDrives(rollers.size() == 1 ? rollers.get(0) : intake(rollers));
         }
+    }
+
+    /** The one that is called like that, or null. */
+    private static Roller intake(List<Roller> rollers) {
+        for (Roller r : rollers) if (r.name().toLowerCase(Locale.US).contains("intake")) return r;
+        return null;
+    }
+
+    /** Tells at any moment whether the robot takes balls in, as far as anybody can tell. Rollers know it best, other mechanisms only have a command. */
+    static BooleanSupplier collects(LodestarRobot robot, BiobuzzRobot balls) {
+        List<Object> its = balls.collect().needs(), rollers = new ArrayList<>();
+        for (Object each : its) if (each instanceof Roller) rollers.add(each);
+        if (!rollers.isEmpty()) {
+            return () -> {
+                for (int i = 0; i < rollers.size(); i++) if (((Roller) rollers.get(i)).power() > 0) return true;
+                return false;
+            };
+        }
+        return () -> {
+            for (int i = 0; i < its.size(); i++) if (!robot.scheduler().isIdle(its.get(i))) return true;
+            return false;
+        };
+    }
+
+    /** Whether the robot has something that takes balls in, as far as anybody can tell. */
+    static boolean canCollect(BiobuzzRobot balls) {
+        return !(balls instanceof OnlyDrives) || ((OnlyDrives) balls).intake != null;
     }
 
     /**
@@ -99,11 +129,17 @@ final class Balls {
         }
     }
 
-    /** For a first try, while the robot has no mechanisms yet. */
+    /** For a first try, while the robot has no launcher yet, and perhaps no intake either. */
     static final class OnlyDrives implements BiobuzzRobot {
+        private final Roller intake; // or null
+
+        OnlyDrives(Roller intake) {
+            this.intake = intake;
+        }
+
         @Override
         public Command collect() {
-            return Commands.nothing();
+            return intake == null ? Commands.nothing() : intake.in();
         }
 
         @Override

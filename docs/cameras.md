@@ -7,7 +7,8 @@ You can use a USB webcam, a Limelight 3A, or several of them. Measure where the 
 there is nothing to tune. The robot learns the rest by itself while it drives. That includes how the camera is really turned
 and tilted, how late its pictures are, and where each HIVE really rests.
 
-**It also tells which way each HIVE is tipped,** and a webcam that sees the floor finds other robots. [Which camera does what](smart-auto.md#cameras)
+**It also tells which way each HIVE is tipped,** and a webcam that sees the floor finds other robots and the balls that lie around.
+[Which camera does what](smart-auto.md#cameras)
 
 ## BIOBUZZ's tags move
 
@@ -46,7 +47,7 @@ phone tells you the tilt. Write it in `Robot.java`:
 ```java
 webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));
 limelight("limelight", CameraMount.at(-6, 3, 10).pitchUp(40).yawLeft(180));   // looks backward
-webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));                     // a second one looks down a little, and finds other robots
+webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));                     // a second one looks down a little, and finds robots and balls
 ```
 
 If you have only one webcam, or only one Limelight, its name doesn't matter. With two webcams, the names have to be those of your robot
@@ -63,10 +64,11 @@ four [base autonomous programs](biobuzz.md), a camera that looks forward sees at
 A webcam's pictures blur while the robot drives. A short exposure keeps them sharp, if there is enough light:
 `CameraMount.at(7, 0, 9).pitchUp(40).exposure(6, 0.8)` is 6 milliseconds and 80% gain.
 
-### A camera that looks for robots
+### A camera that sees the floor
 
 [Safe mode](teleport.md#safe-or-aggressive) and the [smart autonomous](smart-auto.md#cameras) find other robots with a webcam that sees the floor in
-front of yours. A camera that looks up at the tags doesn't see it, so this is a second one, or one with a wide-angle lens.
+front of yours. In driver control, the same one finds [the balls that your robot picks up by itself](teleport.md#picking-up-balls). A camera that
+looks up at the tags doesn't see the floor, so this is a second one, or one with a wide-angle lens. A Limelight can't do it.
 
 - **Measure the height of its lens well.** Its tilt only has to be right to about 5 degrees. The robot finds out the rest by itself after START,
   because it knows where the walls should begin in the picture.
@@ -74,28 +76,32 @@ front of yours. A camera that looks up at the tags doesn't see it, so this is a 
 - **A bit of your own robot** at the lower edge of the picture doesn't matter. Keep it below a fifth of the picture's height, because more than that
   looks like a robot right in front of yours.
 
-**Look at its picture before you rely on it.** So far, this part of Lodestar has looked at simulated fields and at photos and videos of real ones, but
-not through a webcam on a robot. It takes a minute:
+### See what it sees
+
+Look at the camera's picture before you rely on it. So far, this part of Lodestar has looked at simulated fields and at photos and videos of real
+ones, but not through a webcam on a robot. It takes a minute:
 
 1. Put the robot where one of your autonomous programs starts. Choose that program on the Driver Station and press INIT.
 2. Press the three dots at the top, and then **Camera Stream**. That is there only between INIT and START. With two webcams, it shows the one that
    `Robot.java` names last.
 3. Put something as large as a robot on the floor, 3 to 5 feet in front of the camera. Tap the picture for a new one.
+4. Do the same with your driver control and a few balls. Only a program that picks up balls by itself looks for them.
 
 | Set up right | It points 3 degrees higher than `Robot.java` says |
 |---|---|
-| ![A simulated picture: yellow marks where the floor ends, a red box around a robot 56 inches away, no marks at the balls, and a blue line where the far wall begins](images/camera-right.png) | ![The same, but the blue line hangs above the place where the wall begins, a piece of the wall has a red box, too, and the robot is said to be 42 inches away](images/camera-off.png) |
+| ![A simulated picture: yellow marks where the floor ends, a red box around a robot 55 inches away, green circles around four balls, and a blue line where the far wall begins](images/camera-right.png) | ![The same, but the blue line hangs above the place where the wall begins, a piece of the wall has a red box, too, the robot is said to be 41 inches away, and the green circles are larger than their balls](images/camera-off.png) |
 
-These two are simulated. Compare yours with them:
+These two are simulated, with everything in one picture. Compare yours with them:
 
 - **Yellow** is where the floor ends. Balls and tape on the floor get no marks. If there are yellow marks in the middle of the empty floor, something
   there looks quite different, such as a hard shadow or a bright reflection.
-- **Red** is what the robot takes for another robot, with how far away from the lens that is. Is it right? Then you are done.
-- **Blue** is where the walls should begin. A clear wall begins with the black rail at its bottom. If the line hangs above that place, the camera
-  points higher than you wrote. Write a few degrees more, such as `pitchUp(-7)` instead of `pitchUp(-10)`. If it lies on the floor in front of the
-  wall, write a few degrees less.
+- **Red** is what the robot takes for another robot, with how far away from the lens that is. Is that right?
+- **Green** is what it takes for a ball, also with how far away. A circle fits its ball if the camera is set up right.
+- **Blue** is where the walls should begin. The robot can only draw it if it knows where it stands, so it is there in an autonomous. A clear wall
+  begins with the black rail at its bottom. If the line hangs above that place, the camera points higher than you wrote. Write a few degrees more,
+  such as `pitchUp(-7)` instead of `pitchUp(-10)`. If it lies on the floor in front of the wall, write a few degrees less.
 
-While the robot drives, the [dashboard](dashboard.md) shows where it sees others.
+While the robot drives, the [dashboard](dashboard.md) shows where it sees others, and which balls it knows.
 
 ## In driver control
 
@@ -122,6 +128,8 @@ The dashboard shows the same messages at the top.
 
 | Message | What to do |
 |---|---|
+| "Webcam 1" sends no pictures | Its cable is loose, or nobody has plugged it in. Look at that, and press INIT again. A Limelight needs about 20 seconds after you have switched the robot on. In a match, the robot goes on without this camera. |
+| Lodestar couldn't use 12 pictures because of a mistake in its own code | The robot goes on without them. Please [send us](https://github.com/rejatkrishnan/lodestar/issues) the whole message. |
 | The FTC SDK does not know the lens of "Webcam 1" | [Calibrate it](#calibrate) once. Until then the robot does not use this camera. |
 | The camera is set up as pitchUp(40), yawLeft(0), but the tags say pitchUp(30), yawLeft(12) | Type what the tags say into `Robot.java`. The robot already drives with the right numbers, but it has to find them again each time. |
 | The camera is set up as pitchUp(-10), but the walls say pitchUp(-14) | The same for a camera that looks for robots. Type what the walls say into `Robot.java`, so that the robot doesn't have to find it out in the first seconds of a match. |

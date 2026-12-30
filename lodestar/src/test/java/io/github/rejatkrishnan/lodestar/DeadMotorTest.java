@@ -229,6 +229,38 @@ public class DeadMotorTest {
     }
 
     /**
+     * Before Auto Tune, the numbers of the robot are only a guess. A robot with slower motors than they say drives as fast as it can, so its
+     * motors draw next to nothing, and yet they are fine.
+     */
+    @Test
+    public void blamesNoMotorBeforeTheRobotIsTuned() {
+        for (String odometry : ODOMETRY) {
+            for (int day = 1; day <= 6; day++) {
+                random = new Random(day);
+                SimConfig slow = new SimConfig();
+                slow.freeSpeed *= 0.7;
+                slow.stallTorque /= 0.7;
+                hardware = new SimHardware(slow, day);
+                robot = new Bot(odometry);
+                robot.connect(hardware);
+                double[] stick = new double[3];
+                robot.run(robot.drive.sticks(() -> stick[0], () -> stick[1], () -> stick[2]));
+                for (int k = 0; k < 60; k++) {
+                    double way = 2 * Math.PI * random.nextDouble();
+                    stick[0] = Math.cos(way);
+                    stick[1] = Math.sin(way);
+                    stick[2] = random.nextInt(3) == 0 ? 0 : 2 * random.nextDouble() - 1;
+                    for (int i = 0; i < 100; i++) {
+                        step();
+                        assertEquals(odometry + ", day " + day, -1, dead());
+                    }
+                }
+                assertTrue(robot.problems().toString(), robot.problems().isEmpty());
+            }
+        }
+    }
+
+    /**
      * A robot that has tipped stands on two wheels, and the other two spin in the air. Their motors draw as little as dead ones, but it is
      * never two at once whose cables come off.
      */

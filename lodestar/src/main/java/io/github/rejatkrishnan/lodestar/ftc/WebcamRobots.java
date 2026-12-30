@@ -28,7 +28,7 @@ final class WebcamRobots implements VisionProcessor {
     private static final Map<String, CameraTilt> TILTS = new HashMap<>();
 
     final FloorWatcher watcher;
-    private final Mat small = new Mat(), color = new Mat(), gray = new Mat(), average = new Mat(), off = new Mat();
+    private Mat small, color, gray, average, off;
     private byte[] pixels, rough;
     private int height;
 
@@ -55,9 +55,26 @@ final class WebcamRobots implements VisionProcessor {
         watcher.begin(WIDTH, height, known ? calibration.focalLengthX * WIDTH / width : WIDTH / 2.0 / HALF_WIDTH);
     }
 
+    /** If this failed, FIRST's app would stop the whole program, even in the middle of a match. */
     @Override
     public Object processFrame(Mat frame, long captureTimeNanos) {
-        if (watcher.next() == null) return null;
+        try {
+            look(frame, captureTimeNanos);
+        } catch (RuntimeException | Error e) {
+            watcher.fails(e);
+        }
+        return null;
+    }
+
+    private void look(Mat frame, long captureTimeNanos) {
+        if (watcher.next() == null) return;
+        if (small == null) {
+            small = new Mat();
+            color = new Mat();
+            gray = new Mat();
+            average = new Mat();
+            off = new Mat();
+        }
         Size size = new Size(WIDTH, height);
         Imgproc.resize(frame, small, size, 0, 0, Imgproc.INTER_AREA);
         Mat rgb = small;
@@ -65,7 +82,7 @@ final class WebcamRobots implements VisionProcessor {
             Imgproc.cvtColor(small, color, Imgproc.COLOR_RGBA2RGB);
             rgb = color;
         }
-        if (rgb.type() != CvType.CV_8UC3) return null;
+        if (rgb.type() != CvType.CV_8UC3) return;
         rgb.get(0, 0, pixels);
         // How far the brightness within each small pixel is from its average, times four
         Imgproc.cvtColor(frame, gray, frame.channels() == 4 ? Imgproc.COLOR_RGBA2GRAY : Imgproc.COLOR_RGB2GRAY);
@@ -76,12 +93,19 @@ final class WebcamRobots implements VisionProcessor {
         Imgproc.resize(off, average, size, 0, 0, Imgproc.INTER_AREA);
         average.get(0, 0, rough);
         watcher.take(captureTimeNanos * 1e-9, pixels, rough);
-        return null;
     }
 
     /** FIRST's app calls this when somebody looks at the "Camera Stream" on the Driver Station, and only then. */
     @Override
     public void onDrawFrame(Canvas canvas, int width, int height, float bmpToCanvas, float density, Object context) {
+        try {
+            draw(canvas, width, height);
+        } catch (RuntimeException | Error e) {
+            watcher.fails(e);
+        }
+    }
+
+    private void draw(Canvas canvas, int width, int height) {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setStrokeWidth(width / 240f);
         paint.setTextSize(height / 24f);

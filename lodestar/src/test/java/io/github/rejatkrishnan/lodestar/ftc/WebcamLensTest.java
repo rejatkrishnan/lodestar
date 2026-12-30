@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.ftc;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
@@ -30,6 +31,24 @@ public class WebcamLensTest {
         assertTrue(lens.known);
         lens.init(640, 480, CameraCalibration.forUnavailable(null, PICTURE));
         assertFalse(lens.known);
+    }
+
+    /** FIRST's app would stop the whole program, even in the middle of a match. OpenCV isn't there in a test, so each picture is one that fails. */
+    @Test
+    public void goesOnWithoutAPictureThatItCannotUse() {
+        CameraMount front = CameraMount.at(7, 0, 9).pitchUp(-10);
+        WebcamRobots webcam = new WebcamRobots("fails", front, () -> front);
+        webcam.init(640, 480, null);
+        assertNull(webcam.watcher.problem());
+        webcam.processFrame(null, 0);
+        String says = webcam.watcher.problem();
+        assertTrue(says, says.startsWith("Lodestar couldn't use 1 picture because of a mistake in its own code: "));
+        assertTrue(says, says.contains(" in WebcamRobots.java, line ") && says.contains("/issues"));
+        webcam.processFrame(null, 0);
+        assertTrue(webcam.watcher.problem().contains("2 pictures"));
+        webcam.onDrawFrame(null, 640, 480, 1, 1, null);
+        assertTrue(webcam.watcher.problem().contains("3 pictures"));
+        assertTrue("the next program begins anew", new WebcamRobots("fails", front, () -> front).watcher.problem() == null);
     }
 
     /** What an autonomous has found out about the tilt of a camera helps driver control, too. */

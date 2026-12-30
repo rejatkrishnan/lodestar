@@ -88,8 +88,8 @@ public class FloorWatcherTest {
         }
         for (int i = 0; i < pictures; i++) {
             Pose here = Pose.of(45 * Math.cos(i), (i % 2 == 0 ? 45 : -45) + 8 * Math.sin(3 * i), 77 * i);
-            FloorScan view = watcher.next();
-            watcher.take(time, view.scan(field, here, new FloorScan(WIDTH, HEIGHT, real, FOCAL)));
+            watcher.next();
+            watcher.take(time, field, here, new FloorScan(WIDTH, HEIGHT, real, FOCAL));
             traffic.look(Collections.singletonList(watcher), time, here, isLost);
             time += 0.05;
         }

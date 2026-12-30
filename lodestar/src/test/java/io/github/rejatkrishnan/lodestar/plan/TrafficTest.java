@@ -64,6 +64,12 @@ public class TrafficTest {
     private boolean walls; // whether the webcam also sees the walls of the field
     private double time;
 
+    /** Another day, and nobody is on the field yet. */
+    private void startsAgain() {
+        traffic.forget(-1);
+        time += 100;
+    }
+
     /** The next picture: this robot is here, and the other one's middle is at (x, y). */
     private void sees(Pose here, double x, double y) {
         double dx = x - here.x, dy = y - here.y, c = Math.cos(here.heading), s = Math.sin(here.heading);
@@ -194,7 +200,9 @@ public class TrafficTest {
         assertEquals("robots on the field, 16 seconds later", 0, traffic.others().size());
     }
 
-    /** This robot has only seen it for a moment, from the other side of the field. It isn't sure that it is parked, but it may well be there later. */
+    /**
+     * This robot has only seen it for a moment, from the other side of the field. It isn't sure that it is parked, but it may well be there later.
+     */
     @Test
     public void oneThatWasOnlySeenShortlyIsRemembered() {
         for (int i = 0; i < 4; i++) sees(Pose.of(-45, 0, 0), 35, 0);
@@ -379,6 +387,137 @@ public class TrafficTest {
         assertEquals("robots on the field", 2, traffic.others().size());
         at(10, -8, 3);
         at(10, 8, 3);
+    }
+
+    /**
+     * Two stand side by side, and this robot is so close in front of them that its camera rarely sees an end of either. It looks from one to the
+     * other and back. There are always these two, and neither of them moves.
+     */
+    @Test
+    public void twoSideBySideStayWhereTheyAre() {
+        int both = 0, three = 0, moves = 0, wrong = 0, all = 0;
+        for (int run = 0; run < 100; run++) {
+            startsAgain();
+            double apart = 17.5 + 4 * random.nextDouble(), close = 18 + 12 * random.nextDouble(), from = random.nextBoolean() ? 20 : -20;
+            double turned = 1.5 * random.nextDouble();
+            double[] right = {20, -apart / 2, turned}, left = {20, apart / 2, turned + 0.4 * random.nextDouble() - 0.2};
+            for (int i = 0; i < 80; i++) {
+                films(Pose.of(5 - close, 0, i < 20 ? from : from * Math.cos((i - 20) / 12.0)), left, right);
+                if (traffic.others().size() > 2) three++;
+                for (Traffic.Other o : traffic.others()) {
+                    all++;
+                    if (!o.still()) moves++;
+                    if (Math.min(Math.hypot(o.x - 20, o.y - apart / 2), Math.hypot(o.x - 20, o.y + apart / 2)) > 7) wrong++;
+                }
+            }
+            if (traffic.others().size() == 2) both++;
+        }
+        assertTrue("times out of 100 that it knows both in the end: " + both, both >= 94);
+        assertTrue("times out of 8000 that there were three: " + three, three < 20);
+        assertTrue("times out of " + all + " that one of them seemed to move: " + moves, moves < 0.03 * all);
+        assertTrue("times out of " + all + " that one of them was more than 7 in off: " + wrong, wrong < 0.02 * all);
+    }
+
+    /** It has seen one of them well. Then it turns so far to the other one that the first one isn't in the picture any more. That is still there. */
+    @Test
+    public void theFirstOneStaysWhenItTurnsToTheSecond() {
+        int both = 0;
+        for (int run = 0; run < 200; run++) {
+            startsAgain();
+            double[] first = {-56, -4, 1.5 * random.nextDouble()}, second = {-38, 6, 1.5 * random.nextDouble()};
+            for (int i = 0; i < 40; i++) films(Pose.of(-59, 24, Math.min(-31, -83 + 5 * Math.max(0, i - 10))), first, second);
+            boolean stand = traffic.others().size() == 2;
+            for (Traffic.Other o : traffic.others()) {
+                double off = Math.min(Math.hypot(o.x - first[0], o.y - first[1]), Math.hypot(o.x - second[0], o.y - second[1]));
+                if (!o.still() || off > 6) stand = false;
+            }
+            if (stand) both++;
+        }
+        assertTrue("times out of 200 that both still stand there: " + both, both >= 190);
+    }
+
+    /** The end of the second one is in the picture. So that is new, although more than half of what the picture shows belongs to the first one. */
+    @Test
+    public void knowsTheSecondByItsEnd() {
+        Pose here = Pose.of(-30, 0, 0);
+        for (int i = 0; i < 10; i++) sees(here, 20, -8);
+        for (int i = 0; i < 4; i++) {
+            eyes.now.add(new RobotSighting(time, 41, 2, 26, false, false, true));
+            look(here);
+        }
+        assertEquals("robots on the field", 2, traffic.others().size());
+        at(20, -8, 3);
+    }
+
+    /** No end of something is in the picture, and all of it is far away from the robot that it knows. So that is another one. */
+    @Test
+    public void somebodyElseCloseInFrontIsNew() {
+        Pose here = Pose.of(-30, 0, 0);
+        for (int i = 0; i < 10; i++) sees(here, 20, -18);
+        for (int i = 0; i < 4; i++) {
+            eyes.now.add(new RobotSighting(time, 41, 12, 10, false, true, true));
+            look(here);
+        }
+        assertEquals("robots on the field", 2, traffic.others().size());
+        at(20, -18, 3);
+        at(20, 12, 5);
+    }
+
+    /** One stands there for a second, and then it sets off. Nobody else is where it stood. */
+    @Test
+    public void oneThatSetsOffLeavesNobodyBehind() {
+        int more = 0;
+        for (int run = 0; run < 100; run++) {
+            startsAgain();
+            double close = 16 + 25 * random.nextDouble(), speed = 20 + 40 * random.nextDouble(), way = 2 * Math.PI * random.nextDouble();
+            double faces = 1.5 * random.nextDouble(), x = 20, y = 16 * random.nextDouble() - 8;
+            for (int i = 0; i < 40; i++) {
+                if (i >= 20) {
+                    x += Math.min(speed, 8 * (i - 19)) * EVERY * Math.cos(way);
+                    y += Math.min(speed, 8 * (i - 19)) * EVERY * Math.sin(way);
+                }
+                if (Math.hypot(x - 5 + close, y) < 17) break; // it runs into this one
+                films(Pose.of(5 - close, 0, 0), new double[] {x, y, faces});
+                if (traffic.others().size() > 1) more++;
+            }
+        }
+        assertTrue("times out of 4000 that there were two: " + more, more < 10);
+    }
+
+    /** One drives past, close in front of the camera. There is nobody where it was before. */
+    @Test
+    public void oneThatPassesLeavesNobodyBehind() {
+        int drives = 0, more = 0;
+        for (int run = 0; run < 100; run++) {
+            startsAgain();
+            double close = 18 + 25 * random.nextDouble(), speed = 15 + 45 * random.nextDouble(), middle = 0.8 + 0.6 * random.nextDouble();
+            double way = Math.toRadians(-40 - 100 * random.nextDouble()), side = random.nextBoolean() ? 1 : -1, faces = 1.5 * random.nextDouble();
+            boolean two = false;
+            for (int i = 0; i < 60; i++) {
+                double at = speed * (i * EVERY - middle), x = 20 + at * Math.cos(way), y = side * at * Math.sin(way);
+                if (Math.hypot(x - 5 + close, y) < 17) break; // it runs into this one
+                films(Pose.of(5 - close, 0, 0), new double[] {x, y, faces});
+                if (traffic.others().size() < 2) continue;
+                two = true;
+                more++;
+            }
+            if (two) drives++;
+        }
+        assertTrue("times out of 100 that it saw a second one: " + drives, drives <= 3);
+        assertTrue("pictures: " + more, more < 60);
+    }
+
+    /** Nobody else can be where this robot is. So once it has driven on, it doesn't have to look there. */
+    @Test
+    public void knowsTheFloorThatItStandsOn() {
+        traffic.robotIs(17, 15, null);
+        look(Pose.of(-30, 0, 0));
+        for (int i = 0; i < 10; i++) look(Pose.of(-30 + i, 0, 0));
+        assertFalse(traffic.floor().isUnseen(-30, 0, time));
+        assertFalse(traffic.floor().isUnseen(-34, 3, time));
+        assertTrue("beside it", traffic.floor().isUnseen(-30, 15, time));
+        for (int i = 0; i < 100; i++) look(Pose.of(-20 + 0.4 * i, 0, 0));
+        assertTrue("somebody may have come since then", traffic.floor().isUnseen(-34, 3, time));
     }
 
     /** It has seen an AprilTag, and now it knows better where it is. Everybody else is somewhere else, too. */

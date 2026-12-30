@@ -34,8 +34,10 @@ import io.github.rejatkrishnan.lodestar.localization.SteadyGyro;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.plan.Intake;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
+import io.github.rejatkrishnan.lodestar.plan.SeenBall;
 import io.github.rejatkrishnan.lodestar.plan.Traffic;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.ArrayList;
@@ -49,6 +51,7 @@ import java.util.Objects;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
 
@@ -110,6 +113,7 @@ public abstract class LodestarRobot {
     private TagMap map = new TagMap();
     private Game game;
     private double length = 18, width = 18, height; // 0 if nobody has said it
+    private double intakeWidth, intakeAt; // the same
     private boolean measured; // somebody has said how large the robot is
     private boolean hasPages = true; // the team wants to have the dashboard and the other web pages
     private boolean hidden; // the dashboard never hears of this robot, and numbers that somebody has saved there are not for it
@@ -142,6 +146,7 @@ public abstract class LodestarRobot {
     private OwnOpMode own; // what runs the robot in an OpMode of the team's own, or null
     private Object driver; // the gamepad with the sticks, see driveWith. On a laptop there may be no class for that.
     private Drive.StickDrive sticks;
+    private BooleanSupplier steers = () -> false; // somebody pushes one of them
     private IntConsumer blips, buzzes; // on that gamepad: so many short ones, and one of so many milliseconds. Or null
     private String statusLine;
     private double statusAt = Double.NEGATIVE_INFINITY;
@@ -329,6 +334,31 @@ public abstract class LodestarRobot {
         return traffic;
     }
 
+    /**
+     * The balls of this season's game that a webcam has seen on the floor. It has to be level enough to see that, just as for other robots. The
+     * robot begins to look for balls when its program calls this the first time.
+     *
+     * <pre>{@code for (SeenBall ball : robot.seenBalls()) telemetry.addData(ball.kind.name, "%.0f, %.0f", ball.x, ball.y);}</pre>
+     */
+    public final List<SeenBall> seenBalls() {
+        return traffic.balls();
+    }
+
+    /**
+     * The balls that should be in the robot now: a webcam has seen them, and then the robot has driven over them with its intake. A ball that turns
+     * up again right afterwards doesn't count. This is a guess, so a robot with a sensor that counts balls knows better.
+     *
+     * <p>Say {@link #emptied} once they have been launched.
+     */
+    public final List<SeenBall> ballsInside() {
+        return traffic.inside();
+    }
+
+    /** Tells the robot that it has no balls any more, see {@link #ballsInside}. */
+    public final void emptied() {
+        traffic.emptied();
+    }
+
     /** Any other camera. */
     protected final void camera(TagCamera camera) {
         cameraMakers.add((h, c, m) -> camera);
@@ -368,6 +398,20 @@ public abstract class LodestarRobot {
     protected final void size(double lengthInches, double widthInches, double heightInches) {
         size(lengthInches, widthInches);
         height = heightInches;
+    }
+
+    /**
+     * How many inches the intake is wide, if it is in front of the robot. The robot drives over balls with it, see {@link Drive#overBalls}. Without
+     * this, it is taken to be 4 inches narrower than the robot. It is better to say a little less than too much.
+     */
+    protected final void intakeWidth(double inches) {
+        intakeWidth(inches, 0);
+    }
+
+    /** The same for an intake on another side: 0 degrees is in front, 90 on the robot's left side, and 180 behind. */
+    protected final void intakeWidth(double inches, double degrees) {
+        intakeWidth = inches;
+        intakeAt = degrees;
     }
 
     /** Adds a mechanism. Use it where you declare the mechanism as a field. */
@@ -550,11 +594,10 @@ public abstract class LodestarRobot {
         driver = gamepad;
         sticks = drive.sticks(() -> -gamepad.left_stick_y, () -> -gamepad.left_stick_x, () -> -gamepad.right_stick_x).driverFacing(90);
         scheduler.whenIdle(drive, sticks);
-        scheduler.when(() -> Math.abs(gamepad.left_stick_x) > 0.25 || Math.abs(gamepad.left_stick_y) > 0.25
-                || Math.abs(gamepad.right_stick_x) > 0.25)
+        steers = () -> Math.abs(gamepad.left_stick_x) > 0.25 || Math.abs(gamepad.left_stick_y) > 0.25 || Math.abs(gamepad.right_stick_x) > 0.25;
+        scheduler.when(steers)
                 .onPress(() -> {
-                    Command busy = scheduler.using(drive);
-                    if (busy != null && !(busy instanceof Drive.StickDrive)) scheduler.takeOverFrom(busy);
+                    if (!(scheduler.using(drive) instanceof Drive.StickDrive)) scheduler.takeOver(drive);
                 });
         blips = gamepad::rumbleBlips;
         buzzes = gamepad::rumble;
@@ -563,6 +606,11 @@ public abstract class LodestarRobot {
         scheduler.when(drive::hasRefused).onPress(() -> buzz(1));
         scheduler.when(drive::isWaiting).onPress(() -> buzz(2)); // somebody is in the way, see FindWay.safe
         return sticks;
+    }
+
+    /** Whether somebody pushes a stick of the gamepad of {@link #driveWith} right now. */
+    public final boolean isSteered() {
+        return steers.getAsBoolean();
     }
 
     /** Lets the gamepad of {@link #driveWith} buzz so many times. In an autonomous, nothing happens. */
@@ -628,6 +676,10 @@ public abstract class LodestarRobot {
         }
         drive.obstacles = obstacles();
         traffic = new Traffic(drive.obstacles, game == null ? Collections.emptyList() : game.solids(), Game.FIELD_WALL);
+        Intake intake = new Intake(length, width, intakeWidth, intakeAt);
+        traffic.robotIs(length, width, intake);
+        if (game != null) traffic.looksForBalls(game.balls());
+        drive.intake = intake;
         drive.traffic = traffic;
         notReady = from.isSimulated() ? null : whyNotReady(calibration);
         drive.trusted = notReady == null;
@@ -1136,7 +1188,8 @@ public abstract class LodestarRobot {
 
     /** What is wrong with a camera, or null. While people still carry the robot around, what it sees proves nothing. */
     public final String cameraProblem() {
-        String first = drive.cameraToCalibrate();
+        String first = drive.silentCamera();
+        if (first == null) first = drive.cameraToCalibrate();
         return first != null || beingPlaced ? first : drive.cameraProblem();
     }
 

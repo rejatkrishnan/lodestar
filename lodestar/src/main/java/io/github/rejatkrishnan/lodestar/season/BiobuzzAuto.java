@@ -124,6 +124,7 @@ public final class BiobuzzAuto extends Command {
         hives = Hives.of(robot);
         length = robot.length() > 0 ? robot.length() : LARGEST;
         width = robot.width() > 0 ? robot.width() : LARGEST;
+        robot.traffic().takesBallsWhen(Balls.collects(robot, balls));
         needs(robot.drive);
         named("BIOBUZZ autonomous");
         runsOthers();

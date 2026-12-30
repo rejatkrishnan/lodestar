@@ -95,6 +95,10 @@ final class MotorFinder {
     private final boolean[] answered = new boolean[WHEELS]; // which ones have answered since the suspect drew nothing
     private final double[] silentAt = new double[WHEELS]; // when each of them did so
     private boolean measures; // one of them drew something, so the hub can tell
+
+    /** False for a robot that nobody has tuned. Its numbers are only a guess, and that can look as if a good motor did nothing. */
+    boolean looks = true;
+
     private double now;
 
     MotorFinder(DriveModel model, MotionObserver robot) {
@@ -151,6 +155,7 @@ final class MotorFinder {
      */
     void listen(double from, double time, double vx, double vy, double w, WheelLoads.Push push, double leanX, double leanY,
             double c, double s, double rocksX, double rocksY, double[] blurs) {
+        if (!looks) return;
         double dt = time - from, stays = Math.exp(-dt / COMES_BACK);
         now = time;
         this.vx = vx;
@@ -261,7 +266,7 @@ final class MotorFinder {
      */
     int asks(double time) {
         asked = -1;
-        if (time - now > KNOWS) return -1;
+        if (!looks || time - now > KNOWS) return -1;
         if (loads.dead >= 0) {
             should = 0; // whatever it draws shows that it works, see WheelSolver.TELLS
             return now > asksAt[loads.dead] ? asked = loads.dead : -1;

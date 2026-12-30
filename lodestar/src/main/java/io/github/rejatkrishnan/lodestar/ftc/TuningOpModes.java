@@ -325,8 +325,10 @@ public final class TuningOpModes {
                     was = gamepad1.a;
                     telemetry.addLine("Put the robot 3 to 4 feet from a tag, with the tag near the middle of the view");
                     telemetry.addLine("and 2 feet of space all around. It will move and turn by itself.");
-                    telemetry.addData("Camera (A: next)", robot.drive.cameras().get(chosen).name());
-                    telemetry.addData("Tags in view", robot.drive.tagsInView());
+                    TagCamera its = robot.drive.cameras().get(chosen);
+                    telemetry.addData("Camera (A: next)", its.name());
+                    boolean silent = its.lastPicture() == Double.NEGATIVE_INFINITY;
+                    telemetry.addData("Tags in view", silent ? "It has sent no picture yet." : "" + robot.drive.tagsInView());
                     telemetry.update();
                 }
                 if (isStopRequested()) return;

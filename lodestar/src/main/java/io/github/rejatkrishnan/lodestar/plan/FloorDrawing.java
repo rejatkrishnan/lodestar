@@ -7,7 +7,7 @@ import java.util.Locale;
 
 /**
  * Draws into the picture of a camera what {@link FloorScan} has found in it, so that a team can see whether its camera is set up right: where
- * the floor ends, what is taken for a robot, and where the walls of the field should begin.
+ * the floor ends, what is taken for a robot or a ball, and where the walls of the field should begin.
  */
 public final class FloorDrawing {
     /** Somebody who can draw. Places are shares of the picture's width from its left end, and shares of its height from the top. */
@@ -18,11 +18,14 @@ public final class FloorDrawing {
         void text(String text, double x, double y, int color);
     }
 
-    private static final int FLOOR_ENDS = 0xffd500, WALL = 0x4da3ff, ROBOT = 0xff4030;
+    private static final int FLOOR_ENDS = 0xffd500, WALL = 0x4da3ff, ROBOT = 0xff4030, BALL = 0x30e070;
 
-    /** It draws robots so many inches tall, and looks for a wall in every so many columns. */
+    /** It draws robots so many inches tall, and looks for a wall in every so many columns. A circle has so many corners. */
     private static final double TALL = 10;
-    private static final int EVERY = 4;
+    private static final int EVERY = 4, CORNERS = 16;
+
+    /** Between two lines of text, as a share of the picture's height, and how far down the first text below these lines is. */
+    private static final double LINE = 0.05, LOWER = 0.26;
 
     private final FloorScan view;
     private final CameraMount lens;
@@ -40,17 +43,34 @@ public final class FloorDrawing {
      *
      * @param edges what {@link FloorScan#scan} has found
      * @param robots which of it is taken for robots
+     * @param balls those in the picture, or null if nobody looks for them
      * @param here where this robot was then, or null as long as nobody knows
      * @param field only what every thread may ask
      */
-    public static void draw(FloorScan view, List<FloorScan.Edge> edges, List<RobotSighting> robots, Pose here, RobotWatcher.Field field, Pen pen) {
+    static void draw(
+            FloorScan view, List<FloorScan.Edge> edges, List<RobotSighting> robots, BallPicture balls, Pose here, RobotWatcher.Field field, Pen pen) {
         FloorDrawing it = new FloorDrawing(view, pen);
         if (here != null) it.walls(here, field);
         for (FloorScan.Edge e : edges) if (!e.isLow && !e.isBall) it.end(e);
         for (RobotSighting s : robots) it.robot(s);
-        pen.text("yellow: the floor ends here", 0.02, 0.06, FLOOR_ENDS);
-        pen.text("red: taken for a robot", 0.02, 0.11, ROBOT);
-        if (here != null) pen.text("blue: a wall should begin here", 0.02, 0.16, WALL);
+        if (balls != null) for (BallSighting b : balls.balls) it.ball(b);
+        double line = 0.06;
+        pen.text("yellow: the floor ends here", 0.02, line, FLOOR_ENDS);
+        pen.text("red: taken for a robot", 0.02, line += LINE, ROBOT);
+        if (balls != null) pen.text("green: taken for a ball", 0.02, line += LINE, BALL);
+        if (here != null) pen.text("blue: a wall should begin here", 0.02, line + LINE, WALL);
+    }
+
+    private void ball(BallSighting b) {
+        lens.toCamera(b.ahead, b.left, b.kind.thick / 2, at);
+        if (at[0] < 1) return;
+        double inPixels = view.focal / at[0], x = 0.5 - inPixels * at[1] / view.width, y = 0.5 - inPixels * at[2] / view.height;
+        double wide = inPixels * b.kind.thick / 2 / view.width, tall = inPixels * b.kind.thick / 2 / view.height;
+        for (int i = 0; i < CORNERS; i++) {
+            double from = 2 * Math.PI * i / CORNERS, to = 2 * Math.PI * (i + 1) / CORNERS;
+            pen.line(x + wide * Math.cos(from), y + tall * Math.sin(from), x + wide * Math.cos(to), y + tall * Math.sin(to), BALL);
+        }
+        pen.text(String.format(Locale.US, "%.0f in", b.away), Math.max(0.02, x - wide), Math.max(LOWER, y - tall - 0.015), BALL);
     }
 
     private void end(FloorScan.Edge e) {
@@ -66,7 +86,7 @@ public final class FloorDrawing {
         line(x0, y0, 0, x0, y0, TALL);
         line(x1, y1, 0, x1, y1, TALL);
         double x = across(x0, y0, TALL), y = down(x0, y0, TALL);
-        if (!Double.isNaN(x)) pen.text(String.format(Locale.US, "%.0f in away", away), Math.max(0.02, x), Math.max(0.21, y - 0.015), ROBOT);
+        if (!Double.isNaN(x)) pen.text(String.format(Locale.US, "%.0f in away", away), Math.max(0.02, x), Math.max(LOWER, y - 0.015), ROBOT);
     }
 
     /** A line between two places, each so many inches ahead of the robot's middle, to the left of it and above the floor. */

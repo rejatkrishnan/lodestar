@@ -19,11 +19,12 @@ public final class Lookout implements Caution {
     public static final double STEP = 2;
 
     /**
-     * Where no camera has looked, the robot goes no faster than so many in/s: the first number without a camera, and the second one with a
-     * camera. That robot turns to look there first. Only what it can't see from where it stands remains, such as the floor beside its front.
+     * Where no camera has looked, the robot goes no faster than so many in/s: the first number without a camera. One with a camera turns to look
+     * there first. Only what it can't see from where it stands remains: it goes at the second speed where that is right in front of it, and at the
+     * third one where it is only beside its way.
      */
     public static final double SLOWLY = 25;
-    private static final double CREEPS = 10, SIDES = 25;
+    private static final double CREEPS = 10, SIDES = 40;
 
     /** It wants to see the floor so many inches in front of the robot. At 60 in/s it takes about so many to notice something and stop. */
     private static final double SEES = 24;
@@ -71,6 +72,9 @@ public final class Lookout implements Caution {
 
     /** It can turn to one of so many headings to look. */
     private static final int HEADINGS = 48;
+
+    /** It tries one after the other, so many radians apart, for as long as the robot has room to turn. */
+    public static final double EACH_HEADING = 2 * Math.PI / HEADINGS;
 
     private final double length, width;
     private final SeenFloor floor;
@@ -122,7 +126,8 @@ public final class Lookout implements Caution {
             // Once it is at the end of its path, somebody may still be right in front of it.
             double beyond = Math.max(0, from + on - path.length()), across = Math.abs(at.tx * Math.sin(at.heading) - at.ty * Math.cos(at.heading));
             double along = Math.abs(at.tx * Math.cos(at.heading) + at.ty * Math.sin(at.heading));
-            double front = (along * length + across * width) / 2 + Traffic.RADIUS, side = (across * length + along * width) / 2 + Traffic.RADIUS + GRAZES;
+            double front = (along * length + across * width) / 2 + Traffic.RADIUS;
+            double side = (across * length + along * width) / 2 + Traffic.RADIUS + GRAZES;
             if (beyond > front) break;
             rowAt[rows] = Math.max(0, on - front);
             for (int i = 0; i < POINTS; i++) {
@@ -154,10 +159,18 @@ public final class Lookout implements Caution {
 
     /** Whether {@link #seen} has found floor right in front of the robot that no camera has seen, and not only at the side. */
     public boolean isBlind() {
-        for (int row = 0; row < rows && rowAt[row] < SOON_THERE; row++) {
-            for (int i = 1; i < POINTS - 1; i++) if (unseen[row * POINTS + i]) return true;
+        return seenAhead() < SOON_THERE;
+    }
+
+    /**
+     * How many inches the robot can go from here until it might run into somebody right in front of it that no camera has seen. Whoever stands
+     * at the side of its way doesn't count here. It is what {@link #seen} has found out.
+     */
+    public double seenAhead() {
+        for (int row = 0; row < rows; row++) {
+            for (int i = 1; i < POINTS - 1; i++) if (unseen[row * POINTS + i]) return rowAt[row];
         }
-        return false;
+        return Double.MAX_VALUE;
     }
 
     /**
@@ -169,7 +182,7 @@ public final class Lookout implements Caution {
         if (least == 0) return 0;
         for (int side = -1; side <= 1; side += 2) {
             for (int i = 1; i <= HEADINGS / 2; i++) {
-                double turn = side * i * 2 * Math.PI / HEADINGS, takes = LOOKS + TURNS * Math.abs(turn);
+                double turn = side * i * EACH_HEADING, takes = LOOKS + TURNS * Math.abs(turn);
                 if (takes >= least || !room.toTurn(turn)) break;
                 takes += unseenFrom(here, turn);
                 if (takes >= least) continue;
@@ -261,6 +274,11 @@ public final class Lookout implements Caution {
         return tight;
     }
 
+    /** For how many seconds the robot that is in the way has been standing there, or 0 if it moves. */
+    public double standsFor(double now) {
+        return inTheWay == null ? 0 : inTheWay.standsFor(now);
+    }
+
     /** Whether the robot that is in the way moves. It may be gone soon. */
     public boolean itMoves() {
         return inTheWay != null && !inTheWay.still();
@@ -276,7 +294,7 @@ public final class Lookout implements Caution {
         if (floor.looksAt(dx, dy, here.heading)) return 0;
         for (int side = -1; side <= 1; side += 2) {
             for (int i = 1; i <= HEADINGS / 2; i++) {
-                double turn = side * i * 2 * Math.PI / HEADINGS;
+                double turn = side * i * EACH_HEADING;
                 if (best != 0 && Math.abs(turn) >= Math.abs(best) || !room.toTurn(turn)) break;
                 if (!floor.looksAt(dx, dy, here.heading + turn)) continue;
                 best = turn;
@@ -310,12 +328,16 @@ public final class Lookout implements Caution {
         return outside(dx * c + dy * s, dy * c - dx * s);
     }
 
-    /** The others as things to drive around, where they will be when the robot gets to each of them. */
-    public List<Obstacle> around(List<Traffic.Other> others, double x, double y, double speed, double now) {
+    /**
+     * The others as things to drive around, where they will be when the robot gets to each of them.
+     *
+     * @param more stay so many inches further away than the robot has to, so that it doesn't stop because somebody seems to be an inch closer
+     */
+    public List<Obstacle> around(List<Traffic.Other> others, double x, double y, double speed, double now, double more) {
         List<Obstacle> all = new ArrayList<>();
         for (Traffic.Other o : others) {
             double soon = o.still() ? 0 : Math.min(SOON, Math.max(0, Math.hypot(o.x - x, o.y - y) - length) / Math.max(SLOWLY, speed));
-            all.add(Obstacle.circle("robot", o.xIn(now, soon), o.yIn(now, soon), o.radius() + ROOM - 1));
+            all.add(Obstacle.circle("robot", o.xIn(now, soon), o.yIn(now, soon), o.radius() + ROOM - 1 + more));
         }
         return all;
     }

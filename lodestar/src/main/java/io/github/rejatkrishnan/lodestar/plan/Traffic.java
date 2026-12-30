@@ -5,9 +5,10 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Remembers where other robots are, how they move, and where they will be soon.
@@ -21,6 +22,12 @@ public final class Traffic {
 
     /** Faster than this, no robot goes, in in/s. */
     private static final double FASTEST = 80;
+
+    /**
+     * Nobody knows how fast a robot is when it is seen first. Most are slower than the first number, in in/s. Within a second, its speed changes by
+     * the second one, by chance. And one that is parked is not always seen at the same place. In a second, that may change by so many inches.
+     */
+    private static final double MAY_MOVE = 25, CHANGES = 45, DRIFTS = 1;
 
     /** So many inches behind its near side is its middle, on average. */
     private static final double HALF = NearSide.HALF;
@@ -36,6 +43,15 @@ public final class Traffic {
 
     /** What is seen within so many inches of a robot is that robot. */
     private static final double NEAR = 16;
+
+    /**
+     * The place of a robot is known well when it is off by no more than so many inches, as far as anybody can tell. Then, whatever is further beside
+     * it than the second number is somebody else.
+     */
+    private static final double WELL = 1.6, BESIDE_IT = 8;
+
+    /** A place belongs to a robot whose middle is no further away than so many inches. A robot is in a picture if so many inches of it are. */
+    private static final double ITS = 13.5, LITTLE = 3.5;
 
     /** Two things in a picture that are closer together than so many inches are parts of one robot. The same for two that it remembers. */
     private static final double PARTS = 11;
@@ -75,134 +91,51 @@ public final class Traffic {
      */
     private static final double AT_MOST = 2, STOPS = 0.3;
 
-    /** Where a robot is and how fast it goes, as far as the pictures tell, and how sure that is. This is a Kalman filter. */
-    private static final class Guess {
-        /** Nobody knows how fast it is when it is seen first. Most are slower than this. */
-        private static final double MAY_MOVE = 25;
+    /** One that stands somewhere when it is seen first has probably stood there for so many seconds. */
+    private static final double SEEMS_TO_STAND = 1;
 
-        /** How much its speed changes: by so many in/s within a second, by chance. Within a shorter time it is less, by the square root of that. */
-        private static final double CHANGES = 45;
-
-        /** A parked robot is not always seen at the same place. In a second, that may change by so many inches. */
-        private static final double DRIFTS = 1;
-
-        private final boolean parked;
-        private final double[][] unsure = new double[4][4]; // the covariance of x, y, vx and vy
-        double x, y, vx, vy;
-
-        /** @param parked whether it never moves */
-        Guess(boolean parked) {
-            this.parked = parked;
-        }
-
-        /** It is at a place, give or take so many inches. */
-        void starts(double atX, double atY, double off) {
-            x = atX;
-            y = atY;
-            vx = vy = 0;
-            for (double[] row : unsure) Arrays.fill(row, 0);
-            unsure[0][0] = unsure[1][1] = off * off;
-            if (!parked) unsure[2][2] = unsure[3][3] = MAY_MOVE * MAY_MOVE;
-        }
-
-        /** It stands where the other guess has it now. */
-        void stopsAt(Guess other) {
-            x = other.x;
-            y = other.y;
-            for (int i = 0; i < 2; i++) for (int k = 0; k < 2; k++) unsure[i][k] = other.unsure[i][k];
-        }
-
-        /** So many seconds pass. */
-        void goesOn(double dt) {
-            if (parked) {
-                for (int i = 0; i < 2; i++) unsure[i][i] += DRIFTS * DRIFTS * dt;
-                return;
-            }
-            x += vx * dt;
-            y += vy * dt;
-            for (int i = 0; i < 2; i++) {
-                for (int k = 0; k < 4; k++) unsure[i][k] += dt * unsure[i + 2][k];
-            }
-            for (int i = 0; i < 2; i++) {
-                for (int k = 0; k < 4; k++) unsure[k][i] += dt * unsure[k][i + 2];
-                unsure[i + 2][i + 2] += CHANGES * CHANGES * dt;
-            }
-        }
-
-        /**
-         * Somebody sees it so many inches further in a direction than it was thought to be, and may be off by {@code off} inches. Returns how
-         * likely that was, as a logarithm.
-         */
-        double isFurther(double ux, double uy, double inches, double off) {
-            double[] share = new double[4];
-            for (int i = 0; i < 4; i++) share[i] = unsure[i][0] * ux + unsure[i][1] * uy;
-            double all = share[0] * ux + share[1] * uy + off * off;
-            x += share[0] / all * inches;
-            y += share[1] / all * inches;
-            vx += share[2] / all * inches;
-            vy += share[3] / all * inches;
-            for (int i = 0; i < 4; i++) for (int k = 0; k < 4; k++) unsure[i][k] -= share[i] * share[k] / all;
-            double fast = Math.hypot(vx, vy);
-            if (fast > FASTEST) {
-                vx *= FASTEST / fast;
-                vy *= FASTEST / fast;
-            }
-            return -(inches * inches / all + Math.log(all)) / 2;
-        }
-
-        /** In this direction, only so much of its speed is left. */
-        void slowsDown(double ux, double uy, double share) {
-            double less = (1 - share) * (vx * ux + vy * uy);
-            vx -= less * ux;
-            vy -= less * uy;
-        }
-
-        /** How many inches it is away from a place, in this direction. */
-        double from(double placeX, double placeY, double ux, double uy) {
-            return (x - placeX) * ux + (y - placeY) * uy;
-        }
-    }
-
-    /**
-     * One other robot, in inches on the field and inches per second.
-     *
-     * <p>Either it is parked, or it moves. No picture is exact, so a robot that goes by the last few of them alone would see parked ones wander
-     * about. This keeps one guess for each, and goes by the one that fits the pictures better.
-     */
-    public static final class Other {
-        /**
-         * It moves or is parked once that is so much more likely, as a logarithm. That never counts for more than the second number. And one picture
-         * never counts for more than the third one, because it can be wrong.
-         */
-        private static final double SURELY = 2, AT_MOST = 4, ONE_PICTURE = 2;
-
-        public double x, y, vx, vy;
-        double seen, first, age;
+    /** One other robot, in inches on the field and inches per second. Either it is parked, or it moves. */
+    public static final class Other extends Moving {
+        double seen, first, age, stoodSince;
         int times;
         boolean bump;
-        private final Guess parks = new Guess(true), drives = new Guess(false);
-        private double moves; // how much more likely it is that it moves
-        private boolean still = true;
 
-        /** It is at a place, give or take so many inches, and may move. */
-        void starts(double atX, double atY, double off) {
-            parks.starts(atX, atY, off);
-            drives.starts(atX, atY, off);
-            moves = 0;
-            still = true;
-            is();
+        Other() {
+            super(Guess.stands(DRIFTS, 0), Guess.moves(MAY_MOVE, CHANGES, FASTEST, 0));
         }
 
-        /** So many seconds pass. */
-        void goesOn(double dt) {
-            parks.goesOn(dt);
-            drives.goesOn(dt);
+        /**
+         * Whether a picture shows none of its ends, but where it stands is known well. Then another one may stand beside it, and look like a part of
+         * it. So such a picture only tells how far away it is.
+         */
+        boolean mayHaveMoreBeside(Spot s) {
+            return s.covers > 0 && isKnownWell(s);
+        }
+
+        /** Whether it stands there, and this robot knows well where that is, at right angles to where the camera sees something. */
+        boolean isKnownWell(Spot s) {
+            return still() && stands.unsure(-s.uy, s.ux) < WELL * WELL;
         }
 
         /** A camera sees it there. The last time was so many seconds ago. */
         void isAt(Spot s, double dt) {
+            if (mayHaveMoreBeside(s)) {
+                double ux = stands.x - s.lensX, uy = stands.y - s.lensY, its = Math.max(1, Math.hypot(ux, uy));
+                ux /= its;
+                uy /= its;
+                double further = s.further(stands.x, stands.y);
+                for (Guess g : new Guess[] {goes, stands}) {
+                    if (Double.isNaN(further)) break;
+                    double off = its + further - g.from(s.lensX, s.lensY, ux, uy);
+                    g.isFurther(ux, uy, s.orNearer ? Math.min(0, off) : off, s.off);
+                }
+                // Nobody can tell whether it goes to the side, so it doesn't.
+                goes.isFurther(-uy, ux, stands.from(goes.x, goes.y, -uy, ux), WELL);
+                decides(0);
+                return;
+            }
             double fits = 0;
-            for (Guess g : new Guess[] {drives, parks}) {
+            for (Guess g : new Guess[] {goes, stands}) {
                 double likely = 0, along = g.from(s.fromX, s.fromY, s.ux, s.uy), further = s.away - along;
                 if (!s.orNearer) {
                     likely = g.isFurther(s.ux, s.uy, further, s.off);
@@ -212,7 +145,7 @@ public final class Traffic {
                 }
                 double left = (s.fromY - g.y) * s.ux - (s.fromX - g.x) * s.uy, over = Math.max(0, Math.abs(left) - s.anywhere(along));
                 if (over > 0 || s.covers == 0) likely += g.isFurther(-s.uy, s.ux, Math.copySign(over, left), s.aside);
-                fits += g == drives ? likely : -likely;
+                fits += g == goes ? likely : -likely;
                 staysAway(g, s.me, s.ux, s.uy);
             }
             decides(fits);
@@ -225,23 +158,14 @@ public final class Traffic {
             g.y = me.y + TOUCHING * uy;
         }
 
-        private void decides(double fits) {
-            moves = Math.max(-AT_MOST, Math.min(AT_MOST, moves + Math.max(-ONE_PICTURE, Math.min(ONE_PICTURE, fits))));
-            if (Math.abs(moves) > SURELY) still = moves < 0;
-            if (moves == AT_MOST) {
-                // It isn't where it was thought to be parked. Perhaps it stops just now.
-                parks.stopsAt(drives);
-                moves = SURELY;
-            }
-            is();
+        /** Whether it has been seen for so long that it is surely parked. */
+        boolean isParked() {
+            return surelyStands();
         }
 
-        private void is() {
-            Guess g = still ? parks : drives;
-            x = g.x;
-            y = g.y;
-            vx = g.vx;
-            vy = g.vy;
+        /** For how many seconds it has been standing where it is, or 0 if it moves. The longer that is, the longer it will probably stay there. */
+        double standsFor(double now) {
+            return still() ? Math.max(0, now - stoodSince) : 0;
         }
 
         /** Half its size in inches, as far as anybody can tell. */
@@ -252,16 +176,6 @@ public final class Traffic {
         /** Seconds since it was seen last. */
         public double age() {
             return age;
-        }
-
-        /** Whether it stands, as far as anybody can tell. */
-        boolean still() {
-            return still;
-        }
-
-        /** Whether it has been seen for so long that it is surely parked. */
-        boolean isParked() {
-            return still && moves < -SURELY;
         }
 
         /** Where it will be along x and y so many seconds from now, see {@link Traffic#predict}. */
@@ -281,7 +195,7 @@ public final class Traffic {
         double lasts() {
             if (bump) return FORGET_BUMP;
             if (!sure()) return 0.4;
-            return isParked() ? FORGET_PARKED : still ? FORGET_STANDING : FORGET_MOVING;
+            return isParked() ? FORGET_PARKED : still() ? FORGET_STANDING : FORGET_MOVING;
         }
 
         /** True once it has been seen often enough to be believed. One picture can be wrong. */
@@ -301,6 +215,11 @@ public final class Traffic {
     private double asked = Double.NaN, thenCos, thenSin;
     private Pose then;
     private final List<RobotSighting> sightings = new ArrayList<>();
+    private final SeenBalls balls;
+    private List<BallKind> kinds = Collections.emptyList();
+    private Intake intake;
+    private boolean wantsBalls, hasCameras;
+    private BooleanSupplier takesBalls = () -> true;
     final RobotWatcher.Field field = new RobotWatcher.Field() {
         @Override
         public boolean contains(double time, double ahead, double left) {
@@ -321,13 +240,25 @@ public final class Traffic {
         @Override
         public boolean isRobot(RobotSighting s) {
             remember(s.time);
-            double x = thenX(s.ahead, s.left), y = thenY(s.ahead, s.left);
+            int half = s.side.places() / 2;
+            if (!s.isWide() || half == 0) return isRobotAt(s.ahead, s.left);
+            // It may be two walls that meet in a corner.
+            return isRobotAt(s.side.ahead(half / 2), s.side.left(half / 2)) || isRobotAt(s.side.ahead(half + half / 2), s.side.left(half + half / 2));
+        }
+
+        private boolean isRobotAt(double ahead, double left) {
+            double x = thenX(ahead, left), y = thenY(ahead, left);
             return !Traffic.this.mayBeWall(then, x, y) && !isField(then, x, y);
         }
 
         @Override
         public Pose robotAt(double time) {
             return lost || written == 0 ? null : at(time);
+        }
+
+        @Override
+        public List<BallKind> balls() {
+            return wantsBalls ? kinds : Collections.emptyList();
         }
 
         @Override
@@ -346,6 +277,7 @@ public final class Traffic {
     public Traffic(List<Obstacle> known, List<Solid> solids, double wall) {
         this.known = known;
         this.wall = wall;
+        balls = new SeenBalls(known, wall);
         for (Solid s : solids) if (s.leans()) leaning.add(s);
     }
 
@@ -357,14 +289,103 @@ public final class Traffic {
     /** @param isLost whether nobody has said where this robot is, and no camera has found out */
     public synchronized void look(List<RobotWatcher> watchers, double time, Pose pose, boolean isLost) {
         lost = isLost;
+        hasCameras = !watchers.isEmpty();
         here(time, pose);
         for (int i = 0; i < watchers.size(); i++) {
             sightings.clear();
             if (!watchers.get(i).collect(sightings, field)) continue;
             floor.picture(watchers.get(i), time);
             see(sightings, watchers.get(i), time);
+            BallPicture seen = watchers.get(i).balls();
+            if (seen != null) balls.see(seen, at(seen.time), LATE * turning(seen.time), others);
         }
         floor.look(time, pose);
+        balls.takes(takesBalls.getAsBoolean());
+        balls.look(time, pose, others);
+    }
+
+    /**
+     * Tells it how large this robot is, in inches. A ball that it drives over is gone, and nobody else stands where it is.
+     *
+     * @param intake where balls get into it
+     */
+    public synchronized void robotIs(double length, double width, Intake intake) {
+        this.intake = intake;
+        balls.robotIs(length, width, intake);
+        floor.robotIs(length, width);
+    }
+
+    /** Tells it which balls the cameras have to look for. */
+    public synchronized void looksForBalls(List<BallKind> all) {
+        kinds = all;
+        if (!all.isEmpty()) balls.looksFor(all.get(0));
+    }
+
+    /** The balls on the floor. The cameras begin to look for them when somebody asks the first time. */
+    public synchronized List<SeenBall> balls() {
+        wantsBalls = true;
+        return balls.all();
+    }
+
+    /** The same, but the cameras don't begin to look for them because of that. For somebody who only shows them. */
+    public synchronized List<SeenBall> ballsSoFar() {
+        return balls.all();
+    }
+
+    /** Where balls get into this robot. */
+    public synchronized Intake intake() {
+        return intake;
+    }
+
+    /**
+     * Tells it when the intake runs. Otherwise the robot only pushes the balls that lie in front of it, and doesn't count them. Without this, it
+     * always counts them. The driver control and the autonomous of this season say it by themselves.
+     *
+     * <pre>{@code robot.traffic().takesBallsWhen(() -> robot.intake.power() > 0);}</pre>
+     */
+    public synchronized void takesBallsWhen(BooleanSupplier intakeRuns) {
+        takesBalls = intakeRuns;
+    }
+
+    /** Whether the cameras look for balls. */
+    public synchronized boolean looksForBalls() {
+        return wantsBalls && hasCameras;
+    }
+
+    /** The balls that got into this robot since the last {@link #emptied}, as far as the cameras can tell. */
+    public synchronized List<SeenBall> inside() {
+        return balls.inside();
+    }
+
+    /** How many these are. */
+    public synchronized int holds() {
+        return balls.holds();
+    }
+
+    /** This robot has launched all of its balls, or somebody has taken them out. */
+    public synchronized void emptied() {
+        balls.emptied();
+    }
+
+    /** The robot stands in front of a wall, and has done that for a while with its intake on, to get this ball. So it has it now if that is there. */
+    public synchronized void stoodBefore(SeenBall ball, Pose here) {
+        balls.stoodBefore(ball, now, here);
+    }
+
+    /** Tells for a place on the field whether something is so there. */
+    public interface Where {
+        boolean isIt(double x, double y);
+    }
+
+    /**
+     * From where the robot should look for balls next, because no camera has looked there for the longest time. The best place comes first, and the
+     * list is empty if there is nothing new to see anywhere. That takes a while, so it only takes in here what it needs. Whoever asks what this
+     * returns finds the places, also on another thread.
+     *
+     * @param stands where the robot can stand, and turn
+     */
+    public synchronized Supplier<List<Pose>> looksForBallsNext(Pose here, Where stands) {
+        return kinds.isEmpty() ? Collections::emptyList : balls.looksNext(now, here, stands);
     }
 
     /** Which floor the cameras have seen lately. */
@@ -379,6 +400,7 @@ public final class Traffic {
         if (written > 0 && jumps(past[(written - 1) % past.length], time, pose)) {
             others.clear();
             floor.forget();
+            balls.forget();
             written = 0;
         }
         double[] p = past[written++ % past.length];
@@ -478,6 +500,8 @@ public final class Traffic {
     /** Something in a picture, and where its middle is, as far as anybody can tell. See {@link RobotSighting}. */
     private static final class Spot {
         final Pose me;
+        final NearSide side;
+        private final double cos, sin;
         final double fromX, fromY, lensX, lensY; // where the line to its middle begins, and the camera
         final double x, y, ux, uy, away; // the middle, the direction of that line, and how many inches along it
         double off, aside; // how far off that may be, along the line and beside it
@@ -487,19 +511,37 @@ public final class Traffic {
 
         Spot(Pose me, RobotSighting s) {
             this.me = me;
-            double c = Math.cos(me.heading), n = Math.sin(me.heading);
-            NearSide its = s.side;
-            fromX = me.x + its.fromAhead * c - its.fromLeft * n;
-            fromY = me.y + its.fromAhead * n + its.fromLeft * c;
-            lensX = me.x + s.lensAhead * c - s.lensLeft * n;
-            lensY = me.y + s.lensAhead * n + s.lensLeft * c;
-            x = me.x + its.middleAhead * c - its.middleLeft * n;
-            y = me.y + its.middleAhead * n + its.middleLeft * c;
+            side = s.side;
+            cos = Math.cos(me.heading);
+            sin = Math.sin(me.heading);
+            fromX = onFieldX(side.fromAhead, side.fromLeft);
+            fromY = onFieldY(side.fromAhead, side.fromLeft);
+            lensX = onFieldX(s.lensAhead, s.lensLeft);
+            lensY = onFieldY(s.lensAhead, s.lensLeft);
+            x = onFieldX(side.middleAhead, side.middleLeft);
+            y = onFieldY(side.middleAhead, side.middleLeft);
             away = Math.max(1, Math.hypot(x - fromX, y - fromY));
             ux = (x - fromX) / away;
             uy = (y - fromY) / away;
             covers = s.onLeft && s.onRight ? s.width : 0;
-            orNearer = its.orNearer;
+            orNearer = side.orNearer;
+        }
+
+        private double onFieldX(double ahead, double left) {
+            return me.x + ahead * cos - left * sin;
+        }
+
+        private double onFieldY(double ahead, double left) {
+            return me.y + ahead * sin + left * cos;
+        }
+
+        /** Where one of the places on its near side is on the field. */
+        double x(int i) {
+            return onFieldX(side.ahead(i), side.left(i));
+        }
+
+        double y(int i) {
+            return onFieldY(side.ahead(i), side.left(i));
         }
 
         /**
@@ -513,14 +555,40 @@ public final class Traffic {
 
         /** How many inches it is away from where another robot should be by then. */
         double from(Other o, double time) {
-            return Math.min(from(o.parks, 0), from(o.drives, Math.max(0, Math.min(1, time - o.seen))));
+            if (o.mayHaveMoreBeside(this)) {
+                double further = further(o.stands.x, o.stands.y);
+                return Double.isNaN(further) ? Double.MAX_VALUE : Math.abs(further);
+            }
+            double dt = Math.max(0, Math.min(1, time - o.seen));
+            if (Math.min(beside(o.stands, 0), beside(o.goes, dt)) > BESIDE_IT && o.isKnownWell(this)) return Double.MAX_VALUE;
+            return Math.min(from(o.stands, 0), from(o.goes, dt));
+        }
+
+        /**
+         * How many inches further away a robot seems to be that stands about there, going by the places right in front of it. NaN if there are none.
+         * What is much nearer or further away belongs to somebody else.
+         */
+        double further(double itsX, double itsY) {
+            double dx = itsX - lensX, dy = itsY - lensY, its = Math.max(1, Math.hypot(dx, dy)), begins = Double.MAX_VALUE;
+            for (int i = 0; i < side.places(); i++) {
+                double px = x(i) - lensX, py = y(i) - lensY;
+                double away = (px * dx + py * dy) / its, isOff = Math.abs(away + HALF - its);
+                if (Math.abs(px * dy - py * dx) / its < HALF && (isOff < HALF || side.isNearer(i) && away > its)) begins = Math.min(begins, away);
+            }
+            return begins == Double.MAX_VALUE ? Double.NaN : orNearer ? Math.min(0, begins + HALF - its) : begins + HALF - its;
         }
 
         private double from(Guess g, double dt) {
-            double dx = g.x + g.vx * dt - fromX, dy = g.y + g.vy * dt - fromY, along = dx * ux + dy * uy;
+            double along = (g.x + g.vx * dt - fromX) * ux + (g.y + g.vy * dt - fromY) * uy;
             // If nobody sees how far away it is, it may be anywhere up to there.
             double beyond = orNearer && along < away ? Math.min(0, along) : along - away;
-            return Math.hypot(beyond, Math.max(0, Math.abs(dx * uy - dy * ux) - anywhere(along)));
+            return Math.hypot(beyond, beside(g, dt));
+        }
+
+        /** The same, but only at right angles to where the camera sees something. */
+        private double beside(Guess g, double dt) {
+            double dx = g.x + g.vx * dt - fromX, dy = g.y + g.vy * dt - fromY;
+            return Math.max(0, Math.abs(dx * uy - dy * ux) - anywhere(dx * ux + dy * uy));
         }
 
         /** Whether it hides somebody who stands at a place. */
@@ -557,17 +625,19 @@ public final class Traffic {
             isSeen(o, time);
         }
         for (Spot s : spots) {
-            if (s.its != null || isPart(s, spots)) continue;
+            if (s.its != null || isPart(s, spots) || isKnown(s)) continue;
             // If nobody sees how far away it is, it may be anywhere between there and this robot.
             double touches = TOUCHING - (s.fromX - s.me.x) * s.ux - (s.fromY - s.me.y) * s.uy;
             double away = Math.max(touches, s.away), most = away - touches, middle = s.orNearer ? away - most / 2 : away;
             Other o = new Other();
             o.starts(s.fromX + middle * s.ux, s.fromY + middle * s.uy, s.orNearer ? OFF + most / 4 : s.off);
             o.first = time;
+            o.stoodSince = time - SEEMS_TO_STAND;
             others.add(o);
             isSeen(o, time);
             s.its = o;
         }
+        looksForMore(spots, time);
         for (int i = others.size() - 1; i >= 0; i--) if (isTwice(others.get(i))) others.remove(i);
         // Whatever should have been in the picture and was not has left.
         Pose me = at(now);
@@ -579,10 +649,49 @@ public final class Traffic {
         }
     }
 
+    /** Several robots side by side look like one wide thing. So one that hasn't been found in this picture may still be a part of something in it. */
+    private void looksForMore(List<Spot> spots, double time) {
+        for (int i = 0; i < others.size(); i++) {
+            Other o = others.get(i);
+            if (o.bump || isOn(o, spots) || !isIn(o, spots)) continue;
+            o.goesOn(Math.max(0, time - o.seen));
+            o.decides(0);
+            isSeen(o, time);
+        }
+    }
+
+    /** Whether a few inches of anything in the picture belong to a robot. */
+    private boolean isIn(Other o, List<Spot> spots) {
+        for (Spot s : spots) {
+            int first = -1;
+            for (int i = 0; i < s.side.places(); i++) {
+                if (s.side.isNearer(i) || nearest(s.x(i), s.y(i)) != o) continue;
+                if (first < 0) first = i;
+                if (Math.hypot(s.x(i) - s.x(first), s.y(i) - s.y(first)) > LITTLE) return true;
+            }
+        }
+        return false;
+    }
+
+    /** The robot that a place in the picture belongs to: the nearest one, or null if none of them is so near. */
+    private Other nearest(double itsX, double itsY) {
+        Other best = null;
+        double least = ITS * ITS;
+        for (int i = 0; i < others.size(); i++) {
+            Other o = others.get(i);
+            double dx = o.x - itsX, dy = o.y - itsY;
+            if (dx * dx + dy * dy >= least) continue;
+            least = dx * dx + dy * dy;
+            best = o;
+        }
+        return best;
+    }
+
     private static void isSeen(Other o, double time) {
         o.seen = time;
         o.times++;
         o.bump = false;
+        if (!o.still()) o.stoodSince = time;
     }
 
     /** Of all spots and robots that don't belong together yet, the two that fit best, or null. No robot is at two places in one picture. */
@@ -615,6 +724,17 @@ public final class Traffic {
         return false;
     }
 
+    /**
+     * Whether this shows no end of anything, and at least half of it belongs to robots that are known already. That may be the side of one, far
+     * behind its near corner.
+     */
+    private boolean isKnown(Spot s) {
+        if (s.covers == 0) return false;
+        int theirs = 0;
+        for (int i = 0; i < s.side.places(); i++) if (nearest(s.x(i), s.y(i)) != null) theirs++;
+        return 2 * theirs >= s.side.places();
+    }
+
     /** Whether this is the same robot as another one that has been seen more often, because there isn't room for both. */
     private boolean isTwice(Other o) {
         for (Other p : others) if (p != o && p.times >= o.times && Math.hypot(o.x - p.x, o.y - p.y) < PARTS) return true;
@@ -640,6 +760,7 @@ public final class Traffic {
             o = new Other();
             others.add(o);
             o.first = now;
+            o.stoodSince = now - SEEMS_TO_STAND;
         }
         o.starts(x, y, RADIUS / 2);
         o.seen = now;

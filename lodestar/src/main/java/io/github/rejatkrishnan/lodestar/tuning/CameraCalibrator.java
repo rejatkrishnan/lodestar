@@ -112,6 +112,10 @@ public final class CameraCalibrator {
     /** Works out the camera's position, or returns null if there was not enough to go on. */
     public CameraMount solve() {
         if (problem != null) return null;
+        if (camera.lastPicture() == Double.NEGATIVE_INFINITY) {
+            problem = "\"" + camera.name() + "\" has sent no picture. Check its cable, and try again.";
+            return null;
+        }
         if (views.size() < 60) {
             problem = "The camera saw a tag in only " + views.size() + " pictures. Start with a tag "
                     + Words.code("from Robot.java's map", "of this season's field") + " in the middle of the view, 3 to 4 feet away, and try again.";

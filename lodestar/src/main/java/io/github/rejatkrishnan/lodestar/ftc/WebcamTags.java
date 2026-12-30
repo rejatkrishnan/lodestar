@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.ftc;
 
 import android.graphics.Canvas;
+import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
@@ -33,6 +34,7 @@ final class WebcamTags implements TagCamera {
     private final WebcamRobots robots;
     private volatile CameraMount mount;
     private boolean exposureSet;
+    private double lastPicture = Double.NEGATIVE_INFINITY;
 
     WebcamTags(WebcamName webcam, String name, CameraMount mount) {
         this.name = name;
@@ -93,6 +95,7 @@ final class WebcamTags implements TagCamera {
         if (!exposureSet) sharpen();
         List<AprilTagDetection> fresh = processor.getFreshDetections();
         if (fresh == null) return;
+        lastPicture = Clock.SYSTEM.seconds();
         for (AprilTagDetection d : fresh) {
             if (d.rawPose == null) continue;
             double time = d.frameAcquisitionNanoTime * 1e-9;
@@ -133,6 +136,11 @@ final class WebcamTags implements TagCamera {
     @Override
     public boolean knowsLens() {
         return lens.known;
+    }
+
+    @Override
+    public double lastPicture() {
+        return lastPicture;
     }
 
     @Override

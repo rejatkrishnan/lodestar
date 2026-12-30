@@ -165,6 +165,7 @@ public final class SimRobot {
         if (d >= 2 * RADIUS || d < 1e-6) return;
         x += dx / d * (RADIUS - d / 2);
         y += dy / d * (RADIUS - d / 2);
+        isHeld(dx / d, dy / d, (vx + other.vx) / 2, (vy + other.vy) / 2);
     }
 
     private void giveWay(Obstacle o) {
@@ -173,6 +174,15 @@ public final class SimRobot {
         double nx = (o.distanceTo(x + small, y) - d) / small, ny = (o.distanceTo(x, y + small) - d) / small;
         x += nx * (RADIUS - d);
         y += ny * (RADIUS - d);
+        isHeld(nx, ny, 0, 0);
+    }
+
+    /** Something that moves this fast is in its way, and pushes in the direction (nx, ny). So it can't be faster than that against this direction. */
+    private void isHeld(double nx, double ny, double itsVx, double itsVy) {
+        double away = (vx - itsVx) * nx + (vy - itsVy) * ny;
+        if (away >= 0) return;
+        vx -= away * nx;
+        vy -= away * ny;
     }
 
     private void touch(double dt, MecanumSim sim) {

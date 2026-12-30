@@ -133,6 +133,11 @@ public final class Roller extends Mechanism {
         }.needs(this).named(name() + " off").doing();
     }
 
+    /** How fast it is to spin now, from -1 to 1. Above 0 it takes things in. */
+    public double power() {
+        return power;
+    }
+
     /** Its motors only hear what is left of all commands at the end of a loop. So one may take over from another without a break. */
     @Override
     protected void update(double dt) {

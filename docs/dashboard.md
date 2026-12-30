@@ -16,7 +16,7 @@ has started.
 
 | Part | What it shows |
 |---|---|
-| Field | The robot, the way it has driven, the planned paths (dashed), and AprilTags, filled in when a camera sees them. Gray things with a name are those that [`findWayTo(...)`](paths.md#let-the-robot-find-its-own-way) drives around because your code has named them, or because the robot has run into them |
+| Field | The robot, the way it has driven, the planned paths (dashed), and AprilTags, filled in when a camera sees them. Gray things with a name are those that [`findWayTo(...)`](paths.md#let-the-robot-find-its-own-way) drives around because your code has named them, or because the robot has run into them. Circles are other robots and, in their own colors, balls: that is where a [webcam](cameras.md#a-camera-that-sees-the-floor) has seen them last |
 | Numbers on top | Position, speed, loops per second, the slowest loop, battery, tags in view |
 | Driver Station | What your program writes on the Driver Station in [`show`](mechanisms.md#loop-speed) or [`beforeStart`](mechanisms.md#choose-something-before-start) |
 | Running now | The commands that are running, and which step they are at |
@@ -72,7 +72,7 @@ It is the program itself, exactly as it would run in a match. You may have writt
   says where and when.
 - **Names are checked, too.** If your code asks for a motor that is not in the robot configuration, the page says so, and the dry run goes on.
 - **Your own sensors are real.** Hold something in front of a color sensor, and your program sees it. Nothing else touches the simulated robot:
-  there are no game pieces and no other robots.
+  there are no balls and no other robots. [The simulator](#the-simulator) has both.
 - **What your code keeps in `static` variables stays,** as after any other run. Does your autonomous leave its last place there for driver control?
   Then a dry run does that, too. Switch the robot off and on, or run the real autonomous again, before you rely on it.
 
@@ -101,12 +101,15 @@ Then open <http://localhost:8888>. It is the same dashboard with a few more butt
    **1** to **4** are A, B, X and Y, **5** and **6** the bumpers, **7** and **8** the triggers. The box **Drive the simulated robot**
    says whether the keys are gamepad 1 or 2. Gamepads plugged into your laptop work too, the first one as gamepad 1.
 3. **Push the robot** and **Tip red HIVE** show how it copes. **Other robots** puts three of them on the field, which is good for trying
-   [safe mode](teleport.md#safe-or-aggressive). They brake for yours, which not every driver does. Click it again, and they are gone.
+   [safe mode](teleport.md#safe-or-aggressive). They brake for yours, which not every driver does. **Balls** puts 28 on the floor, so that you can
+   try [how the robot picks them up](teleport.md#picking-up-balls). They roll, and the intake takes them if it runs. Click a button again, and they
+   are gone.
 4. Is there a camera in your `Robot.java`? Then start driver control first and turn the robot toward a HIVE. It
    [finds out where it is](cameras.md#in-driver-control).
 
 The solid robot is where it really is, and the outline is where it thinks it is. The gray squares are other robots, and the circles are where
-a camera of yours has seen them last.
+a camera of yours has seen them last. It is the same with balls: faint is where they really are, and in full color with a ring are those that your
+robot knows of.
 
 Click **Paths** at the top to [draw your paths](paths.md#draw-it-in-your-browser) on the field, and **Runs** to see
 [what the robot did](runs.md) in the last runs.
@@ -115,8 +118,8 @@ Click **Paths** at the top to [draw your paths](paths.md#draw-it-in-your-browser
 on, the robot in the simulator is as heavy and as quick as yours, with your lifts and launchers. Until then it is a typical one, and mechanisms
 that you have not tuned yet move with made-up numbers.
 
-The simulator is good for checking routes, order and timing. It has no game pieces. But the walls, the FLOWERs and the frame of the HIVE are solid
-there, too. If an autonomous drives into one of them, the page says so at its end:
+The simulator is good for checking routes, order and timing. It can't tell you whether your launcher hits, or how well your intake works. The walls,
+the FLOWERs and the frame of the HIVE are solid there, too. If an autonomous drives into one of them, the page says so at its end:
 
 ```
 After 4.2 s, the robot drove into the HIVE frame at 38 in/s. It was at x -20.1, y 14.3 then.

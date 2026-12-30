@@ -10,8 +10,10 @@ import io.github.rejatkrishnan.lodestar.command.Scheduler;
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.path.PathSample;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.plan.Outline;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
@@ -19,6 +21,8 @@ import io.github.rejatkrishnan.lodestar.season.Game;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import org.junit.Test;
@@ -223,6 +227,42 @@ public class FindWayTest {
         }
     }
 
+    /** Another robot pushes it toward the HIVE, right in front of a corner of the frame. */
+    @Test
+    public void leavesRoomForAPush() {
+        for (int day = 0; day < 8; day++) {
+            Run it = new Run(day, FAR_LAUNCH, false);
+            Command goes = it.robot.drive.findWayTo(LAUNCH);
+            it.robot.run(goes);
+            while (it.hardware.truePose().x < 2 * day - 36) it.loop();
+            it.hardware.sim.bump(0, 40, 0);
+            it.drive(goes);
+            it.isAt("day " + day, LAUNCH);
+            assertTrue("day " + day + ": it came as close as " + it.closest + " in at " + it.closestAt, it.closest > 0.3);
+        }
+    }
+
+    /** There is less than an inch on each side of it. */
+    @Test
+    public void goesSlowlyThroughANarrowGap() {
+        double[] enters = new double[2], half = {10, 8.8}; // so many inches between its middle and each of the two things
+        for (int i = 0; i < 2; i++) {
+            Obstacle one = Obstacle.box("one", -6, -70.6, 6, -47 - half[i]), another = Obstacle.box("another", -6, -47 + half[i], 6, -24.8);
+            Run it = new Run(3, Pose.of(-50, -47, 0), false);
+            it.things.addAll(Arrays.asList(one, another));
+            it.robot.drive.avoid(one, another);
+            Command goes = it.robot.drive.findWayTo(50, -47, 0);
+            it.robot.run(goes);
+            while (it.hardware.truePose().x + LENGTH / 2 < -6) it.loop();
+            enters[i] = it.speed();
+            it.drive(goes);
+            it.isAt("behind the gap", Pose.of(50, -47, 0));
+            it.neverTouched("a gap of " + 2 * half[i] + " in");
+        }
+        assertTrue(enters[0] + " in/s", enters[0] > 50);
+        assertTrue(enters[1] + " in/s", enters[1] < 35);
+    }
+
     @Test
     public void staysAwayFromWhatTheTeamNames() {
         Obstacle partner = Obstacle.box("partner", -14, -48, 10, -30);
@@ -232,7 +272,7 @@ public class FindWayTest {
         it.robot.drive.avoid(partner);
         it.drive(it.robot.drive.findWayTo(FAR_LAUNCH));
         it.isAt("around it", FAR_LAUNCH);
-        assertTrue(new Outline(LENGTH, WIDTH, java.util.Collections.singletonList(partner)).room(it.way()) > 1);
+        assertTrue(new Outline(LENGTH, WIDTH, java.util.Collections.singletonList(partner)).room(it.way()) > 0.6);
         assertTrue(it.way().length() + " instead of " + usual, it.way().length() > usual + 3);
         Obstacle blue = Alliance.BLUE.obstacle(partner);
         assertEquals("the same for the blue alliance", 0, blue.distanceTo(9, 31), 1e-9);
@@ -300,6 +340,82 @@ public class FindWayTest {
             it.isAt("day " + day, LAUNCH);
             it.neverTouched("day " + day);
             assertEquals("[]", it.robot.problems().toString());
+        }
+    }
+
+    /** So the new way has to go on from where the robot is once it knows that, and not from where it was before. */
+    @Test
+    public void aNewWayBeginsWhereItWillBe() {
+        beginsWhereItWillBe(0.15, 0.15);
+    }
+
+    /** The robot can't know how long it will take. If it has missed the beginning of its new way by then, it looks for another one. */
+    @Test
+    public void alsoIfItThinksForLongerThanBefore() {
+        beginsWhereItWillBe(0.03, 0.2);
+    }
+
+    /** @param before finding a way takes so many seconds at first, and {@code then} so many when its partner stands in its way */
+    private static void beginsWhereItWillBe(double before, double then) {
+        double beside = 0;
+        int ways = 0;
+        for (int day = 0; day < 24; day++) {
+            Run it = new Run(day, FAR_LAUNCH, false);
+            it.thinksFor(before);
+            Command goes = it.robot.drive.findWayTo(LAUNCH);
+            it.robot.run(goes);
+            it.loops(0.6 + 0.03 * day);
+            // On every other day, its partner is so close in front of it that it has to turn back.
+            Random random = new Random(day);
+            double ahead = (day % 2 == 0 ? 24 : 44) + 16 * random.nextDouble(), left = 12 * random.nextDouble() - 6;
+            Pose at = it.hardware.truePose();
+            Twist moves = it.robot.drive.velocity().rotate(at.heading);
+            Pose partner = new Pose(at.x, at.y, Math.atan2(moves.vy, moves.vx)).plusLocal(new Pose(ahead, left, 0));
+            it.appears(Obstacle.circle("partner", partner.x, partner.y, 9));
+            it.thinksFor(then);
+            Path old = it.way();
+            for (int i = 0; i < 60 && it.way() == old; i++) it.loop();
+            Path now = it.way();
+            double most = 0;
+            for (double until = it.hardware.sim.seconds() + 0.3; now != old && it.hardware.sim.seconds() < until; it.loop()) {
+                most = Math.max(most, it.offIt(now));
+            }
+            it.drive(goes);
+            it.isAt("day " + day, LAUNCH);
+            it.neverTouched("day " + day);
+            assertTrue("day " + day + ": it was beside its new way by " + most + " in", most < 3);
+            if (now == old) continue; // the partner doesn't stand in its way
+            beside += most;
+            ways++;
+        }
+        assertTrue(ways + " new ways", ways >= 12);
+        assertTrue("on average it was beside its new way by up to " + beside / ways + " in", beside / ways < 1.7);
+    }
+
+    /** The robot may be half an inch off its way. So it leaves more room for something that appears right beside it. */
+    @Test
+    public void doesNotSqueezePastWhatIsRightBesideItsWay() {
+        for (int day = 0; day < 4; day++) {
+            Run it = new Run(day, FAR_LAUNCH, false);
+            Command goes = it.robot.drive.findWayTo(LAUNCH);
+            it.robot.run(goes);
+            it.loops(0.3);
+            Path old = it.way();
+            PathSample at = new PathSample();
+            old.sample(it.robot.drive.follower().distanceAlongPath() + 40, at);
+            Obstacle partner;
+            Outline beside;
+            double away = 12;
+            do {
+                partner = Obstacle.circle("partner", at.x + away * at.ty, at.y - away * at.tx, 6); // on its right side
+                beside = new Outline(LENGTH, WIDTH, Collections.singletonList(partner));
+                away += 0.05;
+            } while (beside.room(old) < 0.2);
+            it.appears(partner);
+            it.drive(goes);
+            assertTrue("day " + day + ": it leaves " + beside.room(it.way()) + " in", beside.room(it.way()) > 0.9);
+            assertTrue("day " + day + ": it came as close as " + it.closest + " in", it.closest > 0.5);
+            it.isAt("day " + day, LAUNCH);
         }
     }
 

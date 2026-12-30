@@ -523,6 +523,52 @@ public class DashboardTest {
         robot.close();
     }
 
+    /** The balls that its camera has found, and in the simulator also those that are really there. */
+    @Test
+    @SuppressWarnings("unchecked")
+    public void showsBalls() throws Exception {
+        SimHardware hardware = SimHardware.like(TestRobot.tunedOnce(), 1);
+        hardware.place(Pose.of(-40, -45, 0));
+        TestRobot robot = new TestRobot(false, false) {{
+            game(new Biobuzz());
+            webcam("floor", CameraMount.at(7, 0, 9).pitchUp(-10));
+        }};
+        robot.connect(hardware);
+        while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
+        robot.drive.setPose(hardware.truePose());
+        robot.started(false);
+        Dashboard.attach(robot);
+        try (Socket page = TestPort.listen()) {
+            BufferedReader in = new BufferedReader(new InputStreamReader(page.getInputStream()));
+            hears(in, "plans");
+            Map<String, Object> before = state(robot, hardware, in);
+            assertNull(before.get("loose"));
+            assertNull(before.get("balls"));
+            hardware.loose.add(Biobuzz.POLLEN, -5, -45);
+            hardware.loose.add(Biobuzz.BLUE_NECTAR, 0, -52);
+            hardware.loose.add(Biobuzz.POLLEN, -60, -45); // behind it
+            assertNull("nobody looks for balls yet", state(robot, hardware, in).get("balls"));
+            robot.seenBalls();
+            for (int i = 0; i < 100; i++) {
+                robot.loop();
+                hardware.advance(0.010);
+            }
+            Map<String, Object> now = state(robot, hardware, in);
+            List<List<Double>> there = (List<List<Double>>) now.get("loose"), seen = (List<List<Double>>) now.get("balls");
+            assertEquals(3, there.size());
+            assertEquals("those that the camera sees", 2, seen.size());
+            for (int i = 0; i < 2; i++) {
+                List<Double> ball = there.get(i), its = seen.get(0).get(3).equals(ball.get(3)) ? seen.get(0) : seen.get(1);
+                assertEquals("its place", 0, Math.hypot(its.get(0) - ball.get(0), its.get(1) - ball.get(1)), 2);
+                assertEquals("its thickness", ball.get(2), its.get(2), 0);
+                assertEquals("its color", ball.get(3), its.get(3), 0);
+            }
+            assertEquals(Biobuzz.POLLEN.color, there.get(0).get(3), 0);
+            assertEquals(Biobuzz.BLUE_NECTAR.thick, there.get(1).get(2), 0);
+        }
+        robot.close();
+    }
+
     /** What the page hears about the robot after one more loop. */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> state(TestRobot robot, SimHardware hardware, BufferedReader page) throws IOException {

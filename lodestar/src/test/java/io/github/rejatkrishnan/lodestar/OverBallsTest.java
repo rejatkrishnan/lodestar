@@ -1,0 +1,338 @@
+package io.github.rejatkrishnan.lodestar;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.command.Scheduler;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.plan.BallKind;
+import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.season.Game;
+import io.github.rejatkrishnan.lodestar.sim.SimBalls;
+import io.github.rejatkrishnan.lodestar.sim.SimConfig;
+import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import io.github.rejatkrishnan.lodestar.sim.SimRobot;
+import java.util.Random;
+import java.util.function.Supplier;
+import org.junit.Test;
+
+/** The robot sees balls on the floor and drives over them, so that they get into it. */
+public class OverBallsTest {
+    private static final double LENGTH = 17, WIDTH = 15, INTAKE = 11;
+
+    /** One robot that has pressed START in driver control. */
+    private static final class Run {
+        final SimHardware hardware = new SimHardware(new SimConfig(), 5);
+        final TestRobot robot;
+        int taken;
+        double fastest; // the robot was so fast at most, in in/s, when a ball got in
+        double beside; // how many inches it was beside a new way at most, soon after it got that
+        double thinks, thinksLater; // so many seconds for each way, and so many once it has been driving for a second
+
+        private Path way;
+        private double since;
+
+        /** @param faces which way the intake and the camera look, in degrees: 0 is ahead, 90 to the left */
+        Run(Pose from, double faces, SimRobot... others) {
+            this(from, faces, true, others);
+        }
+
+        Run(Pose from, double faces, boolean saysItsSize, SimRobot... others) {
+            TestRobot.restartApp();
+            hardware.saveCalibration(TestRobot.tunedOnce());
+            hardware.sim.walls(Game.FIELD_WALL, LENGTH, WIDTH);
+            hardware.place(from);
+            boolean side = Math.abs(Math.sin(Math.toRadians(faces))) > 0.5;
+            double out = (side ? WIDTH : LENGTH) / 2 - 1.5, a = Math.toRadians(faces);
+            CameraMount camera = CameraMount.at(out * Math.cos(a), out * Math.sin(a), 9).yawLeft(faces).pitchUp(-10);
+            robot = new TestRobot(false, camera) {{
+                if (saysItsSize) size(LENGTH, WIDTH);
+                intakeWidth(INTAKE, faces);
+            }};
+            robot.connect(hardware);
+            hardware.furnish(robot);
+            hardware.loose.intake = new SimBalls.Intake() {
+                @Override
+                public boolean runs() {
+                    return true;
+                }
+
+                @Override
+                public void took(BallKind kind) {
+                    taken++;
+                    fastest = Math.max(fastest, hardware.sim.trueVelocity().speed());
+                }
+            };
+            hardware.loose.intake.width = INTAKE;
+            hardware.loose.intake.faces = faces;
+            hardware.loose.intake.loses = 0;
+            robot.traffic().takesBallsWhen(() -> true);
+            robot.seenBalls();
+            while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
+            robot.drive.setPose(from);
+            for (SimRobot o : others) hardware.others.add(o.against(LENGTH, WIDTH));
+            robot.started(false);
+        }
+
+        /** Balls that lie so far ahead of the camera and so far to its left, two numbers each. */
+        Run pollen(double... places) {
+            Pose from = hardware.truePose();
+            double faces = Math.toRadians(hardware.loose.intake.faces);
+            for (int i = 0; i < places.length; i += 2) {
+                Pose at = new Pose(from.x, from.y, from.heading + faces).plusLocal(new Pose(places[i], places[i + 1], 0));
+                hardware.loose.add(Biobuzz.POLLEN, at.x, at.y);
+            }
+            loops(0.5);
+            return this;
+        }
+
+        void loop() {
+            robot.loop();
+            goesOn();
+        }
+
+        private void goesOn() {
+            hardware.advance(0.010);
+            Path now = robot.drive.follower().path();
+            if (now != way) since = hardware.sim.seconds();
+            way = now;
+            if (now == null || hardware.sim.seconds() > since + 0.2) return;
+            Pose is = hardware.truePose();
+            double least = Double.MAX_VALUE;
+            for (Vec2 p : now.points(200)) least = Math.min(least, Math.hypot(p.x - is.x, p.y - is.y));
+            beside = Math.max(beside, least);
+        }
+
+        void loops(double seconds) {
+            for (double until = hardware.sim.seconds() + seconds; hardware.sim.seconds() < until; ) loop();
+        }
+
+        /** From now on, finding a way takes as long as on a slow computer. Meanwhile, the second thread runs the robot's loops. */
+        Run thinksFor(double seconds) {
+            thinks = thinksLater = seconds;
+            robot.scheduler().tellTurns(new Scheduler.Turns() {
+                @Override
+                public boolean take() {
+                    return robot.takeTurn();
+                }
+
+                @Override
+                public void giveBack(boolean toOurs) {
+                    robot.giveBackTurn(toOurs);
+                    if (!robot.scheduler().isWorkingItOut()) return;
+                    for (double end = hardware.sim.seconds() + thinks; hardware.sim.seconds() < end; ) {
+                        robot.goOnAlone(true);
+                        goesOn();
+                    }
+                }
+            });
+            return this;
+        }
+
+        /** Drives over balls until so many are in the robot, and returns how many seconds that took. */
+        double takes(int balls, double most) {
+            return takes(balls, most, () -> null);
+        }
+
+        /** @param then where the robot goes afterwards, or null */
+        double takes(int balls, double most, Supplier<Vec2> then) {
+            Drive.OverBalls command = robot.drive.overBalls(ball -> ball.kind == Biobuzz.POLLEN, balls).onTheWayTo(then);
+            double began = hardware.sim.seconds();
+            robot.run(command);
+            do {
+                if (hardware.sim.seconds() > began + 1) thinks = thinksLater;
+                loop();
+            } while (command.isRunning() && hardware.sim.seconds() < began + most);
+            assertFalse("it still drives after " + most + " s", command.isRunning());
+            assertEquals("it has driven into something", "[]", hardware.newHits(0).toString());
+            return hardware.sim.seconds() - began;
+        }
+    }
+
+    /** Where nothing is around the robot. */
+    private static final Pose OPEN = Pose.of(-50, 45, 0);
+
+    @Test
+    public void anIntakeMayBeOnAnySide() {
+        for (double faces : new double[] {0, 90, 180, -90}) {
+            Run it = new Run(OPEN.plusLocal(Pose.of(0, 0, -faces)), faces);
+            it.pollen(28, 0, 38, 3, 50, -3);
+            double seconds = it.takes(3, 8);
+            assertEquals("balls, intake at " + faces, 3, it.taken);
+            assertEquals("it knows that, intake at " + faces, 3, it.robot.ballsInside().size());
+            assertTrue("intake at " + faces + ": it took " + seconds + " s", seconds < 5);
+        }
+    }
+
+    /** A hub needs a while to work out a way, and the robot drives on meanwhile. Its new way begins there, and not where it was. */
+    @Test
+    public void aSlowHubDoesAsWell() {
+        staysOnItsWays(0.25, 0.25);
+    }
+
+    /** If that takes longer than ever before, the robot is not where it thought it would be, and it works that out again. */
+    @Test
+    public void alsoIfItThinksForLongerThanBefore() {
+        staysOnItsWays(0.02, 0.25);
+    }
+
+    /** @param before finding a way takes so many seconds at first, and {@code then} so many after a second on the way */
+    private static void staysOnItsWays(double before, double then) {
+        Random random = new Random(3);
+        double beside = 0;
+        int runs = 12, all = 0;
+        for (int i = 0; i < runs; i++) {
+            double[] places = new double[12];
+            for (int k = 0; k < places.length; k += 2) {
+                places[k] = 26 + 60 * random.nextDouble();
+                places[k + 1] = 40 * random.nextDouble() - 30;
+            }
+            Run it = new Run(OPEN, 0).thinksFor(before).pollen(places);
+            it.thinksLater = then;
+            it.takes(4, 12);
+            all += it.taken;
+            beside += it.beside / runs;
+            assertTrue("it was beside its new way by " + it.beside + " in", it.beside < 2.5);
+        }
+        assertTrue("only " + all + " balls", all > 40);
+        assertTrue("on average it was beside its new way by up to " + beside + " in", beside < 0.5);
+    }
+
+    /** Another robot stands right behind the closest ball. So it takes the other ones first. */
+    @Test
+    public void takesOthersFirstIfSomebodyIsInTheWay() {
+        SimRobot parked = SimRobot.parked(-10, 45);
+        Run it = new Run(OPEN, 0, parked).pollen(28, 0, 30, -25, 40, -32);
+        double seconds = it.takes(2, 8);
+        assertEquals(2, it.taken);
+        assertTrue("it took " + seconds + " s", seconds < 6);
+        assertEquals("it has touched the other one", 0, parked.hits);
+    }
+
+    @Test
+    public void looksAroundIfItSeesNone() {
+        Run it = new Run(OPEN, 0);
+        // One lies behind it.
+        it.hardware.loose.add(Biobuzz.POLLEN, OPEN.x + 10, OPEN.y - 40);
+        it.loops(0.3);
+        assertTrue(it.robot.seenBalls().isEmpty());
+        double seconds = it.takes(1, 10);
+        assertEquals(1, it.taken);
+        assertTrue("it took " + seconds + " s", seconds < 8);
+    }
+
+    /** A ball rolls away from the robot. That waits until it has nearly stopped, and doesn't bump into it at full speed. */
+    @Test
+    public void waitsForABallThatStillRolls() {
+        Run it = new Run(Pose.of(-40, 45, 0), 0);
+        it.hardware.loose.add(Biobuzz.POLLEN, -10, 45).vx = 45;
+        it.loops(0.3);
+        Drive.OverBalls command = it.robot.drive.overBalls(b -> true, 1);
+        it.robot.run(command);
+        for (double began = it.hardware.sim.seconds(); command.isRunning() && it.hardware.sim.seconds() < began + 6; ) {
+            it.loop();
+            assertTrue("it has no ball yet", it.robot.ballsInside().size() <= it.taken);
+        }
+        assertEquals(1, it.taken);
+        assertEquals("it knows that", 1, it.robot.ballsInside().size());
+        assertTrue("it was " + it.fastest + " in/s fast", it.fastest < 36);
+    }
+
+    /** It races to a ball far away when another one turns up in front of it. An intake can't take that at full speed. */
+    @Test
+    public void slowsDownForABallThatTurnsUp() {
+        for (int k = 0; k < 12; k++) {
+            Run it = new Run(Pose.of(-55, 45, 0), 0).pollen(78, 0);
+            Drive.OverBalls command = it.robot.drive.overBalls(b -> true, 2);
+            it.robot.run(command);
+            it.loops(0.4 + 0.03 * k);
+            double fast = it.hardware.sim.trueVelocity().speed();
+            it.hardware.loose.add(Biobuzz.POLLEN, it.hardware.truePose().x + LENGTH / 2 + 34, 45);
+            for (int i = 0; i < 600 && command.isRunning(); i++) it.loop();
+            String then = "it was " + fast + " in/s fast when it turned up, and ";
+            assertEquals(then + "got", 2, it.taken);
+            assertEquals(then + "counted", 2, it.robot.ballsInside().size());
+            assertTrue(then + "still " + it.fastest + " when it took it", it.fastest < 33);
+        }
+    }
+
+    /**
+     * With only one ball in it, a trip to the HIVE isn't worth much. So it crosses the field for a second one, but not for a third one, unless it
+     * goes there anyway afterwards.
+     */
+    @Test
+    public void goesFurtherForItsSecondBall() {
+        assertEquals(2, takesWithOneOnTheOtherSide(1, false));
+        assertEquals(2, takesWithOneOnTheOtherSide(2, false));
+        assertEquals(3, takesWithOneOnTheOtherSide(2, true));
+    }
+
+    /**
+     * So many balls are right here, and the robot knows of one more on the other side of the field. How many does it take?
+     *
+     * @param tips the robot wants to launch right here. But once it has a ball, the HIVE tips, so it goes to the other side afterwards
+     */
+    private static int takesWithOneOnTheOtherSide(int near, boolean tips) {
+        Run it = new Run(Pose.of(0, -50, 0), 0).pollen(60, 0);
+        Command toTheOtherSide = it.robot.drive.findWayTo(-30, 50, 180);
+        it.robot.run(toTheOtherSide);
+        while (toTheOtherSide.isRunning()) it.loop();
+        if (near == 1) it.pollen(26, 0);
+        else it.pollen(26, -2, 32, 2);
+        Vec2 here = new Vec2(-60, 50), there = new Vec2(60, -60);
+        it.takes(3, 12, () -> !tips ? null : it.taken == 0 ? here : there);
+        assertEquals("it knows how many it has", it.taken, it.robot.ballsInside().size());
+        return it.taken;
+    }
+
+    /** One ball lies to its right and one to its left, and it is on its way to the right one when the HIVE tips to the left. */
+    @Test
+    public void takesTheOtherOneIfItGoesThereAfterwards() {
+        Run it = new Run(Pose.of(0, -50, 0), 0).pollen(42, 0);
+        Command turns = it.robot.drive.turnTo(180);
+        it.robot.run(turns);
+        while (turns.isRunning()) it.loop();
+        it.pollen(40, 0);
+        double tips = it.hardware.sim.seconds() + 0.8;
+        it.takes(1, 5, () -> new Vec2(it.hardware.sim.seconds() < tips ? 65 : -65, -50));
+        assertEquals(1, it.taken);
+        assertTrue("it is at " + it.hardware.truePose(), it.hardware.truePose().x < 0);
+    }
+
+    /** It has two balls and drives to a third one when somebody takes that away. The next one is too far away, so it stops right there. */
+    @Test
+    public void stopsWhenSomebodyTakesItsLastBall() {
+        Run it = new Run(Pose.of(0, -50, 180), 0).pollen(60, 0);
+        Command toTheOtherSide = it.robot.drive.findWayTo(50, 50, 180);
+        it.robot.run(toTheOtherSide);
+        while (toTheOtherSide.isRunning()) it.loop();
+        it.pollen(26, -2, 32, 2, 72, 0);
+        SimBalls.Ball last = it.hardware.loose.all.get(3);
+        Command command = it.robot.drive.overBalls(b -> true, 4).onTheWayTo(() -> new Vec2(50, 50));
+        it.robot.run(command);
+        while (command.isRunning()) {
+            it.loop();
+            if (it.hardware.truePose().x < 46) it.hardware.loose.all.remove(last);
+        }
+        double x = it.hardware.truePose().x;
+        it.loops(0.7);
+        assertEquals(2, it.taken);
+        assertEquals("it stops as soon as it can", x, it.hardware.truePose().x, 11);
+        assertEquals(0, it.hardware.sim.trueVelocity().speed(), 0.5);
+        assertTrue("it is at " + x + ", and the ball was at " + last.x, x - LENGTH / 2 - last.x > 10);
+    }
+
+    /** Then it takes itself for as large as the rules allow. */
+    @Test
+    public void worksWithoutKnowingItsSize() {
+        Run it = new Run(OPEN, 0, false).pollen(28, 0, 40, 4);
+        double seconds = it.takes(2, 8);
+        assertEquals(2, it.taken);
+        assertTrue("it took " + seconds + " s", seconds < 3);
+    }
+}

@@ -1,8 +1,11 @@
-# Teleport: one button to launch
+# Teleport: one button to collect, one to launch
 
-In driver control, you only pick up balls. Then you press one button, and the robot drives to its launch place by itself, gets the launcher up to
-speed on the way, and launches. It picks the opening of the HIVE that is up. When the last ball is gone, the gamepad gives one long buzz, and the
-robot is yours again.
+In driver control, two buttons do most of the work:
+
+- **Hold the right bumper,** and the robot drives over the balls that its webcam sees, until 4 are in. Without a webcam, you drive and only the
+  intake runs.
+- **Press X,** and the robot drives to its launch place by itself, gets the launcher up to speed on the way, and launches. It picks the opening of
+  the HIVE that is up. When the last ball is gone, the gamepad gives one long buzz, and the robot is yours again.
 
 It is all in [`DriverControl.java`](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DriverControl.java) already, as **Drive RED** and
 **Drive BLUE**.
@@ -14,6 +17,8 @@ It is all in [`DriverControl.java`](../TeamCode/src/main/java/org/firstinspires/
 
 | Button | What the robot does |
 |---|---|
+| **Hold the right bumper** | [Collects balls](#picking-up-balls) until 4 are in |
+| **Hold the right trigger** | Collects and launches, again and again |
 | **X** | **Safe:** drives to the opening that is up, and launches. It stops for other robots that its camera sees, or goes around them |
 | **B** | **Aggressive:** the same at full speed, and it pushes other robots aside |
 | **A** | Drives back to where you pressed X or B, for the next balls |
@@ -37,6 +42,7 @@ Do you want it to come back by itself? Then write `when(() -> gamepad1.x).onPres
    pushes the balls into the flywheel, add that one, too. Without a launcher, the robot only drives to the place.
 2. **Measure your robot** for `size(length, width)`, with everything that sticks out.
 3. **Find the speed of your launcher.** Press X and look where the balls go. The second driver presses up or down on the D-pad until they go in.
+4. **Do you want it to pick up balls by itself, too?** Then give it [a webcam that sees the floor](#picking-up-balls).
 
 That is all. The robot remembers the speed, also after it has been switched off, and the [smart autonomous](smart-auto.md) launches with it, too.
 
@@ -50,6 +56,8 @@ HIVE's opening to the middle of the robot. Then the robot launches from as far a
 
 Whatever was changed last counts: change a speed in `Robot.java`, and the robot forgets the correction. All speeds are also on the
 [dashboard](dashboard.md#change-numbers-while-the-robot-runs).
+
+After a launch, the launcher keeps turning, so that the next one can begin sooner. If you don't want that, put `robot.launcher.off()` on a button.
 
 ### Your own launch place
 
@@ -77,7 +85,7 @@ import java.util.function.DoubleSupplier;
 public class Robot extends LodestarRobot implements BiobuzzRobot {
     // ... your mechanisms, as always
 
-    @Override public Command collect() {            // the smart autonomous uses this one
+    @Override public Command collect() {            // runs until it is stopped
         return intake.in();
     }
 
@@ -96,7 +104,7 @@ public class Robot extends LodestarRobot implements BiobuzzRobot {
 ```
 
 If a sensor counts your balls, also override `held()`. Then the robot knows how many it has to launch, and takes the rest to the other opening
-when the HIVE tips.
+when the HIVE tips. If your robot can take the large balls, too, override `takesNectar()`, so that it returns `true`.
 
 You may use the intake until the robot arrives. It only takes the mechanisms of `launch` when it begins to launch.
 
@@ -111,23 +119,57 @@ at once, because balls may only go into the opening that is up (rule G417).
 
 The Driver Station always shows what the robot believes.
 
+## Picking up balls
+
+Let go of the sticks and **hold the right bumper**. The robot drives over the balls that its webcam sees, intake first, and around the HIVE, the
+FLOWERs and other robots. If it sees no ball, it goes where it hasn't looked for a while. Once 4 are in, the gamepad gives a long buzz. With 2 or 3 it
+does that, too, if the next one is far away. Now press X.
+
+- **Let go of the button,** and it stops. **Push a stick,** and you drive. The intake goes on until you let go of the button.
+- **It only takes what it may:** no more than 4 (rule G407), and no NECTAR of the other alliance (G408).
+- **Hold the right trigger,** and it does everything: 4 balls, launch, the next 4.
+- **If the webcam fails,** for example because its cable is loose, the gamepad buzzes once, and you drive. With the right trigger, the robot first
+  launches what it has.
+
+You need two lines in `Robot.java`. The webcam is the same that [safe mode](#safe-or-aggressive) uses:
+
+```java
+webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));   // at the front, 9 inches high, and it looks a little down
+intakeWidth(12);                                            // so many inches wide is the opening that balls go into
+```
+
+Say a little less for the intake than too much. Is it at the back? Then write `intakeWidth(12, 180)`, and let the webcam look there, too, with
+`.yawLeft(180)`.
+
+**Before a match,** look at the camera's picture on the Driver Station: [each ball that it knows has a green circle](cameras.md#see-what-it-sees).
+
+### What it doesn't know
+
+- **It counts the balls that it drives over.** It misses one that the webcam has never seen, such as one right in front of the robot, or behind
+  another ball. **So if your robot has room for more than 4, it needs a sensor.** Override [`held()`](#if-your-robot-works-differently). It is worth
+  it for others, too: in the simulated matches below, a robot with a sensor launched 50 balls instead of 46.
+- Your intake may lose a ball, and then the robot thinks that it has one more than it really has. Hold the button again, and it gets another one.
+- **It only sees robots in front of the webcam.** Watch the others, and push a stick when one comes from the side.
+- **Nobody has tried it with a real webcam on a real robot yet.** In simulated matches with the right trigger held for all two minutes, a robot
+  launched 46 balls when it was alone on the field, and 26 among three other robots. Among others it touched the HIVE or a FLOWER in every 15th
+  match, mostly right after somebody had pushed it. How balls roll there, and how well an intake works, are guesses. So count your own.
+
+**Try it on your laptop:** in the [simulator](dashboard.md#the-simulator), the button **Balls** puts 28 of them on the field.
+
 ## Safe or aggressive?
 
 **Safe (X).** When another robot is in the way, yours goes around it, or stops in front of it and waits. The gamepad buzzes twice then. If somebody
 stands on your launch place, it takes one beside it, as far from the opening. If somebody pushes it away, it doesn't push back.
 
-This needs a camera that sees the floor in front of the robot, a second one besides the one for the HIVE:
-
-```java
-webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));   // looks a little down
-```
+This needs a camera that sees the floor in front of the robot, a second one besides the one for the HIVE. It is the same that
+[sees the balls](#picking-up-balls).
 
 - **It looks first.** Before the robot sets off, it turns until the camera has seen the floor on its way. Where no camera has looked, it goes slowly, so
   that it does no harm. Without a camera, that is everywhere, and then it doesn't stop for anybody.
-- **That takes time:** in simulation 4.6 seconds for a drive among three other robots, instead of 2.4. A second webcam that looks back, or one with a
-  wide-angle lens, saves half a second of that.
+- **That takes time:** in simulation 4.5 seconds for a drive among three other robots, instead of 2.4. A second webcam that looks back, or one with a
+  wide-angle lens, saves 0.6 seconds of that.
 - **It is no promise.** With three robots parked on the field, almost every second simulated drive ran into one of them without safe mode. In safe
-  mode, 8 of 1,200 did. But when the others drove around, too, it was every 12th. Most of them came in from the side, where the camera doesn't look: a
+  mode, 6 of 1,200 did. But when the others drove around, too, it was every 13th. Most of them came in from the side, where the camera doesn't look: a
   webcam only sees about 53 degrees from left to right. [What else a camera can't see](smart-auto.md#seeing-other-robots)
 - **Try it on your laptop first.** In the [simulator](dashboard.md#the-simulator), the button **Other robots** puts three of them on the field.
 
@@ -162,7 +204,7 @@ After a hard match, a [wall](paths.md#take-the-exact-place-from-a-wall) or a [ca
 
 | Buzzes | |
 |---|---|
-| Once, long | All balls are launched, or the robot is there. Your turn |
+| Once, long | The robot is full, all balls are launched, or it is there. Your turn |
 | Once | It can't do that. The Driver Station says why |
 | Twice | Another robot is in the way, or the new launch place is saved |
 | Three times | The odometry has failed. The sticks still work |
@@ -177,6 +219,8 @@ private Teleport teleport;
 
 @Override protected void bindings() {
     teleport = new Teleport(robot, alliance);
+    when(() -> gamepad1.right_bumper).whileHeld(teleport.collect());
+    when(() -> gamepad1.right_trigger > 0.5).whileHeld(teleport.cycles());   // collects and launches, again and again
     when(() -> gamepad1.x).onPress(teleport.safe());
     when(() -> gamepad1.b).onPress(teleport.aggressive());
     when(() -> gamepad1.a).onPress(teleport.back());
@@ -195,7 +239,9 @@ private Teleport teleport;
 | `teleport.launchFaster()`, `teleport.launchSlower()` | 50 RPM each. The robot remembers it |
 | `teleport.launchPlace()`, `teleport.opening()` | Where it would launch from now, and the opening that is up |
 | `teleport.secondsLeft()`, `teleport.isTimeToPark()` | For a light or a sound of your own |
+| `robot.ballsInside()`, `robot.seenBalls()` | The balls that it has driven over, and those that it knows of on the floor |
 | `robot.drive.findWayTo(...).safe()`, `.aggressive()` | The two modes for any other place on the field |
+| `robot.drive.overBalls(...)` | Drives over balls [in a program of your own](paths.md#drive-over-balls) |
 | `robot.drive.secondsTo(place)` | How long the drive to a place would take from here |
 
 In [an OpMode of your own](own-opmodes.md), use `robot.run(teleport.safe())` when a button is pressed.

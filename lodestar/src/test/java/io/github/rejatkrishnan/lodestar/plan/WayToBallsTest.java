@@ -1,0 +1,477 @@
+package io.github.rejatkrishnan.lodestar.plan;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import io.github.rejatkrishnan.lodestar.control.DriveModel;
+import io.github.rejatkrishnan.lodestar.control.Tuning;
+import io.github.rejatkrishnan.lodestar.geometry.Angles;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
+import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.path.PathSample;
+import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.season.Game;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
+import org.junit.Test;
+
+/** The robot drives over balls so that they get into its intake. */
+public class WayToBallsTest {
+    private static final double LENGTH = 17, WIDTH = 15, INTAKE = 11, WORTH = 3;
+    private static final List<Obstacle> FIELD = new Biobuzz().obstacles(14);
+
+    /** A ball in the intake is no further than so many inches in front of it, and no further inside than the second number. */
+    private static final double BEFORE = 0.3, INSIDE = 1.6;
+
+    private double length = LENGTH, width = WIDTH, intake = INTAKE, faces;
+    private final List<SeenBall> wanted = new ArrayList<>(), unwanted = new ArrayList<>();
+    private final List<Obstacle> things = new ArrayList<>(FIELD);
+
+    private static SeenBall ball(BallKind kind, double x, double y) {
+        SeenBall b = new SeenBall(kind, 0, 70.67);
+        b.starts(x, y, 0.3);
+        return b;
+    }
+
+    private SeenBall pollen(double x, double y) {
+        SeenBall b = ball(Biobuzz.POLLEN, x, y);
+        wanted.add(b);
+        return b;
+    }
+
+    private SeenBall nectar(double x, double y) {
+        SeenBall b = ball(Biobuzz.BLUE_NECTAR, x, y);
+        unwanted.add(b);
+        return b;
+    }
+
+    private WayToBalls ways() {
+        WayFinder finder = new WayFinder(length, width, Game.FIELD_WALL, things, Collections.emptyList());
+        Intake its = new Intake(length, width, intake, faces);
+        return new WayToBalls(its, Game.FIELD_WALL, things, finder, way -> 200, DriveModel.untuned(), new Tuning(), 12.5);
+    }
+
+    private WayToBalls.Found over(Pose from, Twist moves, int most, Vec2 then) {
+        return ways().over(from, moves, wanted, unwanted, most, WORTH, then).get();
+    }
+
+    private WayToBalls.Found over(Pose from, int most) {
+        return over(from, Twist.ZERO, most, null);
+    }
+
+    /** The balls that get into the intake while the robot goes along a way, in this order. It must not touch anything meanwhile. */
+    private List<SeenBall> taken(String what, WayToBalls.Found way) {
+        return taken(what, way, BEFORE);
+    }
+
+    /** @param before a ball gets in if it is no further than so many inches in front of the intake */
+    private List<SeenBall> taken(String what, WayToBalls.Found way, double before) {
+        List<SeenBall> all = new ArrayList<>(wanted), in = new ArrayList<>();
+        all.addAll(unwanted);
+        PathSample at = new PathSample();
+        for (double s = 0; s <= way.path.length(); s += 0.25) {
+            way.path.sample(s, at);
+            Pose place = new Pose(at.x, at.y, at.heading);
+            for (Obstacle o : things) {
+                if (s > 8) assertTrue(what + ": touches the " + o.name + " at " + place, o.clearance(place, length, width) > 0.1);
+            }
+            double c = Math.cos(at.heading + faces()), n = Math.sin(at.heading + faces()), reach = reach();
+            for (SeenBall b : all) {
+                double dx = b.x - at.x, dy = b.y - at.y, ahead = dx * c + dy * n - reach, aside = Math.abs(dy * c - dx * n), r = b.kind.thick / 2;
+                boolean isIn = unwanted.contains(b) ? ahead > -INSIDE && Math.hypot(Math.max(0, ahead), Math.max(0, aside - intake / 2)) < r
+                        : ahead > -INSIDE && ahead < before && aside < intake / 2;
+                if (isIn && !in.contains(b)) in.add(b);
+            }
+        }
+        return in;
+    }
+
+    /** The balls on a way that the robot pushes with its frame before they get to its intake, also while it turns on the spot. */
+    private List<SeenBall> pushed(Pose from, WayToBalls.Found way) {
+        List<SeenBall> left = new ArrayList<>(way.balls), away = new ArrayList<>();
+        PathSample at = new PathSample();
+        double heading = from.heading;
+        for (Path leg : way.path.legs()) {
+            double turn = Angles.wrap(leg.start().heading - heading);
+            for (int i = 0; i < 40; i++) pushes(new Pose(leg.start().x, leg.start().y, heading + turn * i / 40), left, away);
+            for (double s = 0; s <= leg.length(); s += 0.25) {
+                leg.sample(s, at);
+                pushes(new Pose(at.x, at.y, at.heading), left, away);
+            }
+            heading = leg.end().heading;
+        }
+        return away;
+    }
+
+    private void pushes(Pose robot, List<SeenBall> left, List<SeenBall> away) {
+        double c = Math.cos(robot.heading + faces()), n = Math.sin(robot.heading + faces()), side = (faces % 180 == 0 ? width : length) / 2;
+        for (int i = left.size() - 1; i >= 0; i--) {
+            SeenBall b = left.get(i);
+            double dx = b.x - robot.x, dy = b.y - robot.y, ahead = dx * c + dy * n - reach(), aside = Math.abs(dy * c - dx * n);
+            if (ahead > -INSIDE && aside < intake / 2) { // in front of its intake, or in there
+                if (ahead < BEFORE) left.remove(i);
+                continue;
+            }
+            double gap = Math.hypot(Math.max(0, Math.abs(ahead + reach()) - reach()), Math.max(0, aside - side)) - b.kind.thick / 2;
+            if (gap > -0.3) continue;
+            left.remove(i);
+            away.add(b);
+        }
+    }
+
+    private double faces() {
+        return Math.toRadians(faces);
+    }
+
+    private double reach() {
+        return (faces % 180 == 0 ? length : width) / 2;
+    }
+
+    @Test
+    public void drivesOverThreeInARowWithoutAStop() {
+        SeenBall first = pollen(-15, -45), second = pollen(-3, -43), third = pollen(10, -46.5);
+        WayToBalls.Found way = over(Pose.of(-40, -45, 0), 4);
+        assertEquals(3, way.many);
+        assertEquals(Arrays.asList(first, second, third), taken("three in a row", way));
+        assertEquals(1, way.path.legs().size());
+        assertEquals(0, way.waits, 0);
+        assertTrue(way.seconds + " s", way.seconds < 2.5);
+        assertEquals(3, way.ballsLeft(0));
+        assertEquals(1, way.ballsLeft(way.at.get(1) + 0.1));
+        assertEquals(way.at.get(2), way.next(way.at.get(1) + 0.1), 0);
+        assertEquals(Double.POSITIVE_INFINITY, way.next(way.path.length()), 0);
+        assertEquals(way.seconds, way.secondsLeft(0), 0.01);
+        assertTrue(way.secondsLeft(way.at.get(1)) < 0.6 * way.seconds);
+        assertEquals(0, way.secondsLeft(way.path.length()), 0.01);
+
+        // Backwards would be shorter, but its intake is in front. One with the intake behind doesn't turn.
+        Path turned = over(Pose.of(-40, -45, 180), 4).path;
+        assertEquals(0, turned.end().headingDegrees(), 15);
+        faces = 180;
+        assertEquals(180, Math.abs(over(Pose.of(-40, -45, 180), 4).path.start().headingDegrees()), 1);
+        assertEquals(3, taken("with the intake behind", over(Pose.of(-40, -45, 180), 4)).size());
+        faces = 90;
+        assertEquals(3, taken("with the intake on the left", over(Pose.of(-40, -45, 180), 4)).size());
+    }
+
+    /** One lies right in front of its intake, a little to the left. It doesn't aim at that any more, because it gets it anyway. */
+    @Test
+    public void goesStraightOnForABallThatItAlmostHas() {
+        SeenBall near = pollen(-30, -42), far = pollen(0, -45);
+        WayToBalls.Found way = over(Pose.of(-40, -45, 0), 4);
+        assertEquals(Arrays.asList(near, far), taken("almost there", way));
+        PathSample at = new PathSample();
+        for (double s = 0; s < way.at.get(0); s += 0.25) {
+            way.path.sample(s, at);
+            assertEquals("degrees", 0, Math.toDegrees(at.heading), 3);
+            assertEquals("inches aside", -45, at.y, 0.5);
+        }
+        assertTrue(way.seconds + " s", way.seconds < 1.5);
+    }
+
+    /** Balls that lie at the wall. The robot has to stop there and wait for them. */
+    @Test
+    public void takesBallsAtTheWall() {
+        for (int i = 0; i < 4; i++) pollen(69.2, -50 + 2.9 * i);
+        WayToBalls.Found way = over(Pose.of(44, -12.75, 180), 4);
+        assertEquals(4, way.many);
+        assertEquals(4, way.balls.size());
+        assertTrue(way.waits + " s", way.waits > 0.3 && way.waits < 1);
+        double left = Game.FIELD_WALL - way.path.end().x - LENGTH / 2;
+        assertTrue(left + " in to the wall", left > 0.2 && left < 1.5);
+        assertEquals("all but the last inch", 4, taken("at the wall", way, 1.2).size());
+
+        // In a GARDEN they lie right in the corner, where the last one is too far aside. Along the wall, too.
+        wanted.clear();
+        for (int i = 0; i < 4; i++) pollen(69.2, -69.2 + 2.9 * i);
+        way = over(Pose.of(44, -12.75, 180), 4);
+        assertEquals(3, way.many);
+        assertFalse(way.balls.contains(wanted.get(0)));
+    }
+
+    @Test
+    public void leavesWhatIsTooFarAway() {
+        pollen(-45, -45);
+        pollen(-36, -44);
+        pollen(60, 55);
+        assertEquals("the third one takes longer than 3 seconds", 2, over(Pose.of(-62, -45, 0), 4).many);
+        wanted.subList(0, 2).clear();
+        assertEquals("but it goes there if there is no other one", 1, over(Pose.of(-62, -45, 0), 4).many);
+        assertNull(over(Pose.of(-62, -45, 0), 0));
+        wanted.clear();
+        assertNull(over(Pose.of(-62, -45, 0), 4));
+    }
+
+    /** Of two that are equally far away, it takes the one first that is further away from where it goes afterwards. */
+    @Test
+    public void endsWhereItGoesOn() {
+        SeenBall left = pollen(-20, 57), right = pollen(20, 57);
+        Pose from = Pose.of(0, 50, 90);
+        for (int side : new int[] {1, -1}) {
+            WayToBalls.Found way = over(from, Twist.ZERO, 4, new Vec2(60 * side, 40));
+            assertEquals(side == 1 ? left : right, way.balls.get(0));
+            assertEquals(2, way.many);
+        }
+    }
+
+    /** NECTAR in front of the POLLEN: the robot must not take it, so it comes from another side. */
+    @Test
+    public void goesAroundWhatItMustNotTake() {
+        SeenBall ball = pollen(-10, -45);
+        assertEquals(1, over(Pose.of(-40, -45, 0), 4).path.legs().size());
+        nectar(-15, -45);
+        WayToBalls.Found way = over(Pose.of(-40, -45, 0), 4);
+        assertEquals(Collections.singletonList(ball), taken("around the NECTAR", way));
+        // A ring of them, and nobody gets in.
+        for (int i = 0; i < 8; i++) nectar(-10 + 5 * Math.cos(i * Math.PI / 4), -45 + 5 * Math.sin(i * Math.PI / 4));
+        assertNull(over(Pose.of(-40, -45, 0), 4));
+    }
+
+    /** Another robot stands right behind a ball, or on the way to it. */
+    @Test
+    public void staysAwayFromOtherRobots() {
+        SeenBall ball = pollen(-45, 0);
+        Pose from = Pose.of(-45, -55, 90);
+        things.add(Obstacle.circle("robot", -45, -22, 9.5));
+        assertEquals(Collections.singletonList(ball), taken("behind a robot", over(from, 4)));
+        things.add(Obstacle.circle("robot", -45, 21, 9.5));
+        assertEquals(Collections.singletonList(ball), taken("between two robots", over(from, 4)));
+        things.add(Obstacle.circle("robot", -33, 0, 9.5));
+        things.add(Obstacle.circle("robot", -57, 0, 9.5));
+        assertNull(over(from, 4));
+    }
+
+    @Test
+    public void seesWhenItsWayIsNoGoodAnyMore() {
+        SeenBall first = pollen(-15, -45), second = pollen(5, -45);
+        WayToBalls ways = ways();
+        WayToBalls.Found way = over(Pose.of(-40, -45, 0), 4);
+        assertTrue(ways.isStillGood(way, 0, wanted, unwanted));
+        first.starts(-15, -42.5, 0.3);
+        assertTrue("2.5 inches aside, it still gets into the intake", ways.isStillGood(way, 0, wanted, unwanted));
+        first.starts(-15, -39.5, 0.3);
+        assertFalse(ways.isStillGood(way, 0, wanted, unwanted));
+        assertTrue("it has that one already", ways.isStillGood(way, way.at.get(0) + 1, wanted, unwanted));
+        second.starts(11, -45, 0.3);
+        assertFalse("it has rolled away", ways.isStillGood(way, way.at.get(0) + 1, wanted, unwanted));
+        second.starts(5, -45, 0.3);
+        assertFalse("somebody else has it", ways.isStillGood(way, way.at.get(0) + 1, Collections.singletonList(first), unwanted));
+        nectar(-2, -45);
+        assertFalse(ways.isStillGood(way, way.at.get(0) + 1, wanted, unwanted));
+        unwanted.clear();
+        nectar(-30, -45);
+        assertTrue("that is behind it", ways.isStillGood(way, way.at.get(0) + 1, wanted, unwanted));
+    }
+
+    /** The robot stops right behind this ball, because the wall is near. Then somebody pushes the ball to the wall, where that way doesn't reach. */
+    @Test
+    public void seesWhenABallIsBeyondTheEndOfItsWay() {
+        double wall = Game.FIELD_WALL;
+        for (boolean stops : new boolean[] {true, false}) {
+            wanted.clear();
+            SeenBall ball = pollen(stops ? wall - 5 : wall - 12, -45);
+            WayToBalls.Found way = over(Pose.of(35, -45, 0), 4);
+            assertEquals(stops, way.waits > 0);
+            assertTrue(ways().isStillGood(way, 0, wanted, unwanted));
+            ball.starts(ball.x + 1.5, -45, 0.3);
+            assertTrue("it still gets that far", ways().isStillGood(way, 0, wanted, unwanted));
+            ball.starts(ball.x + 2.1, -45, 0.3);
+            assertEquals(!stops, ways().isStillGood(way, 0, wanted, unwanted));
+        }
+    }
+
+    @Test
+    public void seesABallOnItsWay() {
+        pollen(10, -45);
+        WayToBalls ways = ways();
+        WayToBalls.Found way = over(Pose.of(-40, -45, 0), 4);
+        List<SeenBall> more = Collections.singletonList(ball(Biobuzz.POLLEN, -10, -45 + INTAKE / 2 - 0.5));
+        assertTrue(ways.passesOver(way, 0, 40, more));
+        assertFalse("that is still far away", ways.passesOver(way, 0, 15, more));
+        assertTrue(ways.passesOver(way, 10, 15, more));
+        assertFalse("it is behind it", ways.passesOver(way, 30, 40, more));
+        assertFalse(ways.passesOver(way, 0, 40, Collections.emptyList()));
+        more.get(0).starts(-10, -45 + INTAKE / 2 + 0.5, 0.3);
+        assertFalse("it is beside its intake", ways.passesOver(way, 0, 40, more));
+    }
+
+    /** A ball that a camera has seen rolling for half a second. Now, at the time 0, it is there and still goes so fast, in in/s. */
+    private static SeenBall rolling(double x, double y, double vx, double vy) {
+        double speed = Math.hypot(vx, vy);
+        SeenBall b = new SeenBall(Biobuzz.POLLEN, -0.5, 70.67);
+        for (int i = 10; i >= 0; i--) {
+            double before = i * 0.05, way = before * (1 + 15 * before / 2 / speed);
+            if (i == 10) b.starts(x - way * vx, y - way * vy, 0.3);
+            b.goesOnUntil(-before);
+            b.isAt(x - way * vx, y - way * vy, 1, 0, 0.3, 0.3);
+        }
+        return b;
+    }
+
+    /** One of them still rolls to its place. So it fetches the other one first, no matter which. */
+    @Test
+    public void takesBallsFirstThatLieStill() {
+        for (int side : new int[] {1, -1}) {
+            wanted.clear();
+            SeenBall lies = pollen(20 * side, 45), rolls = rolling(-50 * side, 45, 30 * side, 0);
+            wanted.add(rolls);
+            assertEquals("it stops at", -20 * side, rolls.stopsAtX(), 2);
+            assertEquals("seconds", 1.5, rolls.comesIn(0), 0.15);
+            WayToBalls.Found way = over(Pose.of(0, 38, 90), 4);
+            assertEquals(Arrays.asList(lies, rolls), way.balls);
+            assertEquals("it doesn't have to wait then", Double.MAX_VALUE, way.waitsFor(0, 0, 14), 0);
+        }
+    }
+
+    /** It would be there before the ball. So it stops a little in front of the place where that will stop. */
+    @Test
+    public void waitsForABallThatStillRolls() {
+        SeenBall first = pollen(-20, -45), rolls = rolling(-5, 0, 0, -36);
+        wanted.add(rolls);
+        assertEquals("it stops at", -43, rolls.stopsAtY(), 2.5);
+        double comes = rolls.comesIn(0);
+        assertEquals("seconds", 1.9, comes, 0.15);
+        WayToBalls.Found way = over(Pose.of(-40, -45, 0), 4);
+        assertEquals(Arrays.asList(first, rolls), way.balls);
+        assertTrue(way.seconds + " s", way.seconds > comes && way.seconds < comes + 0.6);
+        double waits = way.waitsFor(0, 0, 14);
+        assertEquals(way.at.get(1) - 14, waits, 0);
+        assertTrue("it takes the first one meanwhile", waits > way.at.get(0));
+        assertEquals("once it is even further, it stops at once", way.at.get(1) - 5, way.waitsFor(way.at.get(1) - 5, 0, 14), 0);
+        assertEquals(waits, way.waitsFor(waits, comes / 2, 14), 0);
+        assertEquals("then the ball is there", Double.MAX_VALUE, way.waitsFor(waits, comes, 14), 0);
+        assertEquals("it has that one", Double.MAX_VALUE, way.waitsFor(way.at.get(1) + 1, 0, 14), 0);
+        // Whoever is further away needs longer than the ball.
+        assertEquals(Double.MAX_VALUE, way.waitsFor(0, comes - (way.secondsLeft(0) - way.secondsLeft(way.at.get(1))) + 0.01, 14), 0);
+    }
+
+    /** While it works out a way, it goes on along its old one. Together they still take the same balls in, only later. */
+    @Test
+    public void goesOnFromItsOldWay() {
+        SeenBall near = pollen(-5, 48), far = pollen(14, 41);
+        Pose is = Pose.of(-45, 45.3, 0);
+        double takes = 0.15, speed = 40;
+        Lead lead = Lead.on(Path.from(-50, 45, 0).lineTo(40, 45).build(), 5, 5 + speed * takes, is, speed);
+        WayToBalls.Found way = over(lead.end, lead.velocity, 4, null), all = way.after(lead, takes);
+        double more = all.path.length() - way.path.length();
+        assertEquals(speed * takes, more, 0.1);
+        assertEquals(0, all.path.start().distanceTo(is), 1e-6);
+        assertEquals(Arrays.asList(near, far), all.balls);
+        assertEquals(all.balls, taken("the whole way", all));
+        assertEquals(way.seconds + takes, all.seconds, 1e-9);
+        assertEquals(way.many, all.many);
+        assertEquals(way.waits, all.waits, 0);
+        assertEquals("it has just begun", all.seconds, all.secondsLeft(0), 1e-9);
+        assertEquals("half of the old way is left", way.seconds + takes / 2, all.secondsLeft(more / 2), 0.02);
+        assertEquals(way.next(0) + more, all.next(0), 0.1);
+        for (int i = 0; i < 2; i++) {
+            Pose before = way.path.poseAt(way.at.get(i) / way.path.length()), now = all.path.poseAt(all.at.get(i) / all.path.length());
+            assertEquals("where it gets ball " + i, 0, before.distanceTo(now), 0.2);
+        }
+        for (double inches = 0; inches < way.path.length(); inches += 2) {
+            assertEquals(way.secondsLeft(inches), all.secondsLeft(inches + more), 0.03);
+            assertEquals(way.ballsLeft(inches), all.ballsLeft(inches + more));
+        }
+        assertTrue(ways().isStillGood(all, 0, wanted, unwanted));
+        near.starts(-5, 53, 0.3);
+        assertFalse("the near one has rolled away", ways().isStillGood(all, 0, wanted, unwanted));
+        assertTrue("but it has that one already", ways().isStillGood(all, all.at.get(0) + 1, wanted, unwanted));
+    }
+
+    /** Where it can look for balls, it goes on the same kind of way. */
+    @Test
+    public void goesWhereItCanLook() {
+        WayToBalls ways = ways();
+        nectar(-20, -45);
+        Pose there = Pose.of(20, -45, 0);
+        WayToBalls.Found way = ways.to(there, Pose.of(-50, -45, 0), Twist.ZERO, WayToBalls.around(unwanted));
+        assertTrue(taken("on its way to look", way).isEmpty());
+        assertEquals(0, way.path.end().distanceTo(there), 0.1);
+        assertEquals(0, way.ballsLeft(0));
+        assertTrue(way.seconds > 1 && way.seconds < 3);
+        assertNull(ways.to(Pose.of(23, -68, 0), Pose.of(-50, -45, 0), Twist.ZERO, Collections.emptyList()));
+    }
+
+    /** Robots of any size, anywhere, on the move, among balls that lie in groups. */
+    @Test
+    public void takesWhatItSaysInAnyScene() {
+        int scenes = 0, none = 0, balls = 0, missed = 0, wrong = 0, away = 0;
+        for (int seed = 1; seed <= 150; seed++) {
+            Random random = new Random(seed * 7919L);
+            wanted.clear();
+            unwanted.clear();
+            length = 14 + 4 * random.nextDouble();
+            width = 14 + 4 * random.nextDouble();
+            intake = width - 4;
+            faces = 90 * random.nextInt(4);
+            if (faces % 180 != 0) intake = length - 4;
+            Pose from = new Pose(-58 + 116 * random.nextDouble(), -58 + 116 * random.nextDouble(), 2 * Math.PI * random.nextDouble());
+            boolean free = true;
+            for (Obstacle o : things) free &= !o.touches(from, length, width, 1);
+            if (!free) continue;
+            for (int i = 0; i < 28; i++) put(random, wanted, Biobuzz.POLLEN, i % 2 == 0, from);
+            for (int i = 0; i < 6; i++) put(random, unwanted, Biobuzz.RED_NECTAR, true, from);
+            double speed = 40 * random.nextDouble(), way = 2 * Math.PI * random.nextDouble();
+            WayToBalls.Found found = over(from, new Twist(speed * Math.cos(way), speed * Math.sin(way), random.nextGaussian()), 4, null);
+            scenes++;
+            if (found == null) {
+                none++;
+                continue;
+            }
+            balls += found.many;
+            away += pushed(from, found).size();
+            assertTrue("scene " + seed + ": it would look for another way at once", ways().isStillGood(found, 0, wanted, unwanted));
+            List<SeenBall> in = taken("scene " + seed, found);
+            for (SeenBall b : found.balls) if (!in.contains(b)) missed++;
+            for (SeenBall b : unwanted) if (in.contains(b)) wrong++;
+        }
+        assertTrue(scenes + " scenes", scenes > 100);
+        assertTrue("no way in " + none, none <= 1);
+        assertTrue(balls + " balls", balls > 3.9 * (scenes - none));
+        assertTrue("missed " + missed, missed <= 2);
+        assertTrue("pushed away " + away, away <= 5);
+        assertTrue("took " + wrong + " that it must not have", wrong <= 2);
+    }
+
+    private void put(Random random, List<SeenBall> all, BallKind kind, boolean alone, Pose robot) {
+        for (int tries = 0; tries < 100; tries++) {
+            double x = -68 + 136 * random.nextDouble(), y = -68 + 136 * random.nextDouble();
+            if (!alone) { // next to the last one
+                SeenBall last = all.get(all.size() - 1);
+                double way = 2 * Math.PI * random.nextDouble(), away = kind.thick + 4 * random.nextDouble();
+                x = last.x + away * Math.cos(way);
+                y = last.y + away * Math.sin(way);
+            }
+            boolean free = Math.max(Math.abs(x), Math.abs(y)) < Game.FIELD_WALL - kind.thick / 2 && Math.hypot(x - robot.x, y - robot.y) > 14;
+            for (SeenBall b : wanted) free &= Math.hypot(b.x - x, b.y - y) >= (b.kind.thick + kind.thick) / 2;
+            for (SeenBall b : unwanted) free &= Math.hypot(b.x - x, b.y - y) >= (b.kind.thick + kind.thick) / 2;
+            for (Obstacle o : FIELD) free &= o.distanceTo(x, y) > kind.thick / 2;
+            if (!free) continue;
+            all.add(ball(kind, x, y));
+            return;
+        }
+        throw new AssertionError("no room for a ball");
+    }
+
+    @Test
+    public void knowsWhereItsIntakeIs() {
+        Intake front = new Intake(17, 15, 0, 0), left = new Intake(17, 15, 9, 92), behind = new Intake(17, 15, 30, 180);
+        assertEquals(5.5, front.half, 0);
+        assertEquals(8.5, front.reach, 0);
+        assertEquals(7.5, front.side, 0);
+        assertEquals(4.5, left.half, 0);
+        assertEquals(Math.PI / 2, left.faces, 1e-9);
+        assertEquals(7.5, left.reach, 0);
+        assertEquals(8.5, left.side, 0);
+        assertEquals("no wider than the robot", 7.5, behind.half, 0);
+        assertNotNull(behind);
+    }
+}

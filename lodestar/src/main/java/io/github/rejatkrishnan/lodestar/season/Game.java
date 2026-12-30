@@ -1,10 +1,13 @@
 package io.github.rejatkrishnan.lodestar.season;
 
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
+import io.github.rejatkrishnan.lodestar.plan.BallKind;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.plan.Solid;
+import io.github.rejatkrishnan.lodestar.sim.SimBalls;
 import io.github.rejatkrishnan.lodestar.sim.SimField;
 import java.util.Collections;
 import java.util.List;
@@ -51,6 +54,17 @@ public interface Game {
     default List<Solid> solids() {
         return Collections.emptyList();
     }
+
+    /** The balls that lie on the floor, for cameras that look for them. It returns the same list each time. */
+    default List<BallKind> balls() {
+        return Collections.emptyList();
+    }
+
+    /**
+     * Puts the balls onto a simulated floor that mostly lie there in the middle of a match, and says when this robot takes some of them in, with
+     * {@link SimBalls#intake}.
+     */
+    default void scatter(SimBalls balls, LodestarRobot robot) {}
 
     /**
      * Where a robot that starts from this place has no business during autonomous, such as the other alliance's side of the field. A way that

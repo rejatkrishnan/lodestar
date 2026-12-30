@@ -1,17 +1,21 @@
 package io.github.rejatkrishnan.lodestar.season;
 
 import io.github.rejatkrishnan.lodestar.Alliance;
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
+import io.github.rejatkrishnan.lodestar.plan.BallKind;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.plan.Solid;
+import io.github.rejatkrishnan.lodestar.sim.SimBalls;
 import io.github.rejatkrishnan.lodestar.sim.SimField;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /**
  * BIOBUZZ, the 2026-2027 game.
@@ -36,6 +40,12 @@ public final class Biobuzz implements Game {
     /** Edge of a tag's black square. */
     public static final double TAG_SIZE = 3.25;
 
+    /** The balls: what they are called, how many inches thick they are, and their color. */
+    public static final BallKind POLLEN = new BallKind("POLLEN", 2.8, 0xf5c82d);
+    public static final BallKind RED_NECTAR = new BallKind("RED NECTAR", 3.62, 0xc8141e);
+    public static final BallKind BLUE_NECTAR = new BallKind("BLUE NECTAR", 3.62, 0x1e3cb4);
+    private static final List<BallKind> BALLS = Collections.unmodifiableList(Arrays.asList(POLLEN, RED_NECTAR, BLUE_NECTAR));
+
     // The middle of a HIVE is this far from the center of the field, toward its own alliance.
     private static final double HIVE_Y = 12.75;
     // The row of tags under a cell, when that cell is up and when it is down.
@@ -55,6 +65,9 @@ public final class Biobuzz implements Game {
 
     // Two legs stand on each bar, and they lean towards the middle. For each inch above the floor they come so much closer, in x and in y.
     private static final double LEG_X = 20.05, LEG_Y = 23.36, LEANS_X = 0.4453, LEANS_Y = 0.2735;
+
+    // Each FLOWER stands at a wall, so far from the middle of the field, so far beside it, and it is so wide and thick.
+    private static final double FLOWER_AT = 68.07, FLOWER_BESIDE = 23.39, FLOWER_WIDE = 5.95, FLOWER_THICK = 4.87;
 
     /** So many inches of a robot may reach over the middle of the field when it finds its way during autonomous. */
     private static final double REACHES_OVER = 5;
@@ -120,6 +133,11 @@ public final class Biobuzz implements Game {
      */
     public static Vec2 hive(Alliance alliance, boolean audienceSide) {
         return new Vec2(audienceSide ? OPENING_X : -OPENING_X, alliance == Alliance.RED ? -HIVE_Y : HIVE_Y);
+    }
+
+    /** The large balls that a robot of this alliance may pick up. */
+    public static BallKind nectar(Alliance alliance) {
+        return alliance == Alliance.RED ? RED_NECTAR : BLUE_NECTAR;
     }
 
     /** Height of a raised HIVE opening above the floor. */
@@ -205,10 +223,12 @@ public final class Biobuzz implements Game {
             all.add(side);
             all.add(side.rotated());
         }
-        all.add(Obstacle.circle("FLOWER", 23.4, -68, 3));
-        all.add(Obstacle.circle("FLOWER", -68, -23.4, 3));
-        all.add(Obstacle.circle("FLOWER", -23.4, 68, 3));
-        all.add(Obstacle.circle("FLOWER", 68, 23.4, 3));
+        for (int side = -1; side <= 1; side += 2) { // behind each of them is the wall
+            double near = side * (FLOWER_AT - FLOWER_THICK / 2), wall = side * FIELD_WALL;
+            double from = side * (FLOWER_BESIDE - FLOWER_WIDE / 2), to = side * (FLOWER_BESIDE + FLOWER_WIDE / 2);
+            all.add(Obstacle.box("FLOWER", -from, near, -to, wall));
+            all.add(Obstacle.box("FLOWER", near, from, wall, to));
+        }
         return all;
     }
 
@@ -221,10 +241,47 @@ public final class Biobuzz implements Game {
             for (int end = -1; end <= 1; end += 2) {
                 all.add(Solid.box("HIVE frame", end * 18.8, side * 23.96, 1.1, 1.14).between(0, 41).leaning(-end * LEANS_X, -side * LEANS_Y));
             }
-            all.add(Solid.box("FLOWER", side * -23.39, side * 68.07, 5.95, 4.87).between(0, 21.4));
-            all.add(Solid.box("FLOWER", side * 68.07, side * 23.39, 4.87, 5.95).between(0, 21.4));
+            all.add(Solid.box("FLOWER", side * -FLOWER_BESIDE, side * FLOWER_AT, FLOWER_WIDE, FLOWER_THICK).between(0, 21.4));
+            all.add(Solid.box("FLOWER", side * FLOWER_AT, side * FLOWER_BESIDE, FLOWER_THICK, FLOWER_WIDE).between(0, 21.4));
         }
         return all;
+    }
+
+    @Override
+    public List<BallKind> balls() {
+        return BALLS;
+    }
+
+    /**
+     * The two GARDENs, and what has fallen out of HIVEs that tipped and still rolls. Nobody has measured how far balls roll there, so that is a
+     * guess. NECTAR only fits into a robot that says so, see {@link BiobuzzRobot#takesNectar}.
+     */
+    @Override
+    public void scatter(SimBalls balls, LodestarRobot robot) {
+        for (int i = 0; i < 4; i++) {
+            balls.add(POLLEN, 69.2, -69.2 + 2.9 * i);
+            balls.add(POLLEN, -69.2, 69.2 - 2.9 * i);
+        }
+        for (int i = 0; i < 20; i++) {
+            BallKind kind = i % 10 < 7 ? POLLEN : i < 10 ? RED_NECTAR : BLUE_NECTAR;
+            double side = i % 2 == 0 ? 1 : -1, way = 2 * Math.random() - 1, speed = 15 + 35 * Math.random();
+            SimBalls.Ball b = balls.add(kind, side * (17 + 9 * Math.random()), (i < 10 ? -HIVE_Y : HIVE_Y) + 12 * Math.random() - 6);
+            b.vx = side * speed * Math.cos(way);
+            b.vy = speed * Math.sin(way);
+        }
+        BiobuzzRobot its = Balls.ofAny(robot);
+        BooleanSupplier collects = Balls.collects(robot, its);
+        balls.intake = new SimBalls.Intake() {
+            @Override
+            public boolean runs() {
+                return collects.getAsBoolean();
+            }
+
+            @Override
+            public boolean hasRoom(BallKind kind) {
+                return kind == POLLEN || its.takesNectar();
+            }
+        };
     }
 
     /** The whole frame, with everything between its two sides. */
@@ -278,6 +335,6 @@ public final class Biobuzz implements Game {
         // The HIVEs hang between the two sides of their frame, so high that robots drive through underneath.
         f.box("red", -20.6, -HIVE_Y - 9, 20.6, -HIVE_Y + 9).text("red", 0, -HIVE_Y, "RED HIVE");
         f.box("blue", -20.6, HIVE_Y - 9, 20.6, HIVE_Y + 9).text("blue", 0, HIVE_Y, "BLUE HIVE");
-        for (Obstacle o : obstacles()) if (o.radius == 0) f.obstacle("gray", o);
+        for (Obstacle o : obstacles()) if (!o.name.equals("FLOWER")) f.obstacle("gray", o);
     }
 }

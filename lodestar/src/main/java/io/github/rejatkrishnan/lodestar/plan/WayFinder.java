@@ -25,6 +25,12 @@ public final class WayFinder {
     private static final double[] ROOMS = {2, 1, 0.3};
 
     /**
+     * Where a way goes around a corner, it would like to stay so many inches away. That takes a hundredth of a second longer than with the first
+     * number above. But the robot may be an inch or two off, or somebody may push it.
+     */
+    private static final double LIKES = 3;
+
+    /**
      * The last net is for gaps through which the robot only fits if it doesn't turn. It takes them if any other way is so many inches longer. The
      * second number is for a field with other robots on it, because nobody knows exactly where they are.
      */
@@ -170,6 +176,7 @@ public final class WayFinder {
     private final class Search {
         private final Pose start, to;
         private final double speed, way, rolls, turns;
+        private final double[] atStart, atGoal; // inches to each thing there
         private final Turning turning;
         private final Rope[] ropes = new Rope[NETS];
         private final boolean[] looked = new boolean[NETS];
@@ -183,6 +190,12 @@ public final class WayFinder {
             way = from.heading + Math.atan2(velocity.vy, velocity.vx);
             rolls = speed * speed / (2 * grip);
             turning = new Turning(model, volts, grip, caution);
+            atStart = net(0).surroundings.each(start);
+            atGoal = net(0).surroundings.each(to);
+        }
+
+        private Surroundings.Limits limits(Net net, double room, Points points) {
+            return net.surroundings.new Limits(room, room, AWAY, atStart, atGoal, points.length());
         }
 
         Path find() {
@@ -191,7 +204,13 @@ public final class WayFinder {
             Rope gap = rope(NARROW);
             boolean worthIt = gap != null && (wide == null ? exact : gap.length < wide.length - (exact ? DETOUR : LONG_DETOUR));
             Path found = worthIt ? quick(NARROW, MISSES) : null;
-            for (int i = 0; i < NARROW && found == null; i++) found = quick(i, MISSES);
+            for (int i = 0; i < NARROW && found == null; i++) {
+                found = quick(i, MISSES);
+                if (found != null) break;
+                turning.looksCloser = true;
+                found = quick(i, MISSES);
+                turning.looksCloser = false;
+            }
             for (int i = 0; i < NARROW && found == null; i++) found = withStop(i);
             return found != null ? found : quick(NARROW, JUST_FITS);
         }
@@ -205,8 +224,7 @@ public final class WayFinder {
             if (rope.length < STEP) return ENDS + 2 * Math.sqrt(Math.abs(turn) / turns);
             Net net = net(0);
             Points points = new Points(rope.copy(), ROUNDED[0]);
-            Limits limits = new Limits(net, 0, start, to, points.length());
-            turning.plan(points.x, points.y, points.s, start.heading, turn, speed, net, limits);
+            turning.plan(points.x, points.y, points.s, start.heading, turn, speed, limits(net, 0, points));
             return BEGINS + LONGER * turning.seconds;
         }
 
@@ -226,16 +244,15 @@ public final class WayFinder {
             Points best = null;
             for (int k = 0; k < ROUNDED.length && best == null; k++) {
                 boolean stays = k + 1 == ROUNDED.length;
-                double wish = stays ? net.room : Math.max(net.room, ROOMS[0]); // also where it is narrow, it leaves as much room as it can
+                double wish = stays ? net.room : LIKES; // also where it is narrow, it leaves as much room as it can
                 for (int way = Math.abs(turn) > BIG ? 1 : 0; way >= 0; way--) {
                     double turns = turn - way * Math.signum(turn) * 2 * Math.PI;
                     Rope rope = tight.copy();
                     for (int round = stays ? TIMES : 1; round <= TIMES; round++) {
                         Points points = new Points(rope, ROUNDED[k]);
-                        Limits limits = new Limits(net, wish, start, to, points.length());
-                        points.headings = turning.plan(points.x, points.y, points.s, start.heading, turns, speed, net, limits);
+                        points.headings = turning.plan(points.x, points.y, points.s, start.heading, turns, speed, limits(net, wish, points));
                         Rounding.round(points.headings, points.steps(TURNS_ROUNDED));
-                        if (turning.seconds < soonest && points.fits(limits, net.room, misses)) {
+                        if (turning.seconds < soonest && points.fits(limits(net, net.room, points), misses)) {
                             best = points;
                             soonest = turning.seconds;
                         }
@@ -264,8 +281,9 @@ public final class WayFinder {
             Points points = new Points(rope, ROUNDED[ROUNDED.length - 1]);
             points.headings = new double[points.x.length];
             Arrays.fill(points.headings, to.heading);
-            boolean fits = points.fits(new Limits(net, net.room, from, to, points.length()), net.room, MISSES);
-            return fits ? points.path() : null;
+            Surroundings its = net.surroundings;
+            Surroundings.Limits limits = its.new Limits(net.room, net.room, AWAY, its.each(from), its.each(to), points.length());
+            return points.fits(limits, MISSES) ? points.path() : null;
         }
     }
 
@@ -273,7 +291,8 @@ public final class WayFinder {
     public boolean isNextTo(Pose from, Pose to) {
         double inches = from.distanceTo(to), turn = Angles.wrap(to.heading - from.heading), room = ROOMS[ROOMS.length - 1];
         if (inches > NEXT_TO || whatIsAt(to) != null) return false;
-        return new Points(from, to, turn).fits(new Limits(between(from, to).net(0), room, from, to, inches), room, MISSES);
+        Surroundings its = between(from, to).net(0).surroundings;
+        return new Points(from, to, turn).fits(its.new Limits(room, room, AWAY, its.each(from), its.each(to), inches), MISSES);
     }
 
     /** Something that stands where the robot should go, or null. */
@@ -298,25 +317,6 @@ public final class WayFinder {
             }
             double more = (room - (least - rope.thick[i])) * SHARE, side = Math.signum(rope.round[i]);
             rope.round[i] = side * Math.max(1, Math.abs(rope.round[i]) + more);
-        }
-    }
-
-    /** How much room there should be around the robot at each place on a way: so many inches, but less next to its ends if it has to. */
-    private static final class Limits implements Turning.Room {
-        private final Net net;
-        private final double most, start, goal, length;
-
-        Limits(Net net, double most, Pose from, Pose to, double length) {
-            this.net = net;
-            this.most = most;
-            this.length = length;
-            start = net.clearance(from.x, from.y, Math.cos(from.heading), Math.sin(from.heading));
-            goal = net.clearance(to.x, to.y, Math.cos(to.heading), Math.sin(to.heading));
-        }
-
-        @Override
-        public double at(double distance) {
-            return Math.min(most, Math.min(start + AWAY * distance, goal + AWAY * (length - distance)));
         }
     }
 
@@ -370,12 +370,9 @@ public final class WayFinder {
             return Path.along(x, y, headings);
         }
 
-        /** Whether the robot has so much room everywhere, or as much as there should be. It may miss that by a little. */
-        boolean fits(Limits limits, double room, double misses) {
-            for (int i = 0; i < x.length; i++) {
-                double needs = Math.min(room, limits.at(s[i])) - misses, c = Math.cos(headings[i]), sine = Math.sin(headings[i]);
-                if (limits.net.clearance(x[i], y[i], c, sine) < needs && limits.net.distance(x[i], y[i], c, sine) < needs) return false;
-            }
+        /** Whether the robot has enough room everywhere. It may miss that by so many inches. */
+        boolean fits(Surroundings.Limits limits, double misses) {
+            for (int i = 0; i < x.length; i++) if (!limits.fits(s[i], x[i], y[i], Math.cos(headings[i]), Math.sin(headings[i]), misses)) return false;
             return true;
         }
     }

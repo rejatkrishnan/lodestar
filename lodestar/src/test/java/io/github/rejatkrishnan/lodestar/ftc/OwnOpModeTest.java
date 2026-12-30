@@ -25,6 +25,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
@@ -64,6 +65,11 @@ public class OwnOpModeTest {
             motors("fl", "fr", "bl", "br");
             pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
             hideDashboard();
+        }
+
+        Robot(CameraMount camera) {
+            this();
+            webcam("Webcam 1", camera);
         }
 
         void adds(Mechanism another) {
@@ -246,13 +252,23 @@ public class OwnOpModeTest {
 
     /** One line after another, with everything that a team may do in between. */
     private final class Linear extends LinearOpMode {
-        final Robot robot = new Robot();
+        final Robot robot;
         double sleeps, waits;
         boolean done;
+        Runnable afterInit = () -> {};
+
+        Linear() {
+            this(new Robot());
+        }
+
+        Linear(Robot robot) {
+            this.robot = robot;
+        }
 
         @Override
         public void runOpMode() {
             robot.init(this, START);
+            afterInit.run();
             robot.waitForStart();
             robot.run(robot.launcher.spin(3000));
             robot.runAndWait(robot.drive.follow(OUT));
@@ -289,6 +305,24 @@ public class OwnOpModeTest {
             assertTrue(fastest + " in/s before START", fastest < 0.5);
             // It slept while the robot only held its place. That is fine.
             assertTrue(auto.robot.problems().toString(), auto.robot.problems().isEmpty());
+        }
+    }
+
+    /** Nobody has plugged in the webcam. While people wait for START, there is time to look at its cable. */
+    @Test
+    public void showsBeforeStartThatACameraSendsNoPictures() {
+        for (boolean works : new boolean[] {true, false}) {
+            Linear auto = new Linear(new Robot(CameraMount.at(7, 0, 9).pitchUp(35)));
+            isOnField(auto, 3);
+            Screen screen = new Screen();
+            auto.telemetry = screen.over(null);
+            auto.afterInit = () -> hardware.cameras().get(0).sends = works;
+            runLinear(auto, 8, 15);
+            assertTrue(auto.done);
+            String says = screen.lines().toString();
+            assertTrue(says, says.contains("READY. Press START."));
+            assertEquals(says, !works, says.contains("\"Webcam 1\" sends no pictures. Check its cable"));
+            assertEquals("it drives without it", 0, hardware.truePose().distanceTo(BACK.end()), 1);
         }
     }
 

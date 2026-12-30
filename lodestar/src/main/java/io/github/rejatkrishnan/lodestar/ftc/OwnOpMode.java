@@ -228,6 +228,8 @@ public final class OwnOpMode {
             if (now < nextScreen) continue;
             nextScreen = now + SCREEN_EVERY;
             opMode.telemetry.addLine(robot.status());
+            String camera = robot.cameraProblem();
+            if (camera != null) opMode.telemetry.addLine(camera);
             for (Mechanism m : robot.mechanisms()) {
                 if (m instanceof PositionMotor && !((PositionMotor) m).isSetUp()) opMode.telemetry.addData(m.name(), m.status());
                 if (m.problem() != null) opMode.telemetry.addLine(m.problem());

@@ -17,8 +17,10 @@ public class Robot extends LodestarRobot {
         motors("frontLeft", "frontRight", "backLeft", "backRight");  // with odometry wheels in any order
         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);             // or otos, twoWheels, threeWheels, driveEncoders
         webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));     // in front of the middle, left of it, above the floor
+        webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));    // looks a little down, and sees other robots and balls
         game(new Biobuzz());
         size(17, 17);                                                // length and width in inches, to the outside
+        intakeWidth(12);                                             // the opening that balls go into, for a robot that collects by itself
     }
 
     public Command launch() {
@@ -93,6 +95,7 @@ public class MyDriverControl extends LodestarTeleOp {
 
         Teleport teleport = new Teleport(robot, Alliance.RED);                     // BIOBUZZ: drives to the opening that is up, and launches
         when(() -> gamepad1.x).onPress(teleport.safe());                           // or aggressive(). back() and park() drive back and home
+        when(() -> gamepad1.right_trigger > 0.5).whileHeld(teleport.collect());    // drives over balls that a webcam sees. cycles(): and launches
     }
 }
 ```
@@ -127,6 +130,7 @@ Path path = Path.from(44, -12.75, 90)     // x, y, heading. Or Path.after(otherP
 robot.drive.follow(path)                  // stays on the path, then holds its end
 robot.drive.findWayTo(44, -12.75, 180)    // finds a way there from wherever the robot is, around everything that stands on the field
 robot.drive.findWayTo(44, -12.75, 180).safe()                      // stops for other robots that a camera sees. Or aggressive()
+robot.drive.overBalls(ball -> ball.kind == Biobuzz.POLLEN, 4).with(robot.intake.in())     // over balls that a webcam sees, until 4 are in
 robot.drive.goTo(44, -12.75, 180)         // straight there, whatever is in between
 robot.drive.avoid(Obstacle.box("partner", -72, -72, -48, -48))     // findWayTo stays out of this corner, too. No command, just a call
 robot.drive.turnTo(90)

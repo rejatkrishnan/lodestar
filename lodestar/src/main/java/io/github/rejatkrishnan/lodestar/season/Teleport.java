@@ -9,8 +9,11 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
+import io.github.rejatkrishnan.lodestar.plan.SeenBall;
 import io.github.rejatkrishnan.lodestar.plan.Traffic;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -23,6 +26,7 @@ import java.util.function.Supplier;
  * when(() -> gamepad1.b).onPress(teleport.aggressive());          // full speed, and pushes them aside
  * when(() -> gamepad1.a).onPress(teleport.back());                // back to where the driver has pressed X or B
  * when(() -> gamepad1.left_trigger > 0.5).onPress(teleport.park());
+ * when(() -> gamepad1.right_bumper).whileHeld(teleport.collect()); // drives over the balls that its webcam sees
  * }</pre>
  *
  * <p>Moving a stick ends all of that at once. A camera that looks up at the HIVE sees which opening is up. Without one, a driver tells the robot
@@ -55,6 +59,12 @@ public final class Teleport {
     /** A robot may have so many balls (rule G407). It launches as often as that if nothing counts them. */
     private static final int MOST = 4;
 
+    /** Once the last ball is at the front of the robot, the intake needs so many more seconds to pull it in. */
+    private static final double PULLS = 0.3;
+
+    /** After the robot has pushed balls into its launcher for so many seconds, by whichever button, it has none any more. */
+    private static final double LAUNCHES = 0.3;
+
     /** The middle of the LOADING ZONE along x, half its length, and where it ends along y. The robot reaches so many inches into it. */
     private static final double ZONE = -35.25, HALF_ZONE = 11.35, ZONE_ENDS = -59.1, INTO = 4;
 
@@ -69,12 +79,17 @@ public final class Teleport {
     private final Hives hives;
     private final LaunchPlaces places;
     private final List<Flywheel> launchers;
+    private final List<Object> feeders = new ArrayList<>(); // the mechanisms that push balls into them
     private final double length, width;
     private boolean launches;
+    private final List<Object> intake; // what picks balls up
+    private boolean keepsIntake; // a trip is only a step of something that also collects, so nobody else has the intake, but it doesn't run
+    private double feedsSince = Double.NaN;
     private Pose cameFrom; // where the last trip began, or null
     private boolean wasAggressive;
     private double endedAt = Double.NEGATIVE_INFINITY, askedAt = Double.NEGATIVE_INFINITY, home;
     private String says = "";
+    private boolean blind; // it was to collect, but its webcam sent no pictures any more
 
     /** For most robots: Robot.java says what it does with the balls, see {@link BiobuzzRobot}. One without a launcher only drives. */
     public Teleport(LodestarRobot robot, Alliance alliance) {
@@ -93,7 +108,13 @@ public final class Teleport {
         width = robot.width() > 0 ? robot.width() : LARGEST;
         launches = !(balls instanceof Balls.OnlyDrives);
         launchers = Balls.launchers(balls);
+        for (Object m : balls.launch(1).needs()) if (!launchers.contains(m) && !balls.collect().needs().contains(m)) feeders.add(m);
+        if (feeders.isEmpty()) for (Object m : balls.launch(1).needs()) if (!launchers.contains(m)) feeders.add(m);
+        intake = balls.collect().needs();
+        BooleanSupplier collects = Balls.collects(robot, balls);
+        robot.traffic().takesBallsWhen(() -> !keepsIntake && collects.getAsBoolean());
         robot.scheduler().when(this::isTimeToPark).onPress(() -> robot.buzz(4));
+        robot.scheduler().when(this::hasLaunched).onPress(robot::emptied).onRelease(Commands.run(robot::emptied));
     }
 
     /** It drives to the launch place and gets the launcher ready, but the driver launches with another button. */
@@ -115,6 +136,33 @@ public final class Teleport {
     /** The same at full speed, and it pushes other robots aside. See {@link Drive.FindWay#aggressive}. */
     public Command aggressive() {
         return new Trip(true);
+    }
+
+    /**
+     * Picks up balls by itself for as long as the button is held: the robot drives over the ones that its webcam sees, until 4 are in it. Then the
+     * gamepad buzzes for a moment.
+     *
+     * <pre>{@code when(() -> gamepad1.right_bumper).whileHeld(teleport.collect());}</pre>
+     *
+     * <p>Let go of the sticks before you press it. Whoever pushes one steers, and then only the intake runs, until the button is pressed anew.
+     * Without a webcam that sees the floor, that is all that this ever does.
+     *
+     * <p>The robot takes POLLEN, and the NECTAR of its own alliance if {@link BiobuzzRobot#takesNectar} says so. How wide the intake is stands in
+     * Robot.java: {@code intakeWidth(inches)}.
+     */
+    public Command collect() {
+        robot.seenBalls(); // from now on, the cameras look for them
+        return new Collecting();
+    }
+
+    /**
+     * Picks up balls and launches them, again and again, for as long as the button is held. See {@link #collect} and {@link #safe}. It needs a webcam
+     * that sees the floor. Pushing a stick ends it.
+     */
+    public Command cycles() {
+        Command once = collect().then(safe().onlyIf(() -> held() != 0));
+        Command all = launches ? once.repeatedly().until(() -> blind) : once;
+        return Commands.either(this::canCycle, all, Commands.nothing()).named("teleport, cycles");
     }
 
     /** Drives back to where the last trip began, to pick up the next balls. */
@@ -235,6 +283,26 @@ public final class Teleport {
         return !robot.drive.localization().isGuess() && !robot.drive.isLost();
     }
 
+    /**
+     * How many balls are in the robot. Without sensors of its own, see {@link BiobuzzRobot#held}, it only knows of those that its webcam has seen
+     * before it drove over them.
+     */
+    private int held() {
+        int counted = balls.held();
+        return counted >= 0 ? counted : robot.traffic().holds();
+    }
+
+    /** Whether the robot launches right now, no matter who has told it to: its launcher is fast enough, and something pushes the balls into it. */
+    private boolean hasLaunched() {
+        boolean feeds = false;
+        for (int i = 0; i < feeders.size(); i++) feeds |= !robot.scheduler().isIdle(feeders.get(i));
+        for (int i = 0; i < launchers.size(); i++) feeds &= launchers.get(i).ready();
+        double now = robot.secondsSinceStart();
+        if (!feeds) feedsSince = Double.NaN;
+        else if (Double.isNaN(feedsSince)) feedsSince = now;
+        return now - feedsSince > LAUNCHES;
+    }
+
     /** For the Driver Station: which opening is up as far as the robot knows, and what else there is to say. */
     public String status() {
         boolean right = hives.audienceIsOpen(alliance) == (alliance == Alliance.RED);
@@ -242,8 +310,15 @@ public final class Teleport {
         String who = seconds < 2 ? "The camera sees it."
                 : seconds < 600 ? "The camera saw it " + Math.round(seconds) + " s ago." : "No camera has seen it.";
         String problem = places.problem();
-        return "The opening on your " + (right ? "RIGHT" : "LEFT") + " is up. " + who + speeds() + (says.isEmpty() ? "" : "\n" + says)
+        return "The opening on your " + (right ? "RIGHT" : "LEFT") + " is up. " + who + speeds() + counts() + (says.isEmpty() ? "" : "\n" + says)
                 + (problem == null ? "" : "\n" + problem);
+    }
+
+    /** How many balls are in the robot, and how many it knows of on the floor. Nothing if neither a sensor nor a camera looks for them. */
+    private String counts() {
+        boolean looks = robot.traffic().looksForBalls();
+        if (!looks && balls.held() < 0) return "";
+        return "\nBalls: " + held() + " in the robot" + (looks ? ", " + robot.traffic().ballsSoFar().size() + " seen on the floor." : ".");
     }
 
     private String speeds() {
@@ -294,9 +369,149 @@ public final class Teleport {
         return false;
     }
 
+    private boolean canCollect() {
+        if (Balls.canCollect(balls)) return true;
+        refuses("The robot doesn't know what takes its balls in. Put your intake into Robot.java.");
+        return false;
+    }
+
+    private boolean canCycle() {
+        if (!canCollect()) return false;
+        blind = false;
+        if (!robot.robotWatchers().isEmpty()) return looks() && knowsPlace();
+        refuses("For that, the robot needs a webcam that sees the floor in front of it. See docs/teleport.md.");
+        return false;
+    }
+
+    /** Whether a webcam sees the floor. If there is one, but its cable is loose, the driver hears about that. */
+    private boolean looks() {
+        if (robot.robotWatchers().isEmpty()) return false;
+        if (robot.traffic().floor().sees()) return true;
+        refuses("The webcam that sees the floor sends no pictures, so you have to drive.");
+        return false;
+    }
+
     private void refuses(String why) {
         says = why;
         robot.buzz(1);
+    }
+
+    // ---- Picking up balls --------------------------------------------------------------------------------------------
+
+    /** Runs the intake, and drives over the balls that a camera sees. If a driver takes over, or if there are none, only the intake goes on. */
+    private final class Collecting extends Command {
+        private Command intake; // or null
+        private Drive.OverBalls driving; // or null
+        private boolean began, drives, done;
+        private int until; // so many balls are in
+        private double fullAt;
+        private String failure;
+
+        Collecting() {
+            named("teleport, collect");
+            doing(alliance);
+            needs(balls.collect().needs().toArray());
+            runsOthers();
+        }
+
+        @Override
+        protected void start() {
+            began = drives = done = false;
+            fullAt = Double.NaN;
+            failure = null;
+            says = "";
+            // A camera may have miscounted. So if the driver asks for more, there is one more.
+            until = balls.held() < 0 ? Math.max(MOST, held() + 1) : MOST;
+            if (canCollect()) {
+                intake = balls.collect();
+                startChild(intake);
+            } else {
+                failure = "no intake";
+                done = true;
+            }
+        }
+
+        @Override
+        protected void run() {
+            if (done) return;
+            if (intake != null && stepChild(intake)) {
+                endChild(intake, false);
+                intake = null;
+            }
+            boolean full = held() >= until;
+            if (driving != null) {
+                drives();
+            } else if (drives && !full) {
+                driving = robot.drive.overBalls(this::mayTake, () -> until - held()).onTheWayTo(() -> launchPlace().position());
+                startChild(driving);
+            } else if (!began) {
+                began = true;
+                boolean steers = robot.isSteered() && !uses(robot.drive);
+                blind = !steers && !looks();
+                String why = steers ? "somebody steers" : blind ? "no camera" : !knowsPlace() ? "nowhere to go" : null;
+                drives = why == null;
+                if (drives) takes(robot.drive); // from the next loop on
+                else letsGo(why);
+            }
+            if (!full) {
+                fullAt = Double.NaN; // one may have jumped out again
+            } else if (Double.isNaN(fullAt)) {
+                fullAt = elapsed();
+            } else if (elapsed() - fullAt >= PULLS) {
+                robot.longBuzz();
+                done = true;
+            }
+        }
+
+        private void drives() {
+            if (!stepChild(driving)) return;
+            String why = driving.failure();
+            endChild(driving, false);
+            driving = null;
+            if (held() >= until) return;
+            if (why == null) robot.longBuzz(); // the next one is too far away
+            else if (looks()) refuses("The camera sees no ball that the robot can get.");
+            letsGo(why);
+        }
+
+        /** It doesn't drive by itself any more, so the driver may steer. But if it is a step of something that also drives, that goes on now. */
+        private void letsGo(String why) {
+            drives = false;
+            gives(robot.drive);
+            if (!uses(robot.drive)) return;
+            failure = why;
+            done = true;
+        }
+
+        private boolean mayTake(SeenBall ball) {
+            return ball.kind == Biobuzz.POLLEN || balls.takesNectar() && ball.kind == Biobuzz.nectar(alliance);
+        }
+
+        @Override
+        protected boolean goesOnWithout(Object mechanism) {
+            if (driving != null) endChild(driving, true);
+            driving = null;
+            drives = false;
+            return true;
+        }
+
+        @Override
+        protected boolean isDone() {
+            return done;
+        }
+
+        @Override
+        protected void end(boolean interrupted) {
+            if (driving != null) endChild(driving, interrupted);
+            if (intake != null) endChild(intake, interrupted);
+            driving = null;
+            intake = null;
+        }
+
+        @Override
+        protected String failure() {
+            return failure;
+        }
     }
 
     // ---- One trip ----------------------------------------------------------------------------------------------------
@@ -366,6 +581,8 @@ public final class Teleport {
 
         @Override
         protected void run() {
+            keepsIntake = false;
+            for (Object each : intake) keepsIntake |= uses(each);
             if (done) return;
             if (helping != null && stepChild(helping)) {
                 endChild(helping, false);
@@ -410,7 +627,10 @@ public final class Teleport {
             if (hives.audienceIsOpen(alliance) != audienceSide) {
                 // It has tipped. Balls may only go into the opening that is up (rule G417), so whatever is left goes to the other side.
                 next = null;
-                if (launching != null) endChild(launching, true);
+                if (launching != null) {
+                    endChild(launching, true);
+                    robot.emptied();
+                }
                 launching = null;
                 if (balls.held() > 0) setsOut();
                 else ends();
@@ -428,6 +648,7 @@ public final class Teleport {
             if (launching != null && !stepChild(launching)) return;
             if (launching != null) endChild(launching, false);
             launching = null;
+            robot.emptied();
             ends();
         }
 
@@ -445,9 +666,13 @@ public final class Teleport {
         @Override
         protected void end(boolean interrupted) {
             if (driving != null) endChild(driving, interrupted);
-            if (launching != null) endChild(launching, interrupted);
+            if (launching != null) {
+                endChild(launching, interrupted);
+                robot.emptied(); // whoever stops it has mostly seen the last ball fly
+            }
             if (helping != null) endChild(helping, interrupted);
             driving = launching = helping = next = null;
+            keepsIntake = false;
             endedAt = robot.secondsSinceStart();
         }
 

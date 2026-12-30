@@ -30,6 +30,7 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     testImplementation ftcSdkClasses // to test against the SDK's own Pinpoint driver
     testImplementation androidClasses
+    testImplementation 'org.json:json:20240303' // Android has it, and a laptop needs it to read what a Limelight sends
 }
 
 tasks.named('jar') {
