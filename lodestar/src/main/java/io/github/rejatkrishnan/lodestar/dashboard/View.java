@@ -2,7 +2,7 @@ package io.github.rejatkrishnan.lodestar.dashboard;
 
 /** How the dashboard draws a mechanism right now. Fill in the parts that apply. */
 public final class View {
-    /** "wheel", "roller", "lift", "arm", "turret", "servo" or "text". */
+    /** "wheel", "roller", "lift", "arm", "turret", "servo", "sensor" or "text". */
     public String kind = "text";
 
     public double value;

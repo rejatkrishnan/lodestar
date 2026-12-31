@@ -108,7 +108,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
             sorts.append(sorts.length() == 0 ? "," : "; ").append(name).append(": ").append(view.kind);
             if (!view.kind.equals("roller")) names.append(',').append(name);
             if (moves(view.kind)) names.append(',').append(name).append(" goal");
-            if (!view.kind.equals("servo")) names.append(',').append(name).append(" power");
+            if (hasMotor(view.kind)) names.append(',').append(name).append(" power");
             if (moves(view.kind)) names.append(',').append(name).append(" ready");
         }
         columns = names.toString().split(",").length;
@@ -122,7 +122,11 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
 
     /** True for what a motor moves to a goal: a wheel at a speed, or an arm to an angle. */
     private static boolean moves(String kind) {
-        return !kind.equals("roller") && !kind.equals("servo");
+        return hasMotor(kind) && !kind.equals("roller");
+    }
+
+    private static boolean hasMotor(String kind) {
+        return !kind.equals("servo") && !kind.equals("sensor");
     }
 
     /** Without the signs that hold the table and its events together. */
@@ -346,7 +350,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
             String kind = kinds.get(k);
             if (!kind.equals("roller")) data[i++] = (float) view.value;
             if (moves(kind)) data[i++] = (float) view.goal;
-            if (!kind.equals("servo")) data[i++] = (float) view.power;
+            if (hasMotor(kind)) data[i++] = (float) view.power;
             if (moves(kind)) data[i++] = view.ready ? 1 : 0;
         }
     }

@@ -116,6 +116,42 @@ final class Balls {
         return all.isEmpty() ? null : Commands.together(all.toArray(new Command[0]));
     }
 
+    /** How many balls are in the robot for sure, because its sensors say so, or -1. */
+    static int held(LodestarRobot robot, BiobuzzRobot balls) {
+        int its = balls.held();
+        return its >= 0 ? its : robot.traffic().surelyHolds();
+    }
+
+    static boolean areFast(List<Flywheel> launchers) {
+        for (int i = 0; i < launchers.size(); i++) if (!launchers.get(i).ready()) return false;
+        return true;
+    }
+
+    /** Whether something pushes balls toward the launcher. A roller knows that. Anything else does so for as long as a command uses it. */
+    static boolean push(LodestarRobot robot, List<Object> feeders) {
+        for (int i = 0; i < feeders.size(); i++) {
+            Object its = feeders.get(i);
+            if (its instanceof Roller ? ((Roller) its).power() > 0 : !robot.scheduler().isIdle(its)) return true;
+        }
+        return false;
+    }
+
+    /** Turns the intake around, so that the last ball gets out again. Null if nobody knows how, because its rollers aren't in Robot.java. */
+    static Command giveBack(BiobuzzRobot balls) {
+        List<Command> all = new ArrayList<>();
+        for (Object each : balls.collect().needs()) if (each instanceof Roller) all.add(((Roller) each).out());
+        return all.isEmpty() ? null : Commands.together(all.toArray(new Command[0]));
+    }
+
+    /** Whether the intake turns backward, as far as anybody can tell. Then the balls get out again. */
+    static BooleanSupplier givesBack(BiobuzzRobot balls) {
+        List<Object> intake = balls.collect().needs();
+        return () -> {
+            for (int i = 0; i < intake.size(); i++) if (intake.get(i) instanceof Roller && ((Roller) intake.get(i)).power() < 0) return true;
+            return false;
+        };
+    }
+
     /** Whether the robot has something that takes balls in, as far as anybody can tell. */
     static boolean canCollect(BiobuzzRobot balls) {
         return !(balls instanceof OnlyDrives) || ((OnlyDrives) balls).intake != null;

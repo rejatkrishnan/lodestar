@@ -135,6 +135,8 @@ public class WayToBallsTest {
         return (faces % 180 == 0 ? length : width) / 2;
     }
 
+    private static final List<SeenBall> NONE = Collections.emptyList();
+
     @Test
     public void drivesOverThreeInARowWithoutAStop() {
         SeenBall first = pollen(-15, -45), second = pollen(-3, -43), third = pollen(10, -46.5);
@@ -144,10 +146,10 @@ public class WayToBallsTest {
         assertEquals(1, way.path.legs().size());
         assertEquals(0, way.waits, 0);
         assertTrue(way.seconds + " s", way.seconds < 2.5);
-        assertEquals(3, way.ballsLeft(0));
-        assertEquals(1, way.ballsLeft(way.at.get(1) + 0.1));
-        assertEquals(way.at.get(2), way.next(way.at.get(1) + 0.1), 0);
-        assertEquals(Double.POSITIVE_INFINITY, way.next(way.path.length()), 0);
+        assertEquals(3, way.ballsLeft(0, NONE));
+        assertEquals(1, way.ballsLeft(way.at.get(1) + 0.1, NONE));
+        assertEquals(way.at.get(2), way.next(way.at.get(1) + 0.1, NONE), 0);
+        assertEquals(Double.POSITIVE_INFINITY, way.next(way.path.length(), NONE), 0);
         assertEquals(way.seconds, way.secondsLeft(0), 0.01);
         assertTrue(way.secondsLeft(way.at.get(1)) < 0.6 * way.seconds);
         assertEquals(0, way.secondsLeft(way.path.length()), 0.01);
@@ -160,6 +162,34 @@ public class WayToBallsTest {
         assertEquals(3, taken("with the intake behind", over(Pose.of(-40, -45, 180), 4)).size());
         faces = 90;
         assertEquals(3, taken("with the intake on the left", over(Pose.of(-40, -45, 180), 4)).size());
+    }
+
+    /** The last one that it may have, and two more right behind. It has to stop there instead of rolling on. */
+    @Test
+    public void stopsBehindTheLastOneThatItMayHave() {
+        for (int i = 0; i < 6; i++) pollen(-15 + 7 * i, -45);
+        for (int most = 1; most <= 5; most++) {
+            WayToBalls.Found way = over(Pose.of(-40, -45, 0), most);
+            assertEquals(wanted.subList(0, most), taken(most + " of six in a row", way));
+        }
+        WayToBalls.Found all = over(Pose.of(-40, -45, 0), 6), five = over(Pose.of(-40, -45, 0), 5);
+        double end = all.path.end().x - wanted.get(5).x, ends = five.path.end().x - wanted.get(4).x;
+        assertTrue("with nothing behind it, it rolls on: " + end + " and " + ends, end > ends + 3);
+    }
+
+    /** The nearest three, and then there are two that it could take as the fourth one. Right behind the nearer one lies another, touching it. */
+    @Test
+    public void takesALastOneThatHasNoOtherBehindIt() {
+        for (int i = 0; i < 3; i++) pollen(-20 + 9 * i, -45);
+        SeenBall near = pollen(8, -42), behind = pollen(10.6, -41), alone = pollen(14, -50);
+        List<SeenBall> took = taken("three, and one more", over(Pose.of(-40, -45, 0), 4));
+        assertEquals("the one without another behind it", Arrays.asList(wanted.get(0), wanted.get(1), wanted.get(2), alone), took);
+        assertFalse(took.contains(near) || took.contains(behind));
+
+        // With room for two more it takes both, and if there is no other one, it risks that.
+        assertTrue(taken("five", over(Pose.of(-40, -45, 0), 5)).containsAll(Arrays.asList(near, behind)));
+        wanted.remove(alone);
+        assertEquals(4, over(Pose.of(-40, -45, 0), 4).many);
     }
 
     /** One lies right in front of its intake, a little to the left. It doesn't aim at that any more, because it gets it anyway. */
@@ -371,19 +401,33 @@ public class WayToBallsTest {
         assertEquals(way.waits, all.waits, 0);
         assertEquals("it has just begun", all.seconds, all.secondsLeft(0), 1e-9);
         assertEquals("half of the old way is left", way.seconds + takes / 2, all.secondsLeft(more / 2), 0.02);
-        assertEquals(way.next(0) + more, all.next(0), 0.1);
+        assertEquals(way.next(0, NONE) + more, all.next(0, NONE), 0.1);
         for (int i = 0; i < 2; i++) {
             Pose before = way.path.poseAt(way.at.get(i) / way.path.length()), now = all.path.poseAt(all.at.get(i) / all.path.length());
             assertEquals("where it gets ball " + i, 0, before.distanceTo(now), 0.2);
         }
         for (double inches = 0; inches < way.path.length(); inches += 2) {
             assertEquals(way.secondsLeft(inches), all.secondsLeft(inches + more), 0.03);
-            assertEquals(way.ballsLeft(inches), all.ballsLeft(inches + more));
+            assertEquals(way.ballsLeft(inches, NONE), all.ballsLeft(inches + more, NONE));
         }
         assertTrue(ways().isStillGood(all, 0, wanted, unwanted));
         near.starts(-5, 53, 0.3);
         assertFalse("the near one has rolled away", ways().isStillGood(all, 0, wanted, unwanted));
         assertTrue("but it has that one already", ways().isStillGood(all, all.at.get(0) + 1, wanted, unwanted));
+    }
+
+    /** The robot has got one of them by the way, long before it would come to it. */
+    @Test
+    public void knowsWhichOfThemItHasAlready() {
+        SeenBall first = pollen(-15, -45), second = pollen(-3, -43), third = pollen(10, -46.5);
+        WayToBalls.Found way = over(Pose.of(-40, -45, 0), 4);
+        List<SeenBall> has = Collections.singletonList(second);
+        assertEquals(2, way.ballsLeft(0, has));
+        assertEquals("it has passed both places", 1, way.ballsLeft(way.at.get(1) + 0.1, has));
+        assertEquals("the second one doesn't count twice", 1, way.ballsLeft(way.at.get(0) + 0.1, has));
+        assertEquals(0, way.ballsLeft(0, Arrays.asList(third, second, first)));
+        assertEquals(way.at.get(0), way.next(0, has), 0);
+        assertEquals(way.at.get(2), way.next(way.at.get(0) + 0.1, has), 0);
     }
 
     /** Where it can look for balls, it goes on the same kind of way. */
@@ -395,7 +439,7 @@ public class WayToBallsTest {
         WayToBalls.Found way = ways.to(there, Pose.of(-50, -45, 0), Twist.ZERO, WayToBalls.around(unwanted));
         assertTrue(taken("on its way to look", way).isEmpty());
         assertEquals(0, way.path.end().distanceTo(there), 0.1);
-        assertEquals(0, way.ballsLeft(0));
+        assertEquals(0, way.ballsLeft(0, NONE));
         assertTrue(way.seconds > 1 && way.seconds < 3);
         assertNull(ways.to(Pose.of(23, -68, 0), Pose.of(-50, -45, 0), Twist.ZERO, Collections.emptyList()));
     }
@@ -403,7 +447,7 @@ public class WayToBallsTest {
     /** Robots of any size, anywhere, on the move, among balls that lie in groups. */
     @Test
     public void takesWhatItSaysInAnyScene() {
-        int scenes = 0, none = 0, balls = 0, missed = 0, wrong = 0, away = 0;
+        int scenes = 0, none = 0, balls = 0, missed = 0, wrong = 0, away = 0, others = 0;
         for (int seed = 1; seed <= 150; seed++) {
             Random random = new Random(seed * 7919L);
             wanted.clear();
@@ -429,9 +473,14 @@ public class WayToBallsTest {
             balls += found.many;
             away += pushed(from, found).size();
             assertTrue("scene " + seed + ": it would look for another way at once", ways().isStillGood(found, 0, wanted, unwanted));
+            for (int i = 1; i < found.at.size(); i++) assertTrue("scene " + seed + ": in order", found.at.get(i) >= found.at.get(i - 1));
             List<SeenBall> in = taken("scene " + seed, found);
             for (SeenBall b : found.balls) if (!in.contains(b)) missed++;
             for (SeenBall b : unwanted) if (in.contains(b)) wrong++;
+            wanted.sort((a, b) -> Double.compare(Math.hypot(a.x - from.x, a.y - from.y), Math.hypot(b.x - from.x, b.y - from.y)));
+            intake -= 3; // these surely get in
+            in = taken("scene " + seed, found);
+            for (SeenBall b : wanted.subList(0, 12)) if (in.contains(b) && !found.balls.contains(b)) others++; // it doesn't think about the rest
         }
         assertTrue(scenes + " scenes", scenes > 100);
         assertTrue("no way in " + none, none <= 1);
@@ -439,6 +488,7 @@ public class WayToBallsTest {
         assertTrue("missed " + missed, missed <= 2);
         assertTrue("pushed away " + away, away <= 5);
         assertTrue("took " + wrong + " that it must not have", wrong <= 2);
+        assertEquals("balls that got in by the way, and it has not counted them", 0, others);
     }
 
     private void put(Random random, List<SeenBall> all, BallKind kind, boolean alone, Pose robot) {

@@ -18,6 +18,7 @@ import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
+import io.github.rejatkrishnan.lodestar.mechanism.Sensor;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
@@ -39,6 +40,7 @@ public class AskingInEveryLoopTest {
         final PositionMotor lift = add(PositionMotor.lift("lift").ticksPerUnit(100).limits(0, 30));
         final PositionMotor turret = add(PositionMotor.turret("turret").ticksPerUnit(8).limits(-170, 170));
         final Positions claw = add(new Positions("claw").at("open", 0.2).at("closed", 0.6));
+        final Sensor beam = add(new Sensor("beam")), bottom = add(new Sensor("bottom"));
 
         Robot() {
             motors("fl", "fr", "bl", "br");
@@ -144,6 +146,8 @@ public class AskingInEveryLoopTest {
         doesTheSame(3, r -> r.turret.follow(() -> 60 * Math.sin(r.pose().x)));
         doesTheSame(1, r -> r.claw.to("closed"));
         doesTheSame(3, r -> r.lift.homeAgainstStop(-0.2, 0));
+        doesTheSame(3, r -> r.lift.homeAt(r.bottom, -0.2, 0));
+        doesTheSame(2, r -> r.intake.in().until(r.beam::sees));
     }
 
     @Test

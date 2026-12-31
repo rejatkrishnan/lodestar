@@ -815,6 +815,19 @@ public final class PositionMotor extends Mechanism {
      * Use it to zero a lift that may not have started at the bottom.
      */
     public Command homeAgainstStop(double power, double value) {
+        return home(null, power, value);
+    }
+
+    /**
+     * Moves gently until a switch or another sensor sees it, then calls that place {@code value}. If that sees nothing, it goes on to the stop.
+     *
+     * <pre>{@code robot.lift.homeAt(robot.bottom, -0.3, 0)}</pre>
+     */
+    public Command homeAt(Sensor sensor, double power, double value) {
+        return home(sensor, power, value);
+    }
+
+    private Command home(Sensor sensor, double power, double value) {
         return new Command() {
             private double still;
 
@@ -834,7 +847,7 @@ public final class PositionMotor extends Mechanism {
 
             @Override
             protected boolean isDone() {
-                return elapsed() - still > 0.2;
+                return elapsed() - still > 0.2 || sensor != null && sensor.sees();
             }
 
             @Override
@@ -844,7 +857,7 @@ public final class PositionMotor extends Mechanism {
                 if (!interrupted && !silent && isNumber(value, "place at the stop")) standsAt(value);
                 aim(position);
             }
-        }.needs(this).named(name() + " home").doing(power, value);
+        }.needs(this).named(name() + " home").doing(sensor, power, value);
     }
 
     /** Sets where to go, without a command. */

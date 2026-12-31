@@ -82,7 +82,7 @@ public class SeenBallsTest {
 
     private void knows(int onTheFloor, int inTheRobot) {
         assertEquals("balls on the floor", onTheFloor, memory.all().size());
-        assertEquals("balls in the robot", inTheRobot, memory.holds());
+        assertEquals("balls in the robot", inTheRobot, memory.inside().size());
     }
 
     @Test
@@ -122,8 +122,8 @@ public class SeenBallsTest {
         knows(1, 0);
         drives(there, 2);
         knows(0, 1);
-        assertEquals(Biobuzz.POLLEN, memory.inside().get(0).kind);
-        memory.emptied();
+        assertEquals(Biobuzz.POLLEN, memory.inside().all().get(0).kind);
+        memory.inside().emptied();
         knows(0, 0);
     }
 
@@ -132,13 +132,13 @@ public class SeenBallsTest {
     public void hasTheBallThatItsIntakeTouchesWhenItStops() {
         for (boolean touches : new boolean[] {true, false}) {
             balls.clear();
-            memory.emptied();
+            memory.inside().emptied();
             memory.forget();
-            memory.takes(true);
+            memory.takes(true, false);
             ball(-20, -44);
             Pose there = drives(START, 35 - LENGTH / 2 - (touches ? 1.8 : 3));
             knows(1, 0);
-            memory.takes(false);
+            memory.takes(false, false);
             look(there);
             knows(touches ? 0 : 1, touches ? 1 : 0);
             if (!touches) continue;
@@ -154,16 +154,16 @@ public class SeenBallsTest {
         for (int i = 0; i < 4; i++) ball(-22 + 7 * i, -45);
         drives(START, 60);
         knows(0, 4);
-        List<SeenBall> had = memory.inside();
-        memory.launched(1);
-        assertEquals(had.subList(1, 4), memory.inside());
-        memory.spatOut(1);
-        assertEquals(had.subList(1, 3), memory.inside());
-        memory.launched(0);
+        List<SeenBall> had = memory.inside().all();
+        memory.inside().launched(1);
+        assertEquals(had.subList(1, 4), memory.inside().all());
+        memory.inside().spatOut(1);
+        assertEquals(had.subList(1, 3), memory.inside().all());
+        memory.inside().launched(0);
         knows(0, 2);
-        memory.launched(5);
+        memory.inside().launched(5);
         knows(0, 0);
-        memory.spatOut(1);
+        memory.inside().spatOut(1);
         knows(0, 0);
     }
 
@@ -171,7 +171,7 @@ public class SeenBallsTest {
     @Test
     public void countsNoneWhileItsIntakeIsOff() {
         ball(-20, -44);
-        memory.takes(false);
+        memory.takes(false, false);
         drives(START, 35);
         knows(0, 0);
     }
@@ -216,7 +216,7 @@ public class SeenBallsTest {
     private int pushed(double at, double[] robot, int wall, boolean along) {
         balls.clear();
         memory.forget();
-        memory.takes(false);
+        memory.takes(false, false);
         Pose turn = Pose.of(0, 0, 90 * wall), b = turn.plusLocal(new Pose(at, 45, 0));
         ball(b.x, b.y);
         sees(turn.plusLocal(new Pose(at - 40, 45, 0)), 5);
@@ -353,7 +353,7 @@ public class SeenBallsTest {
         while (ball[0] > front - 3) {
             sees(START);
             rolls(ball);
-            if (ball[0] > front + 2.5) assertEquals("the ball is at " + ball[0], 0, memory.holds());
+            if (ball[0] > front + 2.5) assertEquals("the ball is at " + ball[0], 0, memory.inside().size());
         }
         knows(0, 1);
     }
@@ -367,7 +367,7 @@ public class SeenBallsTest {
             if (ball[0] > -24) sees(START);
             else look(START);
             rolls(ball);
-            if (ball[0] > front + 3) assertEquals("the ball is at " + ball[0], 0, memory.holds());
+            if (ball[0] > front + 3) assertEquals("the ball is at " + ball[0], 0, memory.inside().size());
         }
         assertTrue("it ends in the intake, at " + ball[0], ball[0] < front - 0.5);
         knows(0, 1);

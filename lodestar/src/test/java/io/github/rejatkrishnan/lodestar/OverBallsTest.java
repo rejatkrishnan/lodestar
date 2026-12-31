@@ -71,6 +71,7 @@ public class OverBallsTest {
             hardware.loose.intake.width = INTAKE;
             hardware.loose.intake.faces = faces;
             hardware.loose.intake.loses = 0;
+            hardware.loose.intake.tooFast = 1000;
             robot.traffic().takesBallsWhen(() -> true);
             robot.seenBalls();
             while (!robot.loopBeforeStart(true)) hardware.advance(0.010);
@@ -325,6 +326,40 @@ public class OverBallsTest {
         assertEquals("it stops as soon as it can", x, it.hardware.truePose().x, 11);
         assertEquals(0, it.hardware.sim.trueVelocity().speed(), 0.5);
         assertTrue("it is at " + x + ", and the ball was at " + last.x, x - LENGTH / 2 - last.x > 10);
+    }
+
+    /** Once it has as many as it may have, it stops, and doesn't roll on over the next one. */
+    @Test
+    public void stopsRightBehindTheLastOne() {
+        for (int balls = 1; balls <= 4; balls++) {
+            Run it = new Run(OPEN, 0).pollen(28, 0, 35, 0, 42, 0, 49, 0, 56, 0);
+            it.takes(balls, 5);
+            it.loops(1);
+            assertEquals(balls, it.taken);
+            assertEquals("it stands", 0, it.hardware.sim.trueVelocity().speed(), 0.5);
+        }
+    }
+
+    /**
+     * It plans to take four, the last two of which lie side by side. Then one gets in that it hasn't seen. So there is only room for three of them,
+     * and it takes one that lies alone in the end.
+     */
+    @Test
+    public void plansForOneLessIfAnotherOneGetsIn() {
+        for (int another = 0; another < 2; another++) {
+            Run it = new Run(OPEN, 0).pollen(28, 0, 38, 0, 62, -2, 62, -5, 76, 10);
+            SimBalls.Ball alone = it.hardware.loose.all.get(4);
+            Command command = it.robot.drive.overBalls(b -> true, 4);
+            it.robot.run(command);
+            while (it.taken == 0) it.loop();
+            it.loops(0.1);
+            if (another == 1) it.robot.traffic().hasInside(2);
+            while (command.isRunning()) it.loop();
+            it.loops(0.5);
+            assertEquals(4 - another, it.taken);
+            assertEquals("the one that lies alone is still there", another == 0, it.hardware.loose.all.contains(alone));
+            assertEquals(4, it.robot.ballsInside().size());
+        }
     }
 
     /** Then it takes itself for as large as the rules allow. */

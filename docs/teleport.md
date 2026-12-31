@@ -107,8 +107,9 @@ public class Robot extends LodestarRobot implements BiobuzzRobot {
 }
 ```
 
-If a sensor counts your balls, also override `held()`. Then the robot knows how many it has to launch, and takes the rest to the other opening
-when the HIVE tips. If your robot can take the large balls, too, override `takesNectar()`, so that it returns `true`.
+If [a sensor counts your balls](#count-them-with-a-sensor), the robot knows how many it has to launch, and takes the rest to the other opening when
+the HIVE tips. Do you count them in your own way? Then override `held()`. If your robot can take the large balls, too, override `takesNectar()`, so
+that it returns `true`.
 
 You may use the intake until the robot arrives. It only takes the mechanisms of `launch` when it begins to launch.
 
@@ -155,18 +156,51 @@ Say a little less for the intake than too much. Is it at the back? Then write `i
 ### What it doesn't know
 
 - **It counts the balls that it drives over.** It misses one that the webcam has never seen, such as one right in front of the robot, or behind
-  another ball. A sensor makes it exact: override [`held()`](#if-your-robot-works-differently). In the simulated matches below, a robot with a sensor
-  launched 49 balls instead of 45.
-- **Build your robot so that no more than 4 fit in.** Balls that lie together come in at the same time, so a robot with more room took a fifth one in
-  every 4th round of the simulated matches, and even with a sensor in every 6th. If that happens again and again, it may count as on purpose. Then
-  G407 costs a major foul and a yellow card.
-- Your intake may lose a ball, and then the robot thinks that it has one more than it really has. Press the button twice, and it gets another one.
+  another ball. Your intake may also lose one, and then the robot thinks that it has one more than it really has. Press the button twice, and it gets
+  another one. [One sensor](#count-them-with-a-sensor) counts better.
+- **Build your robot so that no more than 4 fit in,** or [count them with a sensor](#count-them-with-a-sensor). Without that, a robot with more room
+  took a fifth one in every 4th round of the simulated matches. If that happens again and again, it may count as on purpose. Then G407 costs a major
+  foul and a yellow card.
 - **It only sees robots in front of the webcam.** Watch the others, and push a stick when one comes from the side.
 - **Nobody has tried it with a real webcam on a real robot yet.** In simulated matches with the right trigger held for all two minutes, a robot
-  launched 45 balls when it was alone on the field, and 26 among three other robots. Among others it touched the HIVE or a FLOWER in every 15th
+  launched 45 balls when it was alone on the field, and 25 among three other robots. Among others it touched the HIVE or a FLOWER in every 14th
   match, mostly right after somebody had pushed it. How balls roll there, and how well an intake works, are guesses. So count your own.
 
 **Try it on your laptop:** in the [simulator](dashboard.md#the-simulator), the button **Balls** puts 28 of them on the field.
+
+### Count them with a sensor
+
+A webcam loses sight of the balls right in front of the robot, so about 1 of 5 gets in without being counted. A break beam right behind the intake
+sees each of them. That is one line in `Robot.java`, and the robot stops after the fourth ball, with or without a webcam:
+
+```java
+public final Sensor beam = add(new Sensor("beam").countsBalls());   // each ball passes it on its way in
+```
+
+We simulated 64 matches each with a robot that has room for 9 balls:
+
+| | More than 4 balls in it | Launched per match |
+|---|---|---|
+| No sensor | in 24% of the rounds | 42 |
+| One at the place of the fourth ball: `.atBall(4)` | in 15% | 47 |
+| The same, and the intake is a `Roller` | in 3% | 48 |
+| One that each ball passes: `.countsBalls()` | in 6% | 51 |
+| The same, and the intake is a `Roller` | in 0.2% | 50 |
+
+The last one is the best, because the robot can turn a `Roller` around by itself. Once it has four, the intake stops, and then it turns around for a
+moment, while the robot is already on its way to the HIVE. So a fifth ball that has got in with the fourth one is out again at once, and one that only
+touches the intake gets pushed away. It does that after you have let go of the button, too. Heavy rollers, that need longer to stop, do it as well.
+
+- **Put it a little above or below the middle of the balls.** When two of them touch, there is a gap between them there, but none in the middle.
+- **Try it at home.** Hold the right bumper, push in some balls by hand, and look at the Driver Station. "Balls: 3 in the robot" has to count each of
+  them once. The balls have holes. If the beam shines through one and counts a ball twice, move it a little.
+- **A distance sensor is too slow for `.countsBalls()`,** because it only measures 10 to 30 times a second. But it can look at the place where the
+  fourth ball lies: `.near(2).atBall(4)`. With one sensor for each place, `.atBall(1)` to `.atBall(4)`, the robot always knows how many it has.
+- **Does the sensor fail in the middle of a match?** After three balls that it hasn't seen, the robot goes by its webcam again, and the Driver Station
+  says which sensor it is. It also notices one that sees something all the time, because a hit has moved it.
+- **Do you pick up balls with a button of your own?** Stop there, too: `robot.intake.in().until(() -> robot.ballsInside().size() >= 4)`.
+
+Like everything about picking up balls, this has only been simulated so far. [More about sensors](mechanisms.md#sensors)
 
 ## Safe or aggressive?
 
@@ -176,8 +210,8 @@ stands on your launch place, it takes one beside it, as far from the opening. If
 This needs a camera that sees the floor in front of the robot, a second one besides the one for the HIVE. It is the same that
 [sees the balls](#picking-up-balls).
 
-- **It looks first.** Before the robot sets off, it turns until the camera has seen the floor on its way. Where no camera has looked, it goes slowly, so
-  that it does no harm. Without a camera, that is everywhere, and then it doesn't stop for anybody.
+- **It looks first.** Before the robot sets off, it turns until the camera has seen the floor on its way. Where no camera has looked, it goes slowly,
+  so that it does no harm. Without a camera, that is everywhere, and then it doesn't stop for anybody.
 - **That takes time:** in simulation 4.5 seconds for a drive among three other robots, instead of 2.4. A second webcam that looks back, or one with a
   wide-angle lens, saves 0.6 seconds of that.
 - **It is no promise.** With three robots parked on the field, almost every second simulated drive ran into one of them without safe mode. In safe
@@ -251,7 +285,7 @@ private Teleport teleport;
 | `teleport.launchFaster()`, `teleport.launchSlower()` | 50 RPM each. The robot remembers it |
 | `teleport.launchPlace()`, `teleport.opening()` | Where it would launch from now, and the opening that is up |
 | `teleport.secondsLeft()`, `teleport.isTimeToPark()` | For a light or a sound of your own |
-| `robot.ballsInside()`, `robot.seenBalls()` | The balls that it has driven over, and those that it knows of on the floor |
+| `robot.ballsInside()`, `robot.seenBalls()` | The balls in the robot, and those that it knows of on the floor |
 | `robot.drive.findWayTo(...).safe()`, `.aggressive()` | The two modes for any other place on the field |
 | `robot.drive.overBalls(...)` | Drives over balls [in a program of your own](paths.md#drive-over-balls) |
 | `robot.drive.secondsTo(place)` | How long the drive to a place would take from here |

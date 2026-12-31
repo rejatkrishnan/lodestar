@@ -56,7 +56,7 @@ drives the paths you write.
 
 ![The Lodestar dashboard: the field with the robot, its planned and its driven path, balls and other robots that its webcam has seen, mechanisms that move, and numbers to change](docs/images/dashboard.png)
 
-> **Status: 0.33.1, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
+> **Status: 0.34.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
 > has driven complete autonomous programs with an early version. The changes since then have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
@@ -150,7 +150,7 @@ it opens there by itself and says [what went wrong](docs/runs.md).
 | [Switching from Pedro Pathing or Road Runner](docs/switching.md) | The same autonomous in both, coordinates, and what becomes what |
 | [Tuning](docs/tuning.md) | Drivetrain, odometry, flywheel, lift, arm, turret, claw, intake and camera, step by step |
 | [Paths and driving](docs/paths.md) | Field coordinates, writing or drawing paths, doing things on the way |
-| [Mechanisms and commands](docs/mechanisms.md) | Intake, launcher, lift, claw, your own mechanisms, buttons |
+| [Mechanisms and commands](docs/mechanisms.md) | Intake, launcher, lift, claw, sensors, your own mechanisms, buttons |
 | [Cameras](docs/cameras.md) | Mounting and setting up a webcam or Limelight, and what its messages mean |
 | [Teleport](docs/teleport.md) | BIOBUZZ driver control: one button to pick up balls, one to the right launch place, safe and aggressive, and driving home in time |
 | [The smart autonomous](docs/smart-auto.md) | BIOBUZZ: plans for itself, sees which way the HIVE is tipped, and what it scores in simulation |

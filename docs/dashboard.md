@@ -68,13 +68,14 @@ It is the program itself, exactly as it would run in a match. You may have writt
   yet, a typical robot drives, and the page says so.
 - **The real one can't move meanwhile.** The program gets motors and servos that are only pretended, and on top of that, FIRST's app holds back
   everything that could move something.
-- **A match never begins like that by mistake.** Only this page can begin a dry run, and only one at a time. INIT on the Driver Station always means the
-  real robot. If you close the page, the dry run ends after a few seconds.
+- **A match never begins like that by mistake.** Only this page can begin a dry run, and only one at a time. INIT on the Driver Station always means
+  the real robot. If you close the page, the dry run ends after a few seconds.
 - **It hits what yours would hit.** The walls, the FLOWERs and the frame of the HIVE are solid. If your autonomous drives into one of them, the page
   says where and when.
 - **Names are checked, too.** If your code asks for a motor that is not in the robot configuration, the page says so, and the dry run goes on.
-- **Your own sensors are real.** Hold something in front of a color sensor, and your program sees it. Nothing else touches the simulated robot:
-  there are no balls and no other robots. [The simulator](#the-simulator) has both.
+- **The sensors are the real ones,** both [those in `Robot.java`](mechanisms.md#sensors) and those that your code gets by itself. Hold something in
+  front of a color sensor, and your program sees it. Nothing else touches the simulated robot: there are no balls and no other robots.
+  [The simulator](#the-simulator) has both.
 - **What your code keeps in `static` variables stays,** as after any other run. Does your autonomous leave its last place there for driver control?
   Then a dry run does that, too. Switch the robot off and on, or run the real autonomous again, before you rely on it.
 
@@ -106,7 +107,9 @@ Then open <http://localhost:8888>. It is the same dashboard with a few more butt
    [safe mode](teleport.md#safe-or-aggressive). They brake for yours, which not every driver does. **Balls** puts 28 on the floor, so that you can
    try [how the robot picks them up](teleport.md#picking-up-balls). They roll, and the intake takes them if it runs. Click a button again, and they
    are gone.
-4. Is there a camera in your `Robot.java`? Then start driver control first and turn the robot toward a HIVE. It
+4. Is there a [sensor](mechanisms.md#sensors) in your `Robot.java`? Its tile has a button, **Cover**, which holds a hand in front of it. One that
+   counts balls also sees the simulated ones.
+5. Is there a camera in your `Robot.java`? Then start driver control first and turn the robot toward a HIVE. It
    [finds out where it is](cameras.md#in-driver-control).
 
 The solid robot is where it really is, and the outline is where it thinks it is. The gray squares are other robots, and the circles are where

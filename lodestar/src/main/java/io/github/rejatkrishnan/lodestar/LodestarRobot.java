@@ -19,6 +19,7 @@ import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.hardware.SensorIO;
 import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.Storage;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
@@ -34,6 +35,7 @@ import io.github.rejatkrishnan.lodestar.localization.SteadyGyro;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.mechanism.Sensor;
 import io.github.rejatkrishnan.lodestar.plan.Intake;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
@@ -346,7 +348,8 @@ public abstract class LodestarRobot {
 
     /**
      * The balls that should be in the robot now: a webcam has seen them, and then the robot has driven over them with its intake. A ball that turns
-     * up again right afterwards doesn't count. This is a guess, so a robot with a sensor that counts balls knows better.
+     * up again right afterwards doesn't count. That is a guess. It is better with a {@link Sensor} in the robot that says {@code countsBalls()} or
+     * {@code atBall(...)}. What only the sensor has seen is in this list, too, but nobody knows what kind of ball it is.
      *
      * <p>Say {@link #emptied} once they have been launched.
      */
@@ -679,6 +682,7 @@ public abstract class LodestarRobot {
         Intake intake = new Intake(length, width, intakeWidth, intakeAt);
         traffic.robotIs(length, width, intake);
         if (game != null) traffic.looksForBalls(game.balls());
+        for (Mechanism m : mechanisms) if (m instanceof Sensor) countsWith((Sensor) m);
         drive.intake = intake;
         drive.traffic = traffic;
         notReady = from.isSimulated() ? null : whyNotReady(calibration);
@@ -724,6 +728,22 @@ public abstract class LodestarRobot {
         if (!hidden) Dashboard.attach(this);
     }
 
+    /** Before START there is time enough to ask it in each loop, and somebody may push balls in by hand. */
+    private void countsWith(Sensor sensor) {
+        if (sensor.ball() < 0 || sensor.isTooSlow()) return;
+        traffic.countsWith(new Traffic.BallSensor() {
+            @Override
+            public boolean sees(boolean soon) {
+                return soon || !started ? sensor.sees() : sensor.saw();
+            }
+
+            @Override
+            public void seems(String wrong) {
+                sensor.seems(wrong);
+            }
+        }, sensor.ball());
+    }
+
     /** Looks up how the robot is tuned. {@link #connect} does that, too, but whoever only draws paths needs no more than this. */
     public final void load(Storage from) {
         calibration = from.loadCalibration();
@@ -748,6 +768,11 @@ public abstract class LodestarRobot {
             @Override
             public CrServoIO crServo(String name) {
                 return from.crServo(name);
+            }
+
+            @Override
+            public SensorIO sensor(String name) {
+                return from.sensor(name);
             }
 
             @Override
@@ -825,6 +850,7 @@ public abstract class LodestarRobot {
         if (!hardware.remembers()) return; // this one stands in for the robot that has run the last program
         drive.resume(seconds);
         for (Mechanism m : mechanisms) m.doResume(seconds);
+        traffic.resume(seconds);
         if (game != null) game.resume(seconds);
     }
 
@@ -1234,6 +1260,7 @@ public abstract class LodestarRobot {
 
     private void end() {
         if (scheduler != null) ends("the commands", scheduler::cancelAll);
+        if (isAuto && traffic != null && hardware.remembers()) traffic.leavesBalls();
         stopMechanisms();
         if (drive != null) ends("the drive", drive::close);
         if (log != null && log.rows() > 100 && !hasDoneNothing()) {

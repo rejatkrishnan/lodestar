@@ -143,8 +143,8 @@ when the place only turns out during the match. For BIOBUZZ, [teleport](teleport
 - **It drives through underneath the HIVE** in driver control. The frame stands on two bars on the floor, 45 inches apart, and nothing between them
   hangs lower than 30.6 inches. FIRST allows no robot that is taller than 29. Is yours taller while you practice? Say so with
   `size(length, width, height)`, and it goes around.
-- **It takes other robots for free floor,** unless you say how to treat them: [safe or aggressive](#other-robots-in-the-way). If it runs into something
-  that is not on its map, it tries to get around that after half a second.
+- **It takes other robots for free floor,** unless you say how to treat them: [safe or aggressive](#other-robots-in-the-way). If it runs into
+  something that is not on its map, it tries to get around that after half a second.
 - **Does your code know what stands in the way?** Then let it say so. This box reaches from one corner, x and y, to the opposite one:
 
   ```java
@@ -194,8 +194,9 @@ program of your own:
 - **It only drives.** So let the intake run `with` it.
 - **You choose the balls.** The other kinds are `Biobuzz.RED_NECTAR`, `Biobuzz.BLUE_NECTAR` and `Biobuzz.nectar(alliance)`. A ball also has a place,
   so `ball -> ball.x < -40` takes only those over there. The robot drives around the balls that you leave out.
-- **It counts the balls that it drives over.** `robot.ballsInside()` has them. Call `robot.emptied()` when they are gone. And say when your intake
-  runs, because without that it only pushes balls: `robot.traffic().takesBallsWhen(() -> robot.intake.power() > 0);`
+- **It counts the balls that it drives over,** and [a sensor](teleport.md#count-them-with-a-sensor) counts better. `robot.ballsInside()` has them.
+  Call `robot.emptied()` when they are gone. And say when your intake runs, because without that it only pushes balls:
+  `robot.traffic().takesBallsWhen(() -> robot.intake.power() > 0);`
 - **It doesn't end by itself while it finds none.** It goes where it hasn't looked for a while, again and again. So in an autonomous it needs a
   `.timeout(seconds)`, and balls on your own side of the field only (rule G402).
 

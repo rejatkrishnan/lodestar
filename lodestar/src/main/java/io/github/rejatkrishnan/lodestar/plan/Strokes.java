@@ -74,6 +74,9 @@ final class Strokes {
         /** Whether the robot has to stop at the end, because there is no room to go on. */
         boolean stops;
 
+        /** Which balls come next: those that get in even if the robot stops at the end, and those that only do if it rolls on. */
+        int close, beyond;
+
         /** What it costs in seconds, besides driving. */
         double costs;
 
@@ -221,6 +224,14 @@ final class Strokes {
         it.fromY = middleY - (reach + before) * s;
         if (!isFree(it.fromX, it.fromY, c, s, AT_WALL) || !isFree((it.fromX + it.toX) / 2, (it.fromY + it.toY) / 2, c, s, AT_WALL)) return null;
         it.stops = past < PAST[0] || !isFree(it.toX + ROLLS_ON * c, it.toY + ROLLS_ON * s, c, s, ROOM);
+        for (int i = 0; i < balls.size; i++) {
+            double dx = balls.x[i] - middleX, dy = balls.y[i] - middleY, ahead = dx * c + dy * s, aside = Math.abs(dy * c - dx * s);
+            double room = balls.radius[i] + OFF;
+            if (((it.takes | perhaps) >> i & 1) != 0 || aside > intake + balls.radius[i] / 2) continue;
+            if (ahead < past || ahead > past + ROLLS_ON + room) continue;
+            if (ahead < past + room) it.close |= 1 << i;
+            else it.beyond |= 1 << i;
+        }
         for (int i = 0; i < others.size; i++) {
             double dx = others.x[i] - middleX, dy = others.y[i] - middleY, ahead = dx * c + dy * s, aside = Math.abs(dy * c - dx * s);
             double room = others.radius[i] + OFF;

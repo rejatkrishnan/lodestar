@@ -461,6 +461,9 @@ function drawPart(i, p, dt) {
   } else if (p.kind === 'servo') {
     const now = p.value === null ? .5 : at(p.value), last = spin[p.name] === undefined ? now : spin[p.name]; spin[p.name] = last + (now - last) * Math.min(1, dt * 9); const open = 5 + (1 - spin[p.name]) * 24;
     g.strokeStyle = accent; g.lineWidth = 6; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx + s * 8, h - 14); g.lineTo(cx + s * (open + 8), h * .5); g.lineTo(cx + s * open, 14); g.stroke(); } g.fillStyle = ink; g.fillRect(cx - 14, h - 16, 28, 9);
+  } else if (p.kind === 'sensor') {
+    g.strokeStyle = p.value ? accent : soft; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, 24, 0, 7); g.stroke();
+    if (p.value) { g.fillStyle = accent; g.beginPath(); g.arc(cx, cy, 16, 0, 7); g.fill(); }
   } else { g.fillStyle = soft; g.textAlign = 'center'; g.font = '13px system-ui'; g.fillText(p.text, cx, cy); text = ''; }
   $('pn' + i).textContent = text;
 }

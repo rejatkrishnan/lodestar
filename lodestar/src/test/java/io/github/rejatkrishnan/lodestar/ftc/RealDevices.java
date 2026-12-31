@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * The hardwareMap of a real robot, for tests. Its devices only write down what anybody tells or asks them. FIRST's own hardwareMap starts a sensor
@@ -39,7 +40,7 @@ final class RealDevices extends HardwareMap {
         return null;
     }
 
-    /** Makes a device. @param answers what it says to some questions, such as "getPortNumber", 3 */
+    /** Makes a device. @param answers what it says to some questions, such as "getPortNumber", 3. It may also be a {@code Supplier} */
     <T> T device(Class<T> type, Object... answers) {
         Map<String, Object> says = new HashMap<>();
         says.put("getMotorType", gearbox());
@@ -53,6 +54,7 @@ final class RealDevices extends HardwareMap {
                 default:
             }
             if (!isLocked.getAsBoolean() || !moves(what)) heard.add(type.getSimpleName() + "." + what);
+            if (says.get(what) instanceof Supplier) return ((Supplier<?>) says.get(what)).get();
             if (says.containsKey(what)) return says.get(what);
             Class<?> answer = method.getReturnType();
             return answer == boolean.class ? (Object) false : answer == int.class ? (Object) 7 : answer == double.class ? (Object) 7.0 : null;

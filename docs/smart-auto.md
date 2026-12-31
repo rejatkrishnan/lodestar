@@ -58,10 +58,11 @@ public class Robot extends LodestarRobot implements BiobuzzRobot {
 }
 ```
 
-If a sensor counts the balls in the robot, also override `held()`. The plan then uses the real number. `launchFrom()` says how far from the
-opening it launches. `Settings` has more numbers, such as `gardenSeconds` and `flowerSeconds`, for how long it takes to pick up 4 balls. How long
-launching takes, the robot measures by itself. If `launch(4)` goes on for more than 10 seconds, the robot stops it, because it seems to have no
-end. Does yours really take that long? Then say so with `secondsPerBall`. Near the end, it stops launching as soon as it has to leave to park.
+If [a sensor counts the balls](teleport.md#count-them-with-a-sensor) in the robot, the plan uses the real number. If you count them in your own way,
+override `held()`. `launchFrom()` says how far from the opening it launches. `Settings` has more numbers, such as `gardenSeconds` and `flowerSeconds`,
+for how long it takes to pick up 4 balls. How long launching takes, the robot measures by itself. If `launch(4)` goes on for more than 10 seconds, the
+robot stops it, because it seems to have no end. Does yours really take that long? Then say so with `secondsPerBall`. Near the end, it stops launching
+as soon as it has to leave to park.
 
 Something can end `launch` in the middle, for example when the HIVE tips. Is there a gate that has to be closed then? Close it
 [with `finallyDo`](mechanisms.md#however-it-ends).
@@ -100,7 +101,8 @@ The robot looks at the floor in the picture, and finds things that stand on it a
 - a robot that drives into yours
 - well in the dark, or if a robot is both as gray and as smooth as the floor
 
-A Limelight only sends what it has found in its pictures, so it can't do this. If you have a distance sensor instead of a camera, write a `RobotWatcher` for it.
+A Limelight only sends what it has found in its pictures, so it can't do this. If you have a distance sensor instead of a camera, write a
+`RobotWatcher` for it.
 
 When the robot runs into something that it did not see, it looks for a way around that. By rule it also stays on its own side of the field.
 

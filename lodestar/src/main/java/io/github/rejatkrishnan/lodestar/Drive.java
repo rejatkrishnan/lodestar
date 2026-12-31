@@ -1539,7 +1539,7 @@ public final class Drive {
         private void ends(String why) {
             failure = why;
             done = true;
-            if (why != null) stopsHere();
+            stopsHere(); // if it is full, it must not drive over one more
         }
 
         /** Stops as soon as it can. */
@@ -1603,12 +1603,14 @@ public final class Drive {
             follower.slowsAt(from + lookout.seenAhead(), Lookout.SLOWLY);
             if (on) passesSlowly();
             WayToBalls planner = planner();
-            List<SeenBall> there = new ArrayList<>(wanted);
-            there.addAll(traffic.inside()); // it may have the next one already
+            List<SeenBall> there = new ArrayList<>(wanted), inside = traffic.inside();
+            there.addAll(inside); // it may have the next one already
             boolean good = !heldUp && planner.isStillGood(way, from, there, unwanted);
-            if (good && way.next(from) - from < CLOSE) return;
+            if (good && way.next(from, inside) - from < CLOSE) return;
+            int left = way.ballsLeft(from, inside);
+            good &= left <= most; // if another ball has got in by the way, it needs one less
             news.clear();
-            if (good && most > way.ballsLeft(from)) for (SeenBall b : wanted) if (!known.contains(b)) news.add(b);
+            if (good && most > left) for (SeenBall b : wanted) if (!known.contains(b)) news.add(b);
             if (now - askedAt < (heldUp || good && !planner.passesOver(way, from, AHEAD, news) ? AGAIN : SOON)) return;
             if (finds(most, place, good) || good) return;
             way = null;
@@ -1630,7 +1632,8 @@ public final class Drive {
          */
         private boolean finds(int most, Vec2 place, boolean good) {
             boolean goes = way != null && follower.mode() == PathFollower.Mode.PATH;
-            double from = goes ? follower.distanceAlongPath() : 0, left = goes ? way.secondsLeft(from) - WORTH * way.ballsLeft(from) : 0;
+            double from = goes ? follower.distanceAlongPath() : 0;
+            double left = goes ? way.secondsLeft(from) - WORTH * way.ballsLeft(from, traffic.inside()) : 0;
             known.clear();
             known.addAll(wanted);
             Soon soon = new Soon();
@@ -1642,7 +1645,6 @@ public final class Drive {
             if (goes && good && !elsewhere) {
                 if (found.seconds - WORTH * found.many > left - BETTER) return true;
             } else if (traffic.holds() > had && found.more > (traffic.holds() - had < FEW ? 2 : 1) * WORTH * found.many) {
-                stopsHere();
                 ends(null); // what is left is too far away
                 return true;
             }

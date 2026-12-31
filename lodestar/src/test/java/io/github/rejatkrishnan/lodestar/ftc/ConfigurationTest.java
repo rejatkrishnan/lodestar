@@ -6,15 +6,20 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DigitalChannel;
+import com.qualcomm.robotcore.hardware.DistanceSensor;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.TouchSensor;
 import io.github.rejatkrishnan.lodestar.hardware.DeviceSearch;
 import io.github.rejatkrishnan.lodestar.hardware.MissingDevices;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.hardware.SensorIO;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
+import java.util.function.Supplier;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.junit.Test;
 
@@ -99,6 +104,36 @@ public class ConfigurationTest {
         configuration = new Configuration(real);
         assertSame("nobody knows better yet", camera, webcam("Webcam 2"));
         assertTrue(missing(() -> webcam("Webcam 1")).startsWith("There is no webcam called \"Webcam 2\""));
+    }
+
+    /** A sensor in Robot.java may be a digital device, a touch sensor or one that measures how far away something is. */
+    @Test
+    public void aSensorMayBeOfSeveralKinds() {
+        DigitalChannel beam = has(DigitalChannel.class, "Beam");
+        TouchSensor bottom = has(TouchSensor.class, "bottom switch");
+        DistanceSensor color = has(DistanceSensor.class, "color");
+        has(Servo.class, "claw");
+        assertSame(beam, configuration.findAny(FtcSensor.KINDS, "sensor", "beam"));
+        assertSame(bottom, configuration.findAny(FtcSensor.KINDS, "sensor", "bottomSwitch"));
+        assertSame(color, configuration.findAny(FtcSensor.KINDS, "sensor", "color"));
+        String missing = missing(() -> configuration.findAny(FtcSensor.KINDS, "sensor", "beem"));
+        assertTrue(missing, missing.startsWith("There is no sensor called \"beem\" in the robot configuration."));
+        assertTrue(missing, missing.contains("Its sensors: Beam, bottom switch, color."));
+    }
+
+    /** Somebody may hold something in front of them. */
+    @Test
+    public void aDryRunAsksTheRealSensors() {
+        boolean[] high = {true};
+        real.put("Beam", real.device(DigitalChannel.class, "getState", (Supplier<Object>) () -> high[0]));
+        DeviceSearch search = new DeviceSearch();
+        RobotHardware both = configuration.lookUpFor(new SimHardware(new SimConfig(), 1), search);
+        SensorIO beam = both.sensor("beam");
+        both.sensor("bottom");
+        assertTrue(missing(search::end).startsWith("There is no sensor called \"bottom\" in the robot configuration. Its sensors: Beam."));
+        assertEquals(Double.POSITIVE_INFINITY, beam.inches(), 0);
+        high[0] = false;
+        assertEquals(0, beam.inches(), 0);
     }
 
     /** In a dry run, nothing is started, but the names are checked in the same way. */

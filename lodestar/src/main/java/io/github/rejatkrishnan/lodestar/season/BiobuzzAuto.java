@@ -239,6 +239,7 @@ public final class BiobuzzAuto extends Command {
         reopened = -1;
         avoidedBefore = robot.drive.avoided().toArray(new Obstacle[0]);
         avoids = false;
+        robot.traffic().hasInside(state.held); // whoever has put them in may have done that past a sensor, or waved through a beam
         lookAtHive(0);
         decide();
     }
@@ -276,8 +277,21 @@ public final class BiobuzzAuto extends Command {
     private void finishAll() {
         stopDriving(true);
         stopHelping(true);
-        if (acting != null) endChild(acting, true);
+        if (acting != null) {
+            endChild(acting, true);
+            if (action != null && action.launch > 0) launched(gone(elapsed() - actingSince));
+        }
         acting = null;
+    }
+
+    /** About how many balls a launch that has gone on for so many seconds has launched. */
+    private int gone(double spent) {
+        return Math.max(0, Math.min(action.launch, (int) Math.ceil((spent - settings.aimSeconds) / settings.secondsPerBall)));
+    }
+
+    private void launched(int howMany) {
+        state.held = Math.max(0, state.held - howMany);
+        robot.traffic().launched(howMany);
     }
 
     private void stopDriving(boolean interrupted) {
@@ -319,14 +333,20 @@ public final class BiobuzzAuto extends Command {
         avoids = others.length > 0;
     }
 
+    /** How many balls are in the robot, if a sensor can tell. Otherwise -1. */
+    private int held() {
+        return Balls.held(robot, balls);
+    }
+
     // ---- Deciding -------------------------------------------------------------------------------------------------
 
     private Action think() {
         double now = elapsed();
         state.time = now;
         state.partner(settings);
-        int counted = balls.held();
+        int counted = held();
         if (counted >= 0) state.held = Math.min(BiobuzzPlanner.MOST_HELD, counted);
+        else robot.traffic().hasInside(state.held); // driver control goes on with that
         boolean[] closed = new boolean[BiobuzzPlanner.PLACES];
         for (int i = 0; i < closed.length; i++) closed[i] = now < closedUntil[i];
         double[][] times = new double[seconds.length][];
@@ -609,8 +629,7 @@ public final class BiobuzzAuto extends Command {
             endChild(acting, true);
             acting = null;
             stopHelping(true);
-            int gone = (int) Math.ceil((spent - settings.aimSeconds) / settings.secondsPerBall);
-            state.held = Math.max(0, state.held - Math.max(0, Math.min(action.launch, gone)));
+            launched(gone(spent));
             say("the HIVE tipped, keeping " + state.held);
             decide();
             return;
@@ -627,7 +646,7 @@ public final class BiobuzzAuto extends Command {
             // From now on it plans with the time that launching really takes.
             settings.secondsPerBall = Math.max(0.05, (spent - settings.aimSeconds) / action.launch);
             state.launched(action.go == Place.FIRST_SIDE, action.launch, settings.accuracy);
-            state.held = Math.max(0, state.held - action.launch);
+            launched(action.launch);
             launchedAt = now;
             decide();
             return;
@@ -635,18 +654,14 @@ public final class BiobuzzAuto extends Command {
         if (acting != null) stepChild(acting);
         int source = action.go == Place.GARDEN ? 0 : action.go == Place.FIRST_FLOWER ? 1 : 2;
         int room = BiobuzzPlanner.MOST_HELD - state.held, take = Math.min(room, state.left[source]);
-        boolean full = balls.held() >= state.held + take;
+        boolean full = held() >= state.held + take;
         if (!full && spent < (source == 0 ? settings.gardenSeconds : settings.flowerSeconds)) return;
         if (acting != null) endChild(acting, true);
         acting = null;
         stopHelping(true);
         state.held += take;
         state.left[source] -= take;
-        if (balls.held() >= 0) {
-            // Fewer than expected means that somebody else was here.
-            if (!full) state.left[source] = 0;
-            state.held = Math.min(BiobuzzPlanner.MOST_HELD, balls.held());
-        }
+        if (!full && held() >= 0) state.left[source] = 0; // it has fewer than expected, so somebody else was here
         decide();
     }
 

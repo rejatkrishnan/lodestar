@@ -19,11 +19,13 @@ import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
+import io.github.rejatkrishnan.lodestar.mechanism.Sensor;
 import io.github.rejatkrishnan.lodestar.sim.SimBalls;
 import io.github.rejatkrishnan.lodestar.sim.SimBiobuzz;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.sim.SimRobot;
+import io.github.rejatkrishnan.lodestar.sim.SimSensor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
@@ -759,6 +761,7 @@ public class TeleportTest {
         start(robot, Alliance.RED, null, from);
         world.scatter(robot);
         world.loose.all.clear();
+        world.loose.inside.clear();
         world.loose.intake.loses = 0;
         world.loose.intake.tooFast = 1000;
         for (int i = 0; i < balls; i++) {
@@ -820,7 +823,7 @@ public class TeleportTest {
         drive(1);
         assertFalse(isBusy() || robot.collects());
         assertEquals("[long, 1]", felt.toString());
-        assertTrue(driving.teleport.status(), driving.teleport.status().contains("has 4 balls, and more are not allowed. Press again if it miscounted."));
+        assertTrue(driving.teleport.status(), driving.teleport.status().contains("4 balls, and more are not allowed. Press again if it miscounted."));
         holds(0);
         drive(0.1);
         holds(1);
@@ -881,6 +884,712 @@ public class TeleportTest {
         }
     }
 
+    /** A sensor sits right behind its intake, so each ball passes it. */
+    private static final class Counting extends Collector {
+        final Sensor beam = add(new Sensor("beam").countsBalls());
+
+        Counting(boolean camera) {
+            super(camera);
+        }
+    }
+
+    /** One more after four single ones, or two that lie side by side and touch the intake together. */
+    private void addsTheLastOnes(boolean together) {
+        world.loose.add(Biobuzz.POLLEN, OPEN.x + 49, OPEN.y + (together ? 1.45 : 0));
+        world.loose.add(Biobuzz.POLLEN, OPEN.x + (together ? 49 : 55), OPEN.y + (together ? -1.45 : 0));
+        drive(0.5);
+    }
+
+    /** Nobody counts the balls but the sensor, because this robot has no camera. The driver steers it over them. */
+    @Test
+    public void oneSensorIsEnoughToStopAfterTheFourth() {
+        Counting robot = new Counting(false);
+        standsBefore(robot, 3, OPEN, 0);
+        addsTheLastOnes(false);
+        assertTrue(driving.teleport.status(), driving.teleport.status().contains("Balls: 0 in the robot."));
+        holds(1);
+        pad.left_stick_x = 0.3f; // the red driver stands on the left side of the audience, so that is along the field
+        until(12, () -> robot.ballsInside().size() == 2);
+        assertTrue(driving.teleport.status(), driving.teleport.status().contains("Balls: 2 in the robot."));
+        until(12, () -> robot.ballsInside().size() == 4);
+        double began = world.sim.seconds();
+        until(1, () -> !robot.collects());
+        assertTrue("the intake stops as soon as the ball has passed the sensor", world.sim.seconds() - began < 0.12);
+        drive(2);
+        assertEquals("[long]", felt.toString());
+        assertEquals("the robot goes on over the last one", 1, world.loose.all.size());
+        assertEquals(4, world.loose.inside.size());
+        assertEquals(4, robot.ballsInside().size());
+    }
+
+    /** The last two get in together. The rules allow only four, so the intake turns around until the fifth one is out again. */
+    @Test
+    public void givesTheFifthOneBackAtOnce() {
+        double[] seconds = {0.06, 0.06, 0.02, 0.12}; // light intakes turn around sooner than heavy ones
+        for (int i = 0; i < seconds.length; i++) {
+            freshApp();
+            boolean camera = i == 1;
+            Counting robot = new Counting(camera);
+            standsBefore(robot, 3, OPEN, 0);
+            world.loose.intake.timeConstant = seconds[i];
+            addsTheLastOnes(true);
+            pad.left_stick_x = 0.3f; // it would find a way that takes only one of them
+            drive(0.1);
+            holds(1);
+            until(12, () -> world.loose.inside.size() == 5);
+            double began = world.sim.seconds();
+            pad.left_stick_x = 0;
+            until(1, () -> world.loose.inside.size() == 4);
+            assertTrue("it had five for " + (world.sim.seconds() - began) + " s", world.sim.seconds() - began < 0.6);
+            drive(0.5);
+            assertFalse(robot.collects() || robot.intake.power() < 0);
+            assertEquals("[long]", felt.toString());
+            drive(1.5);
+            assertEquals("a camera sees that one again, but that is no news", 4, robot.ballsInside().size());
+            assertEquals(4, world.loose.inside.size());
+            assertFalse("the fourth one hasn't stayed in front of the sensor", robot.beam.sees());
+        }
+    }
+
+    /** Heavy rollers go on turning for a while. Turned around too soon, the robot would take a ball that still gets in for one that gets out. */
+    @Test
+    public void aHeavyIntakeGivesTheFifthOneBack() {
+        for (double seconds = 0.1; seconds < 0.21; seconds += 0.05) {
+            for (double ahead = 0; ahead < 2.5; ahead += 0.4) {
+                freshApp();
+                Counting robot = new Counting(false);
+                standsBefore(robot, 3, OPEN, 0);
+                world.loose.intake.timeConstant = seconds;
+                double aside = Math.sqrt(2.9 * 2.9 - ahead * ahead) / 2; // they touch
+                world.loose.add(Biobuzz.POLLEN, OPEN.x + 49, OPEN.y + aside);
+                world.loose.add(Biobuzz.POLLEN, OPEN.x + 49 + ahead, OPEN.y - aside);
+                pad.left_stick_x = 0.3f;
+                holds(1);
+                until(12, () -> felt.contains("long"));
+                pad.left_stick_x = 0;
+                drive(2);
+                String when = seconds + " s, the fifth one " + ahead + " in behind the fourth one";
+                assertEquals(when, 4, world.loose.inside.size());
+                assertEquals(when, 4, robot.traffic().surelyHolds());
+            }
+        }
+    }
+
+    /** The driver lets go of the button as soon as the fifth one is in, or a moment before. The intake still gets clear. */
+    @Test
+    public void getsClearAlthoughTheDriverHasLetGo() {
+        for (int balls = 3; balls <= 5; balls++) {
+            freshApp();
+            Counting robot = new Counting(false);
+            standsBefore(robot, 3, OPEN, 0);
+            addsTheLastOnes(true);
+            pad.left_stick_x = 0.3f;
+            drive(0.1);
+            holds(1);
+            int its = balls;
+            until(12, () -> world.loose.inside.size() == its && (its > 3 || robot.traffic().surelyHolds() == 3 && !robot.beam.sees()));
+            holds(0);
+            pad.left_stick_x = 0;
+            if (balls == 3) { // the intake turns on for a moment, and two more get in
+                SimSensor beam = world.simSensor("beam");
+                for (int i = 0; i < 4; i++) {
+                    drive(0.05);
+                    beam.covered = i % 2 == 0;
+                }
+                drive(0.05);
+                assertEquals(5, robot.traffic().surelyHolds());
+            }
+            until(1, () -> robot.intake.power() < 0);
+            drive(2);
+            if (balls > 3) assertEquals(4, world.loose.inside.size());
+            assertEquals(4, robot.traffic().surelyHolds());
+            assertEquals(0, robot.intake.power(), 0);
+        }
+    }
+
+    /** There is still room for two when the driver lets go. So nothing has to get out, and nothing more comes in. */
+    @Test
+    public void theIntakeStaysOffWhileThereIsRoom() {
+        Counting robot = new Counting(false);
+        standsBefore(robot, 3, OPEN, 0);
+        pad.left_stick_x = 0.3f;
+        holds(1);
+        until(12, () -> robot.traffic().surelyHolds() == 2 && !robot.beam.sees());
+        holds(0);
+        pad.left_stick_x = 0;
+        for (int i = 0; i < 200; i++) {
+            loop();
+            assertEquals(0, robot.intake.power(), 0);
+        }
+        assertEquals(2, world.loose.inside.size());
+    }
+
+    /** The driver presses the button once more right after the long buzz. The robot says no, and its intake gets clear all the same. */
+    @Test
+    public void getsClearAlthoughTheDriverPressesAgain() {
+        for (double seconds = 0.05; seconds < 0.6; seconds += 0.1) {
+            freshApp();
+            Counting robot = new Counting(false);
+            standsBefore(robot, 3, OPEN, 0);
+            addsTheLastOnes(true);
+            pad.left_stick_x = 0.3f;
+            holds(1);
+            until(12, () -> felt.contains("long"));
+            holds(0);
+            pad.left_stick_x = 0;
+            drive(seconds);
+            holds(1);
+            drive(0.1);
+            if (seconds < 0.2) assertEquals("[long, 1]", felt.toString()); // later, the fourth one may just be on its way out, too
+            holds(0);
+            drive(2);
+            assertEquals("after " + seconds + " s", 4, world.loose.inside.size());
+            assertEquals(0, robot.intake.power(), 0);
+        }
+    }
+
+    /** The robot sets off right away, while its intake gets clear. If that also pushes the balls into the launcher, that begins to turn after it. */
+    @Test
+    public void setsOutWhileTheIntakeGetsClear() {
+        class Single extends OneRoller {
+            Single() {
+                super(true);
+                add(new Sensor("beam").countsBalls());
+            }
+        }
+        for (boolean single : new boolean[] {true, false}) {
+            freshApp();
+            OneRoller robot = single ? new Single() : new Counting(true);
+            standsBefore(robot, 3, OPEN, 0);
+            addsTheLastOnes(false);
+            world.simMotor("launcher").timeConstant = 1;
+            holds(2);
+            until(12, () -> felt.contains("long"));
+            double began = world.sim.seconds(), back = 0, drives = 0, spins = 0, stands = 0;
+            for (int i = 0; i < 150; i++) {
+                loop();
+                double now = world.sim.seconds() - began;
+                if (robot.intake.power() < 0) back = now;
+                if (robot.intake.power() != 0) stands = now;
+                if (drives == 0 && world.sim.trueVelocity().speed() > 3) drives = now;
+                if (spins == 0 && robot.launcher.targetRpm() > 0) spins = now;
+            }
+            assertTrue("it has turned around until " + back, back > 0.2 && back < 0.8);
+            assertTrue("it drives after " + drives + " s, and the intake is clear after " + stands, drives < 0.3 && drives < stands);
+            assertTrue("the launcher spins after " + spins + " s, and the intake is clear after " + stands, single ? spins > stands : spins < 0.1);
+            until(12, () -> world.loose.inside.isEmpty());
+            Pose at = world.truePose();
+            assertTrue("it has launched them at " + at, at.distanceTo(RIGHT) < 2 || at.distanceTo(LEFT) < 2);
+            holds(0);
+        }
+    }
+
+    /** In a sequence, the next step may need the intake. So that gets clear before it begins. */
+    @Test
+    public void getsClearBeforeTheNextStep() {
+        Counting robot = new Counting(false);
+        standsBefore(robot, 3, OPEN, 0);
+        addsTheLastOnes(true);
+        double[] next = {0};
+        boolean[] back = {false};
+        robot.run(driving.teleport.collect().then(Commands.run(() -> next[0] = world.sim.seconds())));
+        pad.left_stick_x = 0.3f;
+        until(12, () -> world.loose.inside.size() == 5);
+        pad.left_stick_x = 0;
+        until(2, () -> {
+            back[0] |= robot.intake.power() < 0;
+            return next[0] > 0;
+        });
+        assertTrue(back[0]);
+        assertEquals(4, world.loose.inside.size());
+        assertEquals("[long]", felt.toString());
+        drive(1);
+        assertEquals("once is enough", 0, robot.intake.power(), 0);
+    }
+
+    /** Somebody stops such a sequence while the intake gets clear. It still does. */
+    @Test
+    public void getsClearAfterTheSequenceHasBeenStopped() {
+        Counting robot = new Counting(false);
+        standsBefore(robot, 3, OPEN, 0);
+        addsTheLastOnes(true);
+        Command all = driving.teleport.collect().then(Commands.waitSeconds(9));
+        robot.run(all);
+        pad.left_stick_x = 0.3f;
+        until(12, () -> felt.contains("long"));
+        pad.left_stick_x = 0;
+        drive(0.05);
+        robot.scheduler().cancel(all);
+        assertEquals(5, world.loose.inside.size());
+        drive(2);
+        assertEquals(4, world.loose.inside.size());
+        assertEquals(0, robot.intake.power(), 0);
+    }
+
+    /** Nobody counts the balls, so there is nothing to wait for. */
+    @Test
+    public void goesOnAtOnceWithoutASensor() {
+        Collector robot = new Collector(true);
+        standsBefore(robot, 4, OPEN, 0);
+        boolean[] next = {false};
+        robot.run(driving.teleport.collect().then(Commands.run(() -> next[0] = true)));
+        until(12, () -> felt.contains("long"));
+        until(0.05, () -> next[0]);
+    }
+
+    /**
+     * The robot is at its launch place already. It still waits until its intake is clear. That never turns around while the robot launches, and one
+     * more that gets in by then stays in the robot.
+     */
+    @Test
+    public void launchesOnceTheIntakeIsClear() {
+        Counting robot = new Counting(false);
+        standsBefore(robot, 0, RIGHT, 0);
+        world.simMotor("launcher").timeConstant = 2;
+        robot.traffic().hasInside(3);
+        holds(1);
+        drive(0.5);
+        SimSensor beam = world.simSensor("beam");
+        beam.covered = true;
+        drive(0.04);
+        beam.covered = false;
+        until(0.1, () -> felt.contains("long"));
+        holds(0);
+        pressX();
+        until(1, () -> robot.intake.power() < 0);
+        until(1, () -> robot.intake.power() == 0);
+        drive(0.35); // now it only waits for the launcher
+        pass(beam, 0.04);
+        assertFalse(robot.pushes());
+        for (int i = 0; i < 400 && felt.size() < 2; i++) {
+            loop();
+            assertEquals(0, robot.intake.power(), 0);
+        }
+        assertEquals("[long, long]", felt.toString());
+        assertEquals(1, robot.traffic().surelyHolds());
+    }
+
+    /** This one can't launch while the intake is still in use for something else. It has turned around before the first ball flies. */
+    @Test
+    public void neverLaunchesWhileTheIntakeTurnsAround() {
+        Counting robot = new Counting(false);
+        standsBefore(robot, 0, RIGHT, 0);
+        robot.traffic().hasInside(3);
+        SimSensor beam = world.simSensor("beam");
+        holds(1);
+        drive(0.5);
+        pass(beam, 0.04);
+        holds(0);
+        pressX();
+        boolean back = false;
+        for (int i = 0; i < 300 && !robot.pushes(); i++) {
+            loop();
+            back |= robot.intake.power() < 0;
+        }
+        assertTrue(back && robot.pushes());
+        assertEquals(0, robot.intake.power(), 0);
+    }
+
+    /** The last one that should stay has come along, and gets in again. The intake runs until that has passed the sensor. */
+    @Test
+    public void pullsTheLastOneInUntilItHasPassedTheSensor() {
+        Counting robot = new Counting(false);
+        standsBefore(robot, 0, OPEN, 0);
+        robot.traffic().hasInside(3);
+        SimSensor beam = world.simSensor("beam");
+        holds(1);
+        drive(0.3);
+        pass(beam, 0.04);
+        until(1, () -> robot.intake.power() < 0);
+        drive(0.1);
+        pass(beam, 0.01);
+        assertEquals(3, robot.traffic().surelyHolds());
+        drive(0.1);
+        beam.covered = true;
+        drive(0.05);
+        assertEquals(4, robot.traffic().surelyHolds());
+        assertTrue(robot.collects());
+        beam.covered = false;
+        drive(0.02);
+        assertEquals(0, robot.intake.power(), 0);
+    }
+
+    /** The last one that should stay comes along, but then it rolls away. The robot tries to get it back only once. */
+    @Test
+    public void doesNotRunAfterABallThatIsGone() {
+        class Full extends Collector {
+            final Sensor fourth = add(new Sensor("fourth").atBall(4));
+
+            Full() {
+                super(false);
+            }
+        }
+        Full robot = new Full();
+        standsBefore(robot, 0, OPEN, 0);
+        SimSensor fourth = world.simSensor("fourth");
+        fourth.covered = true;
+        holds(1);
+        until(2, () -> felt.contains("long"));
+        until(1, () -> robot.intake.power() < 0);
+        drive(0.05);
+        fourth.covered = false;
+        double turns = 0;
+        for (int i = 0; i < 300; i++) {
+            loop();
+            assertFalse("after " + i + " loops", i > 2 && robot.intake.power() < 0);
+            if (robot.intake.power() > 0) turns += 0.010;
+        }
+        assertEquals("seconds", 0.6, turns, 0.03);
+    }
+
+    /** That one is gone. Then two others get in, and when the intake turns around again, the next one comes along, too. No more than that. */
+    @Test
+    public void neverPushesThemAllOut() {
+        Counting robot = new Counting(false);
+        standsBefore(robot, 0, OPEN, 0);
+        robot.traffic().hasInside(3);
+        SimSensor beam = world.simSensor("beam");
+        holds(1);
+        drive(0.3);
+        pass(beam, 0.04); // the fourth one
+        until(1, () -> robot.intake.power() < 0);
+        drive(0.1);
+        pass(beam, 0.01); // it comes along
+        assertTrue(robot.collects());
+        until(1, () -> robot.intake.power() == 0);
+        for (int i = 0; i < 2; i++) pass(beam, 0.04);
+        until(1, () -> robot.intake.power() < 0);
+        int out = 0;
+        for (; out < 9 && robot.intake.power() < 0; out++) pass(beam, 0.04);
+        assertEquals("the fifth one, and the one behind it", 2, out);
+        drive(1.5);
+        assertEquals(0, robot.intake.power(), 0);
+        assertEquals(3, robot.traffic().surelyHolds());
+    }
+
+    /** A ball passes the sensor, whichever way the intake turns. */
+    private void pass(SimSensor beam, double seconds) {
+        beam.covered = true;
+        drive(seconds);
+        beam.covered = false;
+        drive(0.04);
+    }
+
+    /** The team's own button for the intake counts, no matter what the robot would like to do with that. */
+    @Test
+    public void aButtonOfTheTeamTakesTheIntake() {
+        for (int time = 0; time < 2; time++) {
+            freshApp();
+            Counting robot = new Counting(false);
+            standsBefore(robot, 3, OPEN, 0);
+            addsTheLastOnes(false);
+            pad.left_stick_x = 0.3f;
+            holds(1);
+            until(12, () -> felt.contains("long"));
+            pad.left_stick_x = 0;
+            if (time == 0) until(1, () -> robot.intake.power() < 0);
+            robot.run(robot.intake.spin(0.5));
+            for (int i = 0; i < 200; i++) {
+                loop();
+                assertEquals(0.5, robot.intake.power(), 0);
+            }
+            robot.run(robot.intake.off());
+            drive(1);
+            assertEquals(0, robot.intake.power(), 0);
+        }
+    }
+
+    /** Something else needs the intake while that gets clear, and doesn't say how fast it turns. So it stops, and the next trip goes as usual. */
+    @Test
+    public void stopsWhenSomethingElseNeedsTheIntake() {
+        Counting robot = new Counting(false);
+        standsBefore(robot, 3, OPEN, 0);
+        addsTheLastOnes(false);
+        pad.left_stick_x = 0.3f;
+        holds(1);
+        until(12, () -> felt.contains("long"));
+        holds(0);
+        pad.left_stick_x = 0;
+        until(1, () -> robot.intake.power() < 0);
+        robot.run(Commands.waitSeconds(0.5).needs(robot.intake));
+        for (int i = 0; i < 100; i++) {
+            loop();
+            assertEquals(0, robot.intake.power(), 0);
+        }
+        pressX();
+        until(12, robot::pushes);
+    }
+
+    /** Nobody could tell whether the fourth one gets out as well. So without a sensor, the intake only stops. */
+    @Test
+    public void onlyTurnsAroundWithASensor() {
+        class Counts extends Collector implements BiobuzzRobot {
+            Counts() {
+                super(true);
+            }
+
+            @Override
+            public Command collect() {
+                return intake.in();
+            }
+
+            @Override
+            public Command getReady(DoubleSupplier inchesToHive) {
+                return launcher.trackDistance(inchesToHive);
+            }
+
+            @Override
+            public Command launch(int balls) {
+                return feeder.in().timeout(0.35 * balls);
+            }
+
+            @Override
+            public int held() {
+                return world.loose.inside.size();
+            }
+        }
+        for (int kind = 0; kind < 3; kind++) { // the last two count their balls themselves
+            freshApp();
+            Collector robot = kind == 0 ? new Collector(true) : new Counts();
+            standsBefore(robot, 3, OPEN, 0);
+            addsTheLastOnes(false);
+            holds(1);
+            until(12, () -> felt.contains("long"));
+            if (kind == 2) world.loose.inside.add(world.loose.inside.get(0)); // one more has got in
+            boolean back = false;
+            for (int i = 0; i < 200; i++) {
+                loop();
+                back |= robot.intake.power() < 0;
+            }
+            assertEquals(kind == 2, back);
+            assertTrue(kind == 2 ? world.loose.inside.size() <= 4 : world.loose.inside.size() == 4);
+        }
+    }
+
+    /** The robot is on its way to the launch place, and its intake is clear. Only then the sensor sees one more. */
+    @Test
+    public void watchesItsSensorForAWhile() {
+        for (double seconds : new double[] {0.9, 3}) {
+            freshApp();
+            Counting robot = new Counting(false);
+            standsBefore(robot, 3, OPEN, 0);
+            addsTheLastOnes(false);
+            pad.left_stick_x = 0.3f;
+            holds(1);
+            until(12, () -> felt.contains("long"));
+            pad.left_stick_x = 0;
+            drive(seconds);
+            assertEquals(0, robot.intake.power(), 0);
+            SimSensor beam = world.simSensor("beam");
+            beam.covered = true;
+            boolean back = false;
+            for (int i = 0; i < 100; i++) {
+                loop();
+                back |= robot.intake.power() < 0;
+                if (back) beam.covered = false;
+            }
+            assertEquals("after " + seconds + " s", seconds < 1, back);
+            assertEquals(back ? 4 : 5, robot.traffic().surelyHolds());
+        }
+    }
+
+    /** If nobody has seen a fifth one, the intake turns around for a moment. Otherwise it does that until the fifth one is out. */
+    @Test
+    public void turnsAroundForAMoment() {
+        for (int balls = 4; balls < 6; balls++) {
+            freshApp();
+            Counting robot = new Counting(false);
+            standsBefore(robot, 0, OPEN, 0);
+            robot.traffic().hasInside(3);
+            holds(1);
+            drive(0.5);
+            SimSensor beam = world.simSensor("beam");
+            for (int i = 3; i < balls; i++) {
+                beam.covered = true;
+                drive(0.04);
+                beam.covered = false;
+                drive(0.04);
+            }
+            assertEquals("[long]", felt.toString());
+            assertEquals(balls, robot.traffic().surelyHolds());
+            until(1, () -> robot.intake.power() < 0);
+            double began = world.sim.seconds();
+            beam.covered = balls == 5;
+            drive(0.04);
+            beam.covered = false;
+            until(1, () -> robot.intake.power() == 0);
+            assertEquals("seconds with " + balls, balls == 4 ? 0.3 : 0.15, world.sim.seconds() - began, 0.03);
+            drive(1);
+            assertEquals(0, robot.intake.power(), 0);
+            assertEquals(4, robot.traffic().surelyHolds());
+        }
+    }
+
+    /** The last two hang together, so they come in and go out together. After three times, the robot gives up. */
+    @Test
+    public void triesToGetRidOfTheFifthOneOnlyThreeTimes() {
+        Counting robot = new Counting(false);
+        standsBefore(robot, 0, OPEN, 0);
+        robot.traffic().hasInside(3);
+        holds(1);
+        int times = 0;
+        double before = 1, turns = 0, way = 0; // the intake has moved them on by so many balls
+        for (int i = 0; i < 600; i++) {
+            loop();
+            double power = robot.intake.power();
+            turns += (power - turns) * 0.010 / 0.100; // a heavy intake turns on for a while
+            way = Math.max(0, Math.min(2, way + turns * 0.010 / 0.100));
+            world.simSensor("beam").covered = way % 1 > 0.2 && way % 1 < 0.8;
+            if (power < 0 && before >= 0) times++;
+            before = power;
+            if (i == 100) holds(0); // it goes on with that although the driver has let go
+        }
+        assertEquals("times that it has turned its intake around", 3, times);
+        assertEquals(0, robot.intake.power(), 0);
+        assertEquals("[long]", felt.toString());
+    }
+
+    /** Something hangs in front of the sensor of a fifth ball. Then it is of no use to turn the intake around for long. */
+    @Test
+    public void givesUpWhenTheSensorStillSeesAFifthOne() {
+        class Fifth extends Collector {
+            final Sensor fifth = add(new Sensor("fifth").atBall(5));
+
+            Fifth() {
+                super(false);
+            }
+        }
+        Fifth robot = new Fifth();
+        standsBefore(robot, 0, OPEN, 0);
+        holds(1);
+        drive(0.3);
+        assertTrue(robot.collects());
+        world.simSensor("fifth").covered = true;
+        double back = 0;
+        for (int i = 0; i < 400; i++) {
+            loop();
+            if (robot.intake.power() < 0) back += 0.010;
+        }
+        assertEquals("seconds", 0.6, back, 0.1);
+        assertEquals(0, robot.intake.power(), 0);
+        assertEquals("[long]", felt.toString());
+    }
+
+    /** A ball may have passed the sensor twice, or somebody has taken one out. So whoever insists on it gets one more, and keeps that. */
+    @Test
+    public void aSensorThatBallsPassMayMiscount() {
+        Counting robot = new Counting(true);
+        standsBefore(robot, 3, OPEN, 0);
+        addsTheLastOnes(false);
+        picksUp(4);
+        drive(0.4); // the last one has come along, and has got in again
+        holds(1);
+        drive(0.5);
+        assertFalse(isBusy() || robot.collects());
+        assertTrue(driving.teleport.status(), driving.teleport.status().contains("4 balls, and more are not allowed. Press again if it miscounted."));
+        holds(0);
+        drive(0.1);
+        holds(1);
+        until(6, () -> felt.contains("long"));
+        drive(1);
+        assertEquals(5, world.loose.inside.size());
+        assertEquals(5, robot.ballsInside().size());
+    }
+
+    /** The cable of the sensor is loose. After three balls, the robot goes by its camera, and later the drivers hear which cable that is. */
+    @Test
+    public void aLooseSensorDoesNotKeepItFromCounting() {
+        Counting robot = new Counting(true);
+        standsBefore(robot, 3, OPEN, 0);
+        addsTheLastOnes(false);
+        world.simSensor("beam").unplugged = true;
+        for (int round = 1; round <= 2; round++) {
+            holds(1);
+            until(12, () -> felt.contains("long"));
+            assertTrue("round " + round + ": " + driving.teleport.status(), driving.teleport.status().contains("Balls: 4 in the robot"));
+            assertEquals(4, world.loose.inside.size());
+            holds(0);
+            drive(1.1);
+            boolean said = robot.beam.problem() != null;
+            assertEquals("after 8 balls, but not after 4", round == 2, said);
+            if (said) assertTrue(robot.beam.problem(), robot.beam.problem().startsWith("beam has not seen the last balls that got in."));
+            if (round == 2) break;
+            robot.emptied();
+            world.loose.inside.clear();
+            felt.clear();
+            for (int i = 0; i < 5; i++) world.loose.add(Biobuzz.POLLEN, robot.drive.pose().x + 24 + 8 * i, robot.drive.pose().y);
+            drive(0.5);
+        }
+    }
+
+    /** One that lies in front of a sensor is there for sure. */
+    @Test
+    public void aSensorAtTheFourthPlaceDoesNotMiscount() {
+        class Full extends Collector {
+            final Sensor fourth = add(new Sensor("fourth").atBall(4));
+
+            Full() {
+                super(true);
+            }
+        }
+        Full robot = new Full();
+        standsBefore(robot, 3, OPEN, 0);
+        addsTheLastOnes(false);
+        picksUp(4);
+        drive(1);
+        assertTrue("it is at its place again after the intake has turned back for a moment", robot.fourth.sees());
+        for (int times = 1; times < 4; times++) {
+            holds(1);
+            drive(0.5);
+            assertFalse(isBusy() || robot.collects());
+            assertTrue(driving.teleport.status(), driving.teleport.status().endsWith("The robot has 4 balls, and more are not allowed."));
+            holds(0);
+            drive(0.1);
+        }
+        assertEquals(1, world.loose.all.size());
+        // Somebody takes two of them out by hand. So there is room for more.
+        world.loose.inside.remove(3);
+        world.loose.inside.remove(2);
+        drive(1.5);
+        holds(1);
+        drive(0.1);
+        assertTrue(robot.collects());
+    }
+
+    /** At the end of the autonomous, two balls were still in the robot. */
+    @Test
+    public void knowsWhatTheAutonomousHasLeft() {
+        for (int seconds : new int[] {0, 1000, -1}) {
+            freshApp();
+            Collector auto = new Collector(true);
+            auto.connect(world);
+            if (seconds >= 0) auto.traffic().takesBallsWhen(auto::collects); // otherwise its program doesn't care about them, and may not say more
+            auto.started(true);
+            auto.traffic().hasInside(2);
+            auto.close();
+            SimHardware pretended = new SimHardware(new SimConfig(), 5);
+            pretended.remembers = false;
+            Collector practices = new Collector(true); // this one only stands in for the robot
+            practices.connect(pretended);
+            practices.traffic().takesBallsWhen(practices::collects);
+            practices.started(true);
+            practices.traffic().hasInside(3);
+            practices.close();
+            Collector next = new Collector(true);
+            next.connect(world);
+            next.traffic().takesBallsWhen(next::collects);
+            next.resume(seconds <= 0 ? 180 : -1);
+            assertEquals("that was " + seconds + " s ago", seconds == 0 ? 2 : 0, next.ballsInside().size());
+            next.started(false);
+            next.close();
+            LodestarRobot later = new Collector(true);
+            later.connect(world);
+            later.resume(180);
+            assertEquals("the program after that knows nothing about them", 0, later.ballsInside().size());
+            later.close();
+        }
+    }
+
     /** Whoever lets go of a button still has the balls that are in the robot, no matter what it did before, and which kind of robot it is. */
     @Test
     public void stillKnowsItsBallsWhenTheDriverLetsGo() {
@@ -906,6 +1615,33 @@ public class TeleportTest {
                 until(5, () -> robot.ballsInside().isEmpty());
                 for (int i = 0; i < 4; i++) world.loose.add(Biobuzz.POLLEN, 44, 20 + 7 * i + (i < 2 ? 0 : 16));
             }
+        }
+    }
+
+    /** The sensor has counted two. So the robot launches two, and if the HIVE tips in between, it takes the second one to the other opening. */
+    @Test
+    public void launchesAsManyAsTheSensorHasCounted() {
+        for (int tips = 0; tips < 2; tips++) {
+            freshApp();
+            Counting robot = new Counting(true);
+            standsBefore(robot, 2, OPEN, 2);
+            world.simMotor("launcher").timeConstant = 1;
+            picksUp(2);
+            assertEquals(2, robot.traffic().surelyHolds());
+            pressB();
+            until(12, robot::pushes);
+            double pushes = 0;
+            if (tips == 1) {
+                drive(0.4);
+                pressLeft();
+            }
+            for (int i = 0; i < 1200 && isBusy(); i++) {
+                if (robot.pushes()) pushes += 0.010;
+                loop();
+            }
+            assertAt(tips == 0 ? RIGHT : LEFT);
+            assertEquals("seconds", tips == 0 ? 0.7 : 0.35, pushes, 0.1);
+            assertTrue("" + world.loose.inside.size(), world.loose.inside.isEmpty() && robot.ballsInside().isEmpty());
         }
     }
 
@@ -1008,7 +1744,7 @@ public class TeleportTest {
         until(4, () -> !robot.pushes());
         drive(0.1);
         assertEquals(0, robot.ballsInside().size());
-        for (int i = 0; i < 4; i++) world.loose.add(Biobuzz.POLLEN, 44 + (i % 2 == 0 ? 2 : -2), 20 + 7 * i);
+        for (int i = 0; i < 4; i++) world.loose.add(Biobuzz.POLLEN, 44 + (i % 2 == 0 ? 2 : -2), 27 + 7 * i);
         holds(1);
         until(20, () -> robot.ballsInside().size() == 4);
         holds(0);
@@ -1043,13 +1779,15 @@ public class TeleportTest {
     public void knowsWhatGetsOutThroughTheIntake() {
         Collector robot = standsBefore(3, true, OPEN, 2);
         picksUp(3);
+        world.loose.intake.each = 0.35;
         robot.run(robot.intake.out().timeout(0.8));
         drive(0.2);
         assertEquals("the first one needs a moment", 3, robot.ballsInside().size());
         drive(1);
         assertEquals(1, robot.ballsInside().size());
         drive(1);
-        assertEquals(1, robot.ballsInside().size());
+        assertFalse("a camera sees at least one of them again", robot.seenBalls().isEmpty());
+        assertEquals("but that doesn't count twice", 1, robot.ballsInside().size());
         robot.run(robot.intake.out().timeout(1.5));
         drive(2);
         assertEquals(0, robot.ballsInside().size());
@@ -1493,8 +2231,8 @@ public class TeleportTest {
             loop();
             assertEquals("balls in the robot", 4, robot.ballsInside().size());
             if (ball != null || follower.mode() != PathFollower.Mode.PATH || robot.drive.velocity().speed() < 15) continue;
-            // One turns up right on its way.
-            there = follower.path().poseAt((follower.distanceAlongPath() + 34) / follower.path().length());
+            // One turns up right on its way. It is so far away from the last one that this can't have rolled there.
+            there = follower.path().poseAt((follower.distanceAlongPath() + 42) / follower.path().length());
             ball = world.loose.add(Biobuzz.POLLEN, there.x, there.y);
         }
         assertTrue("it launches", robot.scheduler().using("pusher") != null);

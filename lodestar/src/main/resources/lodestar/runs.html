@@ -338,14 +338,14 @@ function charts(r, all) {
   }
   add('Speed', 'in/s', r.speed, { digits: 0, least: 10, ...(r.report.drives.length ? two(r.speed, r.wanted, 'robot', 'limit') : {}) });
   add('Hardest working drive motor', '% power', r.power, { digits: 0, top: 100 });
-  const UNITS = { wheel: 'RPM', arm: 'degrees', turret: 'degrees', lift: 'in', servo: 'position' };
+  const UNITS = { wheel: 'RPM', arm: 'degrees', turret: 'degrees', lift: 'in', servo: 'position', sensor: '1 = sees something' };
   const still = title => !all.has(title) || all.of(title).subarray(r.first).every((v, i, values) => v !== v || v === values[0]); // since START
   for (const p of r.report.parts) {
     const motor = p.name + ' power';
     if (still(p.name) && still(motor) && !all.of(motor)[r.first]) { list.push({ title: p.name, idle: true, series: [] }); continue; }
     if (p.kind !== 'roller' && all.has(p.name)) {
-      const goal = all.of(p.name + ' goal', NaN), digits = { wheel: 0, servo: 2 }[p.kind] ?? 1;
-      add(p.name, UNITS[p.kind] || '', all.of(p.name), { digits, least: { wheel: 200, servo: .5 }[p.kind] || 2, zero: p.kind === 'wheel', ...(all.has(p.name + ' goal') ? two(all.of(p.name), goal, 'is', 'goal') : {}) });
+      const goal = all.of(p.name + ' goal', NaN), digits = { wheel: 0, servo: 2, sensor: 0 }[p.kind] ?? 1;
+      add(p.name, UNITS[p.kind] || '', all.of(p.name), { digits, least: { wheel: 200, servo: .5, sensor: 1 }[p.kind] || 2, zero: p.kind === 'wheel' || p.kind === 'sensor', ...(p.kind === 'sensor' ? { height: 48 } : {}), ...(all.has(p.name + ' goal') ? two(all.of(p.name), goal, 'is', 'goal') : {}) });
     }
     if (all.has(motor)) add(p.name + (p.kind === 'roller' ? '' : ', its motor'), '% power', all.of(motor).map(v => 100 * v), { digits: 0, least: 100, height: p.kind === 'roller' ? 60 : 48 });
   }

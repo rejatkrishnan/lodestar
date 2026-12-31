@@ -116,6 +116,7 @@ public class SimBallsTest {
     private final class Takes extends SimBalls.Intake {
         final List<BallKind> has = new ArrayList<>();
         final int most;
+        boolean runs = true, turnsBack;
 
         Takes(int most) {
             this.most = most;
@@ -125,7 +126,12 @@ public class SimBallsTest {
 
         @Override
         public boolean runs() {
-            return true;
+            return runs && !turnsBack;
+        }
+
+        @Override
+        public boolean turnsBack() {
+            return turnsBack;
         }
 
         @Override
@@ -165,6 +171,175 @@ public class SimBallsTest {
         while (intake.has.size() < 4 && world.sim.seconds() < 5) goOn(0.010);
         assertEquals(4, intake.has.size());
         assertEquals(3 * intake.each, world.sim.seconds() - first, 0.05);
+    }
+
+    /** So many balls get into the robot, which stands still, one after the other. */
+    private Takes has(int howMany) {
+        Takes intake = new Takes(howMany);
+        Pose p = world.truePose();
+        for (int i = 0; i < howMany; i++) {
+            Pose at = new Pose(p.x, p.y, p.heading + Math.toRadians(intake.faces)).plusLocal(new Pose(12, 0, 0));
+            SimBalls.Ball b = rolls(at.x, at.y, 40 * Math.cos(at.heading + Math.PI), 40 * Math.sin(at.heading + Math.PI));
+            for (int k = 0; k < 100 && balls.all.contains(b); k++) goOn(0.010);
+            goOn(0.3);
+        }
+        assertEquals(howMany, balls.inside.size());
+        return intake;
+    }
+
+    @Test
+    public void aLaunchTakesTheFirstOneOut() {
+        has(3);
+        SimBalls.Inside second = balls.inside.get(1);
+        balls.launches = () -> true;
+        goOn(0.3);
+        assertEquals("the first one is on its way", 3, balls.inside.size());
+        goOn(0.1);
+        assertEquals(2, balls.inside.size());
+        assertEquals(second, balls.inside.get(0));
+        balls.launches = () -> false;
+        goOn(1);
+        assertEquals(2, balls.inside.size());
+        balls.launches = () -> true;
+        goOn(2);
+        assertTrue(balls.inside.isEmpty() && balls.all.isEmpty());
+    }
+
+    /** The driver lets them out where they came in, whichever way the intake looks. */
+    @Test
+    public void theLastOneGetsOutWhenTheIntakeTurnsAround() {
+        for (double heading : new double[] {0, 130}) {
+            balls.all.clear();
+            balls.inside.clear();
+            world.place(Pose.of(-20, -45, heading));
+            Takes intake = has(3);
+            intake.turnsBack = true;
+            goOn(0.15);
+            assertEquals("that needs a moment", 3, balls.inside.size());
+            goOn(0.32);
+            assertEquals(1, balls.inside.size());
+            assertEquals(2, balls.all.size());
+            intake.turnsBack = false;
+            goOn(0.1);
+            assertEquals("it doesn't take them again at once", 1, balls.inside.size());
+            goOn(3);
+            Pose p = world.truePose();
+            for (SimBalls.Ball b : balls.all) {
+                double away = Math.hypot(b.x - p.x, b.y - p.y), way = Math.toDegrees(Math.atan2(b.y - p.y, b.x - p.x));
+                assertTrue("it lies " + away + " in away", away > 12 && away < 25);
+                assertEquals("in front of the intake", 0, Math.IEEEremainder(way - heading, 360), 20);
+                assertEquals(Biobuzz.POLLEN, b.kind);
+            }
+        }
+    }
+
+    /** A ball lies right in front of the intake. That pushes it away when it turns around, and takes it in as long as it still turns a little. */
+    @Test
+    public void theIntakeMovesWhatTouchesIt() {
+        for (int time = 0; time < 3; time++) {
+            balls.all.clear();
+            balls.inside.clear();
+            balls.add(Biobuzz.POLLEN, 50, 50); // without any, nothing moves
+            Takes intake = new Takes(3);
+            goOn(0.5);
+            intake.runs = false;
+            goOn(time == 0 ? 0.05 : 0.3);
+            SimBalls.Ball b = balls.add(Biobuzz.POLLEN, -50 + 8 + 1.5, -50);
+            goOn(0.3);
+            assertEquals("it has stopped a moment ago, or longer ago", time == 0 ? 1 : 0, balls.inside.size());
+            if (time == 0) continue;
+            assertEquals(-40.5, b.x, 0.01);
+            if (time == 1) intake.turnsBack = true;
+            else intake.runs = true;
+            goOn(1);
+            assertEquals(time == 1 ? 0 : 1, balls.inside.size());
+            if (time == 1) assertTrue("it lies " + (b.x + 40.5) + " in further away", b.x > -36 && b.x < -30);
+        }
+    }
+
+    /** One that each ball passes sees them one by one, and one at the second place sees only that one. */
+    @Test
+    public void sensorsSeeThemInTheRobot() {
+        SimSensor beam = (SimSensor) world.sensor("beam"), second = (SimSensor) world.sensor("second"), fourth = (SimSensor) world.sensor("fourth");
+        balls.isSeenBy(beam, 0);
+        balls.isSeenBy(second, 2);
+        balls.isSeenBy(fourth, 4);
+        int[] passed = {0, 0};
+        boolean[] before = {false, false};
+        Runnable looks = () -> {
+            goOn(0.010);
+            for (int i = 0; i < 2; i++) {
+                boolean sees = (i == 0 ? beam : fourth).inches() == 0;
+                if (sees && !before[i]) passed[i]++;
+                before[i] = sees;
+            }
+        };
+        Takes intake = new Takes(3);
+        for (int i = 0; i < 3; i++) rolls(-38 + 4 * i, -50, -40, 0);
+        assertEquals(Double.POSITIVE_INFINITY, second.inches(), 0);
+        for (int i = 0; i < 100; i++) looks.run();
+        assertEquals(3, balls.inside.size());
+        assertEquals("each one has passed the beam", 3, passed[0]);
+        assertEquals("and the place of a fourth one, because that is further back", 3, passed[1]);
+        assertEquals(0, second.inches(), 0);
+        assertEquals("there is no fourth one", Double.POSITIVE_INFINITY, fourth.inches(), 0);
+        intake.turnsBack = true;
+        for (int i = 0; i < 50 && balls.inside.size() > 1; i++) looks.run();
+        assertEquals("two on their way out, and the third one is right behind them", 6, passed[0]);
+        assertEquals(Double.POSITIVE_INFINITY, second.inches(), 0);
+        intake.turnsBack = false;
+        balls.launches = () -> true;
+        for (int i = 0; i < 50; i++) looks.run();
+        assertEquals("a launch doesn't take them past the intake", 6, passed[0]);
+        assertTrue(balls.inside.isEmpty());
+    }
+
+    /** It has stopped with one ball in it. The next one has to wait until it has moved that one out of the way. */
+    @Test
+    public void theIntakeTakesOneAfterTheOther() {
+        Takes intake = new Takes(2);
+        for (int side : new int[] {-1, 1}) rolls(-38, -50 + 1.45 * side, -40, 0);
+        while (balls.inside.isEmpty() && world.sim.seconds() < 5) goOn(0.010);
+        intake.runs = false;
+        goOn(2);
+        assertEquals(1, balls.inside.size());
+        intake.runs = true;
+        double seconds = 0;
+        for (; balls.inside.size() < 2 && seconds < 1; seconds += 0.010) goOn(0.010);
+        assertEquals("seconds", 0.13, seconds, 0.03);
+    }
+
+    /** A ball only moves on while the intake turns. So it may stay right in front of a sensor. */
+    @Test
+    public void theIntakeStopsWithABallInIt() {
+        SimSensor beam = (SimSensor) world.sensor("beam"), first = (SimSensor) world.sensor("first");
+        balls.isSeenBy(beam, 0);
+        balls.isSeenBy(first, 1);
+        Takes intake = new Takes(1);
+        rolls(-38, -50, -40, 0);
+        while (balls.inside.isEmpty() && world.sim.seconds() < 5) goOn(0.010);
+        goOn(0.010);
+        intake.runs = false;
+        goOn(1);
+        assertEquals("it turns on for a moment", 0, beam.inches(), 0);
+        intake.runs = true;
+        goOn(0.13);
+        assertEquals(Double.POSITIVE_INFINITY, beam.inches(), 0);
+        goOn(0.1);
+        assertEquals("it has arrived", 0, first.inches(), 0);
+        intake.runs = false;
+        intake.turnsBack = true;
+        goOn(0.05);
+        assertEquals("the intake needs a moment to turn around", 0, first.inches(), 0);
+        goOn(0.11);
+        assertEquals(Double.POSITIVE_INFINITY, first.inches(), 0);
+        assertEquals("on its way back", 0, beam.inches(), 0);
+        intake.turnsBack = false;
+        goOn(1);
+        assertEquals("it stays there", 0, beam.inches(), 0);
+        assertEquals(1, balls.inside.size());
+        beam.unplugged = true;
+        assertEquals("its cable is loose", Double.POSITIVE_INFINITY, beam.inches(), 0);
     }
 
     /** What a team gets with the button "Balls" of the simulator. */

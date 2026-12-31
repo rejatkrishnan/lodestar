@@ -14,6 +14,7 @@ import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.hardware.SensorIO;
 import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.Storage;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
@@ -27,6 +28,7 @@ import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import io.github.rejatkrishnan.lodestar.mechanism.Sensor;
 import io.github.rejatkrishnan.lodestar.plan.Intake;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.plan.Solid;
@@ -99,6 +101,7 @@ public final class SimHardware implements RobotHardware {
 
     private final Map<String, SimMotor> motors = new HashMap<>();
     private final Map<String, SimServo> servos = new HashMap<>();
+    private final Map<String, SimSensor> sensors = new HashMap<>();
     private final List<SimCamera> cameras = new ArrayList<>();
 
     /** Driving into something is worth a word if it is faster than so many in/s. That is known after so many seconds. */
@@ -265,6 +268,10 @@ public final class SimHardware implements RobotHardware {
         for (Mechanism m : robot.mechanisms()) {
             if (m instanceof Flywheel) ((Flywheel) m).match(all(((Flywheel) m).motorNames()));
             if (m instanceof PositionMotor) ((PositionMotor) m).match(all(((PositionMotor) m).motorNames()));
+            SimSensor sensor = simSensor(m.name());
+            if (sensor == null || !(m instanceof Sensor)) continue;
+            sensor.backward = ((Sensor) m).isReversed();
+            sensor.takesTime |= ((Sensor) m).measures();
         }
     }
 
@@ -310,6 +317,10 @@ public final class SimHardware implements RobotHardware {
         Intake its = robot.traffic().intake();
         loose.intake.width = 2 * its.half;
         loose.intake.faces = Math.toDegrees(its.faces);
+        for (Mechanism m : robot.mechanisms()) {
+            SimSensor sensor = simSensor(m.name());
+            if (sensor != null && m instanceof Sensor && ((Sensor) m).ball() >= 0) loose.isSeenBy(sensor, ((Sensor) m).ball());
+        }
     }
 
     /**
@@ -359,6 +370,11 @@ public final class SimHardware implements RobotHardware {
 
     public SimServo simServo(String name) {
         return servos.get(name);
+    }
+
+    /** Null if nobody has asked for it, as in a dry run, where the real sensors count. */
+    public SimSensor simSensor(String name) {
+        return sensors.get(name);
     }
 
     public List<SimCamera> cameras() {
@@ -702,6 +718,11 @@ public final class SimHardware implements RobotHardware {
     public CrServoIO crServo(String name) {
         SimServo servo = servos.computeIfAbsent(name, n -> new SimServo());
         return expansionHub.has(name) ? expansionHub.servo(name, servo) : servo;
+    }
+
+    @Override
+    public SensorIO sensor(String name) {
+        return sensors.computeIfAbsent(name, n -> new SimSensor());
     }
 
     /** Reading the battery takes time on a hub, so just like there it is read only now and then. */

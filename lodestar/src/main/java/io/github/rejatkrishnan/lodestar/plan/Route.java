@@ -36,6 +36,7 @@ final class Route {
     private final double faces;
     private final List<Place> places = new ArrayList<>();
     private final List<double[]> marks = new ArrayList<>(); // how many inches from the start, and whose they are
+    private final List<double[]> along = new ArrayList<>(); // the same on the path, because its corners are rounded
 
     /** @param faces so much to the left of the robot's front the intake looks, in radians */
     Route(double x, double y, double heading, double faces) {
@@ -127,7 +128,7 @@ final class Route {
         return true;
     }
 
-    /** The whole way as a path for the robot, or null if it is none. The marks are inches along this path then. */
+    /** The whole way as a path for the robot, or null if it is none. */
     Path path() {
         Path all = null;
         List<double[]> on = new ArrayList<>(); // for each stored point: inches from the start as it was, and inches along the path
@@ -139,10 +140,11 @@ final class Route {
             }
             first = k;
         }
+        along.clear();
         for (double[] mark : marks) {
             int i = 0;
             while (i + 1 < on.size() && on.get(i)[0] < mark[0]) i++;
-            mark[0] = on.isEmpty() ? 0 : on.get(i)[1];
+            along.add(new double[] {on.isEmpty() ? 0 : on.get(i)[1], mark[1]});
         }
         return all;
     }
@@ -171,8 +173,8 @@ final class Route {
         return Path.along(x, y, heading, fastest);
     }
 
-    /** All marks: how many inches from the start, and whose they are. */
+    /** All marks on the last {@link #path}: how many inches along it, and whose they are. */
     List<double[]> marks() {
-        return marks;
+        return along;
     }
 }

@@ -7,6 +7,7 @@ import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
+import io.github.rejatkrishnan.lodestar.mechanism.Sensor;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 
 /**
@@ -27,6 +28,7 @@ public class Robot extends LodestarRobot {
     // public final PositionMotor arm = add(PositionMotor.arm("arm"));        // degrees, 0 is level
     // public final PositionMotor turret = add(PositionMotor.turret("turret")); // degrees, 0 is ahead
     // public final Positions claw = add(new Positions("claw").at("open", 0.20).at("closed", 0.55));
+    // public final Sensor beam = add(new Sensor("beam").countsBalls());      // each ball passes it, so the robot knows how many it has
 
     public Robot() {
         // STEP 1: the four drive motors. Auto Tune finds out which way each one turns, and which wheel it turns. Only if the robot has an

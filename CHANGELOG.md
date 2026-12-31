@@ -4,6 +4,33 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.34.0, December 30, 2026
+
+Sensors come into `Robot.java`, with one line each. With one of them, a robot that has room for more than 4 balls keeps to the limit of rule G407. You
+don't have to tune again.
+
+**[Sensors](docs/mechanisms.md#sensors):** switches, break beams and distance sensors.
+
+- **`add(new Sensor("beam"))`,** and `robot.beam.sees()` says whether something is there. Stop the intake with it, tell the driver, or find the bottom
+  of a lift: `robot.lift.homeAt(robot.bottom, -0.3, 0)`.
+- **[They count your balls](docs/teleport.md#count-them-with-a-sensor)** if you say where they sit: `.countsBalls()` for one that each ball passes, or
+  `.atBall(4)`. Then the robot stops collecting after the fourth ball, with or without a webcam, and the smart autonomous launches as many as it has.
+- **If a sensor fails,** the robot notices that after a few balls, goes by its webcam again, and the Driver Station says which one it is.
+- **Each has a tile on the dashboard,** and a line in the charts of [the run page](docs/runs.md). In the simulator, the button **Cover** holds a hand
+  in front of it. In a dry run on the robot, the real ones count.
+- We have tried them on FIRST's own hub software, but not on a real robot yet.
+
+**Four balls, not five.** In our simulated matches, a robot with room for 9 balls took more than 4 in every 4th round:
+
+- With a break beam right behind the intake, it does that in every 16th. Is the intake a `Roller`, too? Then it turns around for a moment once the
+  robot has four, while that already drives to its launch place. So a fifth ball is out again at once, and only 2 of 867 rounds were left. That robot
+  also launches more: 50 balls per match instead of 42.
+- It stops at once when it is full, and takes a fourth ball that has no other one right behind it.
+- Balls that get in between two others count when it plans its way. So it no longer drives a loop for one that it has already.
+- **Driver control knows how many balls the autonomous has left in the robot.**
+
+A robot without a sensor that has room for only 4 launches about as many as before.
+
 ## 0.33.1, December 30, 2026
 
 Update to this one if your robot picks up balls by itself. That is new in 0.33.0, and it made two serious mistakes. You don't have to tune again.

@@ -20,6 +20,7 @@ import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
+import io.github.rejatkrishnan.lodestar.mechanism.Sensor;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
@@ -40,6 +41,7 @@ public class NotANumberTest {
         final PositionMotor lift = add(PositionMotor.lift("lift").ticksPerUnit(100).limits(0, 30));
         final Flywheel launcher = add(new Flywheel("launcher").shot(30, 2000).shot(60, 3000));
         final Roller intake = add(new Roller("intake"));
+        final Sensor bottom = add(new Sensor("bottom"));
         final Own own = add(new Own());
 
         Robot() {
@@ -161,6 +163,8 @@ public class NotANumberTest {
         ignores("manual", it -> it.robot.run(it.robot.lift.manual(() -> Double.NaN)));
         ignores("home", it -> it.robot.run(it.robot.lift.homeAgainstStop(Double.NaN, 6).timeout(0.1)));
         ignores("home at", it -> it.robot.run(it.robot.lift.homeAgainstStop(0, Double.NaN)));
+        ignores("home at a sensor", it -> it.robot.run(it.robot.lift.homeAt(it.robot.bottom, Double.NaN, 6).timeout(0.1)));
+        ignores("where that is", it -> it.robot.run(it.robot.lift.homeAt(it.robot.bottom, 0, Double.NaN)));
     }
 
     /** Somebody may well mean this. */

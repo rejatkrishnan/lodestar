@@ -15,6 +15,7 @@ import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
+import io.github.rejatkrishnan.lodestar.mechanism.Sensor;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
@@ -30,6 +31,7 @@ public class RunLogTest {
         final Flywheel wheel = add(new Flywheel("launcher"));
         final Positions gate = add(new Positions("gate").at("down", 0.6).at("up", 0.9));
         final Roller intake = add(new Roller("intake"));
+        final Sensor beam = add(new Sensor("beam"));
         String trouble;
 
         Robot() {
@@ -122,12 +124,13 @@ public class RunLogTest {
         robot.run(robot.drive.follow(Path.from(0, 0, 90).lineTo(0, 20).build()));
         loops(100);
         hardware.loseOdometry(0.005);
+        hardware.simSensor("beam").sees(true);
         loops(100);
         end();
 
         assertEquals(200, rows.size());
-        assertEquals("launcher,launcher goal,launcher power,launcher ready,gate,intake power,event,Lodestar " + Lodestar.VERSION
-                + ",RED  far side,16.00 x 15.13 in,launcher: wheel; gate: servo; intake: roller",
+        assertEquals("launcher,launcher goal,launcher power,launcher ready,gate,intake power,beam,event,Lodestar " + Lodestar.VERSION
+                + ",RED  far side,16.00 x 15.13 in,launcher: wheel; gate: servo; intake: roller; beam: sensor",
                 String.join(",", Arrays.copyOfRange(titles, column("realHeading") + 1, titles.length)));
         assertEquals(20, number(199, "y"), 0.5);
         assertEquals(hardware.truePose().y, number(199, "realY"), 0.2);
@@ -137,6 +140,8 @@ public class RunLogTest {
         assertEquals(0, number(20, "launcher ready"), 0);
         assertEquals(0.9, number(199, "gate"), 1e-9);
         assertEquals(1, number(199, "intake power"), 1e-9);
+        assertEquals("nothing in front of it yet", 0, number(99, "beam"), 0);
+        assertEquals("something is there", 1, number(101, "beam"), 0);
         assertEquals(0.7, number(30, "pathSeconds"), 0.4);
         assertEquals(1, number(199, "floorGrip"), 0.07);
         int failed = 0;

@@ -31,7 +31,7 @@ final class RunTable {
     static final class Part {
         final String name;
 
-        /** "wheel", "arm", "lift", "turret", "roller" or "servo". Empty in older logs. */
+        /** "wheel", "arm", "lift", "turret", "roller", "servo" or "sensor". Empty in older logs. */
         String kind = "";
 
         float[] value, goal, power, ready;

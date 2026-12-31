@@ -6,12 +6,16 @@ import io.github.rejatkrishnan.lodestar.plan.BallKind;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.plan.Solid;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.function.BooleanSupplier;
 
 /**
  * Balls on the floor of the simulated field. They roll, slow down, bounce off whatever they meet, and robots push them around. One that gets to the
- * intake of the robot while it runs goes in. All in inches and seconds.
+ * intake of the robot while it runs goes in. It leaves the robot again when that launches it, or when the intake turns around. All in inches and
+ * seconds.
  *
  * <p>How much they bounce and how soon they stop are guesses, because nobody has measured it. And no ball is heavy enough to slow a robot down.
  */
@@ -37,6 +41,16 @@ public final class SimBalls {
         }
     }
 
+    /** One in the robot. */
+    public static final class Inside {
+        public final BallKind kind;
+        private double way; // the intake has moved it on for so many seconds, until it has arrived at its place
+
+        private Inside(BallKind kind) {
+            this.kind = kind;
+        }
+    }
+
     /** What takes balls into the robot. */
     public static class Intake {
         /** Inches from its left end to its right end. */
@@ -48,11 +62,19 @@ public final class SimBalls {
         /** It needs so many seconds for a ball. */
         public double each = 0.12;
 
+        /** After so many seconds, it has two thirds of a new speed. So it goes on for a moment after it has been stopped, or turned around. */
+        public double timeConstant = 0.06;
+
         /** It loses this share of the balls, because they jump away from it. When the robot is faster than so many in/s, it loses more of them. */
         public double loses = 0.05, tooFast = 35;
 
         /** Whether it runs now. */
         public boolean runs() {
+            return false;
+        }
+
+        /** Whether it turns the other way, so that the last ball gets out again. */
+        public boolean turnsBack() {
             return false;
         }
 
@@ -83,18 +105,45 @@ public final class SimBalls {
      */
     private static final double BESIDE = -0.7, REACHES = 0.3, INSIDE = 3;
 
+    /** It takes balls as long as it has this share of its speed, and pushes them away as long as it turns back that fast. */
+    private static final double GRABS = 0.3;
+
     /** One that the intake loses jumps away with up to so many in/s, and up to so many radians to the side. */
     private static final double JUMPS = 30, ASIDE = 0.7, SLIPS = 0.3;
 
-    /** All of them. */
+    /**
+     * A sensor behind the intake sees a ball after that has moved it on for so many seconds, and then for so many. After so many, the ball has
+     * arrived at its place. If that is further ahead than the sensor of another place, it passes that one right before. The sensor there still sees
+     * the ball if the intake has moved it back for up to so many.
+     */
+    private static final double PASSES = 0.05, FOR = 0.08, ARRIVES = 0.2, NEAR = 0.04;
+
+    /**
+     * Launching one takes so many seconds, a little less than what the robot plans for. One that gets out at the intake is so much faster than the
+     * robot, in in/s.
+     */
+    private static final double LAUNCHING = 0.33, GETS_OUT = 15;
+
+    /** All of them that lie on the floor. */
     public final List<Ball> all = new ArrayList<>();
     public Intake intake = new Intake();
+
+    /** Whether something launches the balls in the robot right now. */
+    public BooleanSupplier launches = () -> false;
+
+    /** Those in the robot. The first one is launched next, and the last one is right behind the intake. */
+    public final List<Inside> inside = new ArrayList<>();
+
+    /** The sensors in the robot that see balls, and the number of the ball that covers each. 0 is for one that each ball passes. */
+    private final Map<SimSensor, Integer> sensors = new LinkedHashMap<>();
+    private double launching; // the next one is on its way out for so many seconds
+    private double turns; // how fast the intake turns: 1 is full speed, and less than 0 is the other way
     private final SimHardware world;
     private final Random random;
     private final List<Obstacle> field = new ArrayList<>();
     private int looked; // at so many of the things on it
     private double ahead; // it is so many seconds ahead of the world
-    private double busy; // the intake needs so many more seconds for the last one
+    private double busy; // the intake needs so many more seconds at full speed for the last one
 
     SimBalls(SimHardware world, long seed) {
         this.world = world;
@@ -122,14 +171,69 @@ public final class SimBalls {
         for (Ball b : all) things.add(Solid.ball(b.x, b.y, b.kind));
     }
 
+    /**
+     * A sensor in the robot sees them.
+     *
+     * @param place the number of the ball that covers it, or 0 if each ball passes it
+     */
+    public void isSeenBy(SimSensor sensor, int place) {
+        sensors.put(sensor, place);
+    }
+
     void advance(double seconds) {
-        if (all.isEmpty()) return;
+        if (all.isEmpty() && inside.isEmpty() && sensors.isEmpty()) return;
         lookAround();
-        for (ahead -= seconds; ahead < 0; ahead += STEP) step();
+        for (ahead -= seconds; ahead < 0; ahead += STEP) {
+            step();
+            moveInside();
+        }
+        for (Map.Entry<SimSensor, Integer> each : sensors.entrySet()) each.getKey().sees(isAt(each.getValue()));
+    }
+
+    /** Whether a ball lies at this place in the robot, or is just passing it on its way to one further ahead. 0 is right behind the intake. */
+    private boolean isAt(int place) {
+        for (int i = 0; i < inside.size(); i++) {
+            double way = inside.get(i).way, from = place == 0 ? PASSES : ARRIVES - FOR;
+            if (i == place - 1 ? way >= ARRIVES - NEAR : (place == 0 || i < place) && way >= from && way < from + FOR) return true;
+        }
+        return false;
+    }
+
+    /** The intake moves those on that haven't arrived yet. The first one is launched, or the last one gets out where it came in. */
+    private void moveInside() {
+        launching = inside.isEmpty() || !launches.getAsBoolean() ? 0 : launching + STEP;
+        if (launching >= LAUNCHING) {
+            launching = 0;
+            inside.remove(0);
+        }
+        turns += ((intake.runs() ? 1 : intake.turnsBack() ? -1 : 0) - turns) * STEP / intake.timeConstant;
+        for (int i = 0; turns > 0 && i < inside.size(); i++) inside.get(i).way = Math.min(ARRIVES, inside.get(i).way + turns * STEP);
+        if (turns >= 0 || inside.isEmpty()) return;
+        Inside last = inside.get(inside.size() - 1);
+        last.way += turns * STEP;
+        if (last.way > 0) return;
+        inside.remove(last);
+        if (!inside.isEmpty()) { // the next one has moved along
+            Inside next = inside.get(inside.size() - 1);
+            next.way = Math.min(next.way, intake.each);
+        }
+        Pose p = world.sim.truePose();
+        double faces = Math.toRadians(intake.faces), reach = (Math.abs(Math.cos(faces)) > 0.5 ? world.sim.length() : world.sim.width()) / 2;
+        double way = p.heading + faces, from = reach + last.kind.thick / 2;
+        pushesAway(add(last.kind, p.x + from * Math.cos(way), p.y + from * Math.sin(way)));
+    }
+
+    /** The intake turns backward, so it does that with what touches it. */
+    private void pushesAway(Ball b) {
+        double heading = world.sim.truePose().heading, way = heading + Math.toRadians(intake.faces);
+        Twist v = world.sim.trueVelocity().rotate(heading);
+        b.vx = v.vx + GETS_OUT * Math.cos(way);
+        b.vy = v.vy + GETS_OUT * Math.sin(way);
+        b.slips = SLIPS;
     }
 
     private void step() {
-        busy = Math.max(0, busy - STEP);
+        busy = Math.max(0, busy - STEP * Math.max(0, turns));
         for (int i = all.size() - 1; i >= 0; i--) {
             Ball b = all.get(i);
             b.slips = Math.max(0, b.slips - STEP);
@@ -217,7 +321,7 @@ public final class SimBalls {
         double faces = Math.toRadians(intake.faces), ux = Math.cos(faces), uy = Math.sin(faces), reach = Math.abs(ux) > 0.5 ? front : side;
         double away = its * ux + left * uy - reach, aside = Math.abs(left * ux - its * uy), speed = v.vx * ux + v.vy * uy;
         boolean atIntake = away > -INSIDE && away < r + REACHES && aside < intake.width / 2 + BESIDE;
-        if (atIntake && b.slips == 0 && intake.runs() && intake.hasRoom(b.kind)) {
+        if (atIntake && b.slips == 0 && turns > GRABS && intake.hasRoom(b.kind)) {
             if (busy > 0) { // it holds this one until its turn comes
                 b.vx = v.vx * c - v.vy * s;
                 b.vy = v.vx * s + v.vy * c;
@@ -226,6 +330,7 @@ public final class SimBalls {
             busy = intake.each;
             if (random.nextDouble() >= intake.loses + Math.max(0, speed - intake.tooFast) / 60) {
                 intake.took(b.kind);
+                inside.add(new Inside(b.kind));
                 return true;
             }
             double way = p.heading + faces + ASIDE * (2 * random.nextDouble() - 1), fast = Math.max(0, speed) + JUMPS * random.nextDouble();
@@ -233,6 +338,7 @@ public final class SimBalls {
             b.vy = fast * Math.sin(way);
             b.slips = SLIPS;
         }
+        if (atIntake && turns < -GRABS) pushesAway(b);
         double px = Math.max(-front, Math.min(front, its)), py = Math.max(-side, Math.min(side, left)), nx = its - px, ny = left - py;
         double gap = Math.hypot(nx, ny);
         if (gap >= r) return false;

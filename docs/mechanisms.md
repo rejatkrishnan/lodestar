@@ -78,6 +78,37 @@ next `to()` tries again with all of its power.
 robot.claw.to("closed")
 ```
 
+## Sensors
+
+A switch, a break beam or a distance sensor is one line in `Robot.java`, too. The name is the one from the robot configuration:
+
+```java
+public final Sensor beam = add(new Sensor("beam"));             // sees something, or nothing
+public final Sensor front = add(new Sensor("front").near(3));   // a distance sensor: it sees what is no further away than 3 inches
+```
+
+`robot.beam.sees()` is true while something is there, and `robot.front.inches()` says how far away it is. Some things to do with that:
+
+```java
+robot.intake.in().until(robot.beam::sees).timeout(3)            // stops the intake as soon as the ball is in
+when(robot.beam::sees).onPress(() -> robot.buzz(1));            // tells the driver
+robot.lift.homeAt(robot.bottom, -0.3, 0)                        // goes down gently until a switch sees the lift, and calls that 0
+```
+
+- **It takes** whatever the robot configuration calls a digital device or a touch sensor, and distance sensors such as the REV Color Sensor V3 and the
+  REV 2m Distance Sensor.
+- **Does it say the opposite?** Some beams say yes for as long as nothing breaks them. Then add `.reversed()`.
+- **Does it see your balls?** Say so, and the robot counts them, stops when it is full, and knows how many it has to launch.
+  [Where to put it, and what to write](teleport.md#count-them-with-a-sensor)
+- **Each sensor has a tile on the [dashboard](dashboard.md)** that shows what it sees. `near` is a slider there. In the
+  [simulator](dashboard.md#the-simulator), nobody can hold a hand in front of it, so the tile has a button for that: **Cover**.
+- **It costs no time.** A hub sends what is at its digital ports together with all of the encoders. A distance sensor takes some milliseconds each
+  time, so it is only read 20 times a second while your code asks, and otherwise twice.
+- **A loose cable does no harm** to `homeAt`: if the switch never sees the lift, that finds its place at its end, as with `homeAgainstStop`.
+
+We have tried this with pretended sensors on FIRST's own hub software, but not on a real robot yet. So look at the dashboard first, and hold something
+in front of each sensor.
+
 ## One roller for both
 
 Does the same roller pick up the balls and push them into the launcher? Then each new ball flies away at once if the launcher still turns. So stop
@@ -267,6 +298,7 @@ not mind.
 Lodestar reads each hub once per loop and only writes to a motor when its power has changed. Cameras work on
 their own threads. To keep it fast:
 
-- Read color, distance and other I2C sensors only when you need them. Each read costs 2 to 7 ms.
+- Read color, distance and other I2C sensors only when you need them. Each read costs 2 to 7 ms. A [`Sensor`](#sensors) in `Robot.java` sees to that
+  by itself.
 - Put your own Driver Station lines in `show(telemetry)`. It runs ten times a second, not on every loop.
 - Watch **Loops** on the dashboard.

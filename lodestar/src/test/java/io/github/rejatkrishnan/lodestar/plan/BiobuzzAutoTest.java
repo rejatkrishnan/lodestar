@@ -15,6 +15,7 @@ import io.github.rejatkrishnan.lodestar.season.BiobuzzPlanner.Place;
 import io.github.rejatkrishnan.lodestar.season.BiobuzzRobot;
 import io.github.rejatkrishnan.lodestar.sim.SimBiobuzz;
 import java.util.Arrays;
+import java.util.List;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
 import org.junit.Test;
@@ -336,6 +337,105 @@ public class BiobuzzAutoTest {
         assertEquals(4, planner.next(s).launch);
         s.time = 25.5;
         assertEquals("but not if it can't park any more then", Place.PARK, planner.next(s).go);
+    }
+
+    /** Its intake loses every third ball. A sensor that the others pass tells the robot what it really has, so it plans with the right number. */
+    @Test
+    public void aSensorCountsWhatItReallyHas() {
+        int[] launches = new int[2], tooMany = new int[2];
+        for (int with = 0; with < 2; with++) {
+            for (int seed = 1; seed <= 6; seed++) {
+                int which = with;
+                AutoTrial.Match m = new AutoTrial.Match();
+                m.seed = seed;
+                m.sensors = with == 1 ? "hp" : "h";
+                m.own = game -> {
+                    game.fumble = 0.35;
+                    return new BiobuzzRobot() {
+                        @Override
+                        public Command collect() {
+                            return game.collect();
+                        }
+
+                        @Override
+                        public Command launch(int balls) {
+                            return Commands.run(() -> {
+                                launches[which]++;
+                                if (balls > game.held) tooMany[which]++;
+                            }).then(game.launch(balls));
+                        }
+                    };
+                };
+                AutoTrial.Score s = AutoTrial.play(m);
+                assertEquals("balls in the robot at the end of match " + seed, s.left, s.counted);
+            }
+        }
+        assertTrue(launches[1] + " launches", launches[1] >= 18);
+        assertEquals("launches with more balls than are in the robot, of " + launches[1], 0, tooMany[1]);
+        assertTrue("without a sensor it only guesses: " + tooMany[0] + " of " + launches[0], tooMany[0] >= 8);
+    }
+
+    /**
+     * Driver control goes on with the balls that are in the robot, no matter when the autonomous ends. Without a sensor, nobody knows how many it has
+     * got while it is still taking them.
+     */
+    @Test
+    public void tellsDriverControlHowManyAreLeft() {
+        for (int with = 0; with < 2; with++) {
+            int off = 0, some = 0, all = 0;
+            StringBuilder log = new StringBuilder();
+            for (double until = 0.5; until < 24; until += 1.3) {
+                AutoTrial.Match m = new AutoTrial.Match();
+                m.seed = all++;
+                m.sensors = with == 1 ? "hp" : "h";
+                m.until = until;
+                AutoTrial.Score s = AutoTrial.play(m);
+                off += Math.abs(s.left - s.counted);
+                if (s.left > 0) some++;
+                log.append(String.format("%.1f s: %d, counted %d. ", until, s.left, s.counted));
+            }
+            assertTrue(log.toString(), some >= 8);
+            assertTrue("off by " + off + " in " + all + " matches: " + log, off <= (with == 1 ? 0.2 : 0.7) * all);
+        }
+    }
+
+    /** This team has told it to take its time. But as soon as the sensor has counted all of them, there is no reason to wait any longer. */
+    @Test
+    public void leavesWhenTheSensorHasCountedThemAll() {
+        for (int with = 0; with < 2; with++) {
+            AutoTrial.Match m = new AutoTrial.Match();
+            m.sensors = with == 1 ? "hp" : "h";
+            m.settings.gardenSeconds = m.settings.flowerSeconds = 6;
+            m.until = 6;
+            List<String> log = AutoTrial.play(m).log; // it launches, collects at the first FLOWER, and launches again
+            assertEquals(log.toString(), with == 1 ? 3 : 2, log.size());
+        }
+    }
+
+    /** The robot expects more balls in a FLOWER than there are. The sensor counts what it really gets, so it doesn't come back a third time. */
+    @Test
+    public void knowsWhenAPlaceIsEmpty() {
+        AutoTrial.Match m = new AutoTrial.Match();
+        m.sensors = "hp";
+        m.settings.gardenBalls = m.settings.secondFlowerBalls = 0;
+        m.settings.firstFlowerBalls = 12;
+        List<String> log = AutoTrial.play(m).log;
+        int times = 0;
+        for (String line : log) if (line.contains("collect from the first FLOWER")) times++;
+        assertEquals("once for the four that are there, and once more: " + log, 2, times);
+    }
+
+    /** The robot begins with four balls, whatever the beam has seen while somebody has tried it out. */
+    @Test
+    public void aHandInTheBeamIsNoBall() {
+        AutoTrial.Match m = new AutoTrial.Match();
+        m.sensors = "hp";
+        m.waves = 2;
+        m.until = 3;
+        AutoTrial.Score s = AutoTrial.play(m);
+        assertEquals("balls launched", 4, s.launched);
+        assertEquals("balls left", 0, s.left);
+        assertEquals(0, s.counted);
     }
 
     @Test

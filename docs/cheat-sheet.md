@@ -12,6 +12,8 @@ public class Robot extends LodestarRobot {
     public final PositionMotor arm = add(PositionMotor.arm("arm"));                                 // degrees, 0 is level
     public final PositionMotor turret = add(PositionMotor.turret("turret"));                        // degrees, 0 is ahead
     public final Positions claw = add(new Positions("claw").at("open", 0.20).at("closed", 0.55));
+    public final Sensor beam = add(new Sensor("beam").countsBalls());                               // each ball passes it. Or atBall(4)
+    public final Sensor bottom = add(new Sensor("bottom"));                                         // near(3), reversed()
 
     public Robot() {
         motors("frontLeft", "frontRight", "backLeft", "backRight");  // with odometry wheels in any order
@@ -157,6 +159,8 @@ robot.lift.manual(() -> -gamepad2.left_stick_y)
 robot.lift.atGoal()
 robot.turret.follow(() -> 30)             // an angle that may change all the time
 robot.claw.to("closed")
+robot.beam.sees()                         // whether something is in front of that sensor. inches() says how far away it is
+robot.lift.homeAt(robot.bottom, -0.3, 0)  // goes down gently until that sensor sees it, and calls that place 0
 ```
 
 ## [Commands](mechanisms.md#commands)

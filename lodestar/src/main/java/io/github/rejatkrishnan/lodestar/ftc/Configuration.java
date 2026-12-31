@@ -16,8 +16,10 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeSet;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 
 /**
@@ -47,17 +49,32 @@ final class Configuration {
         return map.tryGet(type, nameOfSensor(type, kind, name));
     }
 
+    /** The same for something that may be a device of several types. If it is of more than one, the first one counts. */
+    HardwareDevice findAny(List<Class<? extends HardwareDevice>> types, String kind, String name) {
+        Collection<String> all = new TreeSet<>();
+        for (Class<? extends HardwareDevice> type : types) all.addAll(map.getAllNames(type));
+        String its = nameIn(all, kind, name);
+        for (Class<? extends HardwareDevice> type : types) {
+            HardwareDevice device = map.getAllNames(type).contains(its) ? map.tryGet(type, its) : null;
+            if (device != null) return device;
+        }
+        throw missing(all, kind, name);
+    }
+
     /** What the robot configuration calls a device that Robot.java calls {@code name}. */
     private String nameOf(Class<? extends HardwareDevice> type, String kind, String name) {
-        Collection<String> all = map.getAllNames(type);
+        return nameIn(map.getAllNames(type), kind, name);
+    }
+
+    private String nameIn(Collection<String> all, String kind, String name) {
         if (all.contains(name.trim())) return name.trim();
         String similar = null;
         for (String each : all) {
             if (!spelledAlike(each, name)) continue;
-            if (similar != null) throw missing(type, kind, name); // it could be either of them
+            if (similar != null) throw missing(all, kind, name); // it could be either of them
             similar = each;
         }
-        if (similar == null) throw missing(type, kind, name);
+        if (similar == null) throw missing(all, kind, name);
         return similar;
     }
 
@@ -72,7 +89,7 @@ final class Configuration {
         }
         // Robot.java has two names, and there is only one of them. The one with the other name is missing.
         String before = sensors.put(its, name);
-        if (before != null && !before.equals(name)) throw missing(type, kind, spelledAlike(its, before) ? name : before);
+        if (before != null && !before.equals(name)) throw missing(map.getAllNames(type), kind, spelledAlike(its, before) ? name : before);
         return its;
     }
 
@@ -85,8 +102,8 @@ final class Configuration {
         return name.toLowerCase(Locale.US).replaceAll("[^\\p{L}\\p{N}]", "");
     }
 
-    private MissingDevices missing(Class<? extends HardwareDevice> type, String kind, String name) {
-        return new MissingDevices(kind, name, map.getAllNames(type), typeOf(name));
+    private MissingDevices missing(Collection<String> all, String kind, String name) {
+        return new MissingDevices(kind, name, all, typeOf(name));
     }
 
     /** What the robot configuration has under a name, such as "Servo", or null. */
@@ -98,13 +115,18 @@ final class Configuration {
     }
 
     /**
-     * Stands in front of simulated hardware, and looks up every name that a robot asks it for. Nothing in the configuration is started for that.
+     * Stands in front of simulated hardware, and looks up every name that a robot asks it for. Nothing in the configuration is started for that,
+     * apart from sensors in the robot. These are the real ones, so that somebody can hold something in front of them.
      *
      * @param search hears what is missing
      */
     RobotHardware lookUpFor(RobotHardware simulated, DeviceSearch search) {
         return (RobotHardware) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {RobotHardware.class}, (self, method, args) -> {
             if (method.getName().equals("equals")) return self == args[0];
+            if (method.getName().equals("sensor")) {
+                HardwareDevice real = search.find(() -> findAny(FtcSensor.KINDS, "sensor", (String) args[0]));
+                if (real != null) return new FtcSensor(real, null);
+            }
             if (args != null) lookUp(method, args, search);
             try {
                 return method.invoke(simulated, args);

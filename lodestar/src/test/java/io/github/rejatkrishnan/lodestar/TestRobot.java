@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.path.Path;
+import io.github.rejatkrishnan.lodestar.plan.Traffic;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.season.Hives;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
@@ -66,6 +67,9 @@ public class TestRobot extends LodestarRobot {
             Field leans = Hives.class.getDeclaredField("last");
             leans.setAccessible(true);
             leans.set(null, null);
+            Field balls = Traffic.class.getDeclaredField("leftAt");
+            balls.setAccessible(true);
+            balls.set(null, Double.NEGATIVE_INFINITY);
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }

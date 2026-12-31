@@ -7,6 +7,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.mechanism.Sensor;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.season.BiobuzzAuto;
 import io.github.rejatkrishnan.lodestar.season.BiobuzzRobot;
@@ -15,6 +16,7 @@ import io.github.rejatkrishnan.lodestar.sim.SimCamera;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.sim.SimRobot;
+import io.github.rejatkrishnan.lodestar.sim.SimSensor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -35,7 +37,10 @@ public final class AutoTrial {
         /** A wide-angle lens sees twice as much as an ordinary webcam. */
         private static final double WIDE_X = 0.97, WIDE_Y = 0.73, WIDE_FOCAL = 330;
 
-        /** @param sensors letters: h a webcam that looks up at the HIVE, r one that is level, b another at the back, w one with a wide lens */
+        /**
+         * @param sensors letters: h a webcam that looks up at the HIVE, r one that is level, b another at the back, w one with a wide lens, p a beam
+         *                that each ball passes
+         */
         Robot(String sensors) {
             motors("fl", "fr", "bl", "br");
             pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
@@ -43,6 +48,7 @@ public final class AutoTrial {
             if (sensors.contains("r")) webcam("robots", CameraMount.at(7, 0, 9).pitchUp(LEVEL));
             if (sensors.contains("b")) webcam("behind", CameraMount.at(-7, 0, 9).yawLeft(180).pitchUp(LEVEL));
             if (sensors.contains("w")) webcam("wide", CameraMount.at(7, 0, 9).pitchUp(TILT));
+            if (sensors.contains("p")) add(new Sensor("beam").countsBalls());
             game(new Biobuzz());
             size(LENGTH, WIDTH);
             hideDashboard();
@@ -56,6 +62,10 @@ public final class AutoTrial {
         public double accuracy = 0.85;
         public String sensors = "";
         public boolean shoves, closedStart;
+        /** Somebody presses STOP after so many seconds. */
+        public double until = 30;
+        /** Before START, somebody moves a hand through the beam so many times. */
+        public int waves;
         public String traffic = "none";
         public BiobuzzAuto.Settings settings = new BiobuzzAuto.Settings();
         /** What the robot does with its balls, if it is not as usual. */
@@ -72,6 +82,7 @@ public final class AutoTrial {
 
     public static final class Score {
         public int tips, movement, hits, wrongSide, mostHeld, launched, left; // left in the robot at the end
+        public int counted; // so many are left, as far as the robot knows
         public double hardest, crossed;
         public List<String> log;
         /** Where the robot was when it took each ball, as if it were red. */
@@ -115,7 +126,9 @@ public final class AutoTrial {
             System.out.println("routes took " + (System.nanoTime() - t0) / 1e6 + " ms");
             for (double[] row : auto.secondsBetween()) System.out.println(java.util.Arrays.toString(row));
         }
-        for (int i = 0; i < 50; i++) { // INIT
+        SimSensor beam = world.simSensor("beam");
+        for (int i = 0; i < 50 + 20 * m.waves; i++) { // INIT
+            if (beam != null) beam.sees(i < 20 * m.waves && i % 20 >= 10);
             robot.loop();
             world.advance(0.010);
         }
@@ -128,19 +141,25 @@ public final class AutoTrial {
         robot.run(auto);
         Score score = new Score();
         double tipAt = 1.5 + 4 * new Random(m.seed + 9).nextDouble();
-        double nextShove = 3 + 6 * random.nextDouble();
+        double nextShove = 3 + 6 * random.nextDouble(), tookAt = Double.NEGATIVE_INFINITY;
         boolean over = false, partnerTipped = false;
-        while (world.sim.seconds() - began < 36) {
+        while (world.sim.seconds() - began < m.until + 6) {
             double t = world.sim.seconds() - began;
-            if (t >= 30 && !over) {
+            if (t >= m.until && !over) {
                 over = true;
                 score.movement = game.movement();
+                score.left = game.held;
                 robot.close();
+                score.counted = robot.traffic().holds();
                 world.others.clear();
             }
             int held = game.held;
             if (!over) robot.loop();
-            if (game.held > held) score.took.add(m.alliance == Alliance.RED ? world.sim.truePose() : world.sim.truePose().rotated());
+            if (game.held > held) {
+                score.took.add(m.alliance == Alliance.RED ? world.sim.truePose() : world.sim.truePose().rotated());
+                tookAt = t;
+            }
+            if (beam != null) beam.sees(t - tookAt > 0.05 && t - tookAt < 0.13);
             if (m.shoves && t > nextShove && !over) {
                 double way = 2 * Math.PI * random.nextDouble();
                 world.sim.bump(40 * Math.cos(way), 40 * Math.sin(way), 1.5 * random.nextGaussian());
@@ -171,7 +190,6 @@ public final class AutoTrial {
         score.wrongSide = game.wrongSide;
         score.mostHeld = game.mostHeld;
         score.launched = game.launched;
-        score.left = game.held;
         score.log = new ArrayList<>(auto.log());
         for (SimRobot o : watched) {
             score.hits += o.caused;

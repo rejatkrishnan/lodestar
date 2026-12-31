@@ -12,6 +12,11 @@ public interface Devices {
 
     CrServoIO crServo(String name);
 
+    /** Something that sees what is right in front of it: a beam, a switch, or a color or distance sensor. */
+    default SensorIO sensor(String name) {
+        throw new UnsupportedOperationException("This hardware has no sensors.");
+    }
+
     /** Battery voltage. */
     double voltage();
 

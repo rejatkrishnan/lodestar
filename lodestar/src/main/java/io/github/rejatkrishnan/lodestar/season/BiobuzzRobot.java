@@ -51,7 +51,10 @@ public interface BiobuzzRobot {
         return Commands.nothing();
     }
 
-    /** Balls in the robot, if it has sensors that can count them. Otherwise -1. */
+    /**
+     * Balls in the robot, if your own code can tell. Otherwise -1. You don't need this for a {@code Sensor} in Robot.java that says
+     * {@code countsBalls()} or {@code atBall(...)}, because the robot counts with that by itself.
+     */
     default int held() {
         return -1;
     }

@@ -31,6 +31,7 @@ import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.OtosIO;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.hardware.SensorIO;
 import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
@@ -162,6 +163,12 @@ public final class FtcHardware extends FtcStorage implements RobotHardware {
     public CrServoIO crServo(String name) {
         CRServo servo = configuration.find(CRServo.class, "continuous servo", name);
         return servo(servo.getController(), servo.getPortNumber(), servo::setPower);
+    }
+
+    @Override
+    public SensorIO sensor(String name) {
+        HardwareDevice device = configuration.findAny(FtcSensor.KINDS, "sensor", name);
+        return new FtcSensor(device, find(device).hub);
     }
 
     private HubServo servo(ServoController controller, int port, DoubleConsumer servo) {

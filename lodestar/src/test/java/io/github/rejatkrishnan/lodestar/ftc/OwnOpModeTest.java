@@ -29,6 +29,7 @@ import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import io.github.rejatkrishnan.lodestar.mechanism.Sensor;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
@@ -60,6 +61,7 @@ public class OwnOpModeTest {
     private static final class Robot extends LodestarRobot {
         final PositionMotor lift = add(PositionMotor.lift("lift").ticksPerUnit(100).limits(0, 30));
         final Flywheel launcher = add(new Flywheel("launcher").ticksPerTurn(28).maxRpm(6000));
+        final Sensor bottom = add(new Sensor("bottom"));
 
         Robot() {
             motors("fl", "fr", "bl", "br");
@@ -497,6 +499,8 @@ public class OwnOpModeTest {
         calls.put("stop", () -> robot.run(robot.drive.stop()));
         calls.put("cancel all", () -> robot.scheduler().cancelAll());
         calls.put("home", () -> robot.run(robot.lift.homeAgainstStop(-0.1, 0)));
+        calls.put("home at a sensor", () -> robot.run(robot.lift.homeAt(robot.bottom, -0.1, 0)));
+        calls.put("sensor", () -> assertFalse(robot.bottom.sees() || robot.bottom.inches() < 100));
         calls.put("when idle", () -> robot.scheduler().whenIdle(robot.launcher, robot.launcher.spin(1000)));
         calls.put("ask", () -> assertNotNull(robot.status() + robot.problems() + robot.drive.isBusy() + robot.pose()));
         calls.put("set", () -> {

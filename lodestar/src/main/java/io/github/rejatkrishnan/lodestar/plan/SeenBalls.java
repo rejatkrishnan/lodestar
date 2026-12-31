@@ -122,7 +122,11 @@ final class SeenBalls {
         }
     }
 
-    private final List<SeenBall> balls = new ArrayList<>(), inside = new ArrayList<>();
+    /** What a ball is that no camera has seen, if nobody has said which game this is. */
+    private static final BallKind ANY = new BallKind("ball", 3, 0xa0a0a0);
+
+    private final List<SeenBall> balls = new ArrayList<>();
+    private final BallCount inside = new BallCount(this::unseen);
     private final List<Shot> before = new ArrayList<>();
     private final List<double[]> drivenOver = new ArrayList<>(); // x, y, until when it counts, and how often
     private final List<Obstacle> known;
@@ -130,7 +134,9 @@ final class SeenBalls {
     private final BallSearch search;
     private double length, width;
     private Intake intake;
-    private boolean takes = true, stops; // its intake runs, or it has just stopped
+    private boolean takes = true, stops, backward; // its intake runs, or it has just stopped, or it turns the other way
+    private Pose at = new Pose(0, 0, 0); // this robot
+    private double now;
     private BallKind kind; // the one that it looks for where it has seen none lately, or null
 
     SeenBalls(List<Obstacle> known, double wall) {
@@ -150,10 +156,11 @@ final class SeenBalls {
         kind = its;
     }
 
-    /** Whether its intake runs now. If not, it pushes the balls in front of that away. */
-    void takes(boolean itDoes) {
+    /** Whether its intake runs now, or turns backward. If it doesn't run, it pushes the balls in front of that away. */
+    void takes(boolean itDoes, boolean turnsBackward) {
         stops = takes && !itDoes;
         takes = itDoes;
+        backward = turnsBackward;
     }
 
     /** This robot turned out to be somewhere else, so all of them are. */
@@ -166,6 +173,8 @@ final class SeenBalls {
 
     /** Takes in where this robot is now, and the others. */
     void look(double time, Pose here, List<Traffic.Other> robots) {
+        now = time;
+        at = here;
         double c = Math.cos(here.heading), s = Math.sin(here.heading);
         for (int i = balls.size() - 1; i >= 0; i--) {
             SeenBall b = balls.get(i);
@@ -190,6 +199,16 @@ final class SeenBalls {
         }
         stops = false;
         for (int i = drivenOver.size() - 1; i >= 0; i--) if (time > drivenOver.get(i)[2]) drivenOver.remove(i);
+        inside.look(time, takes, backward);
+    }
+
+    /** One that has got into the robot although no camera has seen it. */
+    private SeenBall unseen() {
+        SeenBall b = new SeenBall(kind != null ? kind : ANY, now, wall);
+        double way = at.heading + (intake == null ? 0 : intake.faces), reach = intake == null ? 0 : intake.reach;
+        b.starts(at.x + reach * Math.cos(way), at.y + reach * Math.sin(way), 1);
+        b.gotIn = now;
+        return b;
     }
 
     /** Whether a ball is between a side of this robot and a wall. It is so many inches in front of it or behind it, and so many beside it. */
@@ -221,7 +240,7 @@ final class SeenBalls {
         if (inside.contains(b)) return;
         b.goesOnUntil(time);
         b.gotIn = time;
-        inside.add(b);
+        inside.gotIn(b);
         drivesOver(b.x, b.y, time);
     }
 
@@ -244,27 +263,9 @@ final class SeenBalls {
         return search.next(now, here, cameras, (x, y) -> !isInSomething(x, y, kind.thick / 2), stands);
     }
 
-    /** The balls that got into the robot since somebody has said that it is empty. */
-    List<SeenBall> inside() {
-        return new ArrayList<>(inside);
-    }
-
-    int holds() {
-        return inside.size();
-    }
-
-    void emptied() {
-        inside.clear();
-    }
-
-    /** So many of them have left it. The first one in is the first one out. */
-    void launched(int howMany) {
-        for (int i = 0; i < howMany && !inside.isEmpty(); i++) inside.remove(0);
-    }
-
-    /** The same, but its intake has turned backward. The last one in is the first one out. */
-    void spatOut(int howMany) {
-        for (int i = 0; i < howMany && !inside.isEmpty(); i++) inside.remove(inside.size() - 1);
+    /** The balls in the robot. */
+    BallCount inside() {
+        return inside;
     }
 
     /** If this ball wasn't there a moment ago, it is one that the robot has pushed away, or one that it had, or was about to have. */
@@ -274,8 +275,10 @@ final class SeenBalls {
             balls.remove(other);
             return;
         }
-        for (int i = inside.size() - 1; i >= 0; i--) {
-            SeenBall in = inside.get(i);
+        if (Math.hypot(b.x - at.x, b.y - at.y) < OUT_THERE && inside.isKnownToBeOut()) return;
+        List<SeenBall> maybe = inside.mayBeOut();
+        for (int i = maybe.size() - 1; i >= 0; i--) {
+            SeenBall in = maybe.get(i);
             double away = Math.hypot(b.x - in.x, b.y - in.y), ago = b.seen - in.gotIn;
             if (in.kind != b.kind || ago > IGNORES || away > OUT_THERE) continue;
             boolean isIt = away < AROUND; // it still lies where the robot has driven over it
@@ -284,7 +287,7 @@ final class SeenBalls {
                 isIt = shot.picture.time <= in.gotIn && shot.showsNone(b.kind, b.x, b.y);
             }
             if (!isIt) continue;
-            inside.remove(i);
+            inside.isOut(in);
             return;
         }
     }

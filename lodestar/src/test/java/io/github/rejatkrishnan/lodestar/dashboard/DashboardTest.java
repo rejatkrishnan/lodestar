@@ -11,11 +11,14 @@ import io.github.rejatkrishnan.lodestar.TestRobot;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.hardware.SensorIO;
 import io.github.rejatkrishnan.lodestar.hardware.Storage;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
+import io.github.rejatkrishnan.lodestar.mechanism.Sensor;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
@@ -24,6 +27,7 @@ import io.github.rejatkrishnan.lodestar.sim.SimRobot;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.lang.reflect.Proxy;
 import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -184,6 +188,76 @@ public class DashboardTest {
         assertEquals("your robot", PathMakerTest.get(paths, "robot", "whose"));
         assertEquals(170, its.tuning().hardestPush(), 1e-9);
         assertEquals("No OpMode is running.", Dashboard.receive("run", "Intake.in", ""));
+    }
+
+    private static final class Sensing extends LodestarRobot {
+        final Sensor beam = add(new Sensor("beam").countsBalls()), color = add(new Sensor("color").near(1.5)), far = add(new Sensor("far").near(20));
+
+        Sensing() {
+            motors("fl", "fr", "bl", "br");
+            pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+            game(new Biobuzz());
+        }
+    }
+
+    private static void goOn(LodestarRobot robot, SimHardware world) {
+        for (int i = 0; i < 20; i++) {
+            robot.loop();
+            world.advance(0.010);
+        }
+    }
+
+    /** In the simulator, nobody can hold a hand in front of a sensor. So there are two buttons for that. */
+    @Test
+    public void aButtonCoversASimulatedSensor() {
+        SimHardware world = SimHardware.like(TestRobot.tunedOnce(), 1);
+        for (String each : new String[] {"color", "far"}) {
+            world.sensor(each);
+            world.simSensor(each).takesTime = true;
+        }
+        Sensing robot = new Sensing();
+        robot.connect(world);
+        robot.started(false);
+        goOn(robot, world);
+        assertFalse(robot.beam.sees());
+        for (String each : new String[] {"beam", "color"}) assertNull(Dashboard.receive("run", each + ".Cover", ""));
+        goOn(robot, world);
+        assertTrue(robot.beam.sees() && robot.color.sees() && !robot.far.sees());
+        assertNull(Dashboard.receive("run", "beam.Uncover", ""));
+        goOn(robot, world);
+        assertFalse(robot.beam.sees());
+        assertEquals("something has passed the one that counts them", 1, robot.ballsInside().size());
+
+        // How near something has to be, for those that measure it
+        assertTrue(Dashboard.describe().contains("Cover"));
+        Object info = ReadJson.read(Dashboard.describe());
+        List<Object> values = PathMakerTest.get(info, "values");
+        List<String> near = new ArrayList<>();
+        for (Object each : values) {
+            if (PathMakerTest.get(each, "name").equals("Near")) near.add(PathMakerTest.get(each, "group") + " " + PathMakerTest.get(each, "high"));
+        }
+        assertEquals("[color 12.0, far 40.0]", near.toString());
+        world.simSensor("color").covered = false;
+        world.simSensor("color").inches = 3;
+        assertNull(Dashboard.receive("set", "color.Near", "3.5"));
+        goOn(robot, world);
+        assertTrue("3 in is near enough now", robot.color.sees());
+        robot.close();
+    }
+
+    /** On a real robot, a hand does that, and there is nothing to cover on the page. */
+    @Test
+    public void aRealSensorHasNoSuchButton() {
+        SimHardware world = SimHardware.like(TestRobot.tunedOnce(), 1);
+        SensorIO real = () -> Double.POSITIVE_INFINITY;
+        RobotHardware hub = (RobotHardware) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {RobotHardware.class},
+                (self, method, args) -> method.getName().equals("sensor") ? real : method.invoke(world, args));
+        Sensing robot = new Sensing();
+        robot.connect(hub);
+        robot.started(false);
+        goOn(robot, world);
+        assertFalse(Dashboard.describe(), Dashboard.describe().contains("Cover"));
+        robot.close();
     }
 
     // ---- Numbers that somebody has saved --------------------------------------------------------------------

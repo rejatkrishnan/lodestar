@@ -12,6 +12,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 import io.github.rejatkrishnan.lodestar.Drive;
@@ -22,6 +23,7 @@ import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
+import io.github.rejatkrishnan.lodestar.mechanism.Sensor;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.season.Game;
@@ -29,6 +31,7 @@ import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import java.io.File;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import lodestar.Auto;
 import lodestar.MyRobot;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -57,9 +60,11 @@ public class DryRunTest {
     private static volatile Runnable everyLoop;
     private static volatile String liftName;
     private static volatile Game game; // null if the robot doesn't say which one it plays
+    private static volatile boolean covered; // somebody holds a hand in front of the real beam
 
     static final class Robot extends LodestarRobot {
         final PositionMotor lift = add(PositionMotor.lift(liftName).ticksPerUnit(100).limits(0, 30));
+        final Sensor beam = add(new Sensor("beam"));
 
         Robot() {
             motors("fl", "fr", "bl", "br");
@@ -195,6 +200,8 @@ public class DryRunTest {
         String[] motors = {"fl", "fr", "bl", "br", "lift", "left", "right", "strafe"};
         for (String each : motors) app.robot.dcMotor.put(each, app.robot.device(DcMotorEx.class));
         app.robot.servo.put("claw", app.robot.device(Servo.class));
+        covered = false;
+        app.robot.digitalChannel.put("beam", app.robot.device(DigitalChannel.class, "getState", (Supplier<Object>) () -> !covered));
         app.register("RED", true, () -> with(new Red()));
         app.register("Own", true, () -> with(new Own()));
         app.register("Plain", false, () -> with(new Plain()));
@@ -294,6 +301,24 @@ public class DryRunTest {
         assertTrue(log, log.endsWith("-run"));
         assertTrue(app.dryRuns.read(log), app.dryRuns.read(log).contains("Dry run of RED"));
         assertNull("the real robot has not been there", Drive.rememberedPose(60));
+    }
+
+    /** The simulated robot drives, and somebody holds a hand in front of a sensor of the real one. */
+    @Test
+    public void theRealSensorsStillSee() {
+        page.init("RED");
+        isReady();
+        assertFalse(robot.beam.saw());
+        page.start();
+        until("started", page::isStarted);
+        covered = true;
+        until("seen", robot.beam::saw);
+        covered = false;
+        until("gone", () -> !robot.beam.saw());
+        page.stop();
+        isStill();
+        assertEquals("[]", moved());
+        assertEquals("[]", page.troubles().toString());
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.plan;
 
+import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
@@ -219,7 +220,12 @@ public final class Traffic {
     private List<BallKind> kinds = Collections.emptyList();
     private Intake intake;
     private boolean wantsBalls, hasCameras;
-    private BooleanSupplier takesBalls = () -> true;
+    private BooleanSupplier takesBalls = () -> true, givesBack = () -> false;
+    private boolean counts; // somebody has said when the intake runs
+
+    /** So many balls were in the robot when the last autonomous ended, and when that was. */
+    private static int left;
+    private static double leftAt = Double.NEGATIVE_INFINITY;
     final RobotWatcher.Field field = new RobotWatcher.Field() {
         @Override
         public boolean contains(double time, double ahead, double left) {
@@ -300,7 +306,7 @@ public final class Traffic {
             if (seen != null) balls.see(seen, at(seen.time), LATE * turning(seen.time), others);
         }
         floor.look(time, pose);
-        balls.takes(takesBalls.getAsBoolean());
+        balls.takes(takesBalls.getAsBoolean(), givesBack.getAsBoolean());
         balls.look(time, pose, others);
     }
 
@@ -345,6 +351,31 @@ public final class Traffic {
      */
     public synchronized void takesBallsWhen(BooleanSupplier intakeRuns) {
         takesBalls = intakeRuns;
+        counts = true;
+    }
+
+    /** Tells it when the intake turns backward, so that balls get out again. */
+    public synchronized void givesBallsBackWhen(BooleanSupplier turnsBackward) {
+        givesBack = turnsBackward;
+    }
+
+    /** A sensor in the robot that sees balls. */
+    public interface BallSensor {
+        /** @param soon false if no ball gets in or out at the moment, so that nobody has to ask the sensor for that */
+        boolean sees(boolean soon);
+
+        /** @param wrong what is wrong with it, as the rest of a sentence that begins with its name, or null if all is well again */
+        default void seems(String wrong) {}
+    }
+
+    /**
+     * Tells it that a sensor in the robot sees balls. Then it counts them exactly, which a camera can't. The robot does that by itself for each
+     * {@code Sensor} that says so in Robot.java.
+     *
+     * @param place the number of the ball that covers it, 1 being the one that is launched first. Or 0 if each ball passes it on its way in
+     */
+    public synchronized void countsWith(BallSensor sensor, int place) {
+        balls.inside().add(sensor, place);
     }
 
     /** Whether the cameras look for balls. */
@@ -352,29 +383,70 @@ public final class Traffic {
         return wantsBalls && hasCameras;
     }
 
-    /** The balls that got into this robot since the last {@link #emptied}, as far as the cameras can tell. */
+    /** The balls that got into this robot since the last {@link #emptied}, as far as the cameras and the sensors in the robot can tell. */
     public synchronized List<SeenBall> inside() {
-        return balls.inside();
+        return balls.inside().all();
     }
 
     /** How many these are. */
     public synchronized int holds() {
-        return balls.holds();
+        return balls.inside().size();
+    }
+
+    /** The same if a sensor in the robot can tell for sure, or -1. */
+    public synchronized int surelyHolds() {
+        return balls.inside().surely();
+    }
+
+    /** Whether this robot has sensors that count balls. */
+    public synchronized boolean hasBallSensors() {
+        return balls.inside().hasSensors();
+    }
+
+    /**
+     * Whether {@link #holds} may be wrong for longer, because this robot has only counted the balls on their way in. If a sensor sees them where they
+     * are now, it isn't.
+     */
+    public synchronized boolean mayHaveMiscounted() {
+        return !balls.inside().placesKnow();
+    }
+
+    /** Whether a ball is just passing a sensor, or a sensor will tell in a moment if the last ball has got to its place in the robot. */
+    public synchronized boolean ballArrives() {
+        return balls.inside().waits();
+    }
+
+    /** Somebody knows how many balls are in this robot, for example because it begins with them. */
+    public synchronized void hasInside(int howMany) {
+        balls.inside().has(howMany);
+    }
+
+    /** For internal use: an autonomous ends. If its program has counted the balls in the robot, driver control goes on with that. */
+    public synchronized void leavesBalls() {
+        if (!counts) return;
+        left = holds();
+        leftAt = Clock.SYSTEM.seconds();
+    }
+
+    /** For internal use: goes on with the balls that the last autonomous has left in the robot, unless that is older than so many seconds. */
+    public void resume(double seconds) {
+        if (Clock.SYSTEM.seconds() - leftAt <= seconds) hasInside(left);
+        leftAt = Double.NEGATIVE_INFINITY; // the next program doesn't have them any more
     }
 
     /** This robot has launched all of its balls, or somebody has taken them out. */
     public synchronized void emptied() {
-        balls.emptied();
+        balls.inside().emptied();
     }
 
     /** This robot has launched so many balls. */
     public synchronized void launched(int howMany) {
-        balls.launched(howMany);
+        balls.inside().launched(howMany);
     }
 
     /** The intake has turned backward, and so many balls got out again. */
     public synchronized void spatOut(int howMany) {
-        balls.spatOut(howMany);
+        balls.inside().spatOut(howMany);
     }
 
     /** The robot stands in front of a wall, and has done that for a while with its intake on, to get this ball. So it has it now if that is there. */

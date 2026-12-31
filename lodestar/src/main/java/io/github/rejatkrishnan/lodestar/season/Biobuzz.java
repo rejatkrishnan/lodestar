@@ -6,6 +6,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
+import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.plan.BallKind;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.plan.Solid;
@@ -270,11 +271,19 @@ public final class Biobuzz implements Game {
             b.vy = speed * Math.sin(way);
         }
         BiobuzzRobot its = Balls.ofAny(robot);
-        BooleanSupplier collects = Balls.collects(robot, its);
+        BooleanSupplier collects = Balls.collects(robot, its), givesBack = Balls.givesBack(its);
+        List<Object> feeders = Balls.feeders(its);
+        List<Flywheel> launchers = Balls.launchers(its);
+        balls.launches = () -> Balls.push(robot, feeders) && Balls.areFast(launchers);
         balls.intake = new SimBalls.Intake() {
             @Override
             public boolean runs() {
                 return collects.getAsBoolean();
+            }
+
+            @Override
+            public boolean turnsBack() {
+                return givesBack.getAsBoolean();
             }
 
             @Override
