@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import io.github.rejatkrishnan.lodestar.Alliance;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.TestRobot;
@@ -15,6 +16,7 @@ import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.season.Hives;
 import io.github.rejatkrishnan.lodestar.sim.SimCamera;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
@@ -138,6 +140,8 @@ public class CameraCalibratorTest {
         robot.drive.useCameras(true);
         for (int i = 0; i < 200; i++) step();
         assertEquals(0, robot.drive.localization().accepted());
+        assertTrue(robot.drive.tagsInView() > 0);
+        assertFalse("a guess can't tell which side of the HIVE is up", Hives.of(robot).hasSeen(Alliance.RED));
         assertEquals("Nobody has measured where \"Webcam 1\" sits, so the robot cannot use this camera yet. Run \"Lodestar 4: Calibrate Camera\""
                 + " once.", robot.cameraProblem());
         assertTrue(robot.pose().distanceTo(CROSSING) < 0.3);
@@ -160,6 +164,7 @@ public class CameraCalibratorTest {
             do step(); while (robot.scheduler().isRunning(drive));
         }
         assertTrue(robot.drive.localization().accepted() > 50);
+        assertTrue(Hives.of(robot).hasSeen(Alliance.RED));
         assertNull(robot.cameraProblem());
         assertEquals(0, robot.pose().distanceTo(hardware.sim.truePose()), 1.3);
     }

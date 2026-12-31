@@ -82,7 +82,7 @@ public final class Drive {
     private final boolean remembers; // the next program may know what this one has learned
     private final PathFollower follower;
     private PoseEstimator estimator;
-    private final List<TagSighting> sightings = new ArrayList<>();
+    private final List<TagSighting> sightings = new ArrayList<>(), placed = new ArrayList<>();
     private final double[] sent = {9, 9, 9, 9};
     private boolean tellAll; // the next powers, even if they are the same, because some motors have not heard the last ones
     private final double[] really = new double[4]; // what they really get, NaN for one that is off
@@ -2250,13 +2250,15 @@ public final class Drive {
             cables.pause();
         }
         sightings.clear();
+        placed.clear();
         double facing = estimator.pose().heading;
         for (int i = 0; i < cameras.size(); i++) {
             int before = sightings.size();
             cameras.get(i).collect(map, sightings);
-            if (!useCameras || needsCalibration(cameras.get(i))) continue;
+            if (needsCalibration(cameras.get(i))) continue;
             for (int k = before; k < sightings.size(); k++) {
-                if (!estimator.see(sightings.get(k))) continue;
+                placed.add(sightings.get(k));
+                if (!useCameras || !estimator.see(sightings.get(k))) continue;
                 odometry.placed();
                 cables.placed();
             }
@@ -2524,6 +2526,11 @@ public final class Drive {
     /** Tags seen by the cameras in this loop. */
     public List<TagSighting> sightings() {
         return sightings;
+    }
+
+    /** Only those from cameras of which the robot knows where they sit. From any other one it can't tell where on the field a tag is. */
+    List<TagSighting> placedSightings() {
+        return placed;
     }
 
     /** How many tags the cameras saw in their last pictures. */

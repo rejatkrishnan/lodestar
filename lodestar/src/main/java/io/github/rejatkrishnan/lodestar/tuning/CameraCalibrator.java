@@ -42,7 +42,7 @@ public final class CameraCalibrator {
     private static final int PICTURES = 4, PLACES = 4;
 
     /** A camera that sits lower or higher than this on a robot, in inches, is a mistake. So is one that is further outside of the robot. */
-    private static final double LOWEST = 1, HIGHEST = 18.5, OUTSIDE = 4;
+    private static final double LOWEST = 1, HIGHEST = 18.5, OUTSIDE = 6;
 
     /** If one of its numbers may be further off than that, in inches or degrees, the robot has seen too little. */
     private static final double UNSURE = 1.3;

@@ -927,7 +927,7 @@ public abstract class LodestarRobot {
         if (Thread.currentThread().isInterrupted()) return false;
         sayWhatIsWrong();
         double now = clock.seconds();
-        if (game != null) game.sees(drive.sightings(), now);
+        if (game != null) game.sees(drive.placedSightings(), now);
         findWatchers(watchers);
         traffic.look(watchers, now, drive.pose(), drive.localization().isGuess());
         double dt = now - lastLoop;
