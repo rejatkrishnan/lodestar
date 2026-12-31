@@ -366,21 +366,29 @@ public final class TuningOpModes {
                 }
                 int chosen = 0;
                 boolean was = false;
+                TagCamera camera = robot.drive.cameras().get(0);
+                CameraCalibrator calibrator = new CameraCalibrator(robot, camera);
+                String place = robot.game() == null ? null : robot.game().cameraPlace();
                 while (opModeInInit()) {
                     robot.loop();
-                    if (gamepad1.a && !was) chosen = (chosen + 1) % robot.drive.cameras().size();
+                    if (gamepad1.a && !was) {
+                        chosen = (chosen + 1) % robot.drive.cameras().size();
+                        camera = robot.drive.cameras().get(chosen);
+                        calibrator = new CameraCalibrator(robot, camera);
+                    }
                     was = gamepad1.a;
-                    telemetry.addLine("Put the robot 3 to 4 feet from a tag, with the tag near the middle of the view");
-                    telemetry.addLine("and 2 feet of space all around. It will move and turn by itself.");
-                    TagCamera its = robot.drive.cameras().get(chosen);
-                    telemetry.addData("Camera (A: next)", its.name());
-                    boolean silent = its.lastPicture() == Double.NEGATIVE_INFINITY;
-                    telemetry.addData("Tags in view", silent ? "It has sent no picture yet." : "" + robot.drive.tagsInView());
+                    telemetry.addLine("The robot finds out where its camera sits. It moves and turns by itself for about 20 seconds.");
+                    telemetry.addLine(place != null ? place : "Point the camera at a tag, 3 to 5 feet away.");
+                    telemetry.addLine("Leave 2 feet of space all around the robot.");
+                    telemetry.addLine();
+                    if (robot.drive.cameras().size() > 1) telemetry.addData("Camera (A: next)", camera.name());
+                    String off = calibrator.place();
+                    boolean silent = camera.lastPicture() == Double.NEGATIVE_INFINITY;
+                    telemetry.addLine(silent ? "The camera has sent no picture yet." : off != null ? off : "It stands well. Press START.");
                     telemetry.update();
                 }
                 if (isStopRequested()) return;
-                TagCamera camera = robot.drive.cameras().get(chosen);
-                CameraCalibrator calibrator = new CameraCalibrator(robot, camera);
+                calibrator = new CameraCalibrator(robot, camera);
                 robot.run(calibrator.moves());
                 while (opModeIsActive() && !calibrator.isFinished()) {
                     robot.loop();
@@ -390,12 +398,14 @@ public final class TuningOpModes {
                 }
                 if (!opModeIsActive()) return;
                 CameraMount found = calibrator.solve();
+                double other = calibrator.otherHeight();
                 if (found == null) {
                     telemetry.addLine(calibrator.problem());
                 } else {
                     robot.saveCamera(camera.name(), found);
                     telemetry.addLine("DONE. The result is saved on the robot.");
-                    telemetry.addLine(found.toString());
+                    telemetry.addLine(CameraCalibrator.describe(found));
+                    if (calibrator.note() != null) telemetry.addLine(calibrator.note());
                     if (Math.abs(found.stretch) > 0.03) {
                         telemetry.addLine(String.format(Locale.US, "Through its lens everything looks %.0f%% too %s."
                                 + " Lodestar now takes that into account.", 100 * Math.abs(found.stretch),
@@ -403,8 +413,21 @@ public final class TuningOpModes {
                     }
                     telemetry.addData("Typical error", "%.2f in", calibrator.error());
                 }
+                if (found != null && !Double.isNaN(other)) {
+                    telemetry.addLine(String.format(Locale.US, "Is that height right? If it is %.1f in, press B.", other));
+                }
                 telemetry.update();
-                while (opModeIsActive()) idle();
+                while (opModeIsActive()) {
+                    if (found != null && !Double.isNaN(other) && gamepad1.b) {
+                        found = found.atHeight(other);
+                        robot.saveCamera(camera.name(), found);
+                        telemetry.addLine("DONE. The other height is saved on the robot.");
+                        telemetry.addLine(CameraCalibrator.describe(found));
+                        telemetry.update();
+                        other = Double.NaN;
+                    }
+                    idle();
+                }
             } finally {
                 robot.close();
             }

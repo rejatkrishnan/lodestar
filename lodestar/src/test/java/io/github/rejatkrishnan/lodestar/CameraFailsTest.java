@@ -128,7 +128,7 @@ public class CameraFailsTest {
         init(new Two());
         world.cameras().get(0).sends = false;
         waits(1);
-        String[] says = {"\"Webcam 1\" has sent no picture. Check its cable, and try again.", "The camera saw a tag in only 0 pictures."};
+        String[] says = {"\"Webcam 1\" has sent no picture. Check its cable, and try again.", "The camera saw a tag from only 0 of 13 places."};
         for (int i = 0; i < 2; i++) {
             CameraCalibrator calibrator = new CameraCalibrator(robot, robot.drive.cameras().get(i));
             assertNull(calibrator.solve());

@@ -74,6 +74,14 @@ public interface Game {
         return Collections.emptyList();
     }
 
+    /**
+     * Where a robot sees this game's tags best and has room to move, in a sentence for the Driver Station, or null. "Lodestar 4: Calibrate
+     * Camera" shows it.
+     */
+    default String cameraPlace() {
+        return null;
+    }
+
     /** Takes in the tags in the newest pictures of the cameras, for games in which the tags move. The robot calls this in every loop. */
     default void sees(List<TagSighting> tags, double now) {}
 

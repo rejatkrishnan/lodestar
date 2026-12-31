@@ -2531,17 +2531,21 @@ public final class Drive {
         return inView;
     }
 
-    /** Through a lens that nobody knows, everything looks too near or too far. The calibration finds out by how much. */
+    /**
+     * Through a lens that nobody knows, everything looks too near or too far. The calibration finds out by how much, and where a camera sits
+     * that nobody has measured.
+     */
     private static boolean needsCalibration(TagCamera camera) {
-        return !camera.knowsLens() && camera.mount().stretch == 0;
+        return !camera.mount().measured || !camera.knowsLens() && camera.mount().stretch == 0;
     }
 
     /** Which camera cannot be used before it has been calibrated, in words, or null. */
     String cameraToCalibrate() {
         for (int i = 0; i < cameras.size(); i++) {
             if (!needsCalibration(cameras.get(i))) continue;
-            return "The FTC SDK does not know the lens of \"" + cameras.get(i).name() + "\", so the robot cannot use this"
-                    + " camera yet. Run \"Lodestar 4: Calibrate Camera\" once.";
+            String name = "\"" + cameras.get(i).name() + "\"";
+            return (cameras.get(i).mount().measured ? "The FTC SDK does not know the lens of " + name : "Nobody has measured where " + name + " sits")
+                    + ", so the robot cannot use this camera yet. Run \"Lodestar 4: Calibrate Camera\" once.";
         }
         return null;
     }
@@ -2562,7 +2566,7 @@ public final class Drive {
         for (int i = 0; i < cameras.size(); i++) {
             CameraReport report = estimator.report(cameras.get(i).mount());
             String problem = report == null ? null : report.problem();
-            RobotWatcher floor = problem == null ? cameras.get(i).robots() : null;
+            RobotWatcher floor = problem == null && cameras.get(i).mount().measured ? cameras.get(i).robots() : null;
             if (floor != null) problem = floor.problem();
             if (problem != null) return cameras.size() > 1 ? cameras.get(i).name() + ": " + problem : problem;
         }

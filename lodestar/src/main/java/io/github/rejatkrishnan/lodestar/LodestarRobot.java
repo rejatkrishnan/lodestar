@@ -285,10 +285,23 @@ public abstract class LodestarRobot {
         odometryWheels = -1;
     }
 
+    /**
+     * A USB webcam that looks for AprilTags. Nobody has to measure where it sits: run "Lodestar 4: Calibrate Camera" once, and the robot
+     * finds that out by itself. Until then it does not use this camera.
+     */
+    protected final void webcam(String name) {
+        webcam(name, CameraMount.unmeasured());
+    }
+
     /** A USB webcam that looks for AprilTags. Call it again for a second camera. */
     protected final void webcam(String name, CameraMount mount) {
         camerasInCode.put(name, mount);
         cameraMakers.add((h, c, m) -> h.webcam(name, calibrated(c, name, mount), m));
+    }
+
+    /** The same for a Limelight 3A. Set its pipeline 0 to AprilTags with full 3D switched on. */
+    protected final void limelight(String name) {
+        limelight(name, CameraMount.unmeasured());
     }
 
     /** A Limelight 3A that looks for AprilTags. Set pipeline 0 to AprilTags with full 3D switched on. */
@@ -321,7 +334,7 @@ public abstract class LodestarRobot {
         if (drive == null) return;
         List<TagCamera> cameras = drive.cameras();
         for (int i = 0; i < cameras.size(); i++) {
-            RobotWatcher w = cameras.get(i).robots();
+            RobotWatcher w = cameras.get(i).mount().measured ? cameras.get(i).robots() : null;
             if (w != null && w.sees()) all.add(w);
         }
     }

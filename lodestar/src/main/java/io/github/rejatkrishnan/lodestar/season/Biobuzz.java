@@ -183,6 +183,11 @@ public final class Biobuzz implements Game {
         field.setPlace(name, place);
     }
 
+    @Override
+    public String cameraPlace() {
+        return "Put the robot's middle where the tile seams cross, one tile from two walls, and point the camera at the HIVE.";
+    }
+
     /** Which HIVE a tag is on, or null if it is on none. */
     static Alliance hiveWith(String key) {
         if (key.contains("AUDIENCE") || key.contains("SCORING")) return key.contains("RED") ? Alliance.RED : Alliance.BLUE;
