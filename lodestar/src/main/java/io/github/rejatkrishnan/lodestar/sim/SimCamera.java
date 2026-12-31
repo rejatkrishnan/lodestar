@@ -36,6 +36,7 @@ public final class SimCamera implements TagCamera {
     private CameraMount mount;
     private final Random random;
     private final ArrayDeque<Frame> frames = new ArrayDeque<>();
+    private final ArrayDeque<Double> coming = new ArrayDeque<>(); // when the pictures that are on their way will be there
     private final Map<String, double[]> slow = new HashMap<>(); // for each group of tags: its three errors, and since when
     private double nextFrame, lastPicture = Double.NEGATIVE_INFINITY;
 
@@ -128,7 +129,8 @@ public final class SimCamera implements TagCamera {
             f.tags.add(new TagSighting(now + late, l, ahead / (1 + nearer), la * ahead, ua * ahead, mount, focalPixels));
         }
         if (!f.tags.isEmpty()) frames.add(f);
-        lastPicture = f.ready;
+        lastPicture(); // so that these don't pile up if nobody ever asks
+        coming.add(f.ready);
     }
 
     private double[] slowErrors(String key, double now) {
@@ -151,7 +153,8 @@ public final class SimCamera implements TagCamera {
 
     @Override
     public double lastPicture() {
-        return Math.min(sim.seconds(), lastPicture);
+        while (!coming.isEmpty() && coming.peek() <= sim.seconds()) lastPicture = coming.poll();
+        return lastPicture;
     }
 
     /** A Limelight only sends what it has found, and no pictures. */

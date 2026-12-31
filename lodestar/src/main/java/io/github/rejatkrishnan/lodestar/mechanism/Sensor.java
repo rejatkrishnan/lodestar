@@ -123,6 +123,26 @@ public final class Sensor extends Mechanism {
         inches = sensor.inches();
     }
 
+    /** Somebody holds something in front of it, and takes it away again. */
+    @Override
+    protected String check(TuningConsole console) {
+        String title = name().toUpperCase(Locale.US);
+        boolean first = sees(), changed = false;
+        while (true) {
+            boolean covered = sees();
+            if (covered != first) changed = true;
+            else if (changed) return "sees what is in front of it";
+            TuningConsole.Keys k = console.loop(title, "", covered ? "Take away what it sees. If it is a switch, let go of it."
+                    : "Hold something in front of it. If it is a switch, press it.", "", "It " + status() + ".", "",
+                    "A: it always says the same", "B: leave this out");
+            if (k.no) throw new TuningConsole.Skipped();
+            if (k.yes) {
+                throw new TuningConsole.Problem(name() + " always " + (covered ? "sees something" : "sees nothing") + ". Check its cable, and"
+                        + " that it is plugged into the port of its name.");
+            }
+        }
+    }
+
     @Override
     protected void connect(Devices devices) {
         clock = devices.clock();

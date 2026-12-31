@@ -276,7 +276,8 @@ public class Hopper extends Mechanism {
 Then `public final Hopper hopper = add(new Hopper());`. Override `update(dt)` for work on every loop, `panel(...)` for
 buttons and sliders on the dashboard, and `status()` for a line on the Driver Station. When something is wrong with your mechanism, let
 `problem()` return a sentence that says what to check, and `null` otherwise. The drivers see it for as long as you return it.
-`resume(seconds)` is called when driver control starts, so that it can go on from where autonomous has left it.
+`resume(seconds)` is called when driver control starts, so that it can go on from where autonomous has left it. With `check(console)`, it gets its
+part in the [check before a match](check.md#your-own-mechanisms).
 
 For something that goes on for as long as the command runs, there is `whileRunning(...)`:
 

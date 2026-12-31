@@ -66,11 +66,11 @@ what is wrong, such as a name that is not in the configuration. You don't have t
 
 ## 3. Tune
 
-The TeleOp list now has six programs of Lodestar. Put the robot on a clear strip of the floor and run **Lodestar 1: Auto Tune**. After about
+The TeleOp list now has seven programs of Lodestar. Put the robot on a clear strip of the floor and run **Lodestar 1: Auto Tune**. After about
 a minute it says **DONE**. [What to look for](first-test.md#4-auto-tune-1-minute)
 
 Go on with [Test Drive and Test Path](first-test.md#5-test-drive-5-minutes). For a launcher, a lift, an arm or a turret, run
-[Lodestar 5: Tune Mechanisms](tuning.md#mechanisms).
+[Lodestar 5: Tune Mechanisms](tuning.md#mechanisms). Before a match, **Lodestar 7: Check Robot** finds [loose cables](check.md) in about a minute.
 
 Do the other guides tell you to write something into `Robot.java`? Then look for a block with that name in `lodestar.MyRobot`, or change the
 number on the [dashboard](dashboard.md#change-numbers-while-the-robot-runs) and press **Save on robot**.

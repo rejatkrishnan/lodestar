@@ -86,6 +86,27 @@ public abstract class Mechanism {
         return null;
     }
 
+    /**
+     * Moves this mechanism a little to find out whether all of it works. "Lodestar 7: Check Robot" calls this before a match. Before anything
+     * moves, call {@link TuningConsole#announce}. If something is wrong, throw a {@link TuningConsole.Problem} that says what to look at.
+     *
+     * <pre>{@code
+     * protected String check(TuningConsole console) {
+     *     console.announce("HOPPER", "Its gate opens and closes.");
+     *     gate.setPosition(0.7);
+     *     console.show(0.5, "HOPPER", "", "Watch its gate.");
+     *     gate.setPosition(0.2);
+     *     if (console.ask("HOPPER", "", "Did its gate open and close?", "", "A: yes", "B: no")) return "opens and closes";
+     *     throw new TuningConsole.Problem("The hopper's gate doesn't move. Check the cable of its servo.");
+     * }
+     * }</pre>
+     *
+     * @return what it has done, in a few words for the list at the end. Null means that there is nothing to check, which is so by default
+     */
+    protected String check(TuningConsole console) {
+        return null;
+    }
+
     /** Takes the numbers {@link #tune} returned. Called before {@link #connect} on every start after that. */
     protected void useTuning(Map<String, Double> numbers) {}
 
@@ -175,10 +196,15 @@ public abstract class Mechanism {
     public final Map<String, Double> doTune(TuningConsole console) {
         devices.readVoltageOften(true);
         try {
-            return tune(console.watching(devices.hubs()));
+            return tune(console.watching(devices.hubs(), " Then tune again."));
         } finally {
             devices.readVoltageOften(false);
         }
+    }
+
+    /** For internal use. */
+    public final String doCheck(TuningConsole console) {
+        return check(console.watching(devices.hubs(), ""));
     }
 
     /** For internal use. */

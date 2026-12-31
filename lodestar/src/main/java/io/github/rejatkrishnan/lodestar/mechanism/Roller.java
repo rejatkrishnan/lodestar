@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
+import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
@@ -7,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.DeviceSearch;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -18,6 +20,12 @@ import java.util.Map;
  * Use them with {@code .timeout(seconds)}, {@code .until(condition)} or inside {@code path.with(...)}.
  */
 public final class Roller extends Mechanism {
+    /** In a check: how many seconds it turns each way, and stands still in between. */
+    private static final double TURNS = 1, RESTS = 0.3;
+
+    /** A motor that begins to turn draws much. For so many seconds that shows. */
+    private static final double STARTS = 0.15;
+
     private final String[] names;
     private boolean servo;
     private boolean reversed;
@@ -86,6 +94,40 @@ public final class Roller extends Mechanism {
         t.put("in", inPower);
         t.put("out", outPower);
         return t;
+    }
+
+    /** Turns in and out, while somebody watches. */
+    @Override
+    protected String check(TuningConsole console) {
+        String title = name().toUpperCase(Locale.US);
+        console.announce(title, "It turns in for a second, and then out, as fast as in a match.", "Take out all balls, and keep hands away.");
+        double[] drew = new double[motors.length];
+        try {
+            turns(console, title, "It turns IN", inPower, drew);
+            turns(console, title, "", 0, null);
+            turns(console, title, "It turns OUT", -outPower, drew);
+        } finally {
+            set(0);
+        }
+        int dead = servo ? -1 : PowerCheck.dead(drew);
+        if (dead >= 0) throw new TuningConsole.Problem(name() + "'s motor \"" + names[dead] + "\" gets no power. Check its cable.");
+        if (console.ask(title, "", "Did it turn IN, and then OUT?", "", "A: yes", "B: no")) return "turns in and out";
+        String all = '"' + Words.list(Arrays.asList(names), "\" and \"") + '"';
+        throw new TuningConsole.Problem(name() + " doesn't turn as it should. Check the cable of " + all + ", and that nothing blocks it."
+                + " If it turned the other way around, tune it with \"Lodestar 5: Tune Mechanisms\".");
+    }
+
+    /** @param drew for each motor the most that it has drawn so far, in amps, or null if nobody wants to know */
+    private void turns(TuningConsole console, String title, String doing, double at, double[] drew) {
+        double began = console.seconds(), since;
+        set(at);
+        while ((since = console.seconds() - began) < (at == 0 ? RESTS : TURNS)) {
+            console.loop(title, "", doing);
+            for (int i = 0; drew != null && since < STARTS && i < motors.length; i++) {
+                double amps = motors[i].amps();
+                if (amps > drew[i]) drew[i] = amps;
+            }
+        }
     }
 
     @Override

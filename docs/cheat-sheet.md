@@ -222,5 +222,7 @@ They go into the constructor in `Robot.java`. Everything else is measured.
 `./gradlew simulator:run` starts the simulator, and `./gradlew simulator:autos` tries every autonomous once. On Windows, write
 `.\gradlew` instead.
 
+**Before a match**, put the robot on blocks and run **Lodestar 7: Check Robot**. It finds [loose cables and broken parts](check.md) in about a minute.
+
 **At a competition**, run **Lodestar 6: Web Pages On or Off** on the Driver Station once.
 [FIRST's rules want them off](dashboard.md#open-the-dashboard).

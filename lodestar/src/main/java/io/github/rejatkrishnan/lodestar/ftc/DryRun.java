@@ -62,7 +62,7 @@ final class DryRun implements Dashboard.DryRuns, OpModeManagerNotifier.Notificat
 
     /** These programs are about the robot itself. */
     private static final List<String> NEED_THE_ROBOT = Arrays.asList(TuningOpModes.AUTO_TUNE, TuningOpModes.CALIBRATE_CAMERA,
-            TuningOpModes.TUNE_MECHANISMS, TuningOpModes.WEB_PAGES);
+            TuningOpModes.TUNE_MECHANISMS, TuningOpModes.WEB_PAGES, TuningOpModes.CHECK_ROBOT);
 
     private static final Comparator<String> BY_NAME = (a, b) -> a.equalsIgnoreCase(b) ? a.compareTo(b) : a.compareToIgnoreCase(b);
 

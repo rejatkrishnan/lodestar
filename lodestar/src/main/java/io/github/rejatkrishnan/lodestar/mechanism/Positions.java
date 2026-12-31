@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
+import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.dashboard.Panel;
 import io.github.rejatkrishnan.lodestar.dashboard.View;
@@ -25,6 +26,9 @@ import java.util.Map;
  * Change that time with {@link #moveTime}.
  */
 public final class Positions extends Mechanism {
+    /** In a check, it stays so many seconds longer at each place, so that somebody can see it. */
+    private static final double LOOKS = 0.5;
+
     private final String[] names;
     private final Map<String, Double> positions = new LinkedHashMap<>();
     private ServoIO[] servos = new ServoIO[0];
@@ -87,6 +91,22 @@ public final class Positions extends Mechanism {
             if (k.no) chosen = (chosen + 1) % all.size();
             if (k.yes) return new LinkedHashMap<>(positions);
         }
+    }
+
+    /** Goes to each of its places, while somebody watches. */
+    @Override
+    protected String check(TuningConsole console) {
+        if (positions.isEmpty()) return null;
+        String title = name().toUpperCase(Locale.US), all = Words.list(positions.keySet(), " and ");
+        console.announce(title, "It goes to " + all + ".", "Keep fingers away.");
+        for (String each : positions.keySet()) {
+            set(each);
+            console.show(moveTime + LOOKS, title, "", "It goes to \"" + each + "\".");
+        }
+        if (startAt != null) set(startAt);
+        if (console.ask(title, "", "Did it go to " + all + "?", "", "A: yes", "B: no")) return "goes to " + all;
+        throw new TuningConsole.Problem(name() + " doesn't go where it should. Check the cable of its servo, and that nothing blocks it."
+                + " Is only the place wrong? Then tune it with \"Lodestar 5: Tune Mechanisms\".");
     }
 
     @Override

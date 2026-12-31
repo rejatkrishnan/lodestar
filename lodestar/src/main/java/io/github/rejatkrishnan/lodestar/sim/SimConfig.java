@@ -44,6 +44,9 @@ public class SimConfig {
     /** Friction in the gears and bearings, and of the wheel on the soft tiles. */
     public double gearFriction = 0.14;
 
+    /** What rubs at a single wheel on top of that, in newton-meters: front left, front right, back left, back right. 5 hold it tight. */
+    public final double[] rubs = new double[4];
+
     /**
      * Share of the motor's torque that is lost in the gears and rollers. It weakens the motor when it drives the
      * robot and helps it when it brakes.

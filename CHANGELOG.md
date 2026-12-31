@@ -4,6 +4,25 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.35.0, December 30, 2026
+
+A new program finds loose cables and broken parts before a match. You don't have to tune again.
+
+**[Lodestar 7: Check Robot](docs/check.md)** is on the Driver Station of every robot, and takes about a minute:
+
+- **Put the robot on blocks and press START.** It turns every motor for a moment, moves every servo, and looks at every sensor and every camera.
+  You watch, and turn the odometry wheels with a finger. At the end, one page says what to fix.
+- **It names the cable:** of a motor without power, of an encoder that doesn't count, of two motors that have each other's, of an odometry wheel, a
+  sensor or a camera that doesn't answer.
+- **It notices what has changed since you tuned:** a drive wheel that rubs or is loose on its shaft, a launcher that needs more power or more time,
+  a lift that is stuck.
+- **Move each cable a little,** and the gamepad buzzes when one loses its contact.
+- **There is nothing to set up,** with Java, FTC Blocks and OnBot Java. A mechanism that you have written yourself
+  [gets its part](docs/check.md#your-own-mechanisms) with one method.
+- We have broken all of this on simulated robots on purpose, but the check has not run on a real one yet.
+
+**Fixed:** a launcher with two motors that rubs hard could be taken for one whose second motor has no power, also in a match.
+
 ## 0.34.0, December 30, 2026
 
 Sensors come into `Robot.java`, with one line each. With one of them, a robot that has room for more than 4 balls keeps to the limit of rule G407. You

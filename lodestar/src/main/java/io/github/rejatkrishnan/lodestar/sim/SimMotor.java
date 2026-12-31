@@ -41,6 +41,12 @@ public final class SimMotor implements MotorIO, SimHub.Device {
     /** Amps that it draws at 12 V when something blocks it. This is a goBILDA motor. */
     public double stalledAmps = 9.2;
 
+    /**
+     * True if its hub only measures the current in the pulses that it sends, and says 0 for the breaks between them. So the less power the motor
+     * has, the less it says. REV doesn't write which of both a hub does.
+     */
+    public boolean measuresPulses;
+
     /** Seconds before a new power takes effect. */
     public double delay = 0.012;
 
@@ -230,7 +236,7 @@ public final class SimMotor implements MotorIO, SimHub.Device {
         double given = power * volts / 12;
         boolean coasts = powerOff || off || (given == 0 ? !brakes : given * back > 0 && Math.abs(given) < Math.abs(back));
         double pushes = coasts ? 0 : given - back;
-        amps = stalledAmps * Math.abs(pushes);
+        amps = stalledAmps * Math.abs(measuresPulses ? pushes * power : pushes);
         first.draws += Math.max(0, power * pushes);
         return pushes;
     }

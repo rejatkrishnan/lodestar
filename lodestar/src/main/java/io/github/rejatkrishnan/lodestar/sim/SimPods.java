@@ -70,6 +70,13 @@ public final class SimPods {
         humming = seconds;
     }
 
+    /** Somebody turns an odometry wheel by hand: the forward one (0), the right one of two forward ones (1), or the one that rolls sideways (2). */
+    public void turnByHand(int wheel, double inches) {
+        if (wheel == 0) forward += forwardRolls * inches;
+        else if (wheel == 1) forwardRight += inches;
+        else strafe += strafeRolls * inches;
+    }
+
     /** Rolls the wheels to match how the robot moved. Call often, at least every 2 ms. */
     public void roll(double dt) {
         Pose now = sim.truePose();

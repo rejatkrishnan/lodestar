@@ -353,7 +353,7 @@ public final class MecanumSim implements Drivetrain, Clock {
             torque += (px - c.comForward) * wy - (py - c.comLeft) * wx;
 
             double net = drive - wx * c.wheelRadius;
-            double friction = c.gearFriction + c.gearLoss * Math.abs(drive);
+            double friction = c.gearFriction + c.gearLoss * Math.abs(drive) + c.rubs[i];
             double next = wheel[i] + net / c.wheelInertia * STEP;
             double stop = friction / c.wheelInertia * STEP;
             wheel[i] = Math.abs(next) <= stop ? 0 : next - Math.signum(next) * stop;
@@ -438,7 +438,7 @@ public final class MecanumSim implements Drivetrain, Clock {
         return 2 * Math.PI * config.wheelRadius / INCH;
     }
 
-    double turnsPerSecond(int wheelNumber) {
+    public double turnsPerSecond(int wheelNumber) {
         return wheel[wheelNumber] / (2 * Math.PI);
     }
 

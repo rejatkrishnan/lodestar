@@ -2,6 +2,9 @@
 
 Did something go wrong while the robot drove? First [see what the robot did](#see-what-the-robot-did). That page often names the reason.
 
+Does something not move, or not as it should? Put the robot on blocks and run **Lodestar 7: Check Robot**. In about a minute, it finds
+[loose cables and broken parts](check.md).
+
 ## Getting it to build
 
 | You see | Do this |

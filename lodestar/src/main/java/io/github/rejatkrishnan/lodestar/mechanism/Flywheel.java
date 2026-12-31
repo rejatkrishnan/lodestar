@@ -10,6 +10,7 @@ import io.github.rejatkrishnan.lodestar.hardware.DeviceSearch;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.sim.SimMotor;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -197,6 +198,12 @@ public final class Flywheel extends Mechanism {
     @Override
     protected Map<String, Double> tune(TuningConsole console) {
         return new FlywheelTuner(this, console).run();
+    }
+
+    /** Gets to speed as for a match, and stops again. If it has several motors, each of them turns it alone first. */
+    @Override
+    protected String check(TuningConsole console) {
+        return new FlywheelCheck(this, console).run();
     }
 
     @Override
@@ -794,6 +801,52 @@ public final class Flywheel extends Mechanism {
         t.put("kA", motor.kA);
         t.put("delay", motor.delay);
         return t;
+    }
+
+    // ---- For the check --------------------------------------------------------------------------------------
+
+    /** What was wrong the last time may be fixed now. */
+    void forgetProblems() {
+        if (turnedAround != 0) ticksPerTurn = turnedAround;
+        turnedAround = 0;
+        noPower = wasSilent = hadNoPower = false;
+        powerCheck = new PowerCheck(motors, names);
+    }
+
+    /** Whatever has ended the check, the wheel stops. */
+    void endCheck() {
+        if (tuningNow) endTuning();
+        set(0);
+        stops = true;
+    }
+
+    /** The highest speed that it launches with. */
+    double fastest() {
+        return shots.isEmpty() ? fromAnywhere() : Collections.max(shots.values());
+    }
+
+    boolean isTuned() {
+        return modelled;
+    }
+
+    /** Volts that its motors get now. */
+    double volts() {
+        return power * battery;
+    }
+
+    /** Volts that keep it at a speed, going by what the tuning has found. */
+    double voltsFor(double atRpm) {
+        return motor.kS + motor.kV * atRpm;
+    }
+
+    /** How long it takes from one speed to a higher one, going by what the tuning has found, with the battery as it is now. */
+    double secondsFor(double from, double to) {
+        double all = battery - motor.kS, left = all - motor.kV * to;
+        return left <= 0 ? Double.POSITIVE_INFINITY : motor.kA / motor.kV * Math.log(Math.max(1, (all - motor.kV * from) / left));
+    }
+
+    double amps(int motor) {
+        return motors[motor].amps();
     }
 
     // ---- For the simulator --------------------------------------------------------------------------------

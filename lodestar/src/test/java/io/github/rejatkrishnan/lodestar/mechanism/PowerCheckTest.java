@@ -134,6 +134,17 @@ public class PowerCheckTest {
         assertEquals("there is no other one to compare it with", 0, motors[0].asked);
     }
 
+    /** Such as at a launcher that rubs, and needs all it can get in every other loop. Its motors draw as much as the loop before has told them. */
+    @Test
+    public void waitsUntilThePushIsSteady() {
+        build(2);
+        for (int i = 0; i < 500; i++) assertTrue(Double.isNaN(push(i % 2 == 0 ? 9 : 5, LOOP / 2)));
+        assertEquals(0, motors[0].asked + motors[1].asked);
+        motors[1].off = true;
+        for (int i = 0; i < 100; i++) push(12 - 0.06 * i, LOOP / 2); // it gets quicker, so it pushes less and less
+        assertTrue(check.problem("lift"), check.problem("lift").startsWith("lift's motor \"m1\""));
+    }
+
     /** Their hub did not answer for a second, or had no power for a moment. Then its motors don't all begin to push again at once. */
     @Test
     public void waitsWhenTheirHubWasAway() {
@@ -160,5 +171,16 @@ public class PowerCheckTest {
         motors[0].silent = true;
         push(9, 2);
         assertNull(check.problem("lift"));
+    }
+
+    /** After a check has turned on each of them for a moment. */
+    @Test
+    public void knowsTheOneThatHasDrawnNothing() {
+        assertEquals(1, PowerCheck.dead(new double[] {2.4, 0.1}));
+        assertEquals(0, PowerCheck.dead(new double[] {0.3, 2.4, 2.2}));
+        assertEquals(-1, PowerCheck.dead(new double[] {2.4, 1.3})); // one of them had more to do
+        assertEquals(-1, PowerCheck.dead(new double[] {0.4, 0.05})); // a hub isn't that exact
+        assertEquals(-1, PowerCheck.dead(new double[] {2.4}));
+        assertEquals(-1, PowerCheck.dead(new double[] {Double.NaN, Double.NaN}));
     }
 }

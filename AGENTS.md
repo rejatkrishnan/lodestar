@@ -294,7 +294,8 @@ public class Hanger extends Mechanism {
 ```
 
 In `Robot.java`: `public final Hanger hanger = add(new Hanger());`. For something that happens once, use `command("release", () -> ...)`. Code for
-every loop goes into `update(double dt)`.
+every loop goes into `update(double dt)`. `check(TuningConsole console)` says what "Lodestar 7: Check Robot" does with it
+[before a match](docs/check.md#your-own-mechanisms).
 
 ## Don't write this
 

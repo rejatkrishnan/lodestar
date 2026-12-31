@@ -151,6 +151,11 @@ public final class Hub {
         asksAt = heardAt + ASKS;
     }
 
+    /** False for the hub that runs the program. */
+    public boolean canLoseCable() {
+        return canLoseCable;
+    }
+
     /** The robot finds out where it is with something that is plugged into this hub. */
     public void hasOdometry() {
         hasOdometry = true;
@@ -520,6 +525,14 @@ public final class Hub {
     /** True while the hub does not answer. */
     public boolean isSilent() {
         return silent;
+    }
+
+    /**
+     * True while the hub does not answer, and for so many seconds after that. The same after an answer that came late, because the hub did not
+     * hear the question at first.
+     */
+    public boolean wasOdd(double seconds) {
+        return silent || clock.seconds() - oddAt < seconds;
     }
 
     /** How often it was without power since the program has begun. Its encoders have counted from zero then. */

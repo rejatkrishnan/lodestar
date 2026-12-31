@@ -12,6 +12,9 @@ final class PowerCheck {
     /** Volts more than a motor makes by itself. With so many it draws at least 3 amps. */
     private static final double HARD = 4;
 
+    /** It asks one motor in each loop. So a push that changes by more than this share from one loop to the next is not the same for all of them. */
+    private static final double CHANGES = 0.3;
+
     /** Seconds until such a push shows in the current, besides those that a motor takes to react. */
     private static final double SHOWS = 0.015;
 
@@ -54,7 +57,7 @@ final class PowerCheck {
      * @param delay seconds until new volts reach a motor
      */
     void see(double push, double delay, double time) {
-        if (Math.abs(push) < HARD || push * last < 0 || time - at > PAUSE || hasRestarted()) {
+        if (Math.abs(push) < HARD || Math.abs(push - last) > CHANGES * Math.abs(push) || time - at > PAUSE || hasRestarted()) {
             pushesSince = time;
             next = 0;
         }
@@ -89,6 +92,21 @@ final class PowerCheck {
             restarts[i] = motors[i].restarts();
         }
         return any;
+    }
+
+    /**
+     * The same for motors that a check has turned on, one after the other or all at once.
+     *
+     * @param drew the most that each of them has drawn while it pushed as hard as the others, in amps
+     * @return the one without power, or -1
+     */
+    static int dead(double[] drew) {
+        int least = 0, most = 0;
+        for (int i = 1; i < drew.length; i++) {
+            if (drew[i] < drew[least]) least = i;
+            if (drew[i] > drew[most]) most = i;
+        }
+        return drew[most] >= MUCH && drew[least] < LITTLE * drew[most] ? least : -1;
     }
 
     /** What to say about that, or null. */

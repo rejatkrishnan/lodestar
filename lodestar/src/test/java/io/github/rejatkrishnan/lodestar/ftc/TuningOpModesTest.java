@@ -26,9 +26,11 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Supplier;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
+import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta;
 import org.junit.After;
 import org.junit.Rule;
 import org.junit.Test;
@@ -42,7 +44,8 @@ public class TuningOpModesTest {
     @Rule
     public final Timeout patience = Timeout.seconds(300);
 
-    private final SimHardware hub = new SimHardware(new SimConfig(), 4);
+    private final SimConfig config = new SimConfig();
+    private final SimHardware hub = new SimHardware(config, 4);
     private final Gamepad pad = new Gamepad();
     private final List<String> written = new ArrayList<>(), screens = new ArrayList<>();
     private LinearOpMode program;
@@ -138,6 +141,7 @@ public class TuningOpModesTest {
             if (method.getName().equals("truePose")) return null;
             if (method.getName().equals("beginLoop")) {
                 hub.advance(LOOP);
+                if (hub.sim.seconds() > 2000) throw new AssertionError("It never shows \"" + until + "\", but:\n" + screen);
                 if (hub.sim.seconds() > busyUntil) {
                     boolean held = pad.a || pad.b || pad.dpad_up || pad.dpad_down || pad.dpad_left || pad.dpad_right;
                     pad.a = pad.b = pad.dpad_up = pad.dpad_down = pad.dpad_left = pad.dpad_right = false;
@@ -170,6 +174,18 @@ public class TuningOpModesTest {
             pad.dpad_down = !pad.dpad_left && inches < shown - 0.051;
             pad.a = Math.abs(inches - shown) < 0.051;
         }
+    }
+
+    /** In the order in which a team needs them. */
+    @Test
+    public void offersEachProgram() {
+        List<String> names = new ArrayList<>();
+        TuningOpModes.register(standIn(OpModeManager.class, (proxy, method, args) -> {
+            names.add(((OpModeMeta) args[0]).name);
+            return null;
+        }), () -> new Robot(true));
+        assertEquals(Arrays.asList("Lodestar 1: Auto Tune", "Lodestar 2: Test Drive", "Lodestar 3: Test Path", "Lodestar 4: Calibrate Camera",
+                "Lodestar 5: Tune Mechanisms", "Lodestar 6: Web Pages On or Off", "Lodestar 7: Check Robot"), names);
     }
 
     @Test
@@ -246,6 +262,77 @@ public class TuningOpModesTest {
     public void tunesAFlywheel() throws Exception {
         run(new TuningOpModes.TuneMechanisms(), WithLauncher::new, "(tuned)", () -> pad.a = screen.contains("A: "));
         assertTrue(hub.loadCalibration().mechanisms.containsKey("launcher"));
+    }
+
+    /** Somebody stands beside the robot, presses the buttons that it names, and turns its odometry wheels. */
+    private void checks() {
+        pad.a = screen.contains("A: go") || screen.contains("A: yes") || screen.contains("A: done");
+        if (screen.contains("Turn the FORWARD")) hub.pods.turnByHand(0, 1);
+        if (screen.contains("Turn the SIDEWAYS")) hub.pods.turnByHand(2, 1);
+    }
+
+    @Test
+    public void checksTheRobotBeforeAMatch() throws Exception {
+        config.onWheels = 0;
+        hub.saveCalibration(TestRobot.tunedOnce());
+        run(new TuningOpModes.CheckRobot(), WithLauncher::new, "ALL IS WELL", this::checks);
+        assertTrue(screens.get(0), screens.get(0).startsWith("CHECK ROBOT\n"));
+        assertTrue(screens.get(0), screens.get(0).contains("Battery: 13.0 V\nOdometry: answers\n"));
+        assertTrue(screen, screen.contains("Fine: drive wheels (all four turn), odometry (its wheels count), launcher (3000 RPM after "));
+        assertTrue(screen, screen.contains(", cables (keep their contact)."));
+
+        hub.motorCables[1] = false;
+        run(new TuningOpModes.CheckRobot(), WithLauncher::new, "ONE THING TO FIX", () -> {
+            checks();
+            pad.b = screen.contains("Did all four wheels turn");
+            pad.dpad_left = screen.contains("Now only the FRONT RIGHT");
+            pad.a = !pad.b && (pad.a || !pad.dpad_left && screen.contains("A: it does"));
+        });
+        assertTrue(screen, screen.contains("The front right drive motor (\"fr\") does nothing. Check its cable."));
+    }
+
+    /** Before START, a hub that answers again is no problem any more. Here it is one that somebody has to fix. */
+    @Test
+    public void remembersWhatHasLostItsContact() throws Exception {
+        config.onWheels = 0;
+        hub.saveCalibration(TestRobot.tunedOnce());
+        hub.expansionHub.plugIn("launcher");
+        double[] moved = {0};
+        run(new TuningOpModes.CheckRobot(), WithLauncher::new, "TO FIX", () -> {
+            checks();
+            if (!screen.contains("Move each cable a little.")) return;
+            if (moved[0] == 0) hub.expansionHub.loseCable(0.3);
+            if (moved[0] == 0) moved[0] = hub.sim.seconds();
+            pad.a = hub.sim.seconds() > moved[0] + 1;
+        });
+        assertTrue(screen, screen.startsWith("ONE THING TO FIX\n\nExpansion Hub 2 did not answer for 0."));
+        assertTrue(screens.toString(), screens.stream().anyMatch(each -> each.contains("Expansion Hub 2: lost its contact")));
+    }
+
+    /** On a box, a camera sits higher than Robot.java says. */
+    @Test
+    public void doesNotCompareWhatACameraSees() throws Exception {
+        config.onWheels = 0;
+        hub.saveCalibration(TestRobot.tunedOnce());
+        hub.cameraAt = CameraMount.at(7, 0, 21).pitchUp(40);
+        hub.place(Pose.of(-52, -14, 3)); // in front of a wall with tags
+        run(new TuningOpModes.CheckRobot(), WithCamera::new, "Fine: ", this::checks);
+        assertTrue(screen, screen.startsWith("ALL IS WELL\n"));
+    }
+
+    @Test
+    public void stopsAtOnceWhileItChecks() throws Exception {
+        config.onWheels = 0;
+        hub.saveCalibration(TestRobot.tunedOnce());
+        for (String now : new String[] {"Now: front left, FORWARD", "Turn the SIDEWAYS", "Spinning up"}) {
+            run(new TuningOpModes.CheckRobot(), WithLauncher::new, now, this::checks);
+            hub.advance(1);
+            for (int i = 0; i < 4; i++) assertEquals(now, 0, hub.sim.turnsPerSecond(i), 0.01);
+            double turned = hub.simMotor("launcher").truePosition();
+            hub.advance(8);
+            assertTrue(now, hub.simMotor("launcher").trueSpeed() < 100);
+            assertEquals(now, turned, hub.simMotor("launcher").truePosition(), 20000);
+        }
     }
 
     @Test

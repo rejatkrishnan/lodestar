@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * How a mechanism's tuning talks to the person holding the gamepad. Each call shows some lines, runs the
+ * How tuning a mechanism, or checking it, talks to the person holding the gamepad. Each call shows some lines, runs the
  * robot for one loop, and says which buttons were pressed.
  */
 public abstract class TuningConsole {
@@ -26,7 +26,7 @@ public abstract class TuningConsole {
         }
     }
 
-    /** Tuning cannot go on. The message says what to check on the robot. */
+    /** Something is wrong, so this cannot go on. The message says what to check on the robot. */
     public static final class Problem extends RuntimeException {
         private static final long serialVersionUID = 1;
 
@@ -35,8 +35,27 @@ public abstract class TuningConsole {
         }
     }
 
-    /** The same console. But as soon as one of these hubs fails, tuning stops, because whatever it measures then is wrong. */
-    final TuningConsole watching(List<Hub> hubs) {
+    /** This part is left out. Somebody wants it that way, see {@link #announce}, or it can't be done. */
+    public static final class Skipped extends RuntimeException {
+        private static final long serialVersionUID = 1;
+
+        /** Somebody has pressed B. */
+        public Skipped() {
+            super();
+        }
+
+        /** @param why it can't be done, such as "nobody has tuned it yet" */
+        public Skipped(String why) {
+            super(why);
+        }
+    }
+
+    /**
+     * The same console. But as soon as one of these hubs fails, this ends with a {@link Problem}, because whatever it measures then is wrong.
+     *
+     * @param then what to do after the hub works again
+     */
+    final TuningConsole watching(List<Hub> hubs, String then) {
         for (Hub hub : hubs) hub.isFineNow(); // whatever has happened before
         TuningConsole all = this;
         return new TuningConsole() {
@@ -44,7 +63,7 @@ public abstract class TuningConsole {
             public Keys loop(String... lines) {
                 Keys pressed = all.loop(lines);
                 String fault = Hub.fault(hubs);
-                if (fault != null) throw new Problem(fault + " Then tune again.");
+                if (fault != null) throw new Problem(fault + then);
                 return pressed;
             }
 
@@ -64,6 +83,23 @@ public abstract class TuningConsole {
     /** Shows the lines until A is pressed. */
     public final void waitForYes(String... lines) {
         while (!loop(lines).yes) { /* loop() runs the robot */ }
+    }
+
+    /** Shows the lines for so many seconds. */
+    public final void show(double seconds, String... lines) {
+        double until = seconds() + seconds;
+        while (seconds() < until) loop(lines);
+    }
+
+    /** Says what comes next, before anything moves. A begins with it. B leaves it out, and then this throws {@link Skipped}. */
+    public final void announce(String title, String... whatComes) {
+        String[] lines = new String[whatComes.length + 5];
+        lines[0] = title;
+        lines[1] = lines[whatComes.length + 2] = "";
+        System.arraycopy(whatComes, 0, lines, 2, whatComes.length);
+        lines[whatComes.length + 3] = "A: go";
+        lines[whatComes.length + 4] = "B: leave this out";
+        if (!ask(lines)) throw new Skipped();
     }
 
     /** Shows a question until A (true) or B (false) is pressed. */

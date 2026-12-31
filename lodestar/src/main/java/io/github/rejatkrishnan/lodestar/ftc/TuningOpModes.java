@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.WarmUp;
 import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.command.Command;
+import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
@@ -21,6 +22,7 @@ import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.tuning.AutoTuner;
 import io.github.rejatkrishnan.lodestar.tuning.CameraCalibrator;
 import io.github.rejatkrishnan.lodestar.tuning.Question;
+import io.github.rejatkrishnan.lodestar.tuning.RobotCheck;
 import io.github.rejatkrishnan.lodestar.tuning.TurnCheck;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -47,7 +49,7 @@ import org.firstinspires.ftc.robotcore.internal.opmode.RegisteredOpModes;
  */
 public final class TuningOpModes {
     static final String AUTO_TUNE = "Lodestar 1: Auto Tune", CALIBRATE_CAMERA = "Lodestar 4: Calibrate Camera",
-            TUNE_MECHANISMS = "Lodestar 5: Tune Mechanisms", WEB_PAGES = "Lodestar 6: Web Pages On or Off";
+            TUNE_MECHANISMS = "Lodestar 5: Tune Mechanisms", WEB_PAGES = "Lodestar 6: Web Pages On or Off", CHECK_ROBOT = "Lodestar 7: Check Robot";
 
     /** Makes the team's robot, or null if no Robot.java has said how. */
     static Supplier<? extends LodestarRobot> maker;
@@ -69,6 +71,7 @@ public final class TuningOpModes {
         manager.register(meta(CALIBRATE_CAMERA), CalibrateCamera.class);
         manager.register(meta(TUNE_MECHANISMS), TuneMechanisms.class);
         manager.register(meta(WEB_PAGES), WebPages.class);
+        manager.register(meta(CHECK_ROBOT), CheckRobot.class);
     }
 
     /** A robot that somebody has once described with blocks has them, too. If they came twice, FIRST's app would complain. */
@@ -127,6 +130,50 @@ public final class TuningOpModes {
             left = pad.dpad_left;
             right = pad.dpad_right;
             return k;
+        }
+    }
+
+    /** What the Driver Station shows, and the buttons that somebody presses. */
+    private static final class Screen {
+        private final LinearOpMode program;
+        private final Clock clock;
+        private final Buttons buttons = new Buttons();
+        private double lastShown = -1;
+        private String shown = "";
+
+        Screen(LinearOpMode program, LodestarRobot robot) {
+            this.program = program;
+            clock = robot.hardware().clock();
+        }
+
+        /** Each loop of the console runs this once. Several consoles share this screen and its buttons. */
+        TuningConsole running(Runnable loop) {
+            return new TuningConsole() {
+                @Override
+                public Keys loop(String... lines) {
+                    if (!program.opModeIsActive()) throw new Stopped();
+                    loop.run();
+                    display(lines);
+                    return buttons.read(program.gamepad1);
+                }
+
+                @Override
+                public double seconds() {
+                    return clock.seconds();
+                }
+            };
+        }
+
+        void display(String... lines) {
+            StringBuilder all = new StringBuilder();
+            for (String line : lines) all.append(line).append('\n');
+            String text = all.toString();
+            // Sending text to the Driver Station is slow, so do it a few times a second.
+            if (text.equals(shown) || clock.seconds() - lastShown <= 0.15) return;
+            shown = text;
+            lastShown = clock.seconds();
+            for (String line : lines) program.telemetry.addLine(line);
+            program.telemetry.update();
         }
     }
 
@@ -366,39 +413,6 @@ public final class TuningOpModes {
 
     /** Tunes flywheels, lifts, arms, turrets, servos and rollers, one at a time. */
     public static final class TuneMechanisms extends LinearOpMode {
-        private final class Screen extends TuningConsole {
-            private final LodestarRobot robot;
-            private final Buttons buttons = new Buttons();
-            private double lastShown = -1;
-            private String shown = "";
-
-            Screen(LodestarRobot robot) {
-                this.robot = robot;
-            }
-
-            @Override
-            public Keys loop(String... lines) {
-                if (!opModeIsActive()) throw new Stopped();
-                robot.loop();
-                StringBuilder all = new StringBuilder();
-                for (String line : lines) all.append(line).append('\n');
-                String text = all.toString();
-                // Sending text to the Driver Station is slow, so do it a few times a second.
-                if (!text.equals(shown) && seconds() - lastShown > 0.15) {
-                    shown = text;
-                    lastShown = seconds();
-                    for (String line : lines) telemetry.addLine(line);
-                    telemetry.update();
-                }
-                return buttons.read(gamepad1);
-            }
-
-            @Override
-            public double seconds() {
-                return robot.hardware().clock().seconds();
-            }
-        }
-
         @Override
         public void runOpMode() {
             LodestarRobot robot = newRobot();
@@ -412,7 +426,7 @@ public final class TuningOpModes {
                 telemetry.addLine("Press START, then choose what to tune.");
                 telemetry.update();
                 TuningOpModes.waitForStart(this);
-                Screen screen = new Screen(robot);
+                TuningConsole screen = new Screen(this, robot).running(robot::loop);
                 int chosen = 0;
                 while (opModeIsActive()) {
                     List<Mechanism> all = robot.mechanisms();
@@ -445,7 +459,7 @@ public final class TuningOpModes {
             }
         }
 
-        private static void tune(LodestarRobot robot, Mechanism m, Screen screen) {
+        private static void tune(LodestarRobot robot, Mechanism m, TuningConsole screen) {
             try {
                 Map<String, Double> numbers = m.doTune(screen);
                 if (numbers == null) {
@@ -455,6 +469,35 @@ public final class TuningOpModes {
                 }
             } catch (TuningConsole.Problem e) {
                 screen.waitForYes("STOPPED", "", e.getMessage(), "", "A: go back");
+            }
+        }
+    }
+
+    /** Finds loose cables and broken parts before a match, while the robot stands on something. */
+    public static final class CheckRobot extends LinearOpMode {
+        @Override
+        public void runOpMode() {
+            LodestarRobot robot = newRobot();
+            try {
+                Dashboard.showOpMode("Check Robot");
+                robot.connect(hardware.apply(hardwareMap));
+                robot.drive.useCameras(false);
+                Screen screen = new Screen(this, robot);
+                RobotCheck check = new RobotCheck(robot, screen::running, () -> gamepad1.rumbleBlips(1));
+                while (opModeInInit()) {
+                    robot.loopBeforeStart(true);
+                    screen.display(check.before().toArray(new String[0]));
+                }
+                if (isStopRequested()) return;
+                robot.started(false);
+                check.run();
+                String[] result = check.result();
+                TuningConsole last = screen.running(robot::loop); // goes on, so that lifts and arms stay where they are
+                while (opModeIsActive()) last.loop(result);
+            } catch (TuningConsole.Stopped e) {
+                // STOP was pressed. close() below turns everything off.
+            } finally {
+                robot.close();
             }
         }
     }

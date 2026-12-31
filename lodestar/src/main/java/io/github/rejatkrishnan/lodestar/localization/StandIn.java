@@ -99,6 +99,11 @@ public final class StandIn implements Odometry {
         use(calibration);
     }
 
+    /** The encoders of the front left, front right, back left and back right motor, or null if there are none. */
+    public DoubleSupplier[] driveEncoders() {
+        return encoders;
+    }
+
     /** Also notices from now on when an odometry wheel no longer rolls along with the robot. */
     public void compareWith(FreeRobot free) {
         this.free = free;

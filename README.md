@@ -39,6 +39,8 @@ drives the paths you write.
   [knows its exact place again](docs/paths.md#take-the-exact-place-from-a-wall)
 - **Driver control as exact as a path**: the robot goes where the stick points, keeps its heading, and aims at a point while it drives
 - **A check before every match**: the screen says READY only once the gyro has calibrated with nobody touching the robot
+- **[A check of the whole robot](docs/check.md)** in about a minute, in the pit: it turns every motor, looks at every sensor and every camera, and
+  names the cable that is loose or the wheel that rubs
 - **It copes with trouble**: a slippery floor, a twisted frame, a wall that is closer than you thought. If the Pinpoint dies, an odometry wheel
   jams, a drive motor loses its cable or a hub its power, the robot [goes on without it](PERFORMANCE.md#when-a-part-fails-simulation), and the Driver
   Station says what to check. If your code sleeps, it stays on its path meanwhile
@@ -56,7 +58,7 @@ drives the paths you write.
 
 ![The Lodestar dashboard: the field with the robot, its planned and its driven path, balls and other robots that its webcam has seen, mechanisms that move, and numbers to change](docs/images/dashboard.png)
 
-> **Status: 0.34.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
+> **Status: 0.35.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
 > has driven complete autonomous programs with an early version. The changes since then have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
@@ -149,6 +151,7 @@ it opens there by itself and says [what went wrong](docs/runs.md).
 | [In the OpModes you already have](docs/own-opmodes.md) | Two calls, and your state machine, buttons and motors stay as they are |
 | [Switching from Pedro Pathing or Road Runner](docs/switching.md) | The same autonomous in both, coordinates, and what becomes what |
 | [Tuning](docs/tuning.md) | Drivetrain, odometry, flywheel, lift, arm, turret, claw, intake and camera, step by step |
+| [Check the robot before a match](docs/check.md) | Finds loose cables and broken parts in about a minute |
 | [Paths and driving](docs/paths.md) | Field coordinates, writing or drawing paths, doing things on the way |
 | [Mechanisms and commands](docs/mechanisms.md) | Intake, launcher, lift, claw, sensors, your own mechanisms, buttons |
 | [Cameras](docs/cameras.md) | Mounting and setting up a webcam or Limelight, and what its messages mean |

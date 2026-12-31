@@ -60,6 +60,9 @@ public final class PositionMotor extends Mechanism {
     /** Seconds until new power reaches the motor, as long as nobody has measured that well. */
     private static final double LATE = 0.025;
 
+    /** In a check, it goes this share of its range within so many seconds. Where the last program has left it counts for so many seconds. */
+    private static final double PART = 0.15, LONGEST = 6, REMEMBERS = 1800;
+
     private final String[] names;
     private final boolean[] opposed;
     private boolean reversed;
@@ -309,6 +312,42 @@ public final class PositionMotor extends Mechanism {
         return new PositionMotorTuner(this, console).run();
     }
 
+    /** Goes a little way to the side where it has more room, and comes back. */
+    @Override
+    protected String check(TuningConsole console) {
+        if (!isSetUp()) throw new TuningConsole.Skipped("nobody has tuned it yet");
+        if (max - min > 1e6) throw new TuningConsole.Skipped("it has no limits");
+        String title = name().toUpperCase(Locale.US);
+        Seen last = LAST.get(name());
+        if (last != null) last.turned = 0; // whatever was wrong the last time may be fixed now
+        begins();
+        resume(REMEMBERS);
+        double from = Math.max(min, Math.min(max, position)), to = from + (max - from >= from - min ? PART : -PART) * (max - min);
+        console.announce(title, String.format(Locale.US, "It goes from %.1f to %.1f, and comes back.", from, to), String.format(Locale.US,
+                "So it has to be at %.1f now, as before a match. Keep hands and wires away.", from));
+        goes(console, title, to);
+        goes(console, title, from);
+        return String.format(Locale.US, "goes from %.1f to %.1f and back", from, to);
+    }
+
+    private void goes(TuningConsole console, String title, double to) {
+        double began = console.seconds(), since = 0;
+        String wrong = null;
+        aim(to);
+        while (wrong == null && (since < 0.2 || !atGoal())) {
+            console.loop(title, "", String.format(Locale.US, "It goes to %.1f.", to), String.format(Locale.US, "Now it is at %.1f.", position));
+            since = console.seconds() - began;
+            wrong = problem();
+            if (wrong == null && (isBlocked() || since > LONGEST)) {
+                wrong = String.format(Locale.US, "%s should go to %.1f, but it stays at %.1f. Does something block it%s?", name(), to, position,
+                        names.length > 1 ? ", or do its motors push against each other" : "");
+            }
+        }
+        if (wrong == null) return;
+        aim(position);
+        throw new TuningConsole.Problem(wrong);
+    }
+
     @Override
     protected void connect(Devices from) {
         devices = from;
@@ -319,12 +358,18 @@ public final class PositionMotor extends Mechanism {
             motors[i].setBrake(true);
             restarts[i] = motors[i].restarts();
         }
-        time = from.clock().seconds();
-        before = from.remembers() ? LAST.get(name()) : null;
+        begins();
+    }
+
+    /** Knows nothing about its cables yet, and takes it that it is where programs begin. */
+    private void begins() {
+        time = devices.clock().seconds();
+        before = devices.remembers() ? LAST.get(name()) : null;
         seen = null;
         encoder = new EncoderWatch(motors);
         powerCheck = new PowerCheck(motors, names);
         silent = turnedNow = blind = wasBlind = false;
+        if (turned != 0) ticksPerUnit = turned; // as the code or the tuning says
         turned = 0;
         if (before != null && before.turned != 0 && before.turned == ticksPerUnit) turnAround();
         resumes = 0;
