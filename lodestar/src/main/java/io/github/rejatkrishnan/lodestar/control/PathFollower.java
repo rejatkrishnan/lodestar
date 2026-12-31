@@ -550,7 +550,9 @@ public final class PathFollower {
 
     /** True while the robot is much slower than it wants to be, because something is in its way, even if it pushes that along. */
     public boolean isHeldUp() {
-        return mode == Mode.PATH && !waits && targetSpeed > WANTS && observer.pvx * at.tx + observer.pvy * at.ty < PUSHES;
+        if (mode != Mode.PATH || waits || targetSpeed <= WANTS) return false;
+        double way = Math.atan2(at.ty, at.tx) - observer.pHeading; // as the robot sees it, like its speed
+        return observer.pvx * Math.cos(way) + observer.pvy * Math.sin(way) < PUSHES;
     }
 
     /** Which way the robot has to go on from where it is, in radians on the field: to a place on its path a few inches further. Only on a path. */

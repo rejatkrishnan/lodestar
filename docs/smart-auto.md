@@ -67,7 +67,8 @@ as soon as it has to leave to park.
 Something can end `launch` in the middle, for example when the HIVE tips. Is there a gate that has to be closed then? Close it
 [with `finallyDo`](mechanisms.md#however-it-ends).
 
-It launches from the same places as [teleport](teleport.md#your-own-launch-place): in front of the opening, or where a driver has shown it.
+It launches from right in front of the opening, or from [the place that a driver has shown it](teleport.md#where-it-launches-from). It also points
+[a launcher on a turret](teleport.md#a-launcher-on-a-turret) at the opening.
 
 ## Cameras
 

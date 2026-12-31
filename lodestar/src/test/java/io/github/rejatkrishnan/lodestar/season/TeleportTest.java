@@ -19,6 +19,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
+import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
 import io.github.rejatkrishnan.lodestar.mechanism.Sensor;
@@ -201,6 +202,19 @@ public class TeleportTest {
         assertEquals("degrees", 0, is.headingErrorDegrees(place), 2);
     }
 
+    /** The robot stands in front of the same opening as from this place: as far from it, turned to it, and at most 30 degrees further around. */
+    private void assertInFront(Pose usual) {
+        assertTrue(world.truePose() + " instead of around " + usual, isInFront(usual));
+    }
+
+    private boolean isInFront(Pose usual) {
+        Pose is = world.truePose();
+        Vec2 opening = new Vec2(Math.copySign(16.46, usual.x), usual.y);
+        double facing = Math.atan2(opening.y - is.y, opening.x - is.x);
+        return Math.abs(is.distanceTo(opening) - usual.distanceTo(opening)) < 1.2 && Math.abs(Angles.wrap(is.heading - facing)) < Math.toRadians(3)
+                && Math.abs(Angles.wrap(facing - usual.heading)) < Math.toRadians(32);
+    }
+
     @Test
     public void drivesToTheOpeningThatIsUpAndLaunches() {
         for (Alliance alliance : Alliance.values()) {
@@ -210,7 +224,7 @@ public class TeleportTest {
             double seconds = trip(12);
             assertTrue("it took " + seconds + " s", seconds < 6);
             // A match begins with the opening up that is at the right hand of both drivers.
-            assertAt(alliance.pose(RIGHT));
+            assertInFront(alliance.pose(RIGHT));
             assertEquals("balls launched", 4, game.launched);
             assertEquals("into the opening that is down", 0, game.wrongSide);
             assertEquals("the driver feels that it is their turn", "[long]", felt.toString());
@@ -227,7 +241,7 @@ public class TeleportTest {
             assertEquals("nothing is launched on the way", 0, game.launched);
             pressLeft();
             trip(12);
-            assertAt(alliance.pose(LEFT));
+            assertInFront(alliance.pose(LEFT));
             assertEquals("balls launched", 4, game.launched);
             assertEquals("all from the left", 4, game.wrongSide); // the simulated HIVE has not tipped
             pressRight();
@@ -242,7 +256,7 @@ public class TeleportTest {
         driving.teleport.onlyDrives();
         pressB();
         trip(12);
-        assertAt(RIGHT);
+        assertInFront(RIGHT);
         drive(2);
         assertEquals("balls launched", 0, game.launched);
     }
@@ -271,7 +285,7 @@ public class TeleportTest {
         int right = game.launched;
         trip(12);
         assertTrue(right + " balls on the right", right == 2);
-        assertAt(LEFT);
+        assertInFront(LEFT);
         assertEquals("balls launched", 4, game.launched);
     }
 
@@ -283,7 +297,7 @@ public class TeleportTest {
         while (game.launched < 2) loop();
         pressLeft();
         trip(12);
-        assertAt(RIGHT);
+        assertInFront(RIGHT);
         assertEquals("balls launched", 2, game.launched);
     }
 
@@ -315,7 +329,7 @@ public class TeleportTest {
         assertTrue(here.distanceTo(FROM) > 2);
         pressB(); // and then not any more
         trip(12);
-        assertAt(RIGHT);
+        assertInFront(RIGHT);
         pressA();
         trip(12);
         assertAt(FROM);
@@ -486,7 +500,7 @@ public class TeleportTest {
             drive(0.6);
             pressLeftTrigger();
             until(left, robot::pushes);
-            assertTrue("" + world.truePose(), world.truePose().distanceTo(RIGHT) < 1.5);
+            assertInFront(RIGHT);
             until(left, driving.teleport::isParked);
             assertTrue("it is there " + driving.teleport.secondsLeft() + " s before the end", driving.teleport.secondsLeft() < 5);
             drive(0.3);
@@ -569,7 +583,7 @@ public class TeleportTest {
                     continue;
                 }
                 until(3, robot::pushes);
-                assertTrue("" + world.truePose(), world.truePose().distanceTo(RIGHT) < 1.5);
+                assertInFront(RIGHT);
             }
         }
     }
@@ -609,7 +623,7 @@ public class TeleportTest {
             if (times == 2) { // it launches them long before the end
                 pressX();
                 trip(20);
-                assertAt(RIGHT);
+                assertInFront(RIGHT);
             }
             until(120, () -> felt.contains("4"));
             double left = driving.teleport.secondsLeft();
@@ -857,6 +871,15 @@ public class TeleportTest {
         assertEquals(0, driving.teleport.launchPlace().headingDegrees(), 0.01);
     }
 
+    /** Somebody has said how far around the opening the robot may go. That goes on once a driver has shown the place. */
+    @Test
+    public void keepsHowFarAroundItMayGo() {
+        start(new Robot(false, new Biobuzz().launchesAround(15)), Alliance.RED, null, Pose.of(38, -30, 145));
+        pad.dpad_up = true;
+        drive(1.2);
+        assertTrue(driving.teleport.status(), driving.teleport.status().contains("Biobuzz().launchesFrom(38.0, -30.0, 145).launchesAround(15));"));
+    }
+
     private boolean saved(String value) {
         Properties all = world.loadValues();
         return all != null && all.containsValue(value);
@@ -897,18 +920,118 @@ public class TeleportTest {
         assertEquals("as far from the opening", Math.hypot(60 - 16.46, 7.25), there.distanceTo(Biobuzz.hive(Alliance.RED, false)), 0.1);
     }
 
+    /** The robot launches from wherever around the opening it is soonest, unless the team doesn't want that. */
+    @Test
+    public void launchesFromWhereItIsSoonest() {
+        for (Alliance alliance : Alliance.values()) {
+            for (Pose from : new Pose[] {FROM, Pose.of(56, -50, 90), Pose.of(-55, 45, 0)}) {
+                double[] took = new double[2];
+                for (int i = 0; i < 2; i++) {
+                    freshApp();
+                    game = new SimBiobuzz(world, alliance, LENGTH, WIDTH, 1);
+                    start(new Robot(false, i == 0 ? new Biobuzz().launchesAround(0) : new Biobuzz()), alliance, game, alliance.pose(from));
+                    pressB();
+                    took[i] = trip(12);
+                    assertEquals("balls launched", 4, game.launched);
+                    if (i == 0) assertAt(alliance.pose(RIGHT));
+                }
+                assertInFront(alliance.pose(RIGHT));
+                Pose is = alliance.pose(world.truePose()); // as red sees it
+                assertTrue("from " + from + " to " + is, (is.y - RIGHT.y) * (from.y - RIGHT.y) > 0);
+                assertTrue("from " + from + " in " + took[1] + " instead of " + took[0] + " s", took[1] < took[0] - (from.x > 0 ? 0.2 : 0.05));
+            }
+        }
+    }
+
+    /** A driver has shown the place, or Robot.java says it. Launching from anywhere else might miss, unless the team says that it doesn't. */
+    @Test
+    public void launchesExactlyFromThePlaceThatSomebodyHasSaid() {
+        for (boolean around : new boolean[] {false, true}) {
+            Pose said = Pose.of(47, -14, 178);
+            Biobuzz rules = new Biobuzz().launchesFrom(said.x, said.y, said.headingDegrees());
+            if (around) rules.launchesAround(30);
+            freshApp();
+            start(new Robot(false, rules), Alliance.RED, new SimBiobuzz(world, Alliance.RED, LENGTH, WIDTH, 1), FROM);
+            pressB();
+            trip(12);
+            assertInFront(said);
+            assertEquals("inches from there", around ? 15 : 0, world.truePose().distanceTo(said), 1);
+        }
+    }
+
+    /** From the places further around the opening, it only launches if somebody is in its way. So it doesn't collect balls toward them. */
+    @Test
+    public void knowsFromWhereItUsuallyLaunches() {
+        double[] around = {Double.NaN, 0, 15, 30, 45, -30};
+        int[] places = {5, 1, 3, 5, 7, 1}, saidPlaces = {1, 1, 3, 5, 7, 1};
+        for (int i = 0; i < around.length; i++) {
+            for (boolean said : new boolean[] {false, true}) {
+                Biobuzz rules = said ? new Biobuzz().launchesFrom(RIGHT.x, RIGHT.y, 180) : new Biobuzz();
+                if (i > 0) rules.launchesAround(around[i]);
+                LaunchPlaces all = new LaunchPlaces(new Robot(false, rules), Alliance.RED, LaunchPlaces.USUAL);
+                assertEquals(around[i] + (said ? " around" : ""), said ? saidPlaces[i] : places[i], all.near(true).size());
+                assertEquals("all that there are", 7, all.at(true).size());
+                assertEquals("the usual one first", 0, all.near(true).get(0).distanceTo(RIGHT), 0.01);
+            }
+        }
+    }
+
+    /** One ball lies to its left and one to its right. The last one that it takes is the one closer to where it launches next. */
+    @Test
+    public void collectsTowardTheOpeningThatIsUp() {
+        for (int side = -1; side <= 1; side += 2) {
+            freshApp();
+            standsBefore(0, true, Pose.of(0, 62, -90));
+            for (int x : new int[] {-9, 9}) world.loose.add(Biobuzz.POLLEN, x, 34);
+            drive(0.5);
+            if (side < 0) pressLeft();
+            else pressRight();
+            holds(1);
+            until(6, () -> world.loose.all.size() == 1);
+            assertEquals("side of the last ball", side, Math.signum(world.loose.all.get(0).x), 0);
+        }
+    }
+
     @Test
     public void inSafeModeItTakesAPlaceBesideAnotherRobot() {
-        SimRobot other = SimRobot.parked(46, -20).against(LENGTH, WIDTH);
-        game = new SimBiobuzz(world, Alliance.RED, LENGTH, WIDTH, 1);
-        world.others.add(other);
-        start(new Robot(true, new Biobuzz()), Alliance.RED, game, FROM);
-        pressX();
-        trip(15);
-        assertEquals("times that it ran into the other one", 0, other.hits);
-        assertEquals("balls launched", 4, game.launched);
-        assertEquals("as far from the opening as always", 27.5, world.truePose().distanceTo(Biobuzz.hive(Alliance.RED, true)), 1);
-        assertTrue("" + world.truePose(), world.truePose().distanceTo(RIGHT) > 5);
+        for (Biobuzz rules : new Biobuzz[] {new Biobuzz(), new Biobuzz().launchesFrom(RIGHT.x, RIGHT.y, RIGHT.headingDegrees())}) {
+            freshApp();
+            SimRobot other = SimRobot.parked(46, -20).against(LENGTH, WIDTH);
+            game = new SimBiobuzz(world, Alliance.RED, LENGTH, WIDTH, 1);
+            world.others.add(other);
+            start(new Robot(true, rules), Alliance.RED, game, FROM);
+            pressX();
+            trip(15);
+            assertEquals("times that it ran into the other one", 0, other.hits);
+            assertEquals("balls launched", 4, game.launched);
+            assertEquals("as far from the opening as always", 27.5, world.truePose().distanceTo(Biobuzz.hive(Alliance.RED, true)), 1);
+            assertTrue("" + world.truePose(), world.truePose().distanceTo(RIGHT) > 5);
+        }
+    }
+
+    /** After its last launch it has to get home. So that one isn't where it is soonest, but where it gets home soonest from. */
+    @Test
+    public void launchesOnItsWayHomeTheLastTime() {
+        finishes = true;
+        Pose onItsWay = Pose.of(56, -30, 90);
+        for (Pose from : new Pose[] {FROM, onItsWay}) {
+            for (boolean isLast : new boolean[] {false, true}) {
+                freshApp();
+                game = new SimBiobuzz(world, Alliance.RED, LENGTH, WIDTH, 1);
+                game.counts = true;
+                start(new Robot(false, new Biobuzz()), Alliance.RED, game, from);
+                untilLeft(12);
+                if (isLast) pressLeftTrigger();
+                else pressB();
+                until(6, () -> game.launched == 1);
+                assertInFront(RIGHT);
+                double further = world.truePose().y - RIGHT.y;
+                String where = "from " + from + (isLast ? " and then home " : " ") + world.truePose();
+                if (from == onItsWay) assertTrue(where, further < -3);
+                else assertEquals(where, !isLast, further > 1);
+            }
+            until(8, driving.teleport::isParked);
+        }
     }
 
     /** Somebody has broken down right where it launches from. So it goes further around the opening than it usually would. */
@@ -931,13 +1054,12 @@ public class TeleportTest {
     @Test
     public void onlyGoesFarAroundIfItHasToWait() {
         start(new Robot(false, new Biobuzz()), Alliance.RED, null, FROM);
-        LaunchPlaces places = new LaunchPlaces(driving.robot, LaunchPlaces.USUAL);
-        for (boolean waits : new boolean[] {false, true}) {
-            List<Pose> all = places.at(Alliance.RED, true, waits);
-            double most = 0;
-            for (Pose p : all) most = Math.max(most, Math.abs(Math.toDegrees(Angles.wrap(p.heading - RIGHT.heading))));
-            assertEquals("degrees", waits ? 45 : 30, most, 0.1);
-            assertEquals("the usual one comes first", 0, all.get(0).distanceTo(RIGHT), 0.1);
+        LaunchPlaces places = new LaunchPlaces(driving.robot, Alliance.RED, LaunchPlaces.USUAL);
+        List<LaunchPlaces.Place> all = places.at(true);
+        assertEquals("the usual one comes first", 0, all.get(0).pose.distanceTo(RIGHT), 0.1);
+        for (LaunchPlaces.Place p : all) {
+            double further = Math.abs(Math.toDegrees(Angles.wrap(p.pose.heading - RIGHT.heading)));
+            assertEquals(further + " degrees further around", further > 31, p.costs > 1);
         }
     }
 
@@ -956,7 +1078,7 @@ public class TeleportTest {
                     else pressB();
                     double took = trip(20);
                     assertEquals("balls launched after " + took + " s at " + world.truePose(), 4 * times, game.launched);
-                    assertEquals("as far from the opening as always", 27.5, world.truePose().distanceTo(Biobuzz.hive(Alliance.RED, true)), 1);
+                    assertEquals("as far from the opening as always", 27.5, world.truePose().distanceTo(Biobuzz.hive(Alliance.RED, true)), 1.5);
                     if (times > 1) assertTrue("it is right beside that place already, and needs " + took + " s", took < 5.5);
                     drive(6); // by then it doesn't remember any more where the other one stands
                 }
@@ -977,7 +1099,7 @@ public class TeleportTest {
         pad.back = false;
         pressB();
         trip(12);
-        assertAt(RIGHT);
+        assertInFront(RIGHT);
     }
 
     @Test
@@ -1018,7 +1140,7 @@ public class TeleportTest {
         boolean fed = false, spun = false;
         for (int i = 0; i < 800 && isBusy(); i++) {
             loop();
-            boolean there = world.truePose().distanceTo(driving.teleport.launchPlace()) < 1;
+            boolean there = isInFront(Pose.of(46.46, -12.75, 180));
             if (!there) assertTrue("the driver's intake goes on", world.simMotor("intake").trueSpeed() > 0);
             spun |= launcher.ready();
             if (world.simMotor("feeder").trueSpeed() > 0) {
@@ -1030,7 +1152,7 @@ public class TeleportTest {
         assertTrue("the launcher was ready", spun);
         assertTrue("the feeder pushed the balls in", fed);
         assertFalse(isBusy());
-        assertAt(Pose.of(46.46, -12.75, 180));
+        assertInFront(Pose.of(46.46, -12.75, 180));
         assertNull("the driver's commands are over", robot.scheduler().using(feeder));
         drive(1);
         assertEquals("the feeder has stopped", 0, world.simMotor("feeder").trueSpeed(), 1);
@@ -1080,11 +1202,11 @@ public class TeleportTest {
         start(new Launching(), Alliance.RED, null, FROM);
         String status = driving.teleport.status();
         assertTrue(status, status.contains("It launches with 3000 RPM, which is only a guess."));
-        assertAt(launchesWith(3000));
+        assertInFront(launchesWith(3000));
         for (int i = 0; i < 3; i++) press2(true);
-        assertAt(launchesWith(3150));
+        assertInFront(launchesWith(3150));
         press2(false);
-        assertAt(launchesWith(3100));
+        assertInFront(launchesWith(3100));
         status = driving.teleport.status();
         assertTrue(status, status.contains("It launches with 3100 RPM."));
         assertFalse(status, status.contains("guess"));
@@ -1251,6 +1373,52 @@ public class TeleportTest {
         @Override
         boolean pushes() {
             return intake.power() > 0 && gate.position().equals("open");
+        }
+    }
+
+    /** Its launcher sits on a turret, which needs half a second longer than the robot. It also has a lift. */
+    private static final class WithTurret extends Robot {
+        final Flywheel launcher = add(new Flywheel("launcher").ticksPerTurn(28).shot(28, 3000));
+        final Roller intake = add(new Roller("intake")), feeder = add(new Roller("feeder"));
+        final PositionMotor turret = add(PositionMotor.turret("turret").ticksPerUnit(10).limits(-170, 170).speed(0.3));
+        final PositionMotor lift = add(PositionMotor.lift("lift").ticksPerUnit(100).limits(0, 20));
+
+        WithTurret(double faces) {
+            super(false, new Biobuzz().launchesFrom(40.3, -26.5, faces));
+        }
+    }
+
+    /** At its place, the robot doesn't face the opening. So the turret has to point there, and it does for as long as balls go into the launcher. */
+    @Test
+    public void pointsItsTurretAtTheOpening() {
+        for (double faces : new double[] {180, 140, -90}) {
+            for (int side = -1; side <= 1; side += 2) {
+                freshApp();
+                WithTurret robot = new WithTurret(faces);
+                world.motor("turret");
+                world.simMotor("turret").moveTo(0); // straight ahead, as before a match
+                world.motor("lift");
+                world.simMotor("lift").moveTo(0);
+                start(robot, Alliance.RED, null, Pose.of(FROM.x * side, FROM.y, FROM.headingDegrees()));
+                if (side < 0) pressLeft();
+                pressB();
+                until(6, () -> robot.feeder.power() > 0);
+                double worst = 0, before = robot.turret.goal(), follows = 0;
+                assertEquals("where the turret is when the launch begins", before, world.simMotor("turret").truePosition() / 10, 2);
+                world.sim.bump(0, 25, 0); // somebody pushes the robot
+                for (int i = 0; i < 80; i++, loop()) follows = Math.max(follows, Math.abs(robot.turret.goal() - before));
+                for (; robot.feeder.power() > 0; loop()) {
+                    Pose is = world.truePose();
+                    double opening = Math.toDegrees(Math.atan2(RIGHT.y - is.y, 16.46 * side - is.x) - is.heading);
+                    double off = Math.IEEEremainder(world.simMotor("turret").truePosition() / 10 - opening, 360);
+                    worst = Math.max(worst, Math.abs(off));
+                }
+                String where = "with its front at " + faces + " for the right side, on side " + side + ", ";
+                assertTrue(where + "it points " + worst + " degrees past the middle", worst < 4); // 2 inches at the opening
+                assertTrue(where + "it follows the opening by " + follows + " degrees", follows > 1);
+                assertEquals("the lift stays where it is", 0, world.simMotor("lift").truePosition() / 100, 0.1);
+                assertEquals("[]", robot.problems().toString());
+            }
         }
     }
 
@@ -1591,8 +1759,7 @@ public class TeleportTest {
             assertTrue("it drives after " + drives + " s, and the intake is clear after " + stands, drives < 0.3 && drives < stands);
             assertTrue("the launcher spins after " + spins + " s, and the intake is clear after " + stands, single ? spins > stands : spins < 0.1);
             until(12, () -> world.loose.inside.isEmpty());
-            Pose at = world.truePose();
-            assertTrue("it has launched them at " + at, at.distanceTo(RIGHT) < 2 || at.distanceTo(LEFT) < 2);
+            assertTrue("it has launched them at " + world.truePose(), isInFront(RIGHT) || isInFront(LEFT));
             holds(0);
         }
     }
@@ -2152,7 +2319,7 @@ public class TeleportTest {
                 if (robot.pushes()) pushes += 0.010;
                 loop();
             }
-            assertAt(tips == 0 ? RIGHT : LEFT);
+            assertInFront(tips == 0 ? RIGHT : LEFT);
             assertEquals("seconds", tips == 0 ? 0.7 : 0.35, pushes, 0.1);
             assertTrue("" + world.loose.inside.size(), world.loose.inside.isEmpty() && robot.ballsInside().isEmpty());
         }
@@ -2273,7 +2440,7 @@ public class TeleportTest {
     @Test
     public void launchesFirstIfItIsFull() {
         Collector robot = standsBefore(4, true, OPEN, 2);
-        for (int side : new int[] {-1, 1}) world.loose.add(Biobuzz.POLLEN, OPEN.x + 65, OPEN.y + 8 * side);
+        for (int side : new int[] {-1, 1}) world.loose.add(Biobuzz.POLLEN, OPEN.x + 65, OPEN.y + 11 + 6 * side); // not on its way to the opening
         drive(0.5);
         picksUp(4);
         assertEquals("[POLLEN, POLLEN]", robot.seenBalls().stream().map(b -> b.kind.name).collect(java.util.stream.Collectors.toList()).toString());
@@ -2323,7 +2490,7 @@ public class TeleportTest {
             boolean now = robot.pushes() && rpm > 2000;
             if (now && !before) {
                 launches++;
-                assertTrue("" + world.truePose(), world.truePose().distanceTo(driving.teleport.launchPlace()) < 1.5);
+                assertInFront(driving.teleport.launchPlace());
                 assertTrue(robot.launcher.ready());
             }
             before = now;
@@ -2542,7 +2709,7 @@ public class TeleportTest {
             drive(after);
             world.cameras().get(world.cameras().size() - 1).sends = false;
             double took = trip(12);
-            assertAt(RIGHT);
+            assertInFront(RIGHT);
             assertTrue("it took " + took + " s", took < 8);
             drive(2);
             assertTrue(robot.cameraProblem(), robot.cameraProblem() != null && robot.cameraProblem().contains("sends no pictures"));
@@ -2651,7 +2818,7 @@ public class TeleportTest {
         for (int i = 0; i < 3000 && robot.belt.power() > 0; i++) loop();
         assertTrue("" + robot.ballsInside(), robot.ballsInside().size() >= 2);
         trip(10);
-        assertTrue("it drives to the launch place", world.truePose().distanceTo(driving.teleport.launchPlace()) < 2);
+        assertInFront(driving.teleport.launchPlace());
         drive(1);
         assertFalse("and somebody else launches", isBusy());
         assertFalse(robot.ballsInside().isEmpty());
@@ -2670,7 +2837,7 @@ public class TeleportTest {
             boolean now = robot.feeder.power() > 0;
             if (now && !launches) {
                 assertTrue(robot.launcher.ready());
-                assertTrue("" + world.truePose(), world.truePose().distanceTo(driving.teleport.launchPlace()) < 1.5);
+                assertInFront(driving.teleport.launchPlace());
                 trips++;
             }
             launches = now;
@@ -2946,7 +3113,7 @@ public class TeleportTest {
         start(new Two(), Alliance.RED, null, FROM);
         pressB();
         trip(12);
-        assertAt(RIGHT);
+        assertInFront(RIGHT);
         press2(true);
         assertTrue(driving.teleport.status(), driving.teleport.status().contains("no Flywheel"));
         assertFalse(driving.teleport.status(), driving.teleport.status().contains("RPM"));

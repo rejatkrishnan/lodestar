@@ -26,7 +26,6 @@ import io.github.rejatkrishnan.lodestar.season.FieldDrawing;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.io.File;
 import java.lang.reflect.Field;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;

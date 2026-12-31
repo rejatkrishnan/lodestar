@@ -95,6 +95,9 @@ final class Strokes {
         /** What it costs in seconds, besides driving, and how much of that is for balls that it must not have, and that it pushes away. */
         double costs, pushes;
 
+        /** Seconds from its end to where the robot goes after the last ball, or NaN as long as nobody has worked that out. */
+        double then = Double.NaN;
+
         private Stroke(int ball, double c, double s) {
             this.ball = ball;
             this.c = c;

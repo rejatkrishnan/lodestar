@@ -6,7 +6,6 @@ import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
-import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.path.PathSample;
 import io.github.rejatkrishnan.lodestar.plan.Strokes.Balls;
@@ -94,6 +93,12 @@ public final class WayToBalls {
 
     /** Driving and turning at once takes as long as the slower one of them, and this share of the other one. */
     private static final double BOTH = 0.25;
+
+    /**
+     * The way that the robot goes afterwards takes about so many times as long as a straight line at full speed: it leads around things, and the
+     * robot looks out for others there.
+     */
+    private static final double LONGER = 1.3;
 
     /** A stop on the way takes so many seconds. So does it, about, to go around something. */
     private static final double STOP = 0.2, AROUND = 0.6;
@@ -238,9 +243,11 @@ public final class WayToBalls {
      * @param unwanted those that must not get into it
      * @param most how many it may take
      * @param worth another ball is worth so many seconds. One that takes longer stays where it is, unless it is the only one
-     * @param then where the robot goes afterwards, or null
+     * @param then where the robot goes afterwards: to the one of these places that it reaches soonest. Where a heading is not a number, it doesn't
+     *     matter. Empty if nobody knows that
      */
-    public Supplier<Found> over(Pose from, Twist velocity, List<SeenBall> wanted, List<SeenBall> unwanted, int most, double worth, Vec2 then) {
+    public Supplier<Found> over(
+            Pose from, Twist velocity, List<SeenBall> wanted, List<SeenBall> unwanted, int most, double worth, List<Pose> then) {
         if (most < 1 || wanted.isEmpty()) return () -> null;
         return new Search(from, velocity, wanted, unwanted, most, worth, then)::find;
     }
@@ -389,11 +396,11 @@ public final class WayToBalls {
         private final Strokes strokes;
         private final int most;
         private final double worth;
-        private final Vec2 then;
+        private final List<Pose> then;
         private final List<Obstacle> unwanted;
         private WayFinder around; // the same, but it also goes around the balls that the robot must not take
 
-        Search(Pose from, Twist velocity, List<SeenBall> wanted, List<SeenBall> unwanted, int most, double worth, Vec2 then) {
+        Search(Pose from, Twist velocity, List<SeenBall> wanted, List<SeenBall> unwanted, int most, double worth, List<Pose> then) {
             this.from = from;
             this.velocity = velocity;
             this.most = most;
@@ -439,7 +446,7 @@ public final class WayToBalls {
             double least = Double.POSITIVE_INFINITY;
             for (int n = 1; n <= most; n++) {
                 for (Way way : ways.get(n)) {
-                    way.all += afterwards(way.last.toX, way.last.toY, way.last.heading());
+                    way.all += afterwards(way.last);
                     if (way.all - n * worth >= least) continue;
                     least = way.all - n * worth;
                     enough = n;
@@ -456,12 +463,31 @@ public final class WayToBalls {
             return other.seconds - worth * other.many < one.seconds - worth * one.many ? other : one;
         }
 
-        /** Seconds from a place to where the robot goes afterwards. It turns first if its camera doesn't look there. */
+        /** Seconds from the end of a stroke to where the robot goes afterwards. */
+        private double afterwards(Stroke last) {
+            if (Double.isNaN(last.then)) last.then = afterwards(last.toX, last.toY, last.heading());
+            return last.then;
+        }
+
+        /** The same from any place, where the intake looks in this direction. */
         private double afterwards(double fromX, double fromY, double looks) {
-            if (then == null) return 0;
-            double dx = then.x - fromX, dy = then.y - fromY, inches = Math.sqrt(dx * dx + dy * dy);
-            double turn = Angles.wrap(Math.atan2(dy, dx) - looks), slowly = Math.min(fastest, caution.fastest(turn + intake.faces));
-            return Math.min(drives(inches, 0, 0, slowly), turns(Math.abs(turn)) + drives(inches, 0, 0, fastest));
+            double least = Double.MAX_VALUE;
+            for (int i = 0; i < then.size(); i++) least = Math.min(least, straight(fromX, fromY, looks, then.get(i)));
+            return then.isEmpty() ? 0 : least;
+        }
+
+        /** Seconds from there to a place, straight on. The robot turns first if its camera doesn't look that way. */
+        private double straight(double fromX, double fromY, double looks, Pose to) {
+            double dx = to.x - fromX, dy = to.y - fromY, inches = Math.sqrt(dx * dx + dy * dy), way = Math.atan2(dy, dx);
+            double turn = Angles.wrap(way - looks), slowly = Math.min(fastest, caution.fastest(turn + intake.faces));
+            double faces = Double.isNaN(to.heading) ? Double.NaN : to.heading + intake.faces;
+            double atOnce = both(LONGER * drives(inches, 0, 0, slowly), turnsTo(looks, faces));
+            return Math.min(atOnce, turns(Math.abs(turn)) + both(LONGER * drives(inches, 0, 0, fastest), turnsTo(way, faces)));
+        }
+
+        /** Seconds to turn from one heading to another one, or 0 if that is not a number. */
+        private double turnsTo(double from, double to) {
+            return Double.isNaN(to) ? 0 : turns(Math.abs(Angles.wrap(to - from)));
         }
 
         /** The quickest ways, and only a few to the same balls. */
@@ -510,7 +536,7 @@ public final class WayToBalls {
             double most = Math.min(fastest, caution.fastest(Math.atan2(uy, ux) - was - turning / 2 + intake.faces));
             double drives = drives(inches, vx * ux + vy * uy, fast * Math.max(0, onward), most);
             drives += (Math.abs(vy * ux - vx * uy) + fast * aside) / (2 * push);
-            double both = Math.max(drives, turns) + BOTH * Math.min(drives, turns);
+            double both = both(drives, turns);
             if (turn > TWIST * inches || vx * ux + vy * uy < v * Math.cos(BACK)) both += STOP;
             if (!isFree(fromX, fromY, next.fromX, next.fromY)) both += AROUND;
             return both + drives(next.length(), fast * Math.max(0, onward), end, fastest) + next.costs;
@@ -677,8 +703,7 @@ public final class WayToBalls {
             if (route.marks().size() > most) { // it is full before its last ball
                 if (steps.size() == 1) return null; // these get in all at once
                 Way less = steps.get(steps.size() - 2);
-                double then = afterwards(less.last.toX, less.last.toY, less.last.heading());
-                return found(steps.subList(0, steps.size() - 1), less.seconds + then, earlier, to);
+                return found(steps.subList(0, steps.size() - 1), less.seconds + afterwards(less.last), earlier, to);
             }
             double[][] times = PathFollower.forecast(path, model, tuning, volts);
             double[] its = times[times.length - 1];
@@ -858,6 +883,11 @@ public final class WayToBalls {
         double rest = inches - (2 * top * top - before * before - after * after) / (2 * push);
         // Where that is too short to get slower, it gets too far, and has to come back.
         return seconds + (2 * top - before - after) / push + (rest > 0 ? rest / top : Math.sqrt(-rest / push));
+    }
+
+    /** Seconds for driving and turning at once. */
+    private static double both(double drives, double turns) {
+        return Math.max(drives, turns) + BOTH * Math.min(drives, turns);
     }
 
     private double turns(double radians) {

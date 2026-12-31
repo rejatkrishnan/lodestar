@@ -496,6 +496,11 @@ the program names it with `avoid(...)` while they drive, they don't touch it.
 In 3,200 more drives between random places, half of them begun while the robot was driving somewhere else, all robots arrived. They were a quarter
 of an inch off on average. One of them touched something on its way, by 0.3 inches.
 
+**One of several places.** Some places are as good as others. For example, the robot can launch from anywhere around the opening of the HIVE, as long
+as it is just as far away and points at it. So it works out how long it would take to each of these places, and drives to the one where it is
+soonest. If another robot gets in its way, it asks again. But it only changes over if that saves 0.3 seconds or more. Otherwise it might turn back
+and forth between two of them.
+
 **In safe mode** it also looks out for other robots. A webcam that sees the floor finds things that stand on it and are taller than a ball. In the
 picture, that is where the floor ends. The robot tries which way a square robot would have to be turned to end the floor just there. So it knows about
 where the middle of the other one is, even if only a corner of it is in the picture. Then it follows each of them from picture to picture. One that
@@ -558,7 +563,8 @@ of them end in a wall, or take a ball along that it may not have. What is left a
 after the other. If the next one lies in front of its intake anyway, it just goes straight on. It keeps away from balls that only the end of its
 intake would touch, because nobody knows whether these get in. There are far too many orders to try them all. So after each ball it goes on only with
 the quickest few of these unfinished ways. In the end it puts the best three together for real, around everything on the field, and takes the quickest
-one. A ball that costs more than 3 seconds stays where it is, unless there is no other one. While the robot drives, it looks for a better way every
+one. How long it would take from the last ball to the launch place counts, too, and how far it would have to turn for that.
+A ball that costs more than 3 seconds stays where it is, unless there is no other one. While the robot drives, it looks for a better way every
 0.4 seconds. And in every loop it counts the balls that lie along its way. If one more has shown up there, it stops in front of the fifth.
 
 **Where to look?** It remembers when a camera has looked at each part of the floor. The longer ago that was, the more likely is a ball there by now.

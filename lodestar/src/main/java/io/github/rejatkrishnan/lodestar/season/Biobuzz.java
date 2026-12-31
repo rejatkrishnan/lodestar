@@ -75,6 +75,7 @@ public final class Biobuzz implements Game {
 
     final Hives hives = new Hives();
     private Pose launchPlace; // or null if nobody has said it
+    double around = Double.NaN; // the same
 
     @Override
     public String name() {
@@ -92,6 +93,20 @@ public final class Biobuzz implements Game {
      */
     public Biobuzz launchesFrom(double x, double y, double heading) {
         launchPlace = Pose.of(x, y, heading);
+        return this;
+    }
+
+    /**
+     * With {@link Teleport}, the robot may also launch from up to so many degrees further around the opening, just as far away from it, wherever it
+     * is soonest. That makes each round a little quicker. More than 45 is the same as 45.
+     *
+     * <pre>{@code game(new Biobuzz().launchesFrom(44, -12.75, 180).launchesAround(30)); // in Robot.java}</pre>
+     *
+     * <p>Without this it is 30 degrees, or 0 if somebody has said the place, so that the robot launches exactly from there. If another robot stands
+     * there, it goes further around than that.
+     */
+    public Biobuzz launchesAround(double degrees) {
+        around = Math.max(0, degrees);
         return this;
     }
 

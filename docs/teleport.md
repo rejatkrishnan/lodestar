@@ -4,8 +4,8 @@ In driver control, two buttons do most of the work:
 
 - **Hold the right bumper,** and the robot drives over the balls that its webcam sees, until 4 are in. Without a webcam, you drive and only the
   intake runs.
-- **Press X,** and the robot drives to its launch place by itself, gets the launcher up to speed on the way, and launches. It picks the opening of
-  the HIVE that is up. When the last ball is gone, the gamepad gives one long buzz, and the robot is yours again.
+- **Press X,** and the robot drives by itself to where it can launch soonest, gets the launcher up to speed on the way, and launches. It picks the
+  opening of the HIVE that is up. When the last ball is gone, the gamepad gives one long buzz, and the robot is yours again.
 
 It is all in [`DriverControl.java`](../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/DriverControl.java) already, as **Drive RED** and
 **Drive BLUE**.
@@ -49,7 +49,7 @@ That is all. The robot remembers the speed, also after it has been switched off,
 ### How fast the launcher turns
 
 Without any number in `Robot.java`, the robot begins with half of the launcher's top speed. That is only a guess, and the Driver Station says so
-until somebody has corrected it. The robot launches from 27.5 inches in front of the opening.
+until somebody has corrected it. The robot launches from 27.5 inches away from the opening.
 
 If you already know a distance and a speed that go in, write them down as `.shot(inches, rpm)`, one or more. The inches are from the middle of the
 HIVE's opening to the middle of the robot. Then the robot launches from as far away as the nearest one says. The D-pad corrects these, too.
@@ -63,10 +63,30 @@ After a launch, the launcher keeps turning, so that the next one can begin soone
 stops while it [picks up balls by itself](#picking-up-balls), and you don't have to do anything for that. On a button of your own, that is
 [one line more](mechanisms.md#one-roller-for-both).
 
-### Your own launch place
+### A launcher on a turret
 
-**Show it to the robot.** Drive to a place from which your shots go in, and hold up on the D-pad for a second. The gamepad buzzes twice. The robot
-works out the same place at the other opening and for the other alliance, and still knows it after it has been switched off.
+Add the turret to `Robot.java`, and tune it with "Lodestar 5: Tune Mechanisms":
+
+```java
+public final PositionMotor turret = add(PositionMotor.turret("turret"));   // 0 degrees is straight ahead
+```
+
+On its way to the HIVE, the robot already turns it to where it has to point at the launch place. While the robot launches, the turret stays on the
+opening, also if somebody pushes the robot. The robot itself turns to the HIVE, too, so that the turret only has to do the rest. We have also tried to
+leave all of the turning to the turret, but in our simulation that didn't bring one more ball.
+
+### Where it launches from
+
+The robot launches from wherever it is soonest: right in front of the opening, or up to 30 degrees further around it. It is always as far away from
+the opening, and points at its middle. So try your shots from the side, too. Do they only go in from the front? Then write this into `Robot.java`:
+
+```java
+game(new Biobuzz().launchesAround(0));   // degrees
+```
+
+**Do you have a place of your own? Show it to the robot.** Drive to a place from which your shots go in, and hold up on the D-pad for a second. The
+gamepad buzzes twice. The robot works out the same place at the other opening and for the other alliance, and still knows it after it has been
+switched off. From then on, it launches exactly from there. Only if another robot stands in the way, it goes further around.
 
 Or write it into `Robot.java`, as you would stand for red at the opening on the side of the audience:
 
@@ -74,7 +94,8 @@ Or write it into `Robot.java`, as you would stand for red at the opening on the 
 game(new Biobuzz().launchesFrom(44, -12.75, 180));   // x, y, and where the front points
 ```
 
-Both together? The one that came last counts. The [smart autonomous](smart-auto.md) launches from the same places.
+Both together? The one that came last counts. With `.launchesAround(30)` behind it, the robot may launch from up to 30 degrees further around that
+place, too. The [smart autonomous](smart-auto.md) always launches from the place itself.
 
 ### If your robot works differently
 
@@ -110,6 +131,9 @@ public class Robot extends LodestarRobot implements BiobuzzRobot {
 If [a sensor counts your balls](#count-them-with-a-sensor), the robot knows how many it has to launch, and takes the rest to the other opening when
 the HIVE tips. Do you count them in your own way? Then override `held()`. If your robot can take the large balls, too, override `takesNectar()`, so
 that it returns `true`.
+
+Is the launcher on a turret? Then `getReady` can also have a second number, `DoubleSupplier degreesToHive`. It says how far the opening is to the
+left of the robot's front, and `turret.follow(degreesToHive)` points at it.
 
 You may use the intake until the robot arrives. It only takes the mechanisms of `launch` when it begins to launch.
 
@@ -160,18 +184,18 @@ Say a little less for the intake than too much. Is it at the back? Then write `i
   another ball. Your intake may also lose one, and then the robot thinks that it has one more than it really has. Press the button twice, and it gets
   another one. [One sensor](#count-them-with-a-sensor) counts better.
 - **Build your robot so that no more than 4 fit in,** or [count them with a sensor](#count-them-with-a-sensor). Without that, a robot with more room
-  took a fifth one in more than every 4th round of the simulated matches. If that happens again and again, it may count as on purpose. Then G407 costs
+  took a fifth one in almost every 4th round of the simulated matches. If that happens again and again, it may count as on purpose. Then G407 costs
   a major foul and a yellow card.
 - **It only sees robots in front of the webcam.** Watch the others, and push a stick when one comes from the side.
 - **Nobody has tried it with a real webcam on a real robot yet.** In simulated matches with the right trigger held for all two minutes, a robot
-  launched 47 balls when it was alone on the field, and 28 among three other robots. Among others it touched the HIVE or a FLOWER in every 9th
+  launched 50 balls when it was alone on the field, and 30 among three other robots. Among others it touched the HIVE or a FLOWER in every 10th
   match, mostly right after somebody had pushed it. How balls roll there, and how well an intake works, are guesses. So count your own.
 
 **Try it on your laptop:** in the [simulator](dashboard.md#the-simulator), the button **Balls** puts 28 of them on the field.
 
 ### Count them with a sensor
 
-A webcam loses sight of the balls right in front of the robot, so about 1 of 6 gets in without being counted. A break beam right behind the intake
+A webcam loses sight of the balls right in front of the robot, so about 1 of 7 gets in without being counted. A break beam right behind the intake
 sees each of them. That is one line in `Robot.java`, and the robot stops after the fourth ball, with or without a webcam:
 
 ```java
@@ -182,11 +206,11 @@ We simulated 64 matches each with a robot that has room for 9 balls:
 
 | | More than 4 balls in it | Launched per match |
 |---|---|---|
-| No sensor | in 28% of the rounds | 45 |
-| One at the place of the fourth ball: `.atBall(4)` | in 14% | 50 |
-| The same, and the intake is a `Roller` | in 3% | 51 |
-| One that each ball passes: `.countsBalls()` | in 5% | 54 |
-| The same, and the intake is a `Roller` | in 0.4% | 54 |
+| No sensor | in 23% of the rounds | 47 |
+| One at the place of the fourth ball: `.atBall(4)` | in 12% | 52 |
+| The same, and the intake is a `Roller` | in 3% | 52 |
+| One that each ball passes: `.countsBalls()` | in 3% | 56 |
+| The same, and the intake is a `Roller` | in 0.1% | 55 |
 
 The last one is the best, because the robot can turn a `Roller` around by itself. Once it has four, the intake stops, and then it turns around for a
 moment, while the robot is already on its way to the HIVE. So a fifth ball that has got in with the fourth one is out again at once, and one that only
@@ -238,6 +262,7 @@ Both modes are for driver control only. In an autonomous, a robot must not distu
 In the last 30 seconds, it works out all the time how long that will take. It buzzes about 3 seconds before the last moment.
 
 - **Do you hold the right trigger?** Then just keep holding it. The robot sees by itself when the time for another round is over.
+- **It launches the last balls on its way home,** from where it gets home soonest.
 - **Is the time too short for both?** Then it does what brings more points: three balls or more are worth more than parking. If it can't be home in
   time any more, it launches as many as it still can.
 - **Does somebody keep it from its launch place?** Then it turns around in time, and parks.
@@ -258,6 +283,7 @@ takes the longest:
 - **Picking up balls:** go where several of them lie close together. As soon as the last ball is in, press the button. The intake may still run until
   the robot is there.
 - **Driving there:** do you see that nobody is in the way? Then press B instead of X. The robot drives at full speed then, and doesn't stop to look.
+  Have you shown it a place of your own? With [`launchesAround(30)`](#where-it-launches-from) its ways are shorter.
 - **Launching:** the launcher should have its speed by the time the robot is there. [Tune it](tuning.md#flywheel) for that, and look at its chart on
   the same page. Each ball gets 0.35 seconds. If your robot needs less, [write your own `launch`](#if-your-robot-works-differently).
 
@@ -308,7 +334,7 @@ private Teleport teleport;
 | `new Teleport(robot, alliance).onlyDrives()` | It only drives there, and you launch with a button of your own |
 | `teleport.leftIsUp()`, `teleport.rightIsUp()` | A driver says which opening is up, as seen from where the drivers stand |
 | `teleport.launchFaster()`, `teleport.launchSlower()` | 50 RPM each. The robot remembers it |
-| `teleport.launchPlace()`, `teleport.opening()` | Where it would launch from now, and the opening that is up |
+| `teleport.launchPlace()`, `teleport.opening()` | The place right in front of the opening that is up, or the one that you have shown, and the middle of that opening |
 | `teleport.park()` | It only parks, and the gamepad buzzes when it is time for that |
 | `teleport.secondsLeft()`, `teleport.isTimeToFinish()`, `teleport.isTimeToPark()` | For a light or a sound of your own |
 | `robot.ballsInside()`, `robot.seenBalls()` | The balls in the robot, and those that it knows of on the floor |

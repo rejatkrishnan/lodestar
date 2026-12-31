@@ -159,6 +159,14 @@ when the place only turns out during the match. For BIOBUZZ, [teleport](teleport
   the HIVE. In driver control it may go everywhere.
 - **It says so if there is no way,** or if something already stands in the place where it should go, such as the HIVE's frame. Then the robot stays
   where it is, a gamepad rumbles, and the program goes on.
+- **Are several places as good?** Then name them all, and it goes to the one that it reaches soonest. If another robot gets in its way, it may change
+  over to another one:
+
+  ```java
+  robot.drive.findWayTo(44, -12.75, 180).orTo(Pose.of(-44, -12.75, 0))     // as many as you like
+  ```
+
+  Is one of them not as good? With `.orTo(place, 1)`, the robot only goes there if that saves a second.
 - **How long would it take?** `robot.drive.secondsTo(place)` says that without driving there. It is infinite if there is no way.
 
 Take `follow(path)` when you want to say how the robot gets somewhere. Take `goTo(...)` when it should go straight, for example when it has to push
@@ -173,8 +181,8 @@ when(() -> gamepad1.b).onPress(robot.drive.findWayTo(44, -12.75, 180).aggressive
 
 - **Safe** stops for other robots, or goes around them. For that it needs [a webcam that sees the floor](smart-auto.md#seeing-other-robots), or a
   `RobotWatcher` of your own, for example for distance sensors. The robot turns so that the camera sees where it will drive next, and where nothing
-  has looked for a few seconds, it goes slowly or looks first. If somebody stands on the place where it should go, it waits beside it. That can take
-  long, so give it a `.timeout(seconds)` in an autonomous.
+  has looked for a few seconds, it goes slowly or looks first. If somebody stands on the place where it should go, it goes to another one that you
+  have named with `.orTo(place)`, or waits beside it. That can take long, so give it a `.timeout(seconds)` in an autonomous.
 - **Aggressive** pushes them aside at full speed. It never pins anybody for longer than 2 seconds.
 
 [When to use which, and what the rules say](teleport.md#safe-or-aggressive)

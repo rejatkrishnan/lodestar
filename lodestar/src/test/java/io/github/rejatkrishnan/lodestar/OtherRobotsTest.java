@@ -10,6 +10,7 @@ import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
+import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.plan.Lookout;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.plan.RobotSighting;
@@ -203,16 +204,103 @@ public class OtherRobotsTest {
         run.arrives(go, 7);
     }
 
+    /** Somebody stands at one of its places, or goes there while this robot is on its way. Then it goes to the other one, and doesn't wait. */
+    @Test
+    public void safeModeGoesToAnotherPlaceIfOneIsTaken() {
+        Pose another = Pose.of(40.3, 1, -150);
+        for (double comes : new double[] {0, 0.5, 1}) {
+            SimRobot other = SimRobot.parked(comes == 0 ? 48 : -30, comes == 0 ? -20 : 50);
+            Run run = new Run(FROM, true, other);
+            Drive.FindWay go = run.robot.drive.findWayTo(LAUNCH).orTo(another, 2).safe();
+            run.robot.run(go);
+            run.loops(comes);
+            if (comes > 0) assertEquals("before the other one comes, it goes to the better place", 0, go.goal().distanceTo(LAUNCH), 0);
+            other.x = 48;
+            other.y = -20;
+            double began = run.hardware.sim.seconds();
+            for (int i = 0; i < 800 && go.isRunning(); i++) run.loop();
+            assertFalse("it still drives", go.isRunning());
+            assertEquals("inches from the other place", 0, run.hardware.truePose().distanceTo(another), 1);
+            assertEquals(0, go.goal().distanceTo(another), 0);
+            assertEquals("times that it ran into the other one", 0, other.hits);
+            double took = run.hardware.sim.seconds() - began;
+            assertTrue("it took " + took + " s more", took < 3.5);
+        }
+    }
+
+    /** Somebody stands at each of its places. It waits, and goes to the first one that gets free. */
+    @Test
+    public void safeModeWaitsIfAllOfItsPlacesAreTaken() {
+        Pose another = Pose.of(-44, -12.75, 0);
+        for (int leaves = 0; leaves < 2; leaves++) {
+            SimRobot[] others = {SimRobot.parked(44, -10), SimRobot.parked(-44, -10)};
+            Run run = new Run(FROM, true, others);
+            run.robot.traffic().bumped(-44, -10); // somebody has told it about that one
+            Drive.FindWay go = run.robot.drive.findWayTo(LAUNCH).orTo(another).safe();
+            run.drive(go, 4);
+            int ways = run.robot.drive.newWays;
+            run.loops(1);
+            assertTrue("it still wants to go there", go.isRunning());
+            assertEquals("it doesn't begin again and again", ways, run.robot.drive.newWays);
+            others[leaves].x = -30;
+            others[leaves].y = 50;
+            for (int i = 0; i < 1500 && go.isRunning(); i++) run.loop();
+            assertFalse("it still drives", go.isRunning());
+            assertEquals("inches from it", 0, run.hardware.truePose().distanceTo(leaves == 0 ? LAUNCH : another), 1);
+            assertEquals("times that it ran into one of them", 0, others[0].hits + others[1].hits);
+        }
+    }
+
     /** It is a few inches from its goal, and somebody stands there. It waits where it is until that one is gone. */
     @Test
     public void safeModeWaitsRightBesideItsGoal() {
         SimRobot other = SimRobot.parked(33.5, -12.75);
         Run run = new Run(Pose.of(51.8, -12.75, 180), true, other);
         Drive.FindWay go = run.robot.drive.findWayTo(LAUNCH).safe();
-        run.drive(go, 4);
-        assertTrue("it still wants to go there", go.isRunning());
-        assertTrue("it waits", run.robot.drive.isWaiting());
+        run.drive(go, 3);
+        int ways = run.robot.drive.newWays;
+        for (int i = 0; i < 100; i++) {
+            run.loop();
+            assertTrue("it still wants to go there", go.isRunning());
+            assertTrue("it waits", run.robot.drive.isWaiting());
+        }
+        assertEquals("it doesn't begin again and again", ways, run.robot.drive.newWays);
         assertEquals("times that it ran into the other one", 0, other.hits);
+        other.x = -30;
+        other.y = 50;
+        run.arrives(go, 4);
+    }
+
+    /** It has to turn to see whoever stands at its goal. Then it keeps an eye on that one, instead of setting out again and again. */
+    @Test
+    public void safeModeKeepsAnEyeOnWhoeverStandsAtItsGoal() {
+        SimRobot other = SimRobot.parked(48, -14);
+        Run run = new Run(Pose.of(26, -5, 90), true, other);
+        run.robot.traffic().bumped(other.x, other.y); // somebody has told it, because it doesn't see that one from here
+        Drive.FindWay go = run.robot.drive.findWayTo(LAUNCH).safe();
+        run.drive(go, 2);
+        int ways = run.robot.drive.newWays;
+        for (int i = 0; i < 200; i++) {
+            run.loop();
+            assertTrue("it waits", run.robot.drive.isWaiting());
+        }
+        assertEquals("new ways", ways, run.robot.drive.newWays);
+        assertEquals("times that it ran into the other one", 0, other.hits);
+        other.x = -30;
+        other.y = 50;
+        run.arrives(go, 4);
+    }
+
+    /** The same if that is one of several places. It is so close that it waits there, and doesn't go to the other side of the field. */
+    @Test
+    public void safeModeWaitsRightBesideOneOfItsPlaces() {
+        SimRobot other = SimRobot.parked(33.5, -12.75);
+        Run run = new Run(Pose.of(51.8, -12.75, 180), true, other);
+        run.robot.traffic().bumped(-44, -10); // somebody has told it that there is one, too
+        Drive.FindWay go = run.robot.drive.findWayTo(-44, -12.75, 0).orTo(LAUNCH).safe();
+        run.drive(go, 1);
+        assertEquals("it waits to get there", 0, go.goal().distanceTo(LAUNCH), 0);
+        assertEquals("inches from where it was", 0, run.hardware.truePose().distanceTo(Pose.of(51.8, -12.75, 180)), 1);
         other.x = -30;
         other.y = 50;
         run.arrives(go, 4);
@@ -469,9 +557,29 @@ public class OtherRobotsTest {
             assertTrue("it hit the other one at " + at, other.hits > 0);
             assertTrue("it held the one at " + at + " for " + longest + " s", longest < 2.6);
             assertFalse("the command has ended", go.isRunning());
-            if (run.missing() < 1) continue; // it has found a way past
-            assertTrue("it says that it can't go there", refused);
-            assertTrue("it has gone back", Math.hypot(other.x - run.hardware.truePose().x, other.y - run.hardware.truePose().y) > 30);
+            assertEquals("it finds a way past the one at " + at + ", unless that stands where it wants to go", at.y < 5, refused);
+            if (refused) assertTrue("it has gone back to " + run.hardware.truePose(), run.gap(other) > 20);
+            else assertEquals("inches from the place", 0, run.missing(), 1);
+        }
+    }
+
+    /** Whichever way it faces, and also while it drives sideways or backward. */
+    @Test
+    public void knowsWhetherSomethingHoldsItUp() {
+        for (double heading = -180; heading < 180; heading += 45) {
+            for (boolean isFree : new boolean[] {true, false}) {
+                SimRobot other = SimRobot.parked(0, 50);
+                other.givesWay = 0;
+                Run run = isFree ? new Run(Pose.of(-50, 50, heading), false) : new Run(Pose.of(-50, 50, heading), false, other);
+                run.robot.run(run.robot.drive.follow(Path.from(-50, 50, heading).lineTo(50, 50).keepHeading().build()));
+                run.loops(0.3);
+                for (int i = 0; i < 40; i++) {
+                    run.loop();
+                    assertFalse("while it speeds up, facing " + heading, run.robot.drive.follower().isHeldUp());
+                }
+                run.loops(0.6);
+                assertEquals("facing " + heading + ", at " + run.hardware.truePose(), !isFree, run.robot.drive.follower().isHeldUp());
+            }
         }
     }
 
@@ -486,6 +594,39 @@ public class OtherRobotsTest {
             run.drive(style == 0 ? go : go.aggressive(), 4);
             assertTrue("it is still " + run.missing() + " in from its goal", run.missing() > 4);
             assertFalse("it has given up", go.isRunning());
+        }
+    }
+
+    /** The same in safe mode without a camera, a little further away: it doesn't begin anew again and again. */
+    @Test
+    public void triesOnlyOnceRightBeforeItsGoal() {
+        for (int turn = -15; turn <= 15; turn += 5) {
+            SimRobot other = SimRobot.parked(0, 48 - WIDTH / 2 - 9.6);
+            other.givesWay = 0;
+            Run run = new Run(Pose.of(0, 48, 0), false, other);
+            Drive.FindWay go = run.robot.drive.findWayTo(0, 41, turn).safe();
+            run.drive(go, 4);
+            assertFalse("it has given up, although it should turn by " + turn, go.isRunning());
+        }
+    }
+
+    /** It can't push away who stands in front of it, and another one behind it gives way only slowly. */
+    @Test
+    public void goesBackOnlyForAMoment() {
+        for (int y = 49; y <= 52; y++) {
+            SimRobot before = SimRobot.parked(20, 47.7), behind = SimRobot.parked(-21, y);
+            before.givesWay = 0;
+            behind.givesWay = 0.4;
+            Run run = new Run(Pose.of(0, 47.7, 0), true, before, behind);
+            Drive.FindWay go = run.robot.drive.findWayTo(50, 47.7, 0).aggressive();
+            run.robot.run(go);
+            int back = 0;
+            for (int i = 0; i < 1200 && go.isRunning(); i++) {
+                run.loop();
+                if (back > 0 || run.robot.drive.hasRefused()) back++;
+            }
+            assertFalse("the command has ended", go.isRunning());
+            assertTrue("it went back for " + 0.010 * back + " s, with the other one at " + y, back < 165);
         }
     }
 

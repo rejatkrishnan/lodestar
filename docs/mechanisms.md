@@ -61,10 +61,13 @@ its speed for 2 seconds, so that your autonomous goes on. A jammed wheel gets al
 
 ```java
 robot.lift.to(18)                                    // inches. For arms and turrets, degrees
-robot.turret.follow(() -> angleToTheHive())          // keep following something that moves
 robot.lift.manual(() -> -gamepad2.left_stick_y)      // by hand, as fast as you push. It holds where you let go
 robot.lift.homeAgainstStop(-0.3, 0)                  // go down gently to the stop and call that 0
+robot.turret.follow(() -> robot.drive.directionTo(Biobuzz.hive(alliance, true)))   // keeps pointing at the HIVE while the robot drives
 ```
+
+A turret that gets to its end waits there until it can go on from the other side. For launching, you don't need that line: the
+[teleport](teleport.md#a-launcher-on-a-turret) and the [smart autonomous](smart-auto.md) turn a turret to the HIVE by themselves.
 
 Too fast for you? `PositionMotor.lift("lift").speed(0.5)` makes it half as fast.
 

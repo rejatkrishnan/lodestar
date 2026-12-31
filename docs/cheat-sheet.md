@@ -134,6 +134,7 @@ Path path = Path.from(44, -12.75, 90)     // x, y, heading. Or Path.after(otherP
 robot.drive.follow(path)                  // stays on the path, then holds its end
 robot.drive.findWayTo(44, -12.75, 180)    // finds a way there from wherever the robot is, around everything that stands on the field
 robot.drive.findWayTo(44, -12.75, 180).safe()                      // stops for other robots that a camera sees. Or aggressive()
+robot.drive.findWayTo(44, -12.75, 180).orTo(Pose.of(-44, -12.75, 0))      // whichever of these places it reaches soonest
 robot.drive.overBalls(ball -> ball.kind == Biobuzz.POLLEN, 4).with(robot.intake.in())     // over balls that a webcam sees, until 4 are in
 robot.drive.goTo(44, -12.75, 180)         // straight there, whatever is in between
 robot.drive.avoid(Obstacle.box("partner", -72, -72, -48, -48))     // findWayTo stays out of this corner, too. No command, just a call
@@ -143,6 +144,7 @@ robot.drive.holdPosition()
 robot.drive.squareUp()                    // takes its exact place from the nearest wall. squareUpInCorner() from two
 robot.drive.pose()                        // where the robot is
 robot.drive.distanceTo(new Vec2(0, 0))
+robot.drive.directionTo(new Vec2(0, 0))   // how many degrees that is to the left of its front
 robot.drive.secondsTo(Pose.of(44, -12.75, 180))                    // how long the drive there would take
 ```
 
@@ -158,7 +160,7 @@ robot.launcher.correct(50)                // 50 RPM faster for shots from here. 
 robot.lift.to(18)                         // finishes when it is there, and holds
 robot.lift.manual(() -> -gamepad2.left_stick_y)
 robot.lift.atGoal()
-robot.turret.follow(() -> 30)             // an angle that may change all the time
+robot.turret.follow(() -> robot.drive.directionTo(new Vec2(0, 0)))       // keeps pointing at that place while the robot drives
 robot.claw.to("closed")
 robot.beam.sees()                         // whether something is in front of that sensor. inches() says how far away it is
 robot.lift.homeAt(robot.bottom, -0.3, 0)  // goes down gently until that sensor sees it, and calls that place 0

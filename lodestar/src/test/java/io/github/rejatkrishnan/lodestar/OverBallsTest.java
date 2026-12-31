@@ -18,6 +18,8 @@ import io.github.rejatkrishnan.lodestar.sim.SimBalls;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.sim.SimRobot;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
 import java.util.function.Supplier;
 import org.junit.Test;
@@ -343,6 +345,25 @@ public class OverBallsTest {
         it.takes(1, 5, () -> new Vec2(it.hardware.sim.seconds() < tips ? 65 : -65, -50));
         assertEquals(1, it.taken);
         assertTrue("it is at " + it.hardware.truePose(), it.hardware.truePose().x < 0);
+    }
+
+    /** The same if it may go to one of several places afterwards. */
+    @Test
+    public void takesTheOneThatIsCloserToOneOfItsPlaces() {
+        for (int side = -1; side <= 1; side += 2) {
+            Run it = new Run(Pose.of(0, -50, 0), 0).pollen(42, 0);
+            Command turns = it.robot.drive.turnTo(180);
+            it.robot.run(turns);
+            while (turns.isRunning()) it.loop();
+            it.pollen(42, 0);
+            List<Pose> places = Arrays.asList(Pose.of(0, 60, 90), Pose.of(65 * side, -50, 90));
+            Command goes = it.robot.drive.overBalls(ball -> true, 1).onTheWayToOne(() -> places);
+            it.robot.run(goes);
+            for (int i = 0; i < 500 && goes.isRunning(); i++) it.loop();
+            it.loops(0.5); // until it stands still
+            assertEquals(1, it.taken);
+            assertTrue("it is at " + it.hardware.truePose(), it.hardware.truePose().x * side > 0);
+        }
     }
 
     /** It has two balls and drives to a third one when somebody takes that away. The next one is too far away, so it stops right there. */

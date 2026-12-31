@@ -11,7 +11,6 @@ import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
-import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.path.PathSample;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
@@ -59,12 +58,12 @@ public class WayToBallsTest {
         return new WayToBalls(its, Game.FIELD_WALL, things, finder, way -> 200, DriveModel.untuned(), new Tuning(), 12.5);
     }
 
-    private WayToBalls.Found over(Pose from, Twist moves, int most, Vec2 then) {
+    private WayToBalls.Found over(Pose from, Twist moves, int most, List<Pose> then) {
         return ways().over(from, moves, wanted, unwanted, most, WORTH, then).get();
     }
 
     private WayToBalls.Found over(Pose from, int most) {
-        return over(from, Twist.ZERO, most, null);
+        return over(from, Twist.ZERO, most, Collections.emptyList());
     }
 
     /** The balls that get into the intake while the robot goes along a way, in this order. It must not touch anything meanwhile. */
@@ -365,8 +364,34 @@ public class WayToBallsTest {
         SeenBall left = pollen(-20, 57), right = pollen(20, 57);
         Pose from = Pose.of(0, 50, 90);
         for (int side : new int[] {1, -1}) {
-            WayToBalls.Found way = over(from, Twist.ZERO, 4, new Vec2(60 * side, 40));
+            WayToBalls.Found way = over(from, Twist.ZERO, 4, Collections.singletonList(new Pose(60 * side, 40, Double.NaN)));
             assertEquals(side == 1 ? left : right, way.balls.get(0));
+            assertEquals(2, way.many);
+        }
+    }
+
+    /** Afterwards it may go to one of several places. The one counts that it reaches soonest from where its way ends. */
+    @Test
+    public void endsCloseToOneOfSeveralPlaces() {
+        SeenBall left = pollen(-20, 57), right = pollen(20, 57);
+        Pose far = Pose.of(60, -60, 0);
+        for (int side : new int[] {1, -1}) {
+            Pose close = Pose.of(45 * side, 40, 90);
+            for (List<Pose> places : Arrays.asList(Arrays.asList(far, close), Arrays.asList(close, far))) {
+                WayToBalls.Found way = over(Pose.of(0, 50, 90), Twist.ZERO, 4, places);
+                assertEquals(side == 1 ? left : right, way.balls.get(0));
+                assertEquals(2, way.many);
+            }
+        }
+    }
+
+    /** The place is as far from the one ball as from the other. But at the last one, the robot faces to where it has to face there. */
+    @Test
+    public void endsAsItHasToFaceThere() {
+        SeenBall left = pollen(-20, 57), right = pollen(20, 57);
+        for (double faces : new double[] {0, 180}) {
+            WayToBalls.Found way = over(Pose.of(0, 45, 90), Twist.ZERO, 4, Collections.singletonList(Pose.of(0, 20, faces)));
+            assertEquals("if it has to face " + faces, faces == 0 ? left : right, way.balls.get(0));
             assertEquals(2, way.many);
         }
     }
@@ -557,7 +582,7 @@ public class WayToBallsTest {
         Pose is = Pose.of(-45, 45.3, 0);
         double takes = 0.15, speed = 40;
         Lead lead = Lead.on(Path.from(-50, 45, 0).lineTo(40, 45).build(), 5, 5 + speed * takes, is, speed);
-        WayToBalls.Found way = over(lead.end, lead.velocity, 4, null), all = way.after(lead, takes);
+        WayToBalls.Found way = over(lead.end, lead.velocity, 4, Collections.emptyList()), all = way.after(lead, takes);
         double more = all.path.length() - way.path.length();
         assertEquals(speed * takes, more, 0.1);
         assertEquals(0, all.path.start().distanceTo(is), 1e-6);
@@ -631,7 +656,8 @@ public class WayToBallsTest {
             for (int i = 0; i < 28; i++) put(random, wanted, Biobuzz.POLLEN, i % 2 == 0, from);
             for (int i = 0; i < 6; i++) put(random, unwanted, Biobuzz.RED_NECTAR, true, from);
             double speed = 40 * random.nextDouble(), way = 2 * Math.PI * random.nextDouble();
-            WayToBalls.Found found = over(from, new Twist(speed * Math.cos(way), speed * Math.sin(way), random.nextGaussian()), 4, null);
+            Twist moves = new Twist(speed * Math.cos(way), speed * Math.sin(way), random.nextGaussian());
+            WayToBalls.Found found = over(from, moves, 4, Collections.emptyList());
             scenes++;
             if (found == null) {
                 none++;

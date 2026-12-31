@@ -10,8 +10,6 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
-import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
-import io.github.rejatkrishnan.lodestar.mechanism.Roller;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.plan.Traffic;
@@ -23,7 +21,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 
 /**
  * A BIOBUZZ autonomous that plans for itself, for a robot that launches POLLEN.
@@ -142,11 +140,11 @@ public final class BiobuzzAuto extends Command {
         double intake = settings.intakeAtBack ? 180 : 0;
         put(Place.FIRST_SIDE, launchX, -12.75, 180 + launch);
         put(Place.SECOND_SIDE, -launchX, -12.75, launch);
-        LaunchPlaces said = new LaunchPlaces(robot, balls.launchFrom());
+        LaunchPlaces said = new LaunchPlaces(robot, alliance, balls.launchFrom());
         if (said.isSaid()) {
             boolean red = alliance == Alliance.RED;
-            places[Place.FIRST_SIDE.ordinal()] = said.best(alliance, red);
-            places[Place.SECOND_SIDE.ordinal()] = said.best(alliance, !red);
+            places[Place.FIRST_SIDE.ordinal()] = said.usual(red);
+            places[Place.SECOND_SIDE.ordinal()] = said.usual(!red);
         }
         if (settings.gardenAlongTheWall) alongTheWall(l, w, intake - 90);
         else put(Place.GARDEN, Biobuzz.WALL - l - 0.3, -Biobuzz.WALL + w + 0.4, intake);
@@ -395,7 +393,10 @@ public final class BiobuzzAuto extends Command {
         collects = false;
         if (next.launch > 0) {
             Vec2 hive = Biobuzz.hive(alliance, (next.go == Place.FIRST_SIDE) == (alliance == Alliance.RED));
-            helping = balls.getReady(() -> robot.drive.distanceTo(hive));
+            Pose there = place(next.go);
+            // On its way, it already gets ready for that place. A turret that followed the opening might have to go all the way back at the end.
+            Supplier<Pose> from = () -> doing == Doing.DRIVING ? there : robot.pose();
+            helping = balls.getReady(() -> from.get().distanceTo(hive), () -> Balls.direction(from.get(), hive));
             startChild(helping);
         }
         haltedSince = Double.NaN;

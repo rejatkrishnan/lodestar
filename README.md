@@ -12,8 +12,8 @@ drives the paths you write.
 **For BIOBUZZ 2026-27**
 
 - **[One button to collect](docs/teleport.md#picking-up-balls)**: hold it, and the robot drives over the balls that its webcam sees, until it is full
-- **[One button to launch](docs/teleport.md)**: from wherever the robot is, it drives to its launch place, on the side where the HIVE is open now,
-  and launches. In safe mode it stops for robots that its camera sees. In aggressive mode it pushes through
+- **[One button to launch](docs/teleport.md)**: from wherever the robot is, it drives to where it can launch soonest, on the side where the HIVE is
+  open now, and launches. In safe mode it stops for robots that its camera sees. In aggressive mode it pushes through
 - **[One button for the end](docs/teleport.md#the-end-of-a-match)**: just in time, the robot launches the balls that it still has, and parks
 - **[An autonomous that plans for itself](docs/smart-auto.md)**: it decides what to collect, where to launch and how to get there. If a camera sees
   the HIVE, it launches on the side that is really up
@@ -60,7 +60,7 @@ drives the paths you write.
 
 ![The Lodestar dashboard: the field with the robot, its planned and its driven path, balls and other robots that its webcam has seen, mechanisms that move, and numbers to change](docs/images/dashboard.png)
 
-> **Status: 0.36.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
+> **Status: 0.37.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
 > has driven complete autonomous programs with an early version. The changes since then have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 

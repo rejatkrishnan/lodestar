@@ -9,7 +9,8 @@ import java.util.function.DoubleSupplier;
  *
  * <p>Most robots don't need this. A robot with one {@code Flywheel} and one or two {@code Roller}s in Robot.java is understood without it: the
  * roller with "intake" in its name takes balls in, or else the first one. If there is one more, that one pushes them into the flywheel, or
- * else the intake does. It launches from the nearest {@code .shot(inches, rpm)}.
+ * else the intake does. It launches from the nearest {@code .shot(inches, rpm)}. If there is a {@code PositionMotor.turret(...)}, that points at the
+ * opening.
  *
  * <p>If yours works in another way, say how in Robot.java:
  *
@@ -49,6 +50,20 @@ public interface BiobuzzRobot {
      */
     default Command getReady(DoubleSupplier inchesToHive) {
         return Commands.nothing();
+    }
+
+    /**
+     * The same for a robot that can turn its launcher, too. The robot still turns to the HIVE by itself, so a turret only has to do the rest. If
+     * yours is a {@code PositionMotor.turret(...)} in Robot.java, and nothing else is special about the robot, it is understood without this.
+     *
+     * <p>As long as the robot is on its way, both numbers are already those of the place from which it will launch. Once it is there, they say where
+     * it really is.
+     *
+     * @param inchesToHive from the middle of the robot to the middle of the opening
+     * @param degreesToHive where the opening is, seen from the robot's front: above 0 is to the left, and below 0 to the right
+     */
+    default Command getReady(DoubleSupplier inchesToHive, DoubleSupplier degreesToHive) {
+        return getReady(inchesToHive);
     }
 
     /**

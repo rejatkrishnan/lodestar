@@ -262,6 +262,76 @@ public class PositionMotorTest {
         assertTrue("up to " + worst + " degrees behind", worst < 1.5);
     }
 
+    /**
+     * What it points at goes all around the robot, twice. At its end, a turret waits until it can go on from the other side. One that can turn
+     * further goes on for longer.
+     */
+    @Test
+    public void aTurretGoesOnFromTheOtherSide() {
+        for (int way = -1; way <= 1; way += 2) {
+            for (double end : new double[] {170, 250}) {
+                build();
+                turret.lowestTicks = -end * DEGREE;
+                turret.highestTicks = end * DEGREE;
+                connectTuned();
+                double[] goal = {0};
+                robot.run(robot.turret.follow(() -> Math.IEEEremainder(goal[0], 360)));
+                double last = 0, furthest = 0, off = 0;
+                int swings = 0;
+                for (int i = 0; i < 6000; i++) {
+                    goal[0] += way * 0.12;
+                    loopOnce();
+                    double is = way * turret.truePosition() / DEGREE;
+                    if (last > 0 && is <= 0) swings++;
+                    last = is;
+                    furthest = Math.max(furthest, is);
+                    if (Math.abs(Math.IEEEremainder(way * goal[0] - is, 360)) > 2) off++;
+                }
+                assertEquals("times that it goes back, with its end at " + end, 2, swings);
+                assertEquals("it goes on as far as it can", end, furthest, 1);
+                assertTrue("it doesn't point there " + off / 60 + "% of the time", off / 6000 < (end == 170 ? 0.12 : 0.06));
+            }
+        }
+    }
+
+    /** What it points at goes past its end, stays out of its reach, and comes back. Meanwhile the turret waits there. */
+    @Test
+    public void aTurretWaitsAtItsEnd() {
+        turret.lowestTicks = -120 * DEGREE;
+        turret.highestTicks = 120 * DEGREE;
+        connectTuned();
+        double[] goal = {0};
+        robot.run(robot.turret.follow(() -> Math.IEEEremainder(goal[0], 360)));
+        double lowest = 0, highest = 0;
+        for (int i = 0; i < 4000; i++) {
+            goal[0] += i < 2000 ? 0.11 : -0.11; // to 220 degrees and back
+            loopOnce();
+            lowest = Math.min(lowest, turret.truePosition() / DEGREE);
+            highest = Math.max(highest, turret.truePosition() / DEGREE);
+        }
+        assertEquals(120, highest, 1);
+        assertEquals("it doesn't swing to its other end", 0, lowest, 1);
+        assertEquals("it points there again", 0, turret.truePosition() / DEGREE, 1);
+    }
+
+    /** After a whole turn, a turret points the same way. An arm is somewhere else. */
+    @Test
+    public void onlyATurretGoesTheShorterWay() {
+        for (SimMotor each : new SimMotor[] {turret, arm}) {
+            each.lowestTicks = -250 * DEGREE;
+            each.highestTicks = 300 * DEGREE;
+            each.pull = 0;
+        }
+        connectTuned();
+        robot.run(robot.turret.to(-100).with(robot.arm.to(-100)));
+        loops(300);
+        robot.run(robot.turret.follow(() -> 200));
+        robot.run(robot.arm.follow(() -> 200));
+        loops(300);
+        assertEquals("the turret", -160, turret.truePosition() / DEGREE, 2);
+        assertEquals("the arm", 200, arm.truePosition() / DEGREE, 2);
+    }
+
     @Test
     public void waitsForWhatBlocksItAndDoesNotJump() {
         lift.highestTicks = 8 * INCH;

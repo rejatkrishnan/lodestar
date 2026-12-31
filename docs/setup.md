@@ -39,7 +39,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.36.0'                              // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.37.0'                              // and this
    }
    ```
 
@@ -106,7 +106,7 @@ public class Robot extends LodestarRobot {
 | `driveEncoders()` | No odometry wheels. The robot counts how far its drive motors turn. See [below](#no-odometry-wheels). |
 | `odometryWheelsAt(left, inFront)`, or `otosAt(inFront, left)` | Only if the drive wheels are not centered in the frame. See [below](#if-the-drive-wheels-are-not-centered-in-the-frame). |
 | `webcam(name, mount)`, `limelight(name, mount)` | A camera. You can have several. See [Cameras](cameras.md). |
-| `game(new Biobuzz())` | This season's AprilTags, and what stands on the field. `new Biobuzz().launchesFrom(44, -12.75, 180)` also says [where your robot launches from](teleport.md#your-own-launch-place). |
+| `game(new Biobuzz())` | This season's AprilTags, and what stands on the field. `new Biobuzz().launchesFrom(44, -12.75, 180)` also says [where your robot launches from](teleport.md#where-it-launches-from). |
 | `size(length, width)` | Inches, measured to the outside, with everything that sticks out. The robot goes by it [between obstacles](paths.md#let-the-robot-find-its-own-way) and [at walls](paths.md#take-the-exact-place-from-a-wall). `size(length, width, height)` is only for a robot that is taller than 29 inches, more than FIRST allows. |
 | `intakeWidth(inches)` | Only for a robot that [picks up balls by itself](teleport.md#picking-up-balls): how wide the opening is that they go into. `intakeWidth(12, 180)` if that is at the back. |
 | `add(...)` | A mechanism. See [Mechanisms](mechanisms.md). |

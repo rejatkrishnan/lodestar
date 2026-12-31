@@ -3,8 +3,12 @@ package io.github.rejatkrishnan.lodestar.season;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
+import io.github.rejatkrishnan.lodestar.geometry.Angles;
+import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -26,9 +30,11 @@ final class Balls {
         if (robot instanceof BiobuzzRobot) return (BiobuzzRobot) robot;
         List<Flywheel> launchers = new ArrayList<>();
         List<Roller> rollers = new ArrayList<>();
+        PositionMotor turret = null;
         for (Mechanism m : robot.mechanisms()) {
             if (m instanceof Flywheel) launchers.add((Flywheel) m);
             if (m instanceof Roller) rollers.add((Roller) m);
+            if (m instanceof PositionMotor && ((PositionMotor) m).shape().equals("turret")) turret = (PositionMotor) m;
         }
         if (launchers.isEmpty() && rollers.isEmpty()) return new OnlyDrives(null);
         if (launchers.size() != 1 || rollers.isEmpty() || rollers.size() > 2) {
@@ -37,7 +43,7 @@ final class Balls {
         }
         Roller intake = intake(rollers), last = rollers.get(rollers.size() - 1);
         if (intake == null) intake = rollers.get(0);
-        return new Usual(intake, last == intake ? rollers.get(0) : last, launchers.get(0));
+        return new Usual(intake, last == intake ? rollers.get(0) : last, launchers.get(0), turret);
     }
 
     /** The same, but a robot that nobody understands only drives, and picks balls up if it is clear what its intake is. */
@@ -83,7 +89,7 @@ final class Balls {
         if (!areTheIntake(all, balls)) all.removeAll(its);
         for (Object each : all) if (each instanceof Roller) rollers.add(each);
         if (!rollers.isEmpty()) return rollers;
-        all.removeAll(balls.getReady(() -> 0).needs());
+        all.removeAll(getReady(balls).needs());
         if (launchers(balls).isEmpty()) all.removeAll(its);
         return all;
     }
@@ -167,24 +173,36 @@ final class Balls {
         return ready != null && !Collections.disjoint(ready.needs(), launch.needs());
     }
 
+    /** Where a turret has to point if the robot is at some place, in degrees from its front. Above 0 is to the left. */
+    static double direction(Pose from, Vec2 point) {
+        return Math.toDegrees(Angles.wrap(from.angleTo(point) - from.heading));
+    }
+
+    /** What gets the launcher ready. It is only for a look at what that needs. */
+    static Command getReady(BiobuzzRobot balls) {
+        return balls.getReady(() -> 0, () -> 0);
+    }
+
     /** The launchers that a robot uses for its balls, as far as its commands tell. */
     static List<Flywheel> launchers(BiobuzzRobot balls) {
         List<Flywheel> all = new ArrayList<>();
-        for (Command each : new Command[] {balls.getReady(() -> 0), balls.launch(1)}) {
+        for (Command each : new Command[] {getReady(balls), balls.launch(1)}) {
             for (Object m : each.needs()) if (m instanceof Flywheel && !all.contains(m)) all.add((Flywheel) m);
         }
         return all;
     }
 
-    /** An intake and a flywheel, and a roller that pushes the balls into the flywheel. This may be the intake itself. */
+    /** An intake and a flywheel, and a roller that pushes the balls into the flywheel. This may be the intake itself. Perhaps there is a turret. */
     private static final class Usual implements BiobuzzRobot {
         private final Roller intake, feeder;
         private final Flywheel launcher;
+        private final PositionMotor turret; // or null
 
-        Usual(Roller intake, Roller feeder, Flywheel launcher) {
+        Usual(Roller intake, Roller feeder, Flywheel launcher, PositionMotor turret) {
             this.intake = intake;
             this.feeder = feeder;
             this.launcher = launcher;
+            this.turret = turret;
         }
 
         @Override
@@ -193,13 +211,18 @@ final class Balls {
         }
 
         @Override
-        public Command getReady(DoubleSupplier inchesToHive) {
-            return launcher.trackDistance(inchesToHive);
+        public Command getReady(DoubleSupplier inchesToHive, DoubleSupplier degreesToHive) {
+            Command spins = launcher.trackDistance(inchesToHive);
+            return turret == null ? spins : Commands.together(spins, turret.follow(degreesToHive));
         }
 
         @Override
         public Command launch(int balls) {
-            return Commands.sequence(Commands.waitUntil(launcher::ready).timeout(SPINS_UP), feeder.in().timeout(EACH * balls));
+            return Commands.sequence(Commands.waitUntil(this::isReady).timeout(SPINS_UP), feeder.in().timeout(EACH * balls));
+        }
+
+        private boolean isReady() {
+            return launcher.ready() && (turret == null || turret.atGoal());
         }
 
         @Override

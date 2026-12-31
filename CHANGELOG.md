@@ -4,6 +4,40 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.37.0, December 31, 2026
+
+Quicker rounds from launch to launch, and help with aiming for a launcher on a turret. You don't have to tune again.
+In simulated matches of driver control, 64 of each kind, a robot that picks up its own balls launched 50 balls instead of 47 when it was alone on
+the field, and 30 instead of 28 among three other robots, which may partly be chance.
+
+**[It launches from where it is soonest](docs/teleport.md#where-it-launches-from):** until now, the robot always drove to the place right in front of
+the opening. Now it may launch from up to 30 degrees further around it, just as far away and with its front to the opening.
+
+- **If another robot gets in its way,** it works out again where it is soonest, and changes over to another place if that saves time.
+- **While it picks up balls,** it already plans its way so that it ends close to one of these places, and turned toward it.
+- **Do your shots only go in from the front?** Then write `new Biobuzz().launchesAround(0)` into `Robot.java`.
+- **Have you shown it a place of your own,** or written `launchesFrom(...)`? Then nothing changes, unless you add `.launchesAround(30)`.
+
+**[A launcher on a turret](docs/teleport.md#a-launcher-on-a-turret):** if there is a `PositionMotor.turret(...)` in `Robot.java`, driver control and
+the smart autonomous point it at the opening by themselves.
+
+- **Pointing it yourself takes one line:** `robot.turret.follow(() -> robot.drive.directionTo(point))` keeps it on a place on the field while the
+  robot drives. When the turret gets to its end, it goes on from the other side as soon as it can.
+- **Does your robot launch in its own way?** Then `getReady` of your `BiobuzzRobot` can get the direction to the opening, too.
+
+**[Several places to go to](docs/paths.md#let-the-robot-find-its-own-way):** `robot.drive.findWayTo(a).orTo(b)` goes to the one of them that it
+reaches soonest, in your own programs, too.
+
+**The smart autonomous** already sets the launcher to the speed for the launch place while it drives there. Until now, a launcher with several
+`.shot(...)` first got the speed for where the robot was.
+
+**Corrected:** two mistakes with somebody in the way who can't be pushed away.
+
+- **In aggressive mode, since 0.29.0:** the robot lets go after 2 seconds, and is supposed to drive around the other one then. It nearly always went
+  back instead, and gave up. Now it drives around.
+- **In safe mode without a camera, since 0.31.0:** it could stand right in front of its goal for as long as the other one stayed there. Now it gives
+  up after a second or two. The teleport then launches from another place beside that one. With a camera that was rare (1 of 400 simulated trips).
+
 ## 0.36.0, December 31, 2026
 
 One button for the end of a match, a quicker safe mode, and a warning about old batteries. You don't have to tune again.

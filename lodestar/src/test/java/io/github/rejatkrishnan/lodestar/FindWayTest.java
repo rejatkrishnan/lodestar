@@ -487,6 +487,104 @@ public class FindWayTest {
         assertTrue(it.hardware.truePose().toString(), it.hardware.truePose().distanceTo(LAUNCH) < 25);
     }
 
+    /** Several places are as good. */
+    @Test
+    public void goesToTheOneThatItReachesSoonest() {
+        Random random = new Random(9);
+        Outline outline = new Outline(LENGTH, WIDTH, new Biobuzz().obstacles(30));
+        int first = 0;
+        for (int day = 0; day < 12; day++) {
+            Run it = new Run(day, outline.anywhere(random), false);
+            double one = it.robot.drive.secondsTo(LAUNCH), other = it.robot.drive.secondsTo(FAR_LAUNCH);
+            Drive.FindWay goes = it.robot.drive.findWayTo(LAUNCH).orTo(FAR_LAUNCH);
+            assertNull("it doesn't know yet", goes.goal());
+            it.drive(goes);
+            Pose soonest = one < other ? LAUNCH : FAR_LAUNCH;
+            it.isAt("day " + day + ", " + one + " or " + other + " s", soonest);
+            assertEquals(0, goes.goal().distanceTo(soonest), 0);
+            it.neverTouched("day " + day);
+            if (one < other) first++;
+        }
+        assertTrue("times out of 12 that it goes to the first one: " + first, first > 2 && first < 10);
+    }
+
+    /** One place is better than the other. That is worth some time. */
+    @Test
+    public void goesToAPlaceThatIsNotAsGoodOnlyIfThatSavesEnough() {
+        for (double seconds : new double[] {0, 4, -4}) {
+            Run it = new Run(1, Pose.of(seconds < 0 ? 44 : -44, -45, 0), false);
+            it.drive(it.robot.drive.findWayTo(LAUNCH).orTo(FAR_LAUNCH, seconds));
+            it.isAt("if it saves " + seconds + " s", seconds > 0 ? LAUNCH : FAR_LAUNCH);
+        }
+    }
+
+    /** There is no way to the first place. Later, there is one, but something stands there that nobody has told it about. */
+    @Test
+    public void goesToAnotherPlaceIfItCannotReachTheFirst() {
+        Pose another = Pose.of(44, -45, 90);
+        Run it = new Run(1, LAUNCH, false);
+        it.robot.drive.avoid(Obstacle.box("fence", -5, -71, 5, -25), Obstacle.box("fence", -5, 25, 5, 71));
+        it.drive(it.robot.drive.findWayTo(FAR_LAUNCH).orTo(another, 1));
+        it.isAt("on its side of the fence", another);
+        it.robot.drive.avoid();
+        it.hardware.sim.post(LAUNCH.x, LAUNCH.y, 6);
+        Drive.FindWay goes = it.robot.drive.findWayTo(LAUNCH).orTo(FAR_LAUNCH);
+        it.drive(goes);
+        it.isAt("where nothing stands", FAR_LAUNCH);
+        assertEquals(0, goes.goal().distanceTo(FAR_LAUNCH), 0);
+        assertEquals("[]", it.robot.problems().toString());
+        // Now there is no way to any of them.
+        it.drive(it.robot.drive.findWayTo(-50, 48, 0));
+        it.robot.drive.avoid(Obstacle.box("fence", -71, 20, 71, 25));
+        it.drive(goes);
+        assertNull("it goes nowhere", goes.goal());
+        it.isAt("it stays", Pose.of(-50, 48, 0));
+    }
+
+    /** Right after it has set out to one place, something gets into its way. It would be a little sooner at the other one now, but it goes on. */
+    @Test
+    public void doesNotTurnAroundForTheOtherPlace() {
+        Pose left = Pose.of(-50, 48, 0), right = Pose.of(50, 48, 0);
+        for (double after : new double[] {0.1, 0.2}) {
+            Run it = new Run(1, Pose.of(0, 48, 0), false);
+            Drive.FindWay goes = it.robot.drive.findWayTo(left).orTo(right, -0.05);
+            it.robot.run(goes);
+            it.loops(after);
+            it.appears(Obstacle.circle("thing", 30, 59, 5));
+            double back = it.robot.drive.secondsTo(left), on = it.robot.drive.secondsTo(right);
+            assertTrue("it is " + back + " s away from the one and " + on + " from the other", back < on - 0.1);
+            it.drive(goes);
+            it.isAt("after " + after + " s", right);
+            it.neverTouched("after " + after + " s");
+        }
+    }
+
+    /** One of its places is in the HIVE's frame. The robot says so, and goes to the other one. */
+    @Test
+    public void saysIfOneOfItsPlacesIsNone() {
+        Run it = new Run(1, FAR_LAUNCH, false);
+        Drive.FindWay goes = it.robot.drive.findWayTo(LAUNCH).orTo(Pose.of(-10, 0, 0));
+        assertEquals("[The place to drive to, (-10.00, 0.00, 0.0 deg), is in the HIVE frame. So findWayTo(...) doesn't go there.]",
+                it.robot.problems().toString());
+        it.drive(goes);
+        it.isAt("the other one", LAUNCH);
+    }
+
+    /** Whoever presses the same button again wants the same. The log and the dashboard say what it does. */
+    @Test
+    public void anotherPlaceIsAnotherWay() {
+        Drive drive = new Run(1, LAUNCH, false).robot.drive;
+        Drive.FindWay[] all = {drive.findWayTo(LAUNCH), drive.findWayTo(LAUNCH).orTo(FAR_LAUNCH), drive.findWayTo(LAUNCH).orTo(FAR_LAUNCH, 1),
+            drive.findWayTo(LAUNCH).orTo(FAR_LAUNCH).safe(), drive.findWayTo(LAUNCH).aggressive().orTo(FAR_LAUNCH),
+            drive.findWayTo(LAUNCH).orTo(Pose.of(-44, -12.75, 90))};
+        for (Command one : all) for (Command other : all) assertEquals(one == other, one.doesTheSameAs(other));
+        assertTrue(drive.findWayTo(LAUNCH).orTo(FAR_LAUNCH).safe().doesTheSameAs(drive.findWayTo(LAUNCH).safe().orTo(FAR_LAUNCH)));
+        assertEquals("find way to (44.00, -12.75, 180.0 deg)", all[0].toString());
+        assertEquals("find way to (44.00, -12.75, 180.0 deg) or another place", all[1].toString());
+        assertEquals("find way to (44.00, -12.75, 180.0 deg) or another place, safe", all[3].toString());
+        assertEquals("find way to (44.00, -12.75, 180.0 deg) or another place, aggressive", all[4].toString());
+    }
+
     @Test
     public void doesNotGoWhereTheHiveStands() {
         Run it = new Run(1, LAUNCH, false);

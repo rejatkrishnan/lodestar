@@ -43,7 +43,6 @@ import io.github.rejatkrishnan.lodestar.localization.WheelOdometry;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;

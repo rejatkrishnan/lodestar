@@ -12,6 +12,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
+import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.mechanism.Roller;
 import io.github.rejatkrishnan.lodestar.plan.Traffic;
 import io.github.rejatkrishnan.lodestar.season.BiobuzzPlanner.Place;
@@ -154,6 +155,55 @@ public class HivesTest {
         Robot robot = new Robot(90);
         robot.has(new Flywheel("launcher").shot(34, 3000).shot(60, 3500), new Roller("intake"));
         assertEquals(16.46 + 34, auto(connect(robot)).place(Place.FIRST_SIDE).x, 0.01);
+    }
+
+    /** Where the robot launches, its front points past the opening. The autonomous turns the turret there on its way, and keeps it there. */
+    @Test
+    public void pointsTheTurretAtTheOpening() {
+        Flywheel launcher = new Flywheel("launcher").shot(28, 3000).shot(60, 4000);
+        Roller feeder = new Roller("feeder");
+        PositionMotor turret = PositionMotor.turret("turret").ticksPerUnit(10).limits(-170, 170);
+        LodestarRobot robot = new LodestarRobot() {{
+            motors("fl", "fr", "bl", "br");
+            pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+            game(new Biobuzz().launchesFrom(44, -12.75, 140));
+            size(18, 18);
+            hideDashboard();
+            add(launcher);
+            add(new Roller("intake"));
+            add(feeder);
+            add(turret);
+        }};
+        world.saveCalibration(TestRobot.tunedOnce());
+        robot.connect(world);
+        world.place(START);
+        while (!robot.loopBeforeStart(true)) world.advance(0.010);
+        robot.drive.setPose(START);
+        robot.started(true);
+        robot.run(new BiobuzzAuto(robot, Alliance.RED, START, new BiobuzzAuto.Settings()));
+        int launches = 0, elsewhere = 0;
+        double before = 0, follows = 0;
+        for (int i = 0; i < 1500; i++) {
+            robot.loop();
+            world.advance(0.010);
+            if (launcher.targetRpm() > 0 && (Math.abs(turret.goal() - 40) > 5 || Math.abs(launcher.targetRpm() - 3000) > 100)) elsewhere++;
+            if (feeder.power() == 0) continue;
+            if (launches++ == 0) {
+                before = turret.goal();
+                world.sim.bump(0, 25, 0); // somebody pushes the robot
+            }
+            if (launches < 50) {
+                follows = Math.max(follows, Math.abs(turret.goal() - before));
+                continue;
+            }
+            Pose is = world.truePose();
+            double opening = Math.toDegrees(Math.atan2(-12.75 - is.y, Math.copySign(16.46, is.x) - is.x) - is.heading);
+            double off = Math.IEEEremainder(world.simMotor("turret").truePosition() / 10 - opening, 360);
+            assertEquals("degrees past the middle of the opening", 0, off, 4);
+        }
+        assertTrue(launches + " loops", launches > 100);
+        assertTrue("on its way it gets ready for another place in " + elsewhere + " loops", elsewhere < 5);
+        assertTrue("it follows the opening by " + follows + " degrees", follows > 1);
     }
 
     @Test

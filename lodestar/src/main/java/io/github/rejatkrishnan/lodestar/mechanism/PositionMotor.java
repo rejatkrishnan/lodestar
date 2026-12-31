@@ -786,7 +786,11 @@ public final class PositionMotor extends Mechanism {
         return to(() -> value, false).named(name() + " to " + value).doing(value);
     }
 
-    /** Keeps following a changing position, such as a turret aiming at a goal, until stopped. */
+    /**
+     * Keeps following a changing position, such as a turret aiming at a goal, until stopped.
+     *
+     * <p>A turret points the same way after a whole turn. So when it is at its end, it waits there until it can go on from the other side.
+     */
     public Command follow(DoubleSupplier value) {
         Newest<DoubleSupplier> newest = new Newest<>(value);
         return to(() -> newest.get().getAsDouble(), true).named(name() + " follow").doing(newest);
@@ -799,6 +803,7 @@ public final class PositionMotor extends Mechanism {
             @Override
             protected void start() {
                 double now = known(value.getAsDouble());
+                if (forever) now = closest(now);
                 scheduler().takeTurn();
                 double seconds = devices.clock().seconds();
                 moving.begin(now, seconds);
@@ -811,7 +816,7 @@ public final class PositionMotor extends Mechanism {
             @Override
             protected void run() {
                 if (!forever) return;
-                double now = known(value.getAsDouble());
+                double now = closest(known(value.getAsDouble()));
                 scheduler().takeTurn();
                 moving.isAt(now, devices.clock().seconds(), 3 * tolerance);
                 aim(now, moving.speed);
@@ -936,6 +941,19 @@ public final class PositionMotor extends Mechanism {
 
     private double inside(double value) {
         return Math.max(min, Math.min(max, known(value)));
+    }
+
+    /** A turret points this way at several places. This is the closest one to where it is going now, or the closest that it can reach. */
+    private double closest(double value) {
+        if (!"turret".equals(shape)) return value;
+        double around = value + 360 * Math.round((goal - value) / 360), best = around, least = Double.MAX_VALUE;
+        for (int i = -1; i <= 1; i++) {
+            double its = around + 360 * i, away = Math.abs(its - goal);
+            if (its < min || its > max || away >= least) continue;
+            least = away;
+            best = its;
+        }
+        return best;
     }
 
     /** After a division by zero, the team's code may ask for something that is no place. Then it keeps its last goal. */

@@ -147,12 +147,13 @@ public class RunPageTest {
         /** Drives there from a place and launches. Returns how many seconds it drove, and how many it launched. */
         double[] trip(Pose from) {
             standsAt(from);
+            double far = teleport.launchPlace().distanceTo(teleport.opening()); // it may launch from anywhere around the opening, equally far away
             double began = hardware.sim.seconds(), there = 0;
             Command trip = teleport.aggressive();
             run(trip);
             do {
                 goesOn(0.01);
-                boolean isThere = drive.pose().distanceTo(teleport.launchPlace()) < 0.5 && drive.velocity().speed() < 1;
+                boolean isThere = Math.abs(drive.pose().distanceTo(teleport.opening()) - far) < 0.5 && drive.velocity().speed() < 1;
                 if (there == 0 && isThere) there = hardware.sim.seconds();
             } while (trip.isRunning());
             return new double[] {there - began, hardware.sim.seconds() - there};
