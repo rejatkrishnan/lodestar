@@ -36,6 +36,12 @@ final class BallSearch {
     /** It suggests so many places at most. */
     private static final int MOST = 6;
 
+    /**
+     * Floor that something hides from here isn't worth another look from so close to here for so many seconds. After that, another robot that hides
+     * it may be gone.
+     */
+    private static final double NEAR = 12, HIDDEN = 4;
+
     /** What one camera sees. */
     interface Camera {
         /** Whether a place is in its picture, so many inches ahead and to the left of the middle of the robot. */
@@ -45,16 +51,21 @@ final class BallSearch {
     private final int squares;
     private final double first; // the middle of the first square, in inches
     private final double[] lookedAt; // when somebody has looked at each square
+    private final double[] hiddenAt, hiddenX, hiddenY; // when a camera only saw something else in front of it, and from where
 
     BallSearch(double wall) {
         squares = (int) Math.ceil(2 * wall / SQUARE);
         first = SQUARE / 2 - squares * SQUARE / 2;
         lookedAt = new double[squares * squares];
+        hiddenAt = new double[squares * squares];
+        hiddenX = new double[squares * squares];
+        hiddenY = new double[squares * squares];
         forget();
     }
 
     void forget() {
         Arrays.fill(lookedAt, Double.NEGATIVE_INFINITY);
+        Arrays.fill(hiddenAt, Double.NEGATIVE_INFINITY);
     }
 
     /** Nobody knows any more what is around a place, up to so many inches away. */
@@ -64,9 +75,24 @@ final class BallSearch {
         }
     }
 
-    /** A camera has looked at these places. */
-    void looks(double time, Traffic.Where seen) {
-        for (int i = 0; i < lookedAt.length; i++) if (seen.isIt(middle(i % squares), middle(i / squares))) lookedAt[i] = time;
+    /**
+     * A camera has looked for balls.
+     *
+     * @param from where the robot was then
+     * @param seen these places were in its picture
+     * @param hidden these would have been in it if nothing else had been in front of them
+     */
+    void looks(double time, Pose from, Traffic.Where seen, Traffic.Where hidden) {
+        for (int i = 0; i < lookedAt.length; i++) {
+            double x = middle(i % squares), y = middle(i / squares);
+            if (seen.isIt(x, y)) {
+                lookedAt[i] = time;
+            } else if (hidden.isIt(x, y)) {
+                hiddenAt[i] = time;
+                hiddenX[i] = from.x;
+                hiddenY[i] = from.y;
+            }
+        }
     }
 
     private double middle(int square) {
@@ -90,13 +116,14 @@ final class BallSearch {
      * @param stands where the robot can stand and turn
      */
     Supplier<List<Pose>> next(double now, Pose here, List<Camera> cameras, Traffic.Where balls, Traffic.Where stands) {
-        double[] worth = worth(now, balls);
+        double[] worth = worth(now, balls), fromX = hiddenX.clone(), fromY = hiddenY.clone();
+        for (int i = 0; i < fromX.length; i++) if (now - hiddenAt[i] > HIDDEN) fromX[i] = Double.NaN;
         List<int[]> places = new ArrayList<>();
         for (int row = EVERY / 2; row < squares; row += EVERY) {
             for (int col = EVERY / 2; col < squares; col += EVERY) if (stands.isIt(middle(col), middle(row))) places.add(new int[] {col, row});
         }
         boolean canStay = stands.isIt(here.x, here.y);
-        return () -> best(here, cameras, worth, places, canStay);
+        return () -> best(here, cameras, worth, fromX, fromY, places, canStay);
     }
 
     /** A place to look from, and how much floor the robot sees there in each second that this takes. */
@@ -110,12 +137,19 @@ final class BallSearch {
         }
     }
 
-    private List<Pose> best(Pose here, List<Camera> cameras, double[] worth, List<int[]> places, boolean canStay) {
+    /** Whether something has just hidden a square from there, or from right beside that. */
+    private static boolean isHidden(double fromX, double fromY, double x, double y) {
+        return Math.abs(fromX - x) < NEAR && Math.abs(fromY - y) < NEAR;
+    }
+
+    private List<Pose> best(
+            Pose here, List<Camera> cameras, double[] worth, double[] fromX, double[] fromY, List<int[]> places, boolean canStay) {
         List<View> views = new ArrayList<>();
         double[] sees = new double[HEADINGS];
         if (canStay) {
             for (int i = 0; i < worth.length; i++) {
-                if (worth[i] > 0) adds(cameras, middle(i % squares) - here.x, middle(i / squares) - here.y, here.heading, worth[i], sees);
+                if (worth[i] == 0 || isHidden(fromX[i], fromY[i], here.x, here.y)) continue;
+                adds(cameras, middle(i % squares) - here.x, middle(i / squares) - here.y, here.heading, worth[i], sees);
             }
             views.add(view(here, here, sees));
         }
@@ -128,15 +162,17 @@ final class BallSearch {
         }
         for (int[] place : places) {
             Arrays.fill(sees, 0);
+            double x = middle(place[0]), y = middle(place[1]);
             for (int row = Math.max(0, place[1] - far); row <= Math.min(squares - 1, place[1] + far); row++) {
                 for (int col = Math.max(0, place[0] - far); col <= Math.min(squares - 1, place[0] + far); col++) {
-                    double its = worth[row * squares + col];
-                    if (its == 0) continue;
+                    int i = row * squares + col;
+                    double its = worth[i];
+                    if (its == 0 || isHidden(fromX[i], fromY[i], x, y)) continue;
                     double[] share = table[(row - place[1] + far) * across + col - place[0] + far];
                     for (int k = 0; k < HEADINGS; k++) sees[k] += its * share[k];
                 }
             }
-            views.add(view(here, new Pose(middle(place[0]), middle(place[1]), here.heading), sees));
+            views.add(view(here, new Pose(x, y, here.heading), sees));
         }
         views.sort((a, b) -> Double.compare(b.worth, a.worth));
         List<Pose> best = new ArrayList<>();

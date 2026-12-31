@@ -24,8 +24,12 @@ final class LaunchPlaces {
     /** Under these names it is saved on the robot, together with what Robot.java said at that time. */
     private static final String SAVED = "launch place", CODE = "launch place in Robot.java";
 
-    /** If it can't stand in one place, the robot launches from so many degrees further around the opening. */
-    private static final double[] AROUND = {0, 15, -15, 30, -30};
+    /**
+     * If it can't stand in one place, the robot launches from so many degrees further around the opening. From the last ones, the opening looks
+     * narrow. So the robot only goes further than so many degrees if it would have to wait otherwise.
+     */
+    private static final double[] AROUND = {0, 15, -15, 30, -30, 45, -45};
+    private static final double USUALLY = 30;
 
     /** For a robot whose size nobody has said, and inches between the robot and whatever stands on the field. */
     private static final double LARGEST = 18, ROOM = 0.5;
@@ -106,18 +110,25 @@ final class LaunchPlaces {
      * Where the robot can stand to launch into an opening, the best place first. If somebody is there, it can take the next one.
      *
      * @param audienceSide true for the opening on the side of the audience
+     * @param waits whether the robot is waiting already, because somebody is in its way
      */
-    List<Pose> at(Alliance alliance, boolean audienceSide) {
+    List<Pose> at(Alliance alliance, boolean audienceSide, boolean waits) {
         boolean right = audienceSide == (alliance == Alliance.RED); // as red sees it
         Pose best = right ? place : mirrored(place);
         Vec2 opening = Biobuzz.hive(Alliance.RED, right);
         List<Pose> all = new ArrayList<>();
         for (double degrees : AROUND) {
+            if (Math.abs(degrees) > USUALLY && !waits) break;
             Pose p = alliance.pose(around(opening, best, Math.toRadians(degrees)));
             if (fits(p)) all.add(p);
         }
         if (all.isEmpty()) all.add(alliance.pose(best));
         return all;
+    }
+
+    /** Where it launches into an opening if nobody stands there. */
+    Pose best(Alliance alliance, boolean audienceSide) {
+        return at(alliance, audienceSide, false).get(0);
     }
 
     private static Pose around(Vec2 middle, Pose p, double angle) {

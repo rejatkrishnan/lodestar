@@ -59,14 +59,15 @@ public abstract class DriverControl extends LodestarTeleOp {
         // Press A: back to where you have pressed X or B, for the next balls.
         when(() -> gamepad1.a).onPress(teleport.back());
 
-        // Left trigger: park in the LOADING ZONE. The gamepad buzzes four times when it is time for that.
-        when(() -> gamepad1.left_trigger > 0.5).onPress(teleport.park());
+        // Left trigger: the last thing in a match. The robot launches the balls that it has, and parks in the LOADING ZONE.
+        // The gamepad buzzes four times when it is time for that.
+        when(() -> gamepad1.left_trigger > 0.5).onPress(teleport.finish());
 
         // Hold the right bumper: the intake runs. With a webcam that sees the floor, the robot also drives over the balls by itself, until 4 are in.
         // Let go of the sticks first. Push one, and you steer again.
         when(() -> gamepad1.right_bumper).whileHeld(teleport.collect());
 
-        // Hold the right trigger: it picks up balls and launches them, again and again. This needs the webcam.
+        // Hold the right trigger: it picks up balls and launches them, again and again, and parks in time at the end. This needs the webcam.
         when(() -> gamepad1.right_trigger > 0.5).whileHeld(teleport.cycles());
 
         // Left and right on the D-pad: this opening is up now, as you see it. You only need that if no camera looks at the HIVE.

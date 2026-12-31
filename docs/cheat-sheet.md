@@ -97,7 +97,8 @@ public class MyDriverControl extends LodestarTeleOp {
         when(() -> robot.launcher.ready()).onPress(() -> robot.buzz(1));
 
         Teleport teleport = new Teleport(robot, Alliance.RED);                     // BIOBUZZ: drives to the opening that is up, and launches
-        when(() -> gamepad1.x).onPress(teleport.safe());                           // or aggressive(). back() and park() drive back and home
+        when(() -> gamepad1.x).onPress(teleport.safe());                           // or aggressive(). back() drives back
+        when(() -> gamepad1.left_trigger > 0.5).onPress(teleport.finish());        // at the end of a match: launches what is left, and parks
         when(() -> gamepad1.right_trigger > 0.5).whileHeld(teleport.collect());    // drives over balls that a webcam sees. cycles(): and launches
     }
 }

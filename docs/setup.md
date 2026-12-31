@@ -39,7 +39,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.35.0'                              // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.36.0'                              // and this
    }
    ```
 

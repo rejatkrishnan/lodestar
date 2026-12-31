@@ -63,6 +63,13 @@ public final class WayToBalls {
     /** It costs so many seconds if the robot may get one more ball right after the last one that it may have. */
     private static final double ONE_MORE = 2;
 
+    /**
+     * If the end of the intake hits a ball, up to so many inches further out, nobody knows whether that gets in. The same if the intake touches one,
+     * nearly touches it, up to so many inches away, and the robot turns off before it has that. So each of them costs so many seconds, and one that
+     * the robot pushes away with its frame this share of them.
+     */
+    private static final double BY_THE_WAY = 1, ALMOST = 0.3, MAYBE = 0.5, PUSHED = 0.5;
+
     /** On its way, it looks every so many inches whether it would get a ball that it must not take. */
     private static final double LOOKS = 2;
 
@@ -282,6 +289,38 @@ public final class WayToBalls {
         return true;
     }
 
+    /**
+     * So many inches along a way, the robot has as many balls as it may take, and has to stop, because it would get another one if it went on. It
+     * looks no more than so many inches further. {@code Double.MAX_VALUE} if that doesn't happen there.
+     *
+     * @param balls all that it may take. Some of them may have turned up after the way was found
+     */
+    public double endsBefore(Found way, double from, double further, List<SeenBall> balls, int most) {
+        if (balls.size() <= most) return Double.MAX_VALUE;
+        PathSample at = new PathSample();
+        List<SeenBall> left = new ArrayList<>(balls);
+        double stops = from; // there it has them all, and no other one is near yet
+        for (double s = from; s < Math.min(way.path.length(), from + further) + CHECKS; s += CHECKS) {
+            way.path.sample(Math.min(s, way.path.length()), at);
+            double c = Math.cos(at.heading + intake.faces), sine = Math.sin(at.heading + intake.faces);
+            boolean another = false;
+            for (int i = left.size() - 1; i >= 0; i--) {
+                SeenBall b = left.get(i);
+                double dx = b.stopsAtX() - at.x, dy = b.stopsAtY() - at.y, past = intake.reach - dx * c - dy * sine;
+                if (past > Strokes.PAST[0] && past < INSIDE && Math.abs(dy * c - dx * sine) < intake.half) {
+                    left.remove(i); // it is in
+                    stops = Math.max(stops, s - (past - Strokes.PAST[0]));
+                } else {
+                    another |= toIntake(at.x, at.y, c, sine, b.stopsAtX(), b.stopsAtY()) < b.kind.thick / 2 + Strokes.OFF;
+                }
+            }
+            if (balls.size() - left.size() < most) continue;
+            if (another) return stops;
+            stops = s;
+        }
+        return Double.MAX_VALUE;
+    }
+
     /** Whether one of these balls lies right on a way, no more than so many inches further on. */
     public boolean passesOver(Found way, double from, double ahead, List<SeenBall> balls) {
         PathSample at = new PathSample();
@@ -393,7 +432,7 @@ public final class WayToBalls {
                     goesOn(way, all, ways);
                     Stroke last = way.last;
                     goesOn(way, last == null ? strokes.from(x, y, 0) : strokes.from(last.toX, last.toY, way.taken), ways);
-                    if (last == null) goesOn(way, strokes.ahead(x, y, looksX, looksY), ways);
+                    goesOn(way, last == null ? strokes.ahead(x, y, looksX, looksY) : strokes.ahead(last.toX, last.toY, last.c, last.s), ways);
                 }
             }
             int enough = 0; // so many balls are worth the time
@@ -442,8 +481,8 @@ public final class WayToBalls {
             for (int i = 0; i < next.size(); i++) {
                 Stroke s = next.get(i);
                 int more = s.takes & ~way.taken, many = way.many + Integer.bitCount(more);
-                if ((more >> s.ball & 1) == 0 || many > most) continue;
-                if (racesOver(way.last, s, way.taken | more)) continue; // there is a stroke for that one, too
+                if ((more >> s.ball & 1) == 0 || many + Integer.bitCount(s.perhaps & ~way.taken) > most) continue;
+                if (takesAnother(way.last, s, way.taken | more)) continue; // there is a stroke for that one, too
                 double seconds = way.seconds + seconds(way.last, s);
                 for (int k = 0; k < balls.size; k++) if ((more >> k & 1) != 0) seconds = Math.max(seconds, balls.comes[k]); // it may still roll
                 int taken = way.taken | more, tooMany = many < most ? 0 : (s.close | s.beyond) & ~taken; // these must not get in any more
@@ -483,7 +522,7 @@ public final class WayToBalls {
          *
          * @param without these are in the robot already, or the next stroke takes them
          */
-        private boolean racesOver(Stroke last, Stroke next, int without) {
+        private boolean takesAnother(Stroke last, Stroke next, int without) {
             double fromX = last == null ? x : last.toX, fromY = last == null ? y : last.toY;
             double c = next.c + (last == null ? looksX : last.c), s = next.s + (last == null ? looksY : last.s), both = Math.sqrt(c * c + s * s);
             if (both < 2 * LITTLE) return false;
@@ -609,7 +648,8 @@ public final class WayToBalls {
                 if (!isOn(next, route.x(), route.y(), route.heading())) {
                     // The corner gets rounded, so it has to be a little behind the ball.
                     if (k > 0) route.goesTo(route.x() + BEHIND_IT * c, route.y() + BEHIND_IT * s, route.heading(), end.last.fastest());
-                    if (!connects(route, next, earlier, c, s, k == 0, k == 0 ? to : null)) return null;
+                    boolean goesStraightOn = k > 0 && isOn(next, route.x(), route.y(), route.heading()); // the next one lies right behind this one
+                    if (!goesStraightOn && !connects(route, next, earlier, c, s, k == 0, k == 0 ? to : null)) return null;
                 }
                 route.goesTo(next.toX, next.toY, next.heading(), next.fastest());
                 int before = k == 0 ? 0 : steps.get(k - 1).taken;
@@ -627,13 +667,15 @@ public final class WayToBalls {
             double on = last.stops || end.stops ? 0 : Strokes.ROLLS_ON;
             if (on > 0) route.goesTo(last.toX + on * c, last.toY + on * s, last.heading(), last.fastest());
             Path path = route.path();
-            if (path != null && addOthers(path, route.marks()) > most && on > 0) {
+            double others = path == null ? 0 : addOthers(path, route.marks());
+            if (path != null && route.marks().size() > most && on > 0) {
                 route.backTo(places); // it must not roll on
                 path = route.path();
-                if (path != null) addOthers(path, route.marks());
+                if (path != null) others = addOthers(path, route.marks());
             }
             if (path == null || !fits(path)) return null;
-            if (route.marks().size() > most && steps.size() > 1) { // it is full before its last ball
+            if (route.marks().size() > most) { // it is full before its last ball
+                if (steps.size() == 1) return null; // these get in all at once
                 Way less = steps.get(steps.size() - 2);
                 double then = afterwards(less.last.toX, less.last.toY, less.last.heading());
                 return found(steps.subList(0, steps.size() - 1), less.seconds + then, earlier, to);
@@ -646,21 +688,29 @@ public final class WayToBalls {
             List<SeenBall> takes = new ArrayList<>();
             List<Double> at = new ArrayList<>();
             double waits = 0; // on the way, for balls that still roll
+            int close = last.close; // those that may get in right after the last one
             for (double[] mark : marks) {
+                close &= ~(1 << (int) mark[1]);
                 takes.add(near.get((int) mark[1]));
                 at.add(mark[0]);
                 waits = Math.max(waits, balls.comes[(int) mark[1]] - first - when(path, times, mark[0]));
             }
             double[][] planned = new double[takes.size()][];
             int flaws = flaws(path, marks, planned);
-            double seconds = first + its[its.length - 1] + waits + last.waits() + all - end.seconds + FLAW * flaws;
+            for (double[] each : planned) others += Strokes.costs(Math.abs(each[1]), intake.half);
+            for (Way way = end; way.last != null; way = way.before) others += way.last.pushes;
+            if (marks.size() == most && close != 0) others += ONE_MORE;
+            double seconds = first + its[its.length - 1] + waits + last.waits() + all - end.seconds + FLAW * flaws + others;
             double more = seconds - afterwards(x, y, heading);
             return new Found(path, takes, at, planned, times, last.waits(), seconds, more, marks.size() + later, flaws);
         }
 
-        /** Adds the marks of other balls that get in on this path, although it wasn't made for them. Returns how many there are then, in order. */
-        private int addOthers(Path path, List<double[]> marks) {
-            boolean[] done = new boolean[balls.size];
+        /**
+         * Adds the marks of other balls that get in on this path, although it wasn't made for them, and puts all of them in order. Returns what the
+         * rest costs in seconds: those that may get in, and those that the robot pushes away.
+         */
+        private double addOthers(Path path, List<double[]> marks) {
+            boolean[] done = new boolean[balls.size], maybe = new boolean[balls.size];
             for (double[] mark : marks) done[(int) mark[1]] = true;
             PathSample at = new PathSample();
             for (double inches = 0; inches <= path.length(); inches += CHECKS) {
@@ -669,13 +719,18 @@ public final class WayToBalls {
                 for (int i = 0; i < done.length; i++) {
                     if (done[i] || balls.comes[i] > 0) continue;
                     double dx = balls.x[i] - at.x, dy = balls.y[i] - at.y, ahead = dx * c + dy * s, aside = Math.abs(dy * c - dx * s);
+                    boolean isNear = ahead < intake.reach + balls.radius[i] + ALMOST && ahead > intake.reach - INSIDE;
+                    if (isNear && aside < intake.half + BY_THE_WAY) maybe[i] = true;
                     if (ahead > intake.reach || ahead < -intake.reach || aside > intake.side) continue;
                     done[i] = true; // it is in now, or the frame has pushed it away
                     if (ahead > intake.reach - INSIDE && aside < intake.half - Strokes.OFF) marks.add(new double[] {inches, i});
                 }
             }
             marks.sort((a, b) -> Double.compare(a[0], b[0]));
-            return marks.size();
+            for (double[] mark : marks) done[(int) mark[1]] = maybe[(int) mark[1]] = false;
+            double costs = 0;
+            for (int i = 0; i < done.length; i++) costs += maybe[i] ? MAYBE : done[i] ? PUSHED * MAYBE : 0;
+            return costs;
         }
 
         /** Whether the robot touches nothing on a path. Rounded corners are a little closer to what is inside of them. */

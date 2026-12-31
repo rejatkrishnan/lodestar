@@ -4,6 +4,12 @@ import java.util.Arrays;
 
 /** Where something is and how fast it goes, as far as the pictures tell, and how sure that is. This is a Kalman filter. */
 final class Guess {
+    /**
+     * A look tells nothing new if all like it together would be worse than what is known already: that is less than this share of theirs, squared. A
+     * look that is only a little worse still counts. Otherwise the first few would decide, right or wrong.
+     */
+    private static final double WORSE = 0.5;
+
     private final boolean stands;
     private final double mayMove, changes, drifts, fastest, slows, same;
     private final double[][] unsure = new double[4][4]; // the covariance of x, y, vx and vy
@@ -24,7 +30,7 @@ final class Guess {
      *
      * @param drifts it is not always seen at the same place. In a second, that may change by so many inches
      * @param same all pictures from one place are off by the same, up to this share of what one may be off. So this never gets surer than that, no
-     *     matter how many there are. And a look from further away doesn't move what has been seen better before
+     *     matter how many there are. And a look from much further away doesn't move what has been seen better before
      */
     static Guess stands(double drifts, double same) {
         return new Guess(true, 0, 0, drifts, 0, 0, same);
@@ -88,7 +94,7 @@ final class Guess {
     double isFurther(double ux, double uy, double inches, double off) {
         double was = unsure(ux, uy), all = was + off * off, least = same * same * off * off;
         double likely = -(inches * inches / all + Math.log(all)) / 2;
-        if (was < least) return likely;
+        if (was < WORSE * least) return likely;
         double[] share = new double[4];
         for (int i = 0; i < 4; i++) share[i] = unsure[i][0] * ux + unsure[i][1] * uy;
         x += share[0] / all * inches;
@@ -96,7 +102,7 @@ final class Guess {
         vx += share[2] / all * inches;
         vy += share[3] / all * inches;
         for (int i = 0; i < 4; i++) for (int k = 0; k < 4; k++) unsure[i][k] -= share[i] * share[k] / all;
-        double more = Math.max(0, least - unsure(ux, uy));
+        double more = Math.max(0, Math.min(was, least) - unsure(ux, uy));
         unsure[0][0] += more * ux * ux;
         unsure[0][1] += more * ux * uy;
         unsure[1][0] += more * ux * uy;

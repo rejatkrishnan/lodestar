@@ -14,6 +14,7 @@ drives the paths you write.
 - **[One button to collect](docs/teleport.md#picking-up-balls)**: hold it, and the robot drives over the balls that its webcam sees, until it is full
 - **[One button to launch](docs/teleport.md)**: from wherever the robot is, it drives to its launch place, on the side where the HIVE is open now,
   and launches. In safe mode it stops for robots that its camera sees. In aggressive mode it pushes through
+- **[One button for the end](docs/teleport.md#the-end-of-a-match)**: just in time, the robot launches the balls that it still has, and parks
 - **[An autonomous that plans for itself](docs/smart-auto.md)**: it decides what to collect, where to launch and how to get there. If a camera sees
   the HIVE, it launches on the side that is really up
 - **It knows the field**: it [finds its own way](docs/paths.md#let-the-robot-find-its-own-way) past the FLOWERs, and around the frame of the HIVE or
@@ -51,14 +52,15 @@ drives the paths you write.
   path takes and what the robot would touch
 - **A dashboard in your browser**: watch the path and every subsystem, and change numbers while the robot runs
 - **It tells you what went wrong**: after each run a page shows what the robot did, moment by moment, and says in words what to
-  fix, such as a loose plug, a weak wheel or an arm that is blocked
+  fix, such as a loose plug, a weak wheel, an arm that is blocked or a battery that is worn out. After driver control, it shows how long each round
+  from one launch to the next took, and what the time went into
 - **A dry run**: before anything can hit a wall, the program on your robot drives a simulated one [on the dashboard](docs/dashboard.md#dry-run),
   and the real robot stands still. The simulated one is as heavy and as quick as yours
 - **A simulator**: run your real autonomous on your laptop, with no robot. Change your code, press Init, and it drives the new one
 
 ![The Lodestar dashboard: the field with the robot, its planned and its driven path, balls and other robots that its webcam has seen, mechanisms that move, and numbers to change](docs/images/dashboard.png)
 
-> **Status: 0.35.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
+> **Status: 0.36.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
 > has driven complete autonomous programs with an early version. The changes since then have only been simulated so far. Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
@@ -155,7 +157,7 @@ it opens there by itself and says [what went wrong](docs/runs.md).
 | [Paths and driving](docs/paths.md) | Field coordinates, writing or drawing paths, doing things on the way |
 | [Mechanisms and commands](docs/mechanisms.md) | Intake, launcher, lift, claw, sensors, your own mechanisms, buttons |
 | [Cameras](docs/cameras.md) | Mounting and setting up a webcam or Limelight, and what its messages mean |
-| [Teleport](docs/teleport.md) | BIOBUZZ driver control: one button to pick up balls, one to the right launch place, safe and aggressive, and driving home in time |
+| [Teleport](docs/teleport.md) | BIOBUZZ driver control: one button to pick up balls, one to the right launch place, safe and aggressive, and one for the end of the match |
 | [The smart autonomous](docs/smart-auto.md) | BIOBUZZ: plans for itself, sees which way the HIVE is tipped, and what it scores in simulation |
 | [BIOBUZZ](docs/biobuzz.md) | The base autonomous for each side, field numbers, and updating for next season |
 | [Dashboard, dry run and simulator](docs/dashboard.md) | Changing numbers from a laptop, and trying programs without a field or without a robot |

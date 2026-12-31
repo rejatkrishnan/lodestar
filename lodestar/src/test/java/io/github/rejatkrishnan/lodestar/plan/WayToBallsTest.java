@@ -96,7 +96,11 @@ public class WayToBallsTest {
 
     /** The balls on a way that the robot pushes with its frame before they get to its intake, also while it turns on the spot. */
     private List<SeenBall> pushed(Pose from, WayToBalls.Found way) {
-        List<SeenBall> left = new ArrayList<>(way.balls), away = new ArrayList<>();
+        return pushed(from, way, way.balls);
+    }
+
+    private List<SeenBall> pushed(Pose from, WayToBalls.Found way, List<SeenBall> of) {
+        List<SeenBall> left = new ArrayList<>(of), away = new ArrayList<>();
         PathSample at = new PathSample();
         double heading = from.heading;
         for (Path leg : way.path.legs()) {
@@ -164,6 +168,85 @@ public class WayToBallsTest {
         assertEquals(3, taken("with the intake on the left", over(Pose.of(-40, -45, 180), 4)).size());
     }
 
+    /** How many inches a ball is beside the middle of the intake when the robot has come so far along a way. */
+    private double beside(WayToBalls.Found way, double inches, SeenBall ball) {
+        PathSample at = new PathSample();
+        way.path.sample(inches, at);
+        return Math.abs((ball.y - at.y) * Math.cos(at.heading + faces()) - (ball.x - at.x) * Math.sin(at.heading + faces()));
+    }
+
+    /**
+     * There is room for two more. One lies right ahead, then come two side by side, and further on one lies alone. Whichever of those two the robot
+     * takes, the other one may get in as well. So it takes the one that lies alone, although that takes a little longer.
+     */
+    @Test
+    public void risksNoBallTooManyToSaveAMoment() {
+        for (double far : new double[] {55, 60}) {
+            for (double left : new double[] {10, 15}) {
+                wanted.clear();
+                SeenBall ahead = pollen(16, 0);
+                pollen(38, -1.4);
+                pollen(38, -4.2);
+                SeenBall alone = pollen(far, left);
+                assertEquals(Arrays.asList(ahead, alone), over(Pose.of(0, 0, 0), 2).balls);
+            }
+        }
+    }
+
+    /** One a little to the left, the next one a little to the right. It doesn't weave from one to the other, because its intake is wide enough. */
+    @Test
+    public void drivesStraightOverARow() {
+        for (double apart : new double[] {6, 7, 7.8, 8.4, 9.5}) {
+            wanted.clear();
+            for (int i = 0; i < 4; i++) pollen(-12 + apart * i, i % 2 == 0 ? -42.8 : -47.2);
+            pollen(-12 + 5 * apart, -36);
+            pollen(-12 + 5 * apart, -54);
+            WayToBalls.Found way = over(Pose.of(-40, -45, 0), 4);
+            String what = apart + " in apart";
+            assertEquals(what, wanted.subList(0, 4), taken(what, way));
+            for (int i = 0; i < 4; i++) assertEquals(what, 2.2, beside(way, way.at.get(i), wanted.get(i)), 0.3);
+            assertEquals(what, 1, way.path.legs().size());
+            assertTrue(what + ": " + way.seconds + " s", way.seconds < 1.3 + 3 * apart / 30);
+        }
+    }
+
+    /** The last two lie side by side. Straight on, it would get one of them with the end of its intake, or not. So it moves aside before. */
+    @Test
+    public void getsNoneWithTheEndOfItsIntakeIfItCanHelpIt() {
+        pollen(-12, -45);
+        pollen(-2, -45);
+        SeenBall left = pollen(22, -47), right = pollen(22, -50);
+        WayToBalls.Found way = over(Pose.of(-40, -45, 0), 4);
+        assertEquals(4, taken("two side by side", way).size());
+        for (SeenBall b : Arrays.asList(left, right)) {
+            double beside = beside(way, way.at.get(3), b);
+            assertTrue(beside + " in beside the middle", beside < 3.7);
+        }
+
+        // With room for only one more, it would touch the other one with the end of its intake. So it takes one that lies alone.
+        SeenBall alone = pollen(36, -35);
+        way = over(Pose.of(-40, -45, 0), 3);
+        assertEquals(Arrays.asList(wanted.get(0), wanted.get(1), alone), taken("one more", way));
+        for (double s = 0; s <= way.path.length(); s += 0.25) {
+            for (SeenBall b : Arrays.asList(left, right)) {
+                double dx = b.x - way.path.poseAt(s / way.path.length()).x;
+                if (Math.abs(dx) < 11) assertTrue("it touches one " + s + " in further on", beside(way, s, b) > INTAKE / 2 + 0.7);
+            }
+        }
+    }
+
+    /** The quickest way over both would get the second one with the end of its intake. So it comes from another side. */
+    @Test
+    public void takesHalfASecondMoreToGetABallWithTheMiddle() {
+        pollen(-31.2, -55.3);
+        pollen(-29.5, -64.1);
+        for (double heading : new double[] {120, 137, 150}) {
+            WayToBalls.Found way = over(Pose.of(-3.3, -41.3, heading), 4);
+            assertEquals(2, taken("both", way).size());
+            for (int i = 0; i < 2; i++) assertTrue("ball " + i + " from " + heading, beside(way, way.at.get(i), way.balls.get(i)) < 3.5);
+        }
+    }
+
     /** The last one that it may have, and two more right behind. It has to stop there instead of rolling on. */
     @Test
     public void stopsBehindTheLastOneThatItMayHave() {
@@ -175,6 +258,42 @@ public class WayToBallsTest {
         WayToBalls.Found all = over(Pose.of(-40, -45, 0), 6), five = over(Pose.of(-40, -45, 0), 5);
         double end = all.path.end().x - wanted.get(5).x, ends = five.path.end().x - wanted.get(4).x;
         assertTrue("with nothing behind it, it rolls on: " + end + " and " + ends, end > ends + 3);
+    }
+
+    /** It has a way over four of them. Then one more turns up in between, and now it has four before it gets to the last one. */
+    @Test
+    public void knowsWhereItHasToStopIfOneMoreTurnsUp() {
+        for (int i = 0; i < 4; i++) pollen(-15 + 7 * i + (i == 3 ? 7 : 0), -45);
+        WayToBalls ways = ways();
+        WayToBalls.Found way = over(Pose.of(-40, -45, 0), 4);
+        assertEquals("nobody else lies there", Double.MAX_VALUE, ways.endsBefore(way, 0, 100, wanted, 4), 0);
+        pollen(-60, -45);
+        pollen(-5, -36);
+        assertEquals("one lies behind it, and one beside its way", Double.MAX_VALUE, ways.endsBefore(way, 0, 100, wanted, 4), 0);
+        SeenBall last = wanted.get(3), more = pollen(6, -45);
+        assertEquals("there is room for all of them", Double.MAX_VALUE, ways.endsBefore(way, 0, 100, wanted, 5), 0);
+        double has = more.x - LENGTH / 2 + 1.5 + 40, touches = last.x - LENGTH / 2 - 1.4 + 40;
+        for (double from : new double[] {0, 7.3, 21, has - 0.4}) {
+            double ends = endsBefore(ways, way, from, 4);
+            assertTrue(ends + " in, it has four after " + has, ends > has - 0.05);
+            assertTrue(ends + " in, it touches the next one after " + touches, ends < touches - 0.9);
+        }
+        assertEquals("that is still far away", Double.MAX_VALUE, ways.endsBefore(way, 0, has - 5, wanted, 4), 0);
+        List<SeenBall> others = Arrays.asList(wanted.get(4), wanted.get(5), last);
+        assertEquals("it has them already", touches - 0.9, ways.endsBefore(way, has + 1, 100, others, 0), 1);
+        assertEquals("and is about to touch the next one", touches - 0.5, ways.endsBefore(way, touches - 0.5, 100, others, 0), 0);
+
+        // Now the last one lies right behind that. It can't stop before it has the fourth one.
+        last.starts(more.x + 3, -45, 0.3);
+        for (double from : new double[] {0, 7.3, 21, 32}) assertEquals(has, endsBefore(ways, way, from, 4), 0.05);
+        assertEquals("the fourth one has just got in", has - 0.4, endsBefore(ways, way, has - 0.4, 4), 0);
+    }
+
+    /** Where it has to stop when it is so far along a way that goes straight on from (-40, -45). By then it has those that its front has passed. */
+    private double endsBefore(WayToBalls ways, WayToBalls.Found way, double from, int most) {
+        List<SeenBall> left = new ArrayList<>(wanted);
+        left.removeIf(b -> b.y == -45 && b.x > -40 && b.x < from - 40 + LENGTH / 2);
+        return ways.endsBefore(way, from, 100, left, most - (wanted.size() - left.size()));
     }
 
     /** The nearest three, and then there are two that it could take as the fourth one. Right behind the nearer one lies another, touching it. */
@@ -263,6 +382,54 @@ public class WayToBallsTest {
         // A ring of them, and nobody gets in.
         for (int i = 0; i < 8; i++) nectar(-10 + 5 * Math.cos(i * Math.PI / 4), -45 + 5 * Math.sin(i * Math.PI / 4));
         assertNull(over(Pose.of(-40, -45, 0), 4));
+    }
+
+    /** The quickest way would push the NECTAR away with a corner of its frame. A little later, it can get the POLLEN without touching that. */
+    @Test
+    public void leavesAloneWhatItMustNotTakeIfThatIsAlmostAsQuick() {
+        SeenBall ball = pollen(9, -48.9);
+        nectar(8.8, -39.2);
+        for (double heading : new double[] {-90, -117, -135}) {
+            Pose from = Pose.of(-41.8, -47, heading);
+            WayToBalls.Found way = over(from, 1);
+            assertEquals(Collections.singletonList(ball), taken("past a NECTAR", way));
+            assertEquals("it began at " + heading, NONE, pushed(from, way, unwanted));
+        }
+    }
+
+    /** Right beside a ball at the wall there is something else. So the robot gets the ball with one side of its intake. */
+    @Test
+    public void takesABallWithOneSideOfItsIntake() {
+        SeenBall ball = pollen(69.2, -40);
+        Pose from = Pose.of(40, -30, 0);
+        WayToBalls.Found way;
+        for (int side = -1; side <= 1; side += 2) {
+            unwanted.clear();
+            nectar(68.8, ball.y + 6 * side);
+            way = over(from, 4);
+            assertNotNull("beside a NECTAR", way);
+            assertEquals(Collections.singletonList(ball), taken("beside a NECTAR", way, 1.2));
+            assertTrue("it leaves that one alone", pushed(from, way).isEmpty());
+            assertTrue("it keeps away from that one: " + way.path.end(), side * (ball.y - way.path.end().y) > 1.5);
+        }
+        nectar(68.8, ball.y - 6);
+        assertNull("one on each side", over(from, 4));
+
+        // It doesn't even push the other one with its frame if it can help it, but goes no further aside than it has to.
+        for (double beside : new double[] {5.5, 6, 6.5, 7}) {
+            unwanted.clear();
+            nectar(68.8, ball.y + beside);
+            way = over(Pose.of(40, ball.y, 0), 4);
+            double room = ball.y + beside - 1.8 - (way.path.end().y + WIDTH / 2);
+            assertTrue("a NECTAR " + beside + " in beside it is " + room + " in away from its frame", room > 0 && room < 0.8);
+        }
+
+        unwanted.clear();
+        wanted.clear();
+        ball = pollen(69.2, 15.9);
+        way = over(Pose.of(40, 20, 0), 4);
+        assertNotNull("beside a FLOWER", way);
+        assertEquals(Collections.singletonList(ball), taken("beside a FLOWER", way, 1.2));
     }
 
     /** Another robot stands right behind a ball, or on the way to it. */
@@ -474,13 +641,16 @@ public class WayToBallsTest {
             away += pushed(from, found).size();
             assertTrue("scene " + seed + ": it would look for another way at once", ways().isStillGood(found, 0, wanted, unwanted));
             for (int i = 1; i < found.at.size(); i++) assertTrue("scene " + seed + ": in order", found.at.get(i) >= found.at.get(i - 1));
-            List<SeenBall> in = taken("scene " + seed, found);
+            List<SeenBall> in = taken("scene " + seed, found), swept = pushed(from, found, wanted);
             for (SeenBall b : found.balls) if (!in.contains(b)) missed++;
             for (SeenBall b : unwanted) if (in.contains(b)) wrong++;
             wanted.sort((a, b) -> Double.compare(Math.hypot(a.x - from.x, a.y - from.y), Math.hypot(b.x - from.x, b.y - from.y)));
             intake -= 3; // these surely get in
             in = taken("scene " + seed, found);
-            for (SeenBall b : wanted.subList(0, 12)) if (in.contains(b) && !found.balls.contains(b)) others++; // it doesn't think about the rest
+            in.removeAll(swept); // these roll away before they get there
+            in.removeAll(found.balls);
+            in.retainAll(wanted.subList(0, 12)); // it doesn't think about the rest
+            others += in.size();
         }
         assertTrue(scenes + " scenes", scenes > 100);
         assertTrue("no way in " + none, none <= 1);

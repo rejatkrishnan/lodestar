@@ -51,8 +51,8 @@ The other two are made for any season, and leave this season's game to your team
 |---|---|
 | [The smart autonomous](docs/smart-auto.md) | Plans for itself, and launches into the opening of the HIVE that is up. For a robot that also takes balls from the FLOWERs, and with 85% of its shots going in: 43.0 points in 30 seconds without a camera, and 45.6 with one webcam that looks up at the HIVE |
 | [Teleport](docs/teleport.md) | One button in driver control, and the robot drives to its launch place and launches. From anywhere on an empty field it gets there in 2.1 seconds on average |
-| … in safe mode, among three other robots | If they are parked, it drives into one of them in 6 of 1,200 trips with one webcam, instead of in almost every 2nd. If they drive around, in every 13th. It takes 4.5 seconds instead of 2.4 |
-| [Picking up balls](docs/teleport.md#picking-up-balls) | Hold one button, and the robot collects the balls that its webcam sees, drives to its launch place, launches, and begins again. In matches of two minutes it launched 45 balls alone on the field, and 25 among three other robots. One with room for 9 balls and [a sensor that counts them](docs/teleport.md#count-them-with-a-sensor) had more than the 4 that the rules allow in 2 of 867 rounds. How balls roll and how well an intake works are guesses there |
+| … in safe mode, among three other robots | If they are parked, it drives into one of them in 6 of 1,200 trips with one webcam, instead of in almost every 2nd. If they drive around, in every 14th. It takes 4.1 seconds instead of 2.5 among parked robots, and 5.1 among others that drive |
+| [Picking up balls](docs/teleport.md#picking-up-balls) | Hold one button, and the robot collects the balls that its webcam sees, drives to its launch place, launches, and begins again. In matches of two minutes it launched 47 balls alone on the field, and 28 among three other robots. One with room for 9 balls and [a sensor that counts them](docs/teleport.md#count-them-with-a-sensor) had more than the 4 that the rules allow in 4 of 920 rounds. How balls roll and how well an intake works are guesses there |
 | [Its own way around things](docs/paths.md#let-the-robot-find-its-own-way) | Of 3,000 ways from anywhere to anywhere, none touched the frame of the HIVE or a FLOWER |
 | Slowing down before the HIVE when you drive by hand | With the sticks held in any direction for 2.5 seconds, the robot touches the frame or a FLOWER half as often, at 8 inches per second instead of 32 |
 
@@ -86,7 +86,7 @@ about 12 times slower. That is still little next to the 5 to 15 milliseconds in 
 
 ### How it is tested
 
-- **1,420 automatic tests** run after every change, and every autonomous drives in the simulator. The badge at the top of the
+- **1475 automatic tests** run after every change, and every autonomous drives in the simulator. The badge at the top of the
   [front page](README.md) shows the last result.
 - **On the Android of a Control Hub:** the tests also pass on the Java machine of Android 7.1, which behaves differently from a laptop's.
 - **With FIRST's own software:** complete programs run with FIRST's code for hubs and motors, and in FIRST's Robot Controller app on an emulated hub.
@@ -96,9 +96,9 @@ about 12 times slower. That is still little next to the 5 to 15 milliseconds in 
 
 ### On a real robot
 
-A robot with a tall launcher and a goBILDA Pinpoint drove Lodestar on the night of December 22 to 23, 2026. That was the version before 0.2.0. These are
-all drives of its Test Path program that night. The path is 58 inches long, bends to both sides, and the robot was up to 56 inches per second fast.
-The numbers come from the robot's own logs, so they say where it thought it was. Nobody has measured it from outside.
+A robot with a tall launcher and a goBILDA Pinpoint drove Lodestar on the night of December 22 to 23, 2026. That was the version before 0.2.0. These
+are all drives of its Test Path program that night. The path is 58 inches long, bends to both sides, and the robot was up to 56 inches per second
+fast. The numbers come from the robot's own logs, so they say where it thought it was. Nobody has measured it from outside.
 
 | | First run, 22 drives | After another Auto Tune, 16 drives |
 |---|---|---|

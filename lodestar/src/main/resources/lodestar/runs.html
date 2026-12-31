@@ -119,6 +119,8 @@ td:first-child { font: inherit; white-space: normal; min-width: 150px; }
 td button { border: 0; background: none; padding: 0; text-align: left; }
 td button:hover:enabled { text-decoration: underline; }
 td small { color: var(--soft); font: 12px system-ui, sans-serif; }
+#rounds .all td { font-weight: 600; }
+#rounds td:last-child { font-weight: 600; }
 
 #robot { display: grid; grid-template-columns: repeat(2, minmax(0, 170px)); gap: 10px; margin-top: 10px; }
 #robot div { border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px 9px; }
@@ -174,6 +176,11 @@ body.over::after { content: "Drop the file of a run here"; position: fixed; inse
       <p class="note" style="margin-top:4px">Move over the charts to move the robot. Drag to look closer.</p>
       <div id="charts"><canvas id="axis"></canvas><div id="rows"></div><div id="cross"></div><div id="band" hidden></div></div>
     </section>
+    <section id="roundsbox"><h2>Rounds</h2>
+      <p class="note">Each one goes from the end of a launch to the end of the next one. Where most of the time goes, there is the most to win.</p>
+      <div class="scroll"><table>
+      <thead><tr><th>Click one to look at it</th><th>began</th><th>picking up<br>balls</th><th>driving to the<br>launch place</th><th>launching</th><th>the whole<br>round</th></tr></thead>
+      <tbody id="rounds"></tbody></table></div></section>
     <section id="drivesbox"><h2>Drives</h2><div class="scroll"><table>
       <thead><tr><th>Click one to look at it</th><th>began</th><th>length</th><th>took</th><th>planned</th><th>furthest<br>from the path</th><th>stopped<br>off by</th></tr></thead>
       <tbody id="drives"></tbody></table></div></section>
@@ -322,10 +329,12 @@ function prepare(name, log, report) {
   r.spans = report.spans.map((s, i) => ({ ...s, index: i, brief: brief(s.what), t0: r.t[s.from], t1: r.t[s.to] }));
   for (const s of r.spans) s.label = s.lane && s.brief.startsWith(s.lane + ' ') ? s.brief.slice(s.lane.length + 1) : s.brief; // its row has the name already
   r.plan = r.spans[report.plan];
+  r.rounds = report.rounds.map(x => ({ from: x.from, t0: r.t[x.from], t1: r.t[x.to], picks: r.t[x.setsOut] - r.t[x.from], drives: x.drives, launches: r.t[x.to] - r.t[x.setsOut] - x.drives, all: r.t[x.to] - r.t[x.from] }));
   r.charts = charts(r, all);
   // An autonomous that is done goes on standing there. That part is not worth looking at.
   r.whole = [Math.min(-.2, -.01 * r.t[r.last]), r.plan && r.plan.how === 'done' ? Math.min(r.t[r.last], Math.max(r.plan.t1 + 1, 1.04 * r.plan.t1)) : r.t[r.last]];
   r.grip = all.has('floorGrip') ? all.of('floorGrip')[r.last] : NaN;
+  r.ohms = all.has('batteryOhms') ? all.of('batteryOhms')[r.last] : 0; // 0 if the robot has not driven enough to tell
   return r;
 }
 /** What to draw over time. Each chart has one axis and at most two lines: what happened, and what should have. */
@@ -366,7 +375,7 @@ function show(name, log, report) {
   $('slide').max = run.t[run.last];
   $('keys').replaceChildren(...[['plan', 'planned', report.drives.length], ['', 'where the robot thought it was', true], ['true', 'where it really was', run.truth]].filter(k => k[2]).map(k => make('span', {}, make('i', { className: k[0] }), k[1])));
   $('believed').textContent = run.truth ? 'Only the simulator knows where the robot really was.' : 'If its wheels slip or its gyro drifts, a robot does not notice. Then it really was somewhere else than the blue line says.';
-  showFindings(); showStats(); showDrives(); showWheels(); buildCharts();
+  showFindings(); showStats(); showRounds(); showDrives(); showWheels(); buildCharts();
   redraw();
 }
 /** Text with `code` and **names** in it. */
@@ -400,14 +409,24 @@ function showStats() {
   const from = r.first, to = r.last; let volts = Infinity, slowest = 0, top = 0;
   for (let i = from + 1; i <= to; i++) { if (r.volts[i] > 1) volts = Math.min(volts, r.volts[i]); if (r.dt[i] > slowest) slowest = r.dt[i]; top = Math.max(top, r.speed[i]); }
   if (r.plan) add(r.plan.how === 'done' ? 'Finished after' : 'Not finished, ran', num(r.t[r.plan.to]), 's'); else add('Ran for', num(r.t[to]), 's');
+  if (r.rounds.length) add('Rounds', r.rounds.length, '', num(mean(r.rounds, 'all')) + ' s each, the best ' + num(Math.min(...r.rounds.map(x => x.all))));
   const far = d.filter(x => x.path && x.furthest !== null).map(x => x.furthest), missed = d.filter(x => x.missed !== null && x.span !== undefined && r.spans[x.span].how === 'done').map(x => x.missed);
   if (far.length) add('Furthest from a path', num(Math.max(...far), 2), 'in');
   if (missed.length) add('Stops, off by', num(missed.reduce((a, b) => a + b) / missed.length, 2), 'in', missed.length > 1 ? 'the worst ' + num(Math.max(...missed), 2) : '');
   add('Top speed', num(top, 0), 'in/s');
-  if (volts < 99) add('Lowest battery', num(volts), 'V');
+  if (volts < 99) add('Lowest battery', num(volts), 'V', r.ohms > 0 ? num(r.ohms, 2) + ' ohms inside' : '');
   add('Loops', num((to - from) / Math.max(.01, r.t[to]), 0), 'per second', 'the slowest ' + num(slowest, 0) + ' ms');
   if (far.length && Number.isFinite(r.grip) && r.grip > 0) add('Grip of the floor', num(100 * r.grip, 0), '%', 'of where it was tuned');
   $('stats').replaceChildren(...box);
+}
+const mean = (list, what) => list.reduce((sum, x) => sum + x[what], 0) / list.length;
+/** How long it takes from one launch to the next, and what the time goes into. */
+function showRounds() {
+  const list = run.rounds, cell = v => make('td', {}, num(v), make('small', { textContent: ' s' })); $('roundsbox').hidden = !list.length;
+  const row = (props, name, began, x) => make('tr', props, make('td', {}, name), began, cell(x.picks), cell(x.drives), cell(x.launches), cell(x.all));
+  const each = list.map((x, i) => row({}, make('button', { textContent: 'Round ' + (i + 1), onclick: () => { playing = false; moveTo(x.from); lookAt(x.t0 - .3, x.t1 + .3); } }), cell(x.t0), x));
+  if (list.length > 1) each.push(row({ className: 'all' }, 'On average', make('td'), Object.fromEntries(['picks', 'drives', 'launches', 'all'].map(k => [k, mean(list, k)]))));
+  $('rounds').replaceChildren(...each);
 }
 function showDrives() {
   const list = run.report.drives; $('drivesbox').hidden = !list.length;

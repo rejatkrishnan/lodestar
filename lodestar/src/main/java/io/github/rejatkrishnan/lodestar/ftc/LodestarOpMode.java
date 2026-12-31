@@ -195,6 +195,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
         if (begun) show(to);
         else if (!started) beforeStart(to);
         if (!started && LastRun.trouble() != null) to.addLine("Last run, " + LastRun.opMode() + ": " + LastRun.trouble());
+        if (!started && LastRun.rounds() != null) to.addLine("Last run, " + LastRun.opMode() + ": " + LastRun.rounds());
         if (copy) Dashboard.showLines(screen.lines());
     }
 

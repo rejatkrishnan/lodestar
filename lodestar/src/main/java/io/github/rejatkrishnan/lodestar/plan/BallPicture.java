@@ -51,11 +51,18 @@ public final class BallPicture {
     boolean wouldShow(BallKind kind, double ahead, double left) {
         double[] its = circle(kind, ahead, left);
         if (!isIn(its) || begins[(int) its[0]] < its[3]) return false;
-        for (BallSighting b : balls) {
-            double[] other = circle(b.kind, b.ahead, b.left);
-            if (other != null && other[3] < its[3] - 1 && Math.hypot(other[0] - its[0], other[1] - its[1]) < 0.9 * (other[2] + its[2])) return false;
-        }
+        for (BallSighting b : balls) if (hides(circle(b.kind, b.ahead, b.left), its)) return false;
         return true;
+    }
+
+    /** Whether a ball at the first place hides one at the second place, or a part of it. */
+    boolean hides(BallKind one, double oneAhead, double oneLeft, BallKind other, double ahead, double left) {
+        double[] its = circle(other, ahead, left);
+        return its != null && hides(circle(one, oneAhead, oneLeft), its);
+    }
+
+    private static boolean hides(double[] one, double[] other) {
+        return one != null && one[3] < other[3] - 1 && Math.hypot(one[0] - other[0], one[1] - other[1]) < 0.9 * (one[2] + other[2]);
     }
 
     /** Where a ball is in the picture, how large it is there, and how many inches along the floor from the lens. Null if it is behind that. */

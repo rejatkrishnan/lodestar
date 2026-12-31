@@ -145,8 +145,8 @@ public final class BiobuzzAuto extends Command {
         LaunchPlaces said = new LaunchPlaces(robot, balls.launchFrom());
         if (said.isSaid()) {
             boolean red = alliance == Alliance.RED;
-            places[Place.FIRST_SIDE.ordinal()] = said.at(alliance, red).get(0);
-            places[Place.SECOND_SIDE.ordinal()] = said.at(alliance, !red).get(0);
+            places[Place.FIRST_SIDE.ordinal()] = said.best(alliance, red);
+            places[Place.SECOND_SIDE.ordinal()] = said.best(alliance, !red);
         }
         if (settings.gardenAlongTheWall) alongTheWall(l, w, intake - 90);
         else put(Place.GARDEN, Biobuzz.WALL - l - 0.3, -Biobuzz.WALL + w + 0.4, intake);

@@ -313,6 +313,25 @@ public class OtherRobotsTest {
     }
 
     /**
+     * Two close both ways to its goal. One of them leaves where no camera of this robot looks, and it notices that. In the second scene it has
+     * stopped between the other one and the HIVE, where it can't turn, so it has to go back a little to look around.
+     */
+    @Test
+    public void safeModeNoticesWhenSomebodyHasLeft() {
+        double[] at = {14, 10, 6}, leavesAfter = {2, 3, 2};
+        for (int scene = 0; scene < at.length; scene++) {
+            SimRobot atTheWall = SimRobot.parked(56, at[scene]), atTheHive = SimRobot.parked(34, at[scene]);
+            Run run = new Run(FROM, true, atTheWall, atTheHive);
+            Drive.FindWay go = run.robot.drive.findWayTo(LAUNCH).safe();
+            run.drive(go, leavesAfter[scene]);
+            assertTrue("it is there already", go.isRunning() && run.missing() > 24);
+            atTheWall.x = -30;
+            atTheWall.y = 50;
+            run.arrives(go, 8);
+        }
+    }
+
+    /**
      * Two others stand side by side across the straight way. Close in front of them, the camera only sees one wide thing. This robot knows all the
      * same that there are two, and goes around both. It can't always see all of them, so a corner may touch one now and then, but not at speed.
      */

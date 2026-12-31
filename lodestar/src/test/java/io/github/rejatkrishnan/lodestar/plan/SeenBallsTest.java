@@ -240,6 +240,25 @@ public class SeenBallsTest {
         knows(1, 0);
     }
 
+    /**
+     * Three lie in a row, one behind the other. Two that hide each other look like one, so the camera misses the third one, and once also the second
+     * one. When the third one shows up, it isn't the one that the robot has just got.
+     */
+    @Test
+    public void oneThatShowsUpBehindOthersIsAnotherOne() {
+        ball(-20, -45);
+        double[] second = ball(-6, -45);
+        sees(START, 5);
+        balls.remove(second);
+        sees(START, 2);
+        balls.add(second);
+        Pose there = drives(START, 35 - LENGTH / 2 + 1);
+        knows(1, 1);
+        ball(-0.5, -45);
+        sees(there, 3);
+        knows(2, 1);
+    }
+
     /** One that it has only seen now, because it comes into view, is another one. So is one that turns up much later. */
     @Test
     public void anotherOneIsNotTheOneThatItHas() {
@@ -403,6 +422,21 @@ public class SeenBallsTest {
         }
         assertEquals(-20, only().x, 1);
         assertTrue(only().lies());
+    }
+
+    /** The first few pictures from far away show it much too near. The next ones are right, although the robot backs away meanwhile. */
+    @Test
+    public void believesAllPicturesFromFarAway() {
+        ball(15, -45);
+        further = -8;
+        sees(START, 4);
+        assertTrue("it seems to be at " + only().x, only().x < 11);
+        further = 0;
+        for (int i = 1; i <= 15; i++) {
+            sees(START.plusLocal(new Pose(-0.05 * i, 0, 0)));
+            only(); // no second one
+        }
+        assertEquals(15, only().x, 0.5);
     }
 
     /** However many pictures there are from far away, all of them are off by nearly the same, so they are not much better than one. */

@@ -49,6 +49,22 @@ final class RunReport {
         }
     }
 
+    /** One round of driver control: the robot has picked up balls, its {@code Teleport} drives to a launch place, and launches them there. */
+    static final class Round {
+        /** The rows in which the round before was over, in which this one sets out for its launch place, and in which its last ball is gone. */
+        final int from, setsOut, to;
+
+        /** For so many seconds it drove to its launch place. */
+        final double drives;
+
+        Round(int from, int setsOut, int to, double drives) {
+            this.from = from;
+            this.setsOut = setsOut;
+            this.to = to;
+            this.drives = drives;
+        }
+    }
+
     /** The numbers of {@code mode} in the table. */
     static final int IDLE = 0, PATH = 1, HOLD = 2;
 
@@ -58,6 +74,7 @@ final class RunReport {
     final int start, last;
     final List<Span> spans = new ArrayList<>();
     final List<Drive> drives = new ArrayList<>();
+    final List<Round> rounds = new ArrayList<>();
 
     /**
      * The rows in which a robot that finds its own way set out on another one, and why: "far off" its old one, "pushed away" from its goal,
@@ -90,6 +107,7 @@ final class RunReport {
             if (d != null) drives.add(d);
         }
         byHand = sticks;
+        findRounds();
         RunCheck check = new RunCheck(this);
         findings = check.findings();
         pushes = check.pushes;
@@ -201,6 +219,31 @@ final class RunReport {
     /** How fast the robot was, in in/s. */
     private double speed(int i) {
         return Math.hypot(table.column("forwardSpeed", 0)[i], table.column("leftSpeed", 0)[i]);
+    }
+
+    // ---- Rounds ------------------------------------------------------------------------------------------
+
+    /** Whoever was at the launch place for fewer seconds hasn't launched anything there. And whoever drives for fewer is there already. */
+    private static final double LAUNCHES = 0.25;
+
+    private void findRounds() {
+        int from = -1; // a long run loses its beginning, and then nobody knows how long the first round took
+        for (RunTable.Event e : table.events) if (e.verb.equals("START")) from = start;
+        for (Span s : spans) {
+            if (!isTrip(s)) continue;
+            double drives = 0;
+            for (Span d : spans) if (findsItsWay(d) && d.from >= s.from && d.to <= s.to) drives += time(d.to) - time(d.from);
+            if (time(s.to) - time(s.from) - drives < LAUNCHES) continue; // somebody has stopped it on its way
+            Round before = rounds.isEmpty() || drives > LAUNCHES ? null : rounds.remove(rounds.size() - 1);
+            if (before != null) rounds.add(new Round(before.from, before.setsOut, s.to, before.drives)); // it launches the rest
+            else if (from >= 0) rounds.add(new Round(from, s.from, s.to, drives));
+            from = s.to;
+        }
+    }
+
+    /** True for a command of {@code Teleport} that drives to a launch place, and launches there. */
+    private static boolean isTrip(Span s) {
+        return s.what.equals("teleport, safe") || s.what.equals("teleport, aggressive") || s.what.equals("teleport, last launch");
     }
 
     // ---- Drives ------------------------------------------------------------------------------------------

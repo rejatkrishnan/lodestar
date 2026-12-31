@@ -598,6 +598,11 @@ public final class PathFollower {
         return battery.under(load);
     }
 
+    /** How many ohms the battery and its wires have inside, or 0 as long as the robot can't tell, see {@link BatteryModel#ohms}. */
+    public double batteryOhms() {
+        return battery.ohms();
+    }
+
     /** Says how hard everything but the wheels pulls on the battery, in volts: for each motor its power times the volts that push it. */
     public void othersPull(double load) {
         battery.others(load);

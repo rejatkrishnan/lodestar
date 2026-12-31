@@ -29,6 +29,7 @@ again.
 | What went wrong | The most serious thing first. Click on a time to look at that moment. |
 | Field | Where the robot should have been (light orange) and where it was (blue). **Play** drives it again. |
 | Over time | Every command, the speed, the battery and each mechanism. Move over a chart, and the robot on the field goes to that moment. Drag to look closer. |
+| Rounds | After driver control with [the button that launches](teleport.md): how long each round took, from one launch to the next, and what that time went into. [How to get quicker](teleport.md#get-quicker) |
 | Drives | How long each path took, how far the robot strayed from it, and how far from its end the robot stopped. Click on one to look at it. |
 | Drive wheels | How hard each of the four pushed, compared with their average |
 
@@ -44,7 +45,7 @@ somewhere else. So also look at the robot itself. In the simulator, a gray line 
 | It did not drive as it should | Another robot hit it, a wall was in its way, `findWayTo(...)` ran into something and went around it, a path began somewhere else than where the robot was, the floor is slippery, a drive motor did nothing, the cables of the drive motors are mixed up, one drive wheel pushes less than the others, two of them carry too little weight, the motors react later than in Auto Tune, or the robot shakes |
 | A mechanism did not do its job | The launcher never got to its speed, the arm is blocked, an encoder does not count, or a lift shakes |
 | The program was held up | A wait ended only because its time was up, the 30 seconds were over too early, or some code of yours takes so long that no command can begin or end meanwhile |
-| The battery is weak | It dropped below 9 volts |
+| The battery is weak | It dropped below 9 volts, or much further than a good one would. The page says how many ohms the battery and its wires have inside, so you can compare your batteries: the fewer, the better |
 
 We broke simulated robots in about 30 ways to test this. After a good run it says "Nothing went wrong".
 
@@ -67,6 +68,7 @@ We broke simulated robots in about 30 ways to test this. After a good run it say
 | `responsiveness` | How firmly the robot corrects itself. It gets smaller when the robot shakes |
 | `frontLeft` to `backRight` | The power of the drive motors, from -1 to 1 |
 | `volts` | The battery |
+| `batteryOhms` | What the battery and its wires have inside, in ohms, once the robot has driven enough to tell, and 0 before that. A good one has about 0.1. With 0.19 or more it is worn out, or a plug or switch on the way to the hub is bad |
 | `odometryRead` | 1 for a good reading of the odometry, 0 for one that failed, and 2 while the drive wheels stood in for it |
 | `gyroError` | How many degrees per second the gyro was found to count too much. That is already left out of the heading |
 | `motorDead` | A drive motor that does nothing: 1 to 4 in the order of `motors(...)`, and 0 as long as they all work |

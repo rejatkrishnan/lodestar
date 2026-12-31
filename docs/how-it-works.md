@@ -293,7 +293,8 @@ robot knows all this too.
 
 **The battery.** Its voltage drops by a volt or two whenever the robot speeds up, and comes back right after. Reading it takes 2 to
 3 milliseconds, a quarter of a fast loop. So Lodestar reads it five times a second. In between it works the voltage out from what
-all motors are told to do, and it learns how far this battery drops.
+all motors are told to do, and it learns how far this battery drops. That also shows how old it is: a good battery has about 0.1 ohms
+inside, together with its wires, and an old one twice as many. [The page after a run](runs.md#what-it-finds) says how many yours has.
 
 **Stopping.** The motors go off as soon as the robot would roll to a stop within 0.04 inches of the right place. They come back on
 only if it rests more than 0.12 inches away, or something pushes it. That is why it stands still and quiet at the end.
@@ -443,14 +444,14 @@ robot face meanwhile?
 
 **A rope.** Where the robot stays half of its own diagonal and 2 inches away from everything, it can turn any way that it likes. So imagine a round
 post around each corner of the HIVE and of each FLOWER, just that thick. Now lay a rope from the robot to its goal, and pull it tight. That is the
-shortest way: straight lines that touch the posts, and arcs around them. All the straight lines between the posts are worked out once, during
-INIT. When the robot has to go somewhere, only those from the robot and from its goal join them. Then Lodestar looks for the shortest rope of them all.
+shortest way: straight lines that touch the posts, and arcs around them. All the straight lines between the posts are worked out once, during INIT.
+When the robot has to go somewhere, only those from the robot and from its goal join them. Then Lodestar looks for the shortest rope of them all.
 
 **Exactly ahead is the quickest.** A mecanum robot is fastest when it drives exactly ahead, back or to a side. A few degrees off, its rollers have to
 turn as well. A robot that does 58 inches per second ahead only does 51 when it faces 5 degrees beside its way. Turning costs volts, too. So Lodestar
-cuts the rope into stages of 5 inches. At the end of each, the robot could face one of many ways, and for each of these Lodestar works out how soon the
-robot can be there, whichever way it faced one stage before. At the goal it looks back at how the quickest of all these robots has turned. This method
-is called dynamic programming.
+cuts the rope into stages of 5 inches. At the end of each, the robot could face one of many ways, and for each of these Lodestar works out how soon
+the robot can be there, whichever way it faced one stage before. At the goal it looks back at how the quickest of all these robots has turned. This
+method is called dynamic programming.
 
 **Closer to the corners.** A robot that passes a corner with one of its flat sides doesn't need room for its own corners. So Lodestar pulls the rope
 closer to such a post, until 3 inches of room are left, and works out everything once more, three times altogether. With 2 inches it would arrive a
@@ -486,11 +487,11 @@ it already stands at, it goes on as usual. Otherwise anybody could hold it at th
 other robots, it touched the HIVE or a FLOWER 13 times, at 11 inches per second on average. Without this and with 2 inches of room, that was 28
 times, at 18 inches per second.
 
-**On the way.** A robot at full speed needs 10 inches to stop, so its way first goes on in the same direction and then bends. When something pushes the
-robot more than 6 inches off its way, it finds a new one. And when it pushes for half a second without getting any further, there has to be something
-that is not on its map. It takes that for a round thing as thick as a robot, right in front of it, and finds a way around it. We put such a thing in the
-way of 738 simulated drives. 737 of them arrived, after 6.4 instead of 2.6 seconds. If they know about it before, they need 3.6. And if the
-program names it with `avoid(...)` while they drive, they don't touch it.
+**On the way.** A robot at full speed needs 10 inches to stop, so its way first goes on in the same direction and then bends. When something pushes
+the robot more than 6 inches off its way, it finds a new one. And when it pushes for half a second without getting any further, there has to be
+something that is not on its map. It takes that for a round thing as thick as a robot, right in front of it, and finds a way around it. We put such a
+thing in the way of 738 simulated drives. 737 of them arrived, after 6.4 instead of 2.6 seconds. If they know about it before, they need 3.6. And if
+the program names it with `avoid(...)` while they drive, they don't touch it.
 
 In 3,200 more drives between random places, half of them begun while the robot was driving somewhere else, all robots arrived. They were a quarter
 of an inch off on average. One of them touched something on its way, by 0.3 inches.
@@ -508,8 +509,8 @@ another one.
 **What is floor, and what isn't?** Tiles are gray, but so are many robots. What tells them apart is that tiles are smooth, and a robot with its wires,
 holes and screws isn't. At INIT, the robot learns how bright the floor in front of it is, and which color the light in that hall gives it. From there,
 it goes up the picture for as long as everything is smooth and looks like that. During the match it goes along with the light. Seams and tape are too
-low for a robot, and so are balls, which it knows by their bright colors. We tried this with 15 photos and video pictures of real fields. Where a robot
-stands in them, it finds the end of the floor in 94 of 100 places. Before, when it only went by the color, it was 57.
+low for a robot, and so are balls, which it knows by their bright colors. We tried this with 15 photos and video pictures of real fields. Where a
+robot stands in them, it finds the end of the floor in 94 of 100 places. Before, when it only went by the color, it was 57.
 
 **Not all that stands on the floor is a robot.** The picture shows the walls, the FLOWERs and the HIVE's frame, too, and the legs of that frame hang
 over the floor. The robot knows where all of them stand and which way they lean, so it leaves out what can be one of them. The walls even help it.
@@ -518,13 +519,19 @@ would put the walls just where the floor ends, and adds that up from picture to 
 bottom. In simulation, a camera that points 2 degrees beside what `Robot.java` says puts a robot that is 5 feet away 13 inches off at first. After 2
 seconds of driving it is 4 inches, and after 8 seconds 1.5.
 
-It also remembers which parts of the floor it has seen empty in the last 3 seconds. In every loop it asks itself: if I brake now, do I still stop in
-front of everything? As long as the answer is yes, it drives at full speed. Where nothing has looked at the floor, somebody could stand. So it turns
-there and looks before it sets off. If it still can't see the floor right in front of it, it creeps, and beside its way it passes such places at 40
-inches per second at most.
+It also remembers which parts of the floor it has seen empty, and when. In every loop it asks itself: if I brake now, do I still stop in front of
+everything? As long as the answer is yes, it drives at full speed over floor that it has seen in the last 3 seconds. What it saw up to 8 seconds ago
+is probably still empty, so it goes there at 30 inches per second. But where it hasn't looked for longer, or where another robot may have driven to
+since then, somebody could stand. So it points the camera there and looks before it goes on.
+
+Each time that it stops to look costs about half a second. So it mostly looks on the way: it turns so that the camera points at the place where it
+will be 40 inches later, also around a corner. If it still can't see the floor right in front of it, it creeps, and beside its way it passes such
+places at 40 inches per second at most.
 
 **Around them, or wait?** Most robots drive on soon. So if somebody is in the way, the robot takes a way around them at once only if that costs less
-than a second more. The longer they have stood there, the longer that way may be. [What safe mode is worth](teleport.md#safe-or-aggressive)
+than a second more. The longer they have stood there, the longer that way may be. While it waits, it also looks now and then whether those who block
+the other ways are still there. If it has stopped where it has no room to turn, it goes back a few inches for that.
+[What safe mode is worth](teleport.md#safe-or-aggressive)
 
 ## How does it find balls?
 
@@ -533,26 +540,43 @@ The driver only [holds a button](teleport.md#picking-up-balls). So the robot has
 **What is a ball in the picture?** The webcam that looks out for other robots also sees the balls. Yellow, red and blue look different in every hall.
 In warm light even the gray floor looks yellow. But the robot has learned from the floor which color the light has, and a yellow ball has much less
 blue in it than that floor, in any light. A wall, a sign on a robot or a line of tape can have the same color. So a ball also has to be round, and
-just as large as one on the floor would be at that place in the picture. In 400 painted pictures of a field, it found 98 of 100 clearly visible balls
-up to 5 feet away. At 5 feet, their places were off by an inch on average. In dark pictures from a Limelight on a real field, it found 15 of 16
-clearly visible ones, but only 1 of 28 that were far away or half hidden.
+just as large as one on the floor would be at that place in the picture. Far away, one pixel of that is several inches of the floor. So the robot
+takes the middle of all pixels that belong to a ball, which says more than any single one. In 400 painted pictures of a field, it found 98 of 100
+clearly visible balls up to 5 feet away, and at 5 feet their places were off by half an inch on average. In dark pictures from a Limelight on a real
+field, it found 15 of 16 clearly visible ones, but only 1 of 28 that were far away or half hidden.
 
 **Which ones are still there?** The robot remembers a ball for 15 seconds without seeing it, and one that rolls for 3. Does it lie still, or does it
 roll? One picture can't tell. So the robot has two guesses for each ball, and goes by the one that fits the pictures better. It also knows that a
 rolling ball gets slower and slower, and that it bounces off a wall. So it drives to where the ball will stop, and waits in front of that place if it
 is too early. From far away, a camera can't see exactly where a ball is. So such a look doesn't change what the robot has seen from nearby before.
 When it pushes a ball away with its frame, it forgets it until a picture shows it again. When its intake has gone over a ball, that one counts as
-inside. If it still lies there afterwards, it doesn't count.
+inside. If it still lies there afterwards, it doesn't count. And one that shows up right behind the others of a row is a new one: until now, they
+have hidden it.
 
 **In which order?** The robot has to go straight over each ball with its intake in front, and it tries 16 directions for each of the nearest 12. Some
 of them end in a wall, or take a ball along that it may not have. What is left are short pieces of a way, and now it strings them together, one ball
-after the other. There are far too many orders to try them all. So after each ball it goes on only with the quickest few of these unfinished ways. In
-the end it puts the best three together for real, around everything on the field, and takes the quickest one. A ball that costs more than 3 seconds
-stays where it is, unless there is no other one. While the robot drives, it looks for a better way every 0.4 seconds.
+after the other. If the next one lies in front of its intake anyway, it just goes straight on. It keeps away from balls that only the end of its
+intake would touch, because nobody knows whether these get in. There are far too many orders to try them all. So after each ball it goes on only with
+the quickest few of these unfinished ways. In the end it puts the best three together for real, around everything on the field, and takes the quickest
+one. A ball that costs more than 3 seconds stays where it is, unless there is no other one. While the robot drives, it looks for a better way every
+0.4 seconds. And in every loop it counts the balls that lie along its way. If one more has shown up there, it stops in front of the fifth.
 
 **Where to look?** It remembers when a camera has looked at each part of the floor. The longer ago that was, the more likely is a ball there by now.
 When it knows of no ball, it goes to the place from which it sees the most of such floor for the time that it takes to get there. Often it only has
 to turn.
+
+## When does it have to go home?
+
+In the last 30 seconds of a match, the robot works out ten times a second how long a way would take: home, to its launch place, or home from there. It
+plans them just like ways that it really drives, around everything on the field.
+
+**How long does it really take?** Others get in the way, and the robot stops to look. So each way takes longer than planned, and in some matches much
+longer than in others. After each trip to its launch place, the robot compares the two times, and counts on the same for the last one. How long it
+needs to launch a ball, it also knows by then.
+
+**What now?** As long as there is time to fetch one more ball, to launch it and to drive home, it collects. After that it launches what it has, and
+parks with a second to spare. Has somebody held it up, so that there is no time for both? Three balls or more bring more points than parking, and
+fewer don't. If it can't be home in time any more, it launches as many as it still can.
 
 ## Mechanisms
 

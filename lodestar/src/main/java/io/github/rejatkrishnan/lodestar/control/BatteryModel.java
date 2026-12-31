@@ -25,10 +25,23 @@ public final class BatteryModel {
     /** How far off a reading is, in volts, and how much more for each volt of load. */
     private static final double NOISE = 0.12, PUSHED = 0.01;
 
+    /**
+     * So many ohms in the battery make a drop of one volt for each volt of load. A usual drive motor has 1.3 ohms inside, but the load often
+     * changes while the battery is read, and then the drop looks smaller than it is.
+     */
+    private static final double OHMS = 1.55;
+
+    /**
+     * How exactly the drop has to be known to say what the battery has inside: to so much, or to this share of it. To find that out, it begins
+     * with a drop that may be anything, because an old battery drops twice as far as the one that Auto Tune has measured.
+     */
+    private static final double SURE = 0.012, SHARE = 0.15, ANYTHING = 0.1;
+
     private double open = Double.NaN, sag;
     private double openVar, bothVar, sagVar; // how sure it is of the two, and how much one depends on the other
     private double others;
     private double lastReading = Double.NaN, lastTime;
+    private final BatteryModel unbiased; // begins without expecting anything. Null in that one itself
 
     public BatteryModel() {
         this(0);
@@ -39,15 +52,24 @@ public final class BatteryModel {
         sag = measured > 0 ? measured : SAG;
         double unsure = measured > 0 ? CHANGES * measured : DIFFERS;
         sagVar = unsure * unsure;
+        unbiased = new BatteryModel(ANYTHING, ANYTHING);
+    }
+
+    private BatteryModel(double sag, double unsure) {
+        this.sag = sag;
+        sagVar = unsure * unsure;
+        unbiased = null;
     }
 
     /** What pulls on it besides the wheels, such as a flywheel that speeds up. */
     public void others(double load) {
         others = load;
+        if (unbiased != null) unbiased.others = load;
     }
 
     /** Takes in the newest reading, which may be the same as last time, and how hard the wheels pulled on the battery then. */
     public void read(double time, double volts, double load) {
+        if (unbiased != null) unbiased.read(time, volts, load);
         double passed = Double.isNaN(open) ? 0 : Math.max(0, time - lastTime);
         lastTime = time;
         openVar += WANDERS * WANDERS * passed;
@@ -85,5 +107,14 @@ public final class BatteryModel {
     /** How far the voltage drops for each volt of load. */
     public double sag() {
         return sag;
+    }
+
+    /**
+     * How many ohms the battery has inside, together with its wires and plugs. About 0.1 is good, and an old battery has twice as many. 0 until
+     * the robot has driven enough to tell.
+     */
+    public double ohms() {
+        double sure = Math.max(SURE, SHARE * unbiased.sag);
+        return unbiased.sagVar > sure * sure ? 0 : OHMS * unbiased.sag;
     }
 }

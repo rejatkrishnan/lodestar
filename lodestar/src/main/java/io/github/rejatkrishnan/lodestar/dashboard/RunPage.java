@@ -58,6 +58,10 @@ final class RunPage {
             j.key("planned").number(d.planned).key("furthest").number(d.furthest).key("furthestAt").number(d.furthestAt);
             j.key("missed").number(d.missed).key("missedTurn").number(d.missedTurn).close();
         }
+        j.closeList().key("rounds").openList();
+        for (RunReport.Round r : run.rounds) {
+            j.open().key("from").number(r.from).key("setsOut").number(r.setsOut).key("to").number(r.to).key("drives").number(r.drives).close();
+        }
         j.closeList().key("findings").openList();
         for (RunCheck.Finding f : run.findings) {
             j.open().key("kind").text(f.kind.name().toLowerCase(Locale.US)).key("what").text(f.what).key("advice").text(f.advice);

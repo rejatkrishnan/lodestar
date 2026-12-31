@@ -4,6 +4,47 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.36.0, December 31, 2026
+
+One button for the end of a match, a quicker safe mode, and a warning about old batteries. You don't have to tune again.
+In simulated matches, 64 of each kind, a robot that picks up its own balls made 93 points in driver control instead of 86 when it was alone on the
+field, and 58 instead of 51 among three other robots.
+
+**[One button for the end](docs/teleport.md#the-end-of-a-match):** `teleport.finish()` launches the balls that are still in the robot, and then parks.
+
+- **The gamepad buzzes four times when it is time for that.** The robot works out how long its ways and the launch will take, and it notices during
+  the match if they take longer than planned.
+- **Whoever holds the right trigger doesn't need it.** `teleport.cycles()` ends with that by itself.
+- **It does what brings more points** if the time is too short for both. At 0:00 it stops, because no robot may move after the match (rule G404).
+- In simulated matches alone on the field, it left 0.2 balls inside instead of 2.6, and still parked every time.
+
+**[Safe mode](docs/teleport.md#safe-or-aggressive) takes less time:** in simulation 4.1 seconds for a drive among three parked robots instead of 4.5.
+
+- **The robot looks while it drives.** It turns so that its camera sees where it will be next, and stops for that less often.
+- **It drives slowly over floor that it saw a few seconds ago,** instead of stopping to look again.
+- **While it waits for somebody,** it looks whether those who block the other ways are still there.
+
+**Somebody stays at your launch place?** Then the robot launches from beside that one, also in aggressive mode and without a camera. Until now, it
+waited there for the rest of the match, or gave up. If your partner stands in the LOADING ZONE already, it parks beside that one in the same way.
+
+**[Picking up balls](docs/teleport.md#picking-up-balls):** the robot also gets balls in a corner, right beside a FLOWER, another robot, or a ball that
+it must not take, with one side of its intake. And it no longer stands still for seconds when another robot hides the floor in front of it.
+
+- **It drives straight over balls in a row,** instead of weaving from one to the next: over four of them in 1.9 seconds instead of 2.4.
+- **It counts balls in a row better.** When one shows up from behind the others, the robot knows that this is another one, and it stops in front of a
+  fifth one. In 120 simulated rows of 5 or 6 balls, too many got in 26 times instead of 60 times.
+- **It finds far balls more exactly.** At 50 inches, one pixel of its picture is about 2 inches of the floor. Now the robot finds the middle of a ball
+  between the pixels: in painted pictures 0.4 inches off instead of 0.9.
+- **On a hub that needs long to think,** its next way begins where the robot really is by then.
+
+**[How long do your rounds take?](docs/teleport.md#get-quicker)** After driver control, the page of the run shows for each round how many seconds went
+into picking up balls, driving and launching. The Driver Station says it in one line at the next INIT.
+
+**[Old batteries](docs/runs.md#what-it-finds):** the page after a run says how many ohms your battery and its wires have inside, and when it is worn
+out.
+
+**You have a `DriverControl.java` already?** Then write `teleport.finish()` instead of `teleport.park()` for the left trigger.
+
 ## 0.35.0, December 30, 2026
 
 A new program finds loose cables and broken parts before a match. You don't have to tune again.

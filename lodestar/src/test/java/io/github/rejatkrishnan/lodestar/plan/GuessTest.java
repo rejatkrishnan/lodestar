@@ -91,4 +91,21 @@ public class GuessTest {
         assertEquals(0, it.x, 0);
         assertTrue("it isn't likely all the same", fits > doesNot + 4);
     }
+
+    /**
+     * The robot backs away from it, so each look is a little worse than the one before. They still count, or it would stay forever where the first
+     * few pictures were wrong.
+     */
+    @Test
+    public void aLookThatIsHardlyWorseCountsToo() {
+        Guess it = Guess.stands(0, 0.8);
+        it.starts(0, 0, 3.4);
+        for (int i = 0; i < 5; i++) it.isFurther(1, 0, 0, 3.4);
+        double sure = it.unsure(1, 0);
+        for (int i = 1; i <= 12; i++) {
+            it.isFurther(1, 0, 3 - it.x, 3.4 + 0.02 * i);
+            assertTrue("nobody gets less sure by looking", it.unsure(1, 0) <= sure + 1e-9);
+        }
+        assertEquals(3, it.x, 0.1);
+    }
 }

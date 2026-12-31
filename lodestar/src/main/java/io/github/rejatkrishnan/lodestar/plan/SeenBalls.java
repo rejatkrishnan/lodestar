@@ -114,10 +114,22 @@ final class SeenBalls {
             return picture.wouldShow(kind, (atX - x) * c + (atY - y) * s, (atY - y) * c - (atX - x) * s);
         }
 
-        /** Whether it shows that there was no ball at a place. */
-        boolean showsNone(BallKind kind, double atX, double atY) {
+        /** Whether a place is in it, also if something else hides that. */
+        boolean looksAt(BallKind kind, double atX, double atY) {
+            return picture.contains(kind, (atX - x) * c + (atY - y) * s, (atY - y) * c - (atX - x) * s);
+        }
+
+        /**
+         * Whether it shows that there was no ball at a place. One of the others may have hidden that, even if it isn't in the picture itself, because
+         * two balls that hide each other look like one.
+         */
+        boolean showsNone(BallKind kind, double atX, double atY, List<SeenBall> others) {
             double ahead = (atX - x) * c + (atY - y) * s, left = (atY - y) * c - (atX - x) * s;
             for (BallSighting b : picture.balls) if (Math.hypot(b.ahead - ahead, b.left - left) < NO_OTHER) return false;
+            for (SeenBall b : others) {
+                double dx = b.x - x, dy = b.y - y;
+                if (picture.hides(b.kind, dx * c + dy * s, dy * c - dx * s, kind, ahead, left)) return false;
+            }
             return picture.wouldShow(kind, ahead, left);
         }
     }
@@ -276,7 +288,8 @@ final class SeenBalls {
             return;
         }
         if (Math.hypot(b.x - at.x, b.y - at.y) < OUT_THERE && inside.isKnownToBeOut()) return;
-        List<SeenBall> maybe = inside.mayBeOut();
+        List<SeenBall> maybe = inside.mayBeOut(), others = new ArrayList<>(maybe);
+        for (SeenBall other : balls) if (other != b && other.lies()) others.add(other);
         for (int i = maybe.size() - 1; i >= 0; i--) {
             SeenBall in = maybe.get(i);
             double away = Math.hypot(b.x - in.x, b.y - in.y), ago = b.seen - in.gotIn;
@@ -284,7 +297,7 @@ final class SeenBalls {
             boolean isIt = away < AROUND; // it still lies where the robot has driven over it
             for (int k = 0; k < before.size() && !isIt && ago < OUT_AGAIN; k++) {
                 Shot shot = before.get(k);
-                isIt = shot.picture.time <= in.gotIn && shot.showsNone(b.kind, b.x, b.y);
+                isIt = shot.picture.time <= in.gotIn && shot.showsNone(b.kind, b.x, b.y, others);
             }
             if (!isIt) continue;
             inside.isOut(in);
@@ -371,7 +384,7 @@ final class SeenBalls {
         }
         Shot shot = new Shot(p, me);
         before.add(shot);
-        search.looks(p.time, (x, y) -> shot.shows(kind, x, y));
+        search.looks(p.time, me, (x, y) -> shot.shows(kind, x, y), (x, y) -> shot.looksAt(kind, x, y));
     }
 
     private void isSeen(SeenBall b, double time) {

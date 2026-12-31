@@ -827,7 +827,8 @@ public class RunCheckTest {
         }, "LOOK -3.7 The battery had only 11.6 V before the robot moved. The robot is slower with it.");
         says(new Run() {
             {
-                config.batteryResistance = 0.31;
+                config.batteryVolts = 10.6;
+                config.batteryResistance = 0.1;
             }
 
             @Override
@@ -835,6 +836,43 @@ public class RunCheckTest {
                 return robot.drive.follow(Path.from(START).lineTo(48, 0).build());
             }
         }, "LOOK 0.1 The battery fell to ... V. At 9 V or less the hub may shut down");
+        says(new Run() {
+            {
+                config.batteryResistance = 0.31;
+            }
+
+            @Override
+            Command program() {
+                return robot.drive.follow(Path.from(START).lineTo(48, 0).build());
+            }
+        }, "LOOK 0.1 The battery fell from ... to 8... V, further than a good one. It and its wires have 0... ohms inside, and good ones have"
+                + " about 0.1. That makes the robot slower, and at 9 V or less the hub may shut down in the middle of a match. Charge it");
+    }
+
+    /** It finds that out by itself, although Auto Tune ran with a good battery. */
+    @Test
+    public void knowsAWornOutBattery() {
+        double[] inside = {0.055, 0.10, 0.14, 0.24};
+        for (int day = 1; day <= inside.length; day++) {
+            double ohms = inside[day - 1];
+            Run run = new Run() {
+                {
+                    config.batteryResistance = ohms;
+                }
+
+                @Override
+                Command program() {
+                    return sequence(robot.drive.follow(out), robot.drive.follow(back)).then(robot.drive.follow(out), robot.drive.follow(back));
+                }
+            };
+            RunReport report = new RunReport(new RunTable(run.log(day)), GAME);
+            float[] found = report.table.column("batteryOhms");
+            assertEquals(0, found[0], 0);
+            assertEquals(ohms, found[found.length - 1], 0.15 * ohms);
+            if (ohms < 0.19) says(report);
+            else says(report, "LOOK * The battery fell from 1... to 1... V, further than a good one. It and its wires have 0.2... ohms inside,"
+                    + " and good ones have about 0.1. That makes the robot slower. Charge it");
+        }
     }
 
     // ---- The program -------------------------------------------------------------------------------------

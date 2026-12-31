@@ -327,7 +327,8 @@ autonomous it goes around, because of rule G402. `findWayTo` does all of that by
 These do whole jobs, and need nothing but the intake and the launcher in `Robot.java`. Use them before you write something of your own:
 
 - **Driver control, `Teleport`:** `Teleport teleport = new Teleport(robot, alliance);` in `bindings()`. Then `teleport.safe()` and
-  `teleport.aggressive()` drive to the opening that is up, and launch. `back()`, `park()`, and `teleport.status()` for a line on the Driver Station.
+  `teleport.aggressive()` drive to the opening that is up, and launch. `teleport.finish()` is for the end of a match: it launches what is left, and
+  parks. `back()`, `park()`, and `teleport.status()` for a line on the Driver Station.
   Without a camera, `teleport.leftIsUp()` and `teleport.rightIsUp()` say which opening is up. `teleport.launchFaster()` and `teleport.launchSlower()`
   correct the launcher. With a webcam that sees the floor, `.whileHeld(teleport.collect())` picks up balls by itself, and
   `.whileHeld(teleport.cycles())` also launches them, again and again. More: `docs/teleport.md`

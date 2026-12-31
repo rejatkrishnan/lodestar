@@ -26,6 +26,12 @@ public final class Lookout implements Caution {
     public static final double SLOWLY = 25;
     private static final double CREEPS = 10, SIDES = 40;
 
+    /** Where a camera has looked a few seconds ago, probably nobody has got to since then. So the robot goes there without looking, but slower. */
+    private static final double PROBABLY_FREE = 30;
+
+    /** It brakes with so many in/s^2 for a place from where on it has to be slower. */
+    private static final double BRAKES = 120;
+
     /** It wants to see the floor so many inches in front of the robot. At 60 in/s it takes about so many to notice something and stop. */
     private static final double SEES = 24;
 
@@ -33,7 +39,8 @@ public final class Lookout implements Caution {
     private static final int DIRECTIONS = 24;
 
     /** Of the other robots it stays so many inches away. When it has to stop for one, it stops so many inches further away if it can. */
-    private static final double ROOM = 2.5, STOPS = 4;
+    public static final double ROOM = 2.5;
+    private static final double STOPS = 4;
 
     /**
      * Cameras are off by an inch or two, so its goal may look so much too close to somebody. From where it has less than its usual room there, it
@@ -70,6 +77,12 @@ public final class Lookout implements Caution {
      */
     private static final double SIDE = 0.45, MIDDLE = 1.5, LOOKS = 0.45, TURNS = 0.2;
 
+    /**
+     * Whoever no camera has seen for so many seconds may have left. That is worth a look if it is no further than so many inches from the straight
+     * line to the goal.
+     */
+    private static final double MAY_BE_GONE = 0.5, NEAR_THE_WAY = 32;
+
     /** It can turn to one of so many headings to look. */
     private static final int HEADINGS = 48;
 
@@ -85,7 +98,8 @@ public final class Lookout implements Caution {
     private double tight = Double.MAX_VALUE; // from so many inches along the path on, somebody stands close to the goal
     private int rows;
     private final double[] rowAt = new double[ROWS], pointX = new double[ROWS * POINTS], pointY = new double[ROWS * POINTS];
-    private final boolean[] unseen = new boolean[ROWS * POINTS];
+    private final double[] unseenFor = new double[ROWS * POINTS]; // in seconds
+    private double slowly;
 
     /** Tells when a robot will be where on its way, see {@code PathFollower.comes}. */
     public interface Timetable {
@@ -107,19 +121,19 @@ public final class Lookout implements Caution {
         this.floor = floor;
     }
 
-    /** How fast the robot may go where no camera has looked, in in/s. */
+    /** How fast the robot may go from the place on that {@link #seen} has found, in in/s. */
     public double slowly() {
-        return !floor.sees() ? SLOWLY : isBlind() ? CREEPS : SIDES;
+        return slowly;
     }
 
     /**
-     * How many inches along its path the robot can go until it might run into somebody that no camera has seen.
+     * How many inches along its path the robot can go until it has to be slower, because it might run into somebody that no camera has seen.
      *
      * @param from how many inches along the path the robot is now
      */
     public double seen(Path path, double from, Pose here, double now) {
         rows = 0;
-        double first = Double.MAX_VALUE;
+        double unknown = Double.MAX_VALUE, old = Double.MAX_VALUE;
         for (int row = 0; row < ROWS; row++) {
             double on = row * ROW;
             path.sample(Math.min(path.length(), from + on), at);
@@ -136,12 +150,31 @@ public final class Lookout implements Caution {
                 int point = rows * POINTS + i;
                 pointX[point] = x;
                 pointY[point] = y;
-                unseen[point] = floor.isUnseen(x, y, now) && canStand(x, y, here);
-                if (unseen[point]) first = Math.min(first, from + rowAt[rows]);
+                unseenFor[point] = canStand(x, y, here) ? floor.unseenFor(x, y, now) : 0;
+                if (isUnknown(point)) unknown = Math.min(unknown, from + rowAt[rows]);
+                else if (unseenFor[point] > SeenFloor.SURELY && isInTheMiddle(i)) old = Math.min(old, from + rowAt[rows]);
             }
             rows++;
         }
-        return first;
+        slowly = !floor.sees() ? SLOWLY : isBlind() ? CREEPS : SIDES;
+        if (mayGo(from, old, PROBABLY_FREE) >= mayGo(from, unknown, slowly)) return unknown;
+        slowly = PROBABLY_FREE;
+        return old;
+    }
+
+    /** How fast it may go here if it has to be slower from another place on. */
+    private static double mayGo(double from, double there, double slower) {
+        return there == Double.MAX_VALUE ? there : Math.sqrt(slower * slower + 2 * BRAKES * (there - from));
+    }
+
+    /** Whether anybody may be at one of these points, for all that the cameras know. Without a camera, the robot is careful sooner. */
+    private boolean isUnknown(int point) {
+        return unseenFor[point] > (floor.sees() ? SeenFloor.PROBABLY : SeenFloor.SURELY);
+    }
+
+    /** Whether somebody at this point of a row would be right in front of the robot, and not only beside its way. */
+    private static boolean isInTheMiddle(int i) {
+        return i > 0 && i < POINTS - 1;
     }
 
     /** Whether another robot could stand at a place, next to the walls and to this robot. */
@@ -157,9 +190,21 @@ public final class Lookout implements Caution {
         return Math.sqrt(a * a + l * l);
     }
 
-    /** Whether {@link #seen} has found floor right in front of the robot that no camera has seen, and not only at the side. */
+    /** Whether a camera has seen in the last seconds that nobody stands at a place. The robot may be there already with a part of itself. */
+    public boolean knows(Pose place, Pose here, double now) {
+        double c = Math.cos(place.heading), s = Math.sin(place.heading);
+        for (int ahead = -1; ahead <= 1; ahead++) {
+            for (int left = -1; left <= 1; left++) {
+                double x = place.x + (ahead * c * length - left * s * width) / 2, y = place.y + (ahead * s * length + left * c * width) / 2;
+                if (canStand(x, y, here) && floor.unseenFor(x, y, now) > SeenFloor.PROBABLY) return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether {@link #seen} has found floor right in front of the robot where anybody may be, and not only at the side. */
     public boolean isBlind() {
-        return seenAhead() < SOON_THERE;
+        return seenAhead(floor.sees() ? SeenFloor.PROBABLY : SeenFloor.SURELY) < SOON_THERE;
     }
 
     /**
@@ -167,8 +212,13 @@ public final class Lookout implements Caution {
      * at the side of its way doesn't count here. It is what {@link #seen} has found out.
      */
     public double seenAhead() {
+        return seenAhead(SeenFloor.SURELY);
+    }
+
+    /** The same if it only counts once no camera has looked there for so many seconds. */
+    private double seenAhead(double seconds) {
         for (int row = 0; row < rows; row++) {
-            for (int i = 1; i < POINTS - 1; i++) if (unseen[row * POINTS + i]) return rowAt[row];
+            for (int i = 0; i < POINTS; i++) if (isInTheMiddle(i) && unseenFor[row * POINTS + i] > seconds) return rowAt[row];
         }
         return Double.MAX_VALUE;
     }
@@ -196,9 +246,9 @@ public final class Lookout implements Caution {
     /** Whether the robot will soon see more of the floor right in front of it if it stays where it is. */
     public boolean seesMoreSoon(Pose here) {
         for (int row = 0; row < rows && rowAt[row] < SOON_THERE; row++) {
-            for (int i = 1; i < POINTS - 1; i++) {
+            for (int i = 0; i < POINTS; i++) {
                 int point = row * POINTS + i;
-                if (unseen[point] && floor.wouldSee(pointX[point], pointY[point], here, here.heading)) return true;
+                if (isInTheMiddle(i) && isUnknown(point) && floor.wouldSee(pointX[point], pointY[point], here, here.heading)) return true;
             }
         }
         return false;
@@ -211,8 +261,8 @@ public final class Lookout implements Caution {
             double its = 0;
             for (int i = 0; i < POINTS; i++) {
                 int point = row * POINTS + i;
-                if (!unseen[point] || floor.wouldSee(pointX[point], pointY[point], here, here.heading + turn)) continue;
-                its = Math.max(its, i == 0 || i == POINTS - 1 ? SIDE : MIDDLE);
+                if (!isUnknown(point) || floor.wouldSee(pointX[point], pointY[point], here, here.heading + turn)) continue;
+                its = Math.max(its, isInTheMiddle(i) ? MIDDLE : SIDE);
             }
             all += its;
         }
@@ -289,8 +339,34 @@ public final class Lookout implements Caution {
      * it already, or if none could.
      */
     public double turnsToLook(Pose here, Room room) {
-        if (inTheWay == null) return 0;
-        double dx = inTheWay.x - here.x, dy = inTheWay.y - here.y, best = 0;
+        return inTheWay == null ? 0 : turnsTo(inTheWay, here, room);
+    }
+
+    /**
+     * The same for whoever between here and the goal no camera has seen for the longest time. That one may be why there is no way past the one in
+     * front of this robot, and it may have left long ago.
+     */
+    public double turnsToCheck(Pose here, Pose goal, List<Traffic.Other> others, Room room) {
+        double best = 0, longest = MAY_BE_GONE;
+        for (Traffic.Other o : others) {
+            if (o.age() < longest || beside(here, goal, o) > NEAR_THE_WAY) continue;
+            double turn = turnsTo(o, here, room);
+            if (turn == 0) continue;
+            best = turn;
+            longest = o.age();
+        }
+        return best;
+    }
+
+    /** How many inches somebody is away from the straight line between two places. */
+    private static double beside(Pose from, Pose to, Traffic.Other o) {
+        double dx = to.x - from.x, dy = to.y - from.y, ox = o.x - from.x, oy = o.y - from.y, square = dx * dx + dy * dy;
+        double share = square < 1 ? 0 : Math.max(0, Math.min(1, (ox * dx + oy * dy) / square));
+        return Math.hypot(ox - share * dx, oy - share * dy);
+    }
+
+    private double turnsTo(Traffic.Other other, Pose here, Room room) {
+        double dx = other.x - here.x, dy = other.y - here.y, best = 0;
         if (floor.looksAt(dx, dy, here.heading)) return 0;
         for (int side = -1; side <= 1; side += 2) {
             for (int i = 1; i <= HEADINGS / 2; i++) {

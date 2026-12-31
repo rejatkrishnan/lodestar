@@ -163,8 +163,8 @@ With another robot, "contacts" is how often this one drove into it in a match:
 | | wide-angle | 44.9 | 100% | 0.5 |
 | Drives through the whole area all the time | none | 41.8 | 99% | 2.6 |
 | | HIVE | 45.0 | 98% | 2.3 |
-| | HIVE and robots | 39.3 | 91% | 1.8 |
-| | wide-angle | 35.3 | 93% | 1.5 |
+| | HIVE and robots | 39.3 | 90% | 1.8 |
+| | wide-angle | 35.2 | 93% | 1.6 |
 
 So a camera for robots avoids 7 of 8 contacts with a partner that stands in the way, and 3 of 4 with one that tips the HIVE and then parks. With one
 that never stops it helps little and costs points, because the robot keeps waiting: agree on who drives where instead. Accuracy still matters most.

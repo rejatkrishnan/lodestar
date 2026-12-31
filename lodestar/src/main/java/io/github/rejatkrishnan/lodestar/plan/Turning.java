@@ -29,6 +29,9 @@ final class Turning {
     /** So many steps it may turn on one stage then. */
     private static final double TURNS_TO_LOOK = 3;
 
+    /** A camera has to look at the floor that the robot gets to so many inches later. */
+    private static final double AHEAD = 40;
+
     /** To look closer, it cuts a stage into so many pieces. */
     private static final int PIECES = 4;
 
@@ -120,6 +123,7 @@ final class Turning {
             double can = Math.sqrt(2 * push * Math.max(0.5, Math.min(s[middle] + speed * speed / (2 * push), length - s[middle])));
             boolean last = i == stages, closer = looksCloser && (i == 1 || last);
             Arrays.fill(next, NEVER);
+            double looks = caution == null ? way : wayTo(x, y, s, middle, AHEAD);
             for (int k = 0; k < n; k++) {
                 if (last && k != goal) continue;
                 double face = faces[i][k], close = Double.NaN;
@@ -131,7 +135,7 @@ final class Turning {
                         if (closer) less = Math.max(less, between(x, y, s, ends[i - 1], end, face - turns, face, room));
                         close = less > 0 ? TOO_CLOSE + PER_INCH * less : 0;
                     }
-                    double goes = way - face + turns / 2, allowed = caution == null ? top : Math.min(top, caution.fastest(goes));
+                    double goes = way - face + turns / 2, allowed = caution == null ? top : Math.min(top, caution.fastest(goes + looks - way));
                     double v = speed(allowed, goes, bends, turns / inches);
                     double then = soon[j] + inches * ((1 - FAST_ANYWAY) / Math.min(v, can) + FAST_ANYWAY / v) + close;
                     if (then >= next[k]) continue;
@@ -194,6 +198,14 @@ final class Turning {
             v = Math.max(5, Math.min(top, v - (all - volts) / Math.max(0.02, more)));
         }
         return v;
+    }
+
+    /** In which direction the place is that comes so many inches after a point, in radians. After its end, the way goes straight on. */
+    private static double wayTo(double[] x, double[] y, double[] s, int p, double inches) {
+        int end = x.length - 1, q = p;
+        while (q < end && s[q] < s[p] + inches) q++;
+        double beyond = Math.max(0, s[p] + inches - s[end]), on = way(x, y, end);
+        return Math.atan2(y[q] + beyond * Math.sin(on) - y[p], x[q] + beyond * Math.cos(on) - x[p]);
     }
 
     /** Which way it goes at a point, in radians. */

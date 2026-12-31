@@ -13,7 +13,9 @@ import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
 import io.github.rejatkrishnan.lodestar.ftc.LodestarTeleOp;
+import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
@@ -56,6 +58,7 @@ public class TeleportTest {
         private final LodestarRobot robot;
         private final Alliance alliance;
         private final BiobuzzRobot mechanisms;
+        boolean finishes;
         Teleport teleport;
 
         Driving(LodestarRobot robot, Alliance alliance, BiobuzzRobot mechanisms) {
@@ -73,7 +76,7 @@ public class TeleportTest {
             when(() -> gamepad1.x).onPress(teleport.safe());
             when(() -> gamepad1.b).onPress(teleport.aggressive());
             when(() -> gamepad1.a).onPress(teleport.back());
-            when(() -> gamepad1.left_trigger > 0.5).onPress(teleport.park());
+            when(() -> gamepad1.left_trigger > 0.5).onPress(finishes ? teleport.finish() : teleport.park());
             when(() -> gamepad1.dpad_left).onPress(teleport::leftIsUp);
             when(() -> gamepad1.dpad_right).onPress(teleport::rightIsUp);
             when(() -> gamepad1.dpad_up).whileHeld(teleport.learnsThisPlace());
@@ -91,6 +94,7 @@ public class TeleportTest {
     private LodestarRobot robot;
     private SimBiobuzz game;
     private double began; // when somebody has pressed START
+    private boolean finishes; // the left trigger launches what is left, and only then parks
 
     /** What the driver has felt in the gamepad: "long", or how many short ones it were. */
     private final List<String> felt = new ArrayList<>();
@@ -99,6 +103,7 @@ public class TeleportTest {
     public void freshApp() {
         TestRobot.restartApp();
         felt.clear();
+        world.others.clear();
         world.saveCalibration(TestRobot.tunedOnce());
         world.sim.walls(Game.FIELD_WALL, LENGTH, WIDTH);
     }
@@ -112,6 +117,7 @@ public class TeleportTest {
     private void start(LodestarRobot robot, Alliance alliance, BiobuzzRobot mechanisms, Pose from) {
         this.robot = robot;
         driving = new Driving(robot, alliance, mechanisms);
+        driving.finishes = finishes;
         pad = driving.gamepad1;
         if (from != null) world.place(from);
         robot.connect(world);
@@ -244,9 +250,7 @@ public class TeleportTest {
     /** Somebody stands there and can't be pushed away. Launching from anywhere else would miss. */
     @Test
     public void doesNotLaunchFromAnywhereElse() {
-        SimRobot other = SimRobot.parked(RIGHT.x, RIGHT.y).against(LENGTH, WIDTH);
-        other.givesWay = 0;
-        world.others.add(other);
+        for (int side = -1; side <= 1; side += 2) staysAt(RIGHT.x - 4, RIGHT.y + 13 * side);
         start(Alliance.RED, FROM);
         pressB();
         trip(25);
@@ -348,7 +352,7 @@ public class TeleportTest {
                 assertEquals(left, driving.teleport.secondsLeft(), 0.03);
                 assertTrue("it says so " + left + " s before the end", left > 4 && left < 9);
                 // A robot that sees others is careful, so it needs longer.
-                if (camera) assertEquals(3 + 1.5 * (usual - 3), left, 0.6);
+                if (camera) assertTrue(usual + " s, with a camera " + left, left > usual + 0.5);
                 else usual = left;
                 drive(0.05);
                 assertEquals("the gamepad buzzes", "[4]", felt.toString());
@@ -379,6 +383,446 @@ public class TeleportTest {
             assertEquals("times that it ran into its partner", 0, partner.hits);
             assertTrue(world.truePose().x > -35 != x > -35);
         }
+    }
+
+    /** Its partner gets there first, and this robot only sees that on its way. */
+    @Test
+    public void parksWhereItsPartnerIsNot() {
+        SimRobot partner = new SimRobot(new Vec2[] {new Vec2(-62, -30), new Vec2(-44, -48), new Vec2(-25, -61)}, new double[] {1, 0, 0});
+        world.others.add(partner.against(LENGTH, WIDTH));
+        start(new Robot(true, new Biobuzz()), Alliance.RED, null, Pose.of(52, -40, 180));
+        pressLeftTrigger();
+        trip(12);
+        assertTrue(world.truePose() + ", its partner at " + partner.x + ", " + partner.y, driving.teleport.isParked());
+        assertTrue("the other half: " + world.truePose(), world.truePose().x < -40);
+        assertEquals("times that it ran into its partner", 0, partner.hits);
+    }
+
+    /** Somebody who parks in the middle leaves less than half of it at either end. A few inches are enough. */
+    @Test
+    public void parksBesideOneInTheMiddle() {
+        for (int side : new int[] {-1, 1}) {
+            freshApp();
+            SimRobot partner = SimRobot.parked(-35.25, -61).against(LENGTH, WIDTH);
+            world.others.add(partner);
+            start(new Robot(true, new Biobuzz()), Alliance.RED, null, Pose.of(-35.25 + 30 * side, -35, -90));
+            drive(0.5);
+            pressLeftTrigger();
+            trip(12);
+            assertTrue("" + world.truePose(), driving.teleport.isParked());
+            assertEquals("times that it ran into its partner", 0, partner.hits);
+        }
+    }
+
+    /** The same if it can't see its partner. */
+    @Test
+    public void parksBesideOneThatItRunsInto() {
+        for (int x : new int[] {-25, -35, -45}) {
+            for (Pose from : new Pose[] {RIGHT, Pose.of(-56, 0, 90)}) {
+                freshApp();
+                SimRobot partner = staysAt(x, -62);
+                Robot robot = new Robot(false, new Biobuzz());
+                start(robot, Alliance.RED, null, from);
+                for (int times = 0; times < 3; times++) {
+                    pressLeftTrigger();
+                    double took = trip(12);
+                    assertTrue(took + " s, " + world.truePose() + ", its partner at " + partner.x, driving.teleport.isParked());
+                    world.place(from);
+                    robot.drive.setPose(from);
+                    drive(6);
+                }
+            }
+        }
+    }
+
+    // ---- The end of a match ----------------------------------------------------------------------------------
+
+    /** Another robot that nobody can push away. */
+    private SimRobot staysAt(double x, double y) {
+        SimRobot other = SimRobot.parked(x, y).against(LENGTH, WIDTH);
+        other.givesWay = 0;
+        world.others.add(other);
+        return other;
+    }
+
+    /** Goes on until only so many seconds are left. */
+    private void untilLeft(double seconds) {
+        while (driving.teleport.secondsLeft() > seconds) loop();
+    }
+
+    /** Whoever holds the button until the end has launched everything that was in the robot, and has parked. Nobody has to look at a clock. */
+    @Test
+    public void finishesTheMatchWhileTheButtonIsHeld() {
+        for (double left : new double[] {27, 18, 15}) {
+            for (boolean sensor : new boolean[] {false, true}) {
+                if (sensor == left < 16) continue;
+                freshApp();
+                Collector robot = sensor ? new Counting(true) : new Collector(true);
+                standsBefore(robot, 8, Pose.of(50, 60, -90), 2);
+                untilLeft(left);
+                holds(2);
+                until(left, robot::pushes);
+                untilLeft(0.02);
+                String what = left + " s, " + (sensor ? "a sensor, " : "") + world.truePose();
+                assertTrue(what, driving.teleport.isParked());
+                assertEquals("balls that are still in it: " + what, 0, robot.ballsInside().size());
+                assertFalse("the driver has nothing to do: " + felt, felt.contains("4"));
+            }
+        }
+    }
+
+    /** The gamepad says when it is time. Then one button is enough, whatever robot it is. */
+    @Test
+    public void oneButtonFinishesTheMatch() {
+        finishes = true;
+        for (int kind = 0; kind < 3; kind++) {
+            freshApp();
+            OneRoller robot = ofKind(kind);
+            standsBefore(robot, 4, OPEN, 2);
+            picksUp(4);
+            until(120, () -> felt.contains("4"));
+            double left = driving.teleport.secondsLeft();
+            assertTrue("it says so " + left + " s before the end", left > 8 && left < 16);
+            drive(0.6);
+            pressLeftTrigger();
+            until(left, robot::pushes);
+            assertTrue("" + world.truePose(), world.truePose().distanceTo(RIGHT) < 1.5);
+            until(left, driving.teleport::isParked);
+            assertTrue("it is there " + driving.teleport.secondsLeft() + " s before the end", driving.teleport.secondsLeft() < 5);
+            drive(0.3);
+            assertEquals(0, robot.ballsInside().size());
+            assertEquals("[4]", felt.toString());
+        }
+    }
+
+    /** Without a ball, there is no reason to hurry. */
+    @Test
+    public void onlyParksIfThereIsNothingToLaunch() {
+        finishes = true;
+        Collector robot = standsBefore(0, true, OPEN);
+        until(120, () -> felt.contains("4"));
+        double left = driving.teleport.secondsLeft();
+        assertTrue("it says so " + left + " s before the end", left > 4 && left < 8);
+        pressLeftTrigger();
+        while (!driving.teleport.isParked()) {
+            loop();
+            assertFalse(robot.pushes());
+            assertTrue(driving.teleport.secondsLeft() > 0.5);
+        }
+        while (driving.teleport.secondsLeft() > 0.02) {
+            loop();
+            assertFalse("it is done", driving.teleport.isTimeToFinish());
+        }
+    }
+
+    /** It stands in the LOADING ZONE already, but there is still something to launch. */
+    @Test
+    public void launchesFirstEvenIfItIsParked() {
+        finishes = true;
+        Collector robot = standsBefore(0, true, Pose.of(-35, -55, 90));
+        robot.traffic().hasInside(4);
+        until(120, () -> felt.contains("4"));
+        assertTrue(driving.teleport.isParked());
+        double left = driving.teleport.secondsLeft();
+        pressLeftTrigger();
+        until(left, robot::pushes);
+        until(left, driving.teleport::isParked);
+        assertEquals(0, robot.ballsInside().size());
+    }
+
+    /** One ball brings less than parking, and four of them more. */
+    @Test
+    public void doesWhatBringsMoreIfThereIsNoTimeForBoth() {
+        finishes = true;
+        for (int balls : new int[] {1, 4}) {
+            freshApp();
+            Collector robot = standsBefore(0, true, Pose.of(56, 25, -90), 2);
+            robot.traffic().hasInside(balls);
+            untilLeft(4.5);
+            pressLeftTrigger();
+            boolean launches = false;
+            while (driving.teleport.secondsLeft() > 0.02) {
+                loop();
+                launches |= robot.pushes();
+            }
+            assertEquals(balls + " balls, at the end " + world.truePose(), balls == 4, launches);
+            assertEquals(balls + " balls, at the end " + world.truePose(), balls == 1, driving.teleport.isParked());
+            assertEquals(balls == 4 ? 0 : 1, robot.ballsInside().size());
+        }
+    }
+
+    /** It can't be home in time any more. So even one ball is a reason to launch, but without any, it tries to get home all the same. */
+    @Test
+    public void launchesWhatItCanIfItIsTooLateToPark() {
+        finishes = true;
+        for (int balls = 0; balls < 3; balls++) {
+            for (boolean holds : new boolean[] {false, true}) {
+                freshApp();
+                Collector robot = standsBefore(0, true, Pose.of(56, 15, -90), 2);
+                robot.traffic().hasInside(balls);
+                untilLeft(3);
+                if (holds) holds(2);
+                else pressLeftTrigger();
+                if (balls == 0) {
+                    drive(2.5);
+                    assertTrue(world.truePose() + " after 2.5 s", world.truePose().distanceTo(Pose.of(-25, -55, 0)) < 70);
+                    continue;
+                }
+                until(3, robot::pushes);
+                assertTrue("" + world.truePose(), world.truePose().distanceTo(RIGHT) < 1.5);
+            }
+        }
+    }
+
+    /** Two stand at the HIVE and don't go away. Then it still parks. */
+    @Test
+    public void goesHomeIfSomebodyKeepsItFromLaunching() {
+        for (boolean holds : new boolean[] {false, true}) {
+            finishes = true;
+            freshApp();
+            for (int side = -1; side <= 1; side += 2) staysAt(RIGHT.x - 4, RIGHT.y + 13 * side);
+            Collector robot = standsBefore(2, true, Pose.of(50, 50, 180), 2);
+            picksUp(2);
+            untilLeft(14);
+            if (holds) holds(2);
+            else pressLeftTrigger();
+            while (driving.teleport.secondsLeft() > 0.02) {
+                loop();
+                assertFalse(robot.pushes());
+            }
+            assertTrue("" + world.truePose(), driving.teleport.isParked());
+            assertEquals(2, robot.ballsInside().size());
+        }
+    }
+
+    /** If nothing counts the balls, there may be some once the intake has run. Without a camera, it is there as quickly as planned all the same. */
+    @Test
+    public void withoutACounterItLaunchesIfTheIntakeHasRun() {
+        finishes = true;
+        for (int times = 0; times < 3; times++) {
+            boolean runs = times == 1;
+            freshApp();
+            Collector robot = standsBefore(0, false, OPEN);
+            holds(times > 0 ? 1 : 0);
+            drive(1);
+            holds(0);
+            if (times == 2) { // it launches them long before the end
+                pressX();
+                trip(20);
+                assertAt(RIGHT);
+            }
+            until(120, () -> felt.contains("4"));
+            double left = driving.teleport.secondsLeft();
+            pressLeftTrigger();
+            double pushes = 0, spare = 0;
+            while (driving.teleport.secondsLeft() > 0.02) {
+                loop();
+                if (robot.pushes()) pushes += 0.010;
+                if (!driving.teleport.isParked()) spare = driving.teleport.secondsLeft();
+            }
+            assertEquals("seconds, " + left + " s before the end", runs ? 4 * 0.35 : 0, pushes, 0.05);
+            assertTrue("" + world.truePose(), driving.teleport.isParked());
+            assertTrue("it is home " + spare + " s before the end", spare > 2);
+        }
+    }
+
+    /** Whoever has pushed through all the time still does that at the end. */
+    @Test
+    public void drivesTheLastTripLikeTheOneBefore() {
+        finishes = true;
+        for (boolean pushes : new boolean[] {false, true}) {
+            freshApp();
+            Collector robot = standsBefore(0, true, FROM);
+            robot.traffic().hasInside(1);
+            if (pushes) pressB();
+            else pressX();
+            trip(10);
+            world.place(FROM);
+            robot.drive.setPose(FROM);
+            SimRobot other = SimRobot.parked(RIGHT.x, RIGHT.y).against(LENGTH, WIDTH);
+            world.others.add(other);
+            robot.traffic().hasInside(4);
+            drive(0.5);
+            pressLeftTrigger();
+            until(10, robot::pushes);
+            assertEquals("it ran into the other one", pushes, other.hits > 0);
+        }
+    }
+
+    /** A robot may not move by itself after the match (rule G404). So whatever it is still doing at 0:00 ends then. */
+    @Test
+    public void stopsWhenTheMatchIsOver() {
+        finishes = true;
+        for (boolean holds : new boolean[] {false, true}) {
+            for (boolean launches : new boolean[] {false, true}) {
+                freshApp();
+                Collector robot = new Slow();
+                standsBefore(robot, 0, launches ? RIGHT : OPEN, 2);
+                if (launches) robot.traffic().hasInside(4);
+                untilLeft(launches ? 4.2 : 1.6);
+                if (holds) holds(2);
+                else pressLeftTrigger();
+                Pose before = world.truePose();
+                untilLeft(0);
+                String what = (holds ? "held, " : "") + (launches ? "launches" : "drives home");
+                if (launches) assertTrue(what, robot.pushes());
+                else assertTrue(what, world.truePose().distanceTo(before) > 10);
+                drive(0.6);
+                before = world.truePose();
+                for (int i = 0; i < 100; i++) {
+                    loop();
+                    assertFalse(what, robot.pushes());
+                    assertEquals(what, 0, world.truePose().distanceTo(before), 0.3);
+                }
+                assertFalse(what, driving.teleport.isParked());
+                assertTrue(driving.teleport.status(), driving.teleport.status().contains("0:00"));
+                holds(0);
+                pressLeftTrigger(); // whoever only practices goes on
+                until(12, driving.teleport::isParked);
+                assertFalse(driving.teleport.status(), driving.teleport.status().contains("0:00"));
+            }
+        }
+    }
+
+    /** After two minutes, nobody plays a match any more. So then no clock ends anything. */
+    @Test
+    public void practiceGoesOn() {
+        finishes = true;
+        Collector robot = standsBefore(8, true, OPEN);
+        untilLeft(0);
+        drive(1);
+        holds(2);
+        for (int times = 0; times < 2; times++) {
+            until(20, robot::pushes);
+            until(5, () -> !robot.pushes());
+        }
+        holds(0);
+        drive(0.2);
+        assertFalse(driving.teleport.isParked());
+        assertFalse(driving.teleport.isTimeToFinish());
+        world.loose.add(Biobuzz.POLLEN, world.truePose().x + 20, world.truePose().y - 30);
+        robot.traffic().hasInside(2);
+        pressLeftTrigger();
+        until(10, robot::pushes);
+        until(20, driving.teleport::isParked);
+    }
+
+    /** Needs longer for its balls than most. */
+    private static final class Slow extends Collector implements BiobuzzRobot {
+        Slow() {
+            super(true);
+        }
+
+        @Override
+        public Command collect() {
+            return intake.in();
+        }
+
+        @Override
+        public Command getReady(DoubleSupplier inchesToHive) {
+            return launcher.trackDistance(inchesToHive);
+        }
+
+        @Override
+        public Command launch(int balls) {
+            return Commands.waitSeconds(1.5).then(feeder.in().timeout(0.7 * balls));
+        }
+    }
+
+    /** The first launch takes longer than it thought. But what it has begun to launch, it launches. */
+    @Test
+    public void endsTheLaunchThatItHasBegun() {
+        finishes = true;
+        Slow robot = new Slow();
+        standsBefore(robot, 3, RIGHT, 2);
+        robot.traffic().hasInside(4);
+        untilLeft(5.2);
+        pressLeftTrigger();
+        int pushes = 0;
+        while (driving.teleport.secondsLeft() > 0.02) {
+            loop();
+            if (robot.pushes()) pushes++;
+        }
+        assertEquals("seconds that it pushed balls into the launcher", 0.7 * 4, 0.01 * pushes, 0.05);
+    }
+
+    /** It has to begin sooner then. It knows that after its first launch. */
+    @Test
+    public void knowsHowLongALaunchTakes() {
+        finishes = true;
+        double[] left = new double[2];
+        for (int times = 0; times < 2; times++) {
+            freshApp();
+            Slow robot = new Slow();
+            standsBefore(robot, 3, RIGHT, 2);
+            robot.traffic().hasInside(4);
+            if (times == 1) {
+                pressX();
+                until(9, robot::pushes);
+                until(9, () -> !robot.pushes());
+                drive(0.2);
+                robot.traffic().hasInside(4);
+            }
+            until(120, () -> felt.contains("4"));
+            left[times] = driving.teleport.secondsLeft();
+        }
+        assertEquals("seconds", 1 + 4 * 0.35, left[1] - left[0], 0.3);
+    }
+
+    /** Two hold it up each time, so its trips take longer than planned. The last one may, too, so it begins with that sooner. */
+    @Test
+    public void knowsHowMuchLongerItsTripsTake() {
+        finishes = true;
+        double[] left = new double[2];
+        for (int times = 0; times < 2; times++) {
+            freshApp();
+            Collector robot = standsBefore(0, true, FROM);
+            for (int i = 0; i < 3; i++) {
+                for (int x = 34; x <= 56 && times == 1; x += 22) world.others.add(SimRobot.parked(x, 14).against(LENGTH, WIDTH));
+                robot.traffic().hasInside(4);
+                pressX();
+                drive(4);
+                world.others.clear();
+                trip(20);
+                assertEquals("balls launched", 0, robot.ballsInside().size());
+                world.place(FROM);
+                robot.drive.setPose(FROM);
+                drive(0.5);
+            }
+            robot.traffic().hasInside(4);
+            until(120, () -> felt.contains("4"));
+            left[times] = driving.teleport.secondsLeft();
+        }
+        assertTrue("it begins " + (left[1] - left[0]) + " s sooner", left[1] > left[0] + 1.5);
+    }
+
+    /** It is parked, but the driver still plays with the button. */
+    @Test
+    public void staysInTheZoneInTheLastSeconds() {
+        standsBefore(8, true, OPEN);
+        untilLeft(20);
+        holds(2);
+        until(20, driving.teleport::isParked);
+        while (driving.teleport.secondsLeft() > 0.02) {
+            holds(driving.teleport.secondsLeft() % 0.6 < 0.3 ? 2 : 0);
+            loop();
+            assertTrue("" + world.truePose(), driving.teleport.isParked());
+        }
+    }
+
+    /** As long as the driver holds the button, nobody has to say anything. */
+    @Test
+    public void saysThatItIsTimeOnceTheDriverLetsGo() {
+        finishes = true;
+        standsBefore(8, true, OPEN);
+        untilLeft(20);
+        holds(2);
+        until(20, driving.teleport::isTimeToFinish);
+        drive(0.3);
+        assertFalse(felt.toString(), felt.contains("4"));
+        holds(0);
+        drive(0.1);
+        assertTrue(felt.toString(), felt.contains("4"));
     }
 
     @Test
@@ -467,6 +911,59 @@ public class TeleportTest {
         assertTrue("" + world.truePose(), world.truePose().distanceTo(RIGHT) > 5);
     }
 
+    /** Somebody has broken down right where it launches from. So it goes further around the opening than it usually would. */
+    @Test
+    public void launchesPastOneThatStaysAtItsPlace() {
+        for (Pose taken : new Pose[] {RIGHT, Pose.of(43, -20, 165)}) {
+            freshApp();
+            SimRobot other = staysAt(taken.x, taken.y);
+            game = new SimBiobuzz(world, Alliance.RED, LENGTH, WIDTH, 1);
+            start(new Robot(true, new Biobuzz()), Alliance.RED, game, FROM);
+            pressX();
+            double took = trip(20);
+            assertEquals("times that it ran into the other one", 0, other.hits);
+            assertEquals("balls launched after " + took + " s at " + world.truePose(), 4, game.launched);
+            assertEquals("as far from the opening as always", 27.5, world.truePose().distanceTo(Biobuzz.hive(Alliance.RED, true)), 1);
+        }
+    }
+
+    /** From far around the opening, that looks narrow. So the robot only goes there if it would have to wait otherwise. */
+    @Test
+    public void onlyGoesFarAroundIfItHasToWait() {
+        start(new Robot(false, new Biobuzz()), Alliance.RED, null, FROM);
+        LaunchPlaces places = new LaunchPlaces(driving.robot, LaunchPlaces.USUAL);
+        for (boolean waits : new boolean[] {false, true}) {
+            List<Pose> all = places.at(Alliance.RED, true, waits);
+            double most = 0;
+            for (Pose p : all) most = Math.max(most, Math.abs(Math.toDegrees(Angles.wrap(p.heading - RIGHT.heading))));
+            assertEquals("degrees", waits ? 45 : 30, most, 0.1);
+            assertEquals("the usual one comes first", 0, all.get(0).distanceTo(RIGHT), 0.1);
+        }
+    }
+
+    /** Without a camera, or if it pushes, it only finds out when it is there that nobody can push that one away. */
+    @Test
+    public void launchesPastOneThatItRunsInto() {
+        for (boolean safe : new boolean[] {false, true}) {
+            for (Pose from : new Pose[] {FROM, Pose.of(56, -45, 90), Pose.of(-30, 40, 0)}) {
+                freshApp();
+                staysAt(RIGHT.x, RIGHT.y);
+                game = new SimBiobuzz(world, Alliance.RED, LENGTH, WIDTH, 1);
+                start(new Robot(false, new Biobuzz()), Alliance.RED, game, from);
+                for (int times = 1; times <= 3; times++) {
+                    game.held = 4;
+                    if (safe) pressX();
+                    else pressB();
+                    double took = trip(20);
+                    assertEquals("balls launched after " + took + " s at " + world.truePose(), 4 * times, game.launched);
+                    assertEquals("as far from the opening as always", 27.5, world.truePose().distanceTo(Biobuzz.hive(Alliance.RED, true)), 1);
+                    if (times > 1) assertTrue("it is right beside that place already, and needs " + took + " s", took < 5.5);
+                    drive(6); // by then it doesn't remember any more where the other one stands
+                }
+            }
+        }
+    }
+
     @Test
     public void withoutAPlaceItSaysWhatToDo() {
         start(new Robot(false, new Biobuzz()), Alliance.RED, new SimBiobuzz(world, Alliance.RED, LENGTH, WIDTH, 1), null);
@@ -481,6 +978,22 @@ public class TeleportTest {
         pressB();
         trip(12);
         assertAt(RIGHT);
+    }
+
+    @Test
+    public void withoutAPlaceItDoesNotDriveHome() {
+        for (boolean both : new boolean[] {false, true}) {
+            freshApp();
+            finishes = both;
+            start(new Robot(false, new Biobuzz()), Alliance.RED, new SimBiobuzz(world, Alliance.RED, LENGTH, WIDTH, 1), null);
+            Pose here = world.truePose();
+            pressLeftTrigger();
+            drive(0.5);
+            assertFalse(isBusy());
+            assertTrue(driving.teleport.status(), driving.teleport.status().contains("corner"));
+            assertTrue("" + felt, felt.contains("1"));
+            assertEquals("inches", 0, world.truePose().distanceTo(here), 0.5);
+        }
     }
 
     /** The launcher and the intake from Robot.java. The driver may pick up balls until the robot is there. */

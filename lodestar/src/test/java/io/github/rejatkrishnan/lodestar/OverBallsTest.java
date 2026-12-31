@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Scheduler;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.path.Path;
@@ -188,20 +189,38 @@ public class OverBallsTest {
         double beside = 0;
         int runs = 12, all = 0;
         for (int i = 0; i < runs; i++) {
-            double[] places = new double[12];
-            for (int k = 0; k < places.length; k += 2) {
-                places[k] = 26 + 60 * random.nextDouble();
-                places[k + 1] = 40 * random.nextDouble() - 30;
-            }
-            Run it = new Run(OPEN, 0).thinksFor(before).pollen(places);
-            it.thinksLater = then;
-            it.takes(4, 12);
+            Run it = overSix(random, before, then);
             all += it.taken;
             beside += it.beside / runs;
             assertTrue("it was beside its new way by " + it.beside + " in", it.beside < 2.5);
         }
         assertTrue("only " + all + " balls", all > 40);
         assertTrue("on average it was beside its new way by up to " + beside + " in", beside < 0.5);
+    }
+
+    private static Run overSix(Random random, double before, double then) {
+        double[] places = new double[12];
+        for (int k = 0; k < places.length; k += 2) {
+            places[k] = 26 + 60 * random.nextDouble();
+            places[k + 1] = 40 * random.nextDouble() - 30;
+        }
+        Run it = new Run(OPEN, 0).thinksFor(before).pollen(places);
+        it.thinksLater = then;
+        it.takes(4, 12);
+        return it;
+    }
+
+    /** While it still thinks about its next way, it comes to the end of the old one and stops there, or that turns around a corner. */
+    @Test
+    public void knowsWhereItIsWhenItHasThought() {
+        for (int i : new int[] {22, 24, 27, 31, 34}) {
+            for (double before : new double[] {0.02, 0.25}) {
+                Run it = overSix(new Random(1000 + i * 7919L), before, 0.25);
+                String what = "scene " + i + ", " + before + " s at first: ";
+                assertTrue(what + "it was beside its new way by " + it.beside + " in", it.beside < 1.5);
+                assertTrue(what + it.taken + " balls", it.taken >= 3);
+            }
+        }
     }
 
     /** Another robot stands right behind the closest ball. So it takes the other ones first. */
@@ -225,6 +244,27 @@ public class OverBallsTest {
         double seconds = it.takes(1, 10);
         assertEquals(1, it.taken);
         assertTrue("it took " + seconds + " s", seconds < 8);
+    }
+
+    /** There are no balls, and it has just looked everywhere, except behind a parked robot. It doesn't stand still in front of that one. */
+    @Test
+    public void keepsLookingAroundWhereSomebodyIsInItsWay() {
+        looksAround(Pose.of(-50, -45, 0), SimRobot.parked(-25, -45), 16);
+        looksAround(Pose.of(-55, 50, -45), SimRobot.parked(-35, 28), 24);
+    }
+
+    private static void looksAround(Pose from, SimRobot parked, double seconds) {
+        Run it = new Run(from, 0, parked);
+        it.loops(0.5);
+        it.robot.run(it.robot.drive.overBalls(b -> true, 4));
+        double still = 0;
+        for (double began = it.hardware.sim.seconds(); it.hardware.sim.seconds() < began + seconds; ) {
+            it.loop();
+            Twist moves = it.hardware.sim.trueVelocity();
+            still = moves.speed() < 2 && Math.abs(moves.omega) < 0.2 ? still + 0.01 : 0;
+            assertTrue("it stands still at " + it.hardware.truePose(), still < 0.8);
+        }
+        assertEquals("it has touched the other one", 0, parked.hits);
     }
 
     /** A ball rolls away from the robot. That waits until it has nearly stopped, and doesn't bump into it at full speed. */
@@ -358,6 +398,25 @@ public class OverBallsTest {
             it.loops(0.5);
             assertEquals(4 - another, it.taken);
             assertEquals("the one that lies alone is still there", another == 0, it.hardware.loose.all.contains(alone));
+            assertEquals(4, it.robot.ballsInside().size());
+        }
+    }
+
+    /** It is on its way over four of them when one more turns up in between. So it has four sooner, and stops in front of the last one. */
+    @Test
+    public void stopsInFrontOfTheFifthIfOneMoreTurnsUp() {
+        for (double first : new double[] {26, 30}) for (double apart : new double[] {5.5, 7}) {
+            double more = first + 3 * apart;
+            Run it = new Run(OPEN, 0).pollen(first, 0, first + apart, 0, first + 2 * apart, 0, more + 4, 0);
+            SimBalls.Ball last = it.hardware.loose.all.get(3);
+            Command command = it.robot.drive.overBalls(b -> true, 4);
+            it.robot.run(command);
+            while (it.taken == 0) it.loop();
+            it.hardware.loose.add(Biobuzz.POLLEN, OPEN.x + more, OPEN.y);
+            while (command.isRunning()) it.loop();
+            it.loops(0.5);
+            assertEquals("the first one " + first + " in ahead, " + apart + " in apart", 4, it.taken);
+            assertTrue(it.hardware.loose.all.contains(last));
             assertEquals(4, it.robot.ballsInside().size());
         }
     }

@@ -91,6 +91,9 @@ final class RunCheck {
     /** REV says that a hub may shut down soon when the battery is this low while the robot works. */
     private static final double WEAK = 9, EMPTY = 12;
 
+    /** With so many ohms inside, a battery is worn out, or a plug between it and the hub is bad. A good one in a robot has about 0.1. */
+    private static final double WORN = 0.19;
+
     private final RunReport run;
     private final RunTable table;
     private final int start, last;
@@ -1207,7 +1210,13 @@ final class RunCheck {
             lowest = sum / 5;
             at = i;
         }
-        if (lowest < WEAK) {
+        double ohms = table.column("batteryOhms", 0)[last];
+        if (ohms > WORN) {
+            add(Kind.LOOK, at, at, say("The battery fell from %.1f to %.1f V, further than a good one", full, lowest), say("It and its wires"
+                    + " have %.2f ohms inside, and good ones have about 0.1. That makes the robot slower%s. Charge it, and look at this again."
+                    + " If nothing changes, the battery is worn out. If your others fall as far, a plug or the switch between the battery"
+                    + " and the hub is bad.", ohms, lowest < WEAK ? ", and at 9 V or less the hub may shut down in the middle of a match" : ""));
+        } else if (lowest < WEAK) {
             add(Kind.LOOK, at, at, say("The battery fell to %.1f V", lowest), "At 9 V or less the hub may shut down in the middle"
                     + " of a match. Charge the battery, or use another one. An old one falls that far even when it is full.");
         } else if (full < EMPTY) {

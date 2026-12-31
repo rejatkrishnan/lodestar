@@ -13,8 +13,14 @@ import java.util.List;
  * notices one that is only partly in the picture.
  */
 public final class SeenFloor {
-    /** The floor of the field in squares, so many inches wide. It remembers for so many seconds that a camera has looked at one. */
-    private static final double SQUARE = 6, REMEMBERS = 3;
+    /** The floor of the field in squares, so many inches wide. */
+    private static final double SQUARE = 6;
+
+    /** For so many seconds after a camera has looked at a square, nobody has got there. */
+    static final double SURELY = 3;
+
+    /** For so many seconds, probably nobody has. After that, or if a robot that no camera sees any more may have got there, nobody knows. */
+    static final double PROBABLY = 8;
 
     private static final int SQUARES = (int) Math.ceil(2 * Game.FIELD_WALL / SQUARE);
 
@@ -179,9 +185,9 @@ public final class SeenFloor {
         return false;
     }
 
-    /** Whether no camera has looked at a place for a while. */
-    boolean isUnseen(double x, double y, double now) {
-        if (Math.max(Math.abs(x), Math.abs(y)) >= Game.FIELD_WALL) return false;
-        return now - seenAt[square(y) * SQUARES + square(x)] > REMEMBERS;
+    /** For how many seconds no camera has looked at a place. Infinitely many if somebody may have got there since then. */
+    double unseenFor(double x, double y, double now) {
+        if (Math.max(Math.abs(x), Math.abs(y)) >= Game.FIELD_WALL) return 0;
+        return now - seenAt[square(y) * SQUARES + square(x)];
     }
 }

@@ -36,6 +36,9 @@ final class BallScan {
     /** With its rim, a ball is so many times as large. */
     private static final double RIM = 1.15;
 
+    /** Two whose middles are this close together, in radii of the smaller one, may be one ball. */
+    private static final double TOGETHER = 1.4;
+
     /** Which kind of ball has the color of a pixel. */
     interface Colors {
         /** Its number in the list, or -1. */
@@ -177,15 +180,38 @@ final class BallScan {
             }
         }
         found.sort((a, b) -> Double.compare(b.score, a.score));
-        int before = all.size();
-        for (Found f : found) {
-            boolean isNew = true;
-            for (int i = before; i < all.size() && isNew; i++) {
-                Found other = all.get(i);
-                isNew = Math.hypot(f.row - other.row, f.column - other.column) > 1.4 * Math.min(f.radius, other.radius);
-            }
-            if (isNew && isBall((int) f.row, (int) f.column, f.radius)) all.add(f);
+        List<Found> balls = new ArrayList<>();
+        for (Found f : found) if (isAlone(f, balls) && isBall((int) f.row, (int) f.column, f.radius)) balls.add(f);
+        for (Found f : balls) all.add(exactly(f));
+    }
+
+    /** Whether none of the others may be the same ball. */
+    private static boolean isAlone(Found f, List<Found> others) {
+        for (Found other : others) {
+            if (Math.hypot(f.row - other.row, f.column - other.column) <= TOGETHER * Math.min(f.radius, other.radius)) return false;
         }
+        return true;
+    }
+
+    /**
+     * The same ball, but with its middle between the pixels, and not on one of them. Far away, a pixel is several inches of the floor, so it would be
+     * off by as much. This takes the middle of everything there that has its color. What an edge of the picture cuts off on one side doesn't count on
+     * the other side either.
+     */
+    private Found exactly(Found f) {
+        int row = (int) f.row, column = (int) f.column, n = 0, rows = 0, columns = 0;
+        double radius = RIM * f.radius + 0.5;
+        int high = Math.min((int) radius, Math.min(row, height - 1 - row)), wide = Math.min(column, width - 1 - column);
+        for (int dy = -high; dy <= high; dy++) {
+            int half = Math.min(wide, (int) Math.sqrt(radius * radius - dy * dy));
+            for (int dx = -half; dx <= half; dx++) {
+                if (kindOf[(row + dy) * width + column + dx] != kind) continue;
+                n++;
+                rows += dy;
+                columns += dx;
+            }
+        }
+        return n == 0 ? f : new Found(f.kind, row + (double) rows / n, column + (double) columns / n, f.radius, f.score);
     }
 
     /** How much it looks like there is one here, from 0 to 1. */

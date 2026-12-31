@@ -17,7 +17,13 @@ final class Strokes {
     static final double STRAIGHT = 4;
 
     /** At the end, its intake is so many inches past the middle of the ball. Where there is no room for that, it tries the next number. */
-    private static final double[] PAST = {1.5, 1, 0.5, 0};
+    static final double[] PAST = {1.5, 1, 0.5, 0};
+
+    /**
+     * Something may stand so close to a ball, or another one that the robot must not take may lie so close, that it can't aim at the ball from any
+     * side. Then it may still get that with the left or the right side of its intake. It tries to drive past every so many inches further aside.
+     */
+    private static final double ASIDE = 0.75;
 
     /** If there is room, it takes so many inches more to stop. */
     static final double ROLLS_ON = 4;
@@ -35,8 +41,14 @@ final class Strokes {
     /** At a wall, the balls don't come to the intake by themselves. So it waits for so many seconds, and so many more for each. */
     private static final double WAITS = 0.1, EACH = 0.12;
 
+    /**
+     * A ball may lie a little beside where the robot thinks it is. So it costs something to get one with the end of the intake: from so many inches
+     * before the end on, so many seconds for the square of each inch further out.
+     */
+    private static final double AT_END = 2, COSTS = 0.5;
+
     /** What it costs in seconds to push away a ball that it must not have, and to hit one with an end of the intake. */
-    private static final double PUSHES = 0.4, EDGE = 0.2;
+    private static final double PUSHES = 0.6, EDGE = 0.2;
 
     /** Balls on the floor: where each of them lies or will stop, in inches on the field, after how many seconds it comes there, and how thick it is. */
     static final class Balls {
@@ -71,14 +83,17 @@ final class Strokes {
         /** Which balls it takes, one bit for each, and how many. */
         int takes, many;
 
+        /** Which ones the end of the intake hits, so that nobody knows whether they get in. */
+        int perhaps;
+
         /** Whether the robot has to stop at the end, because there is no room to go on. */
         boolean stops;
 
         /** Which balls come next: those that get in even if the robot stops at the end, and those that only do if it rolls on. */
         int close, beyond;
 
-        /** What it costs in seconds, besides driving. */
-        double costs;
+        /** What it costs in seconds, besides driving, and how much of that is for balls that it must not have, and that it pushes away. */
+        double costs, pushes;
 
         private Stroke(int ball, double c, double s) {
             this.ball = ball;
@@ -110,6 +125,7 @@ final class Strokes {
     private final List<Obstacle> things;
     private final Balls balls, others;
     private final int most;
+    private final boolean[] difficult; // the robot can't aim at these balls
 
     /**
      * @param things whatever stands on the field
@@ -126,20 +142,35 @@ final class Strokes {
         this.balls = balls;
         this.others = others;
         this.most = most;
+        difficult = new boolean[balls.size];
+    }
+
+    /** What it costs in seconds to get a ball so many inches beside the middle of an intake that is so wide to both sides. */
+    static double costs(double aside, double intake) {
+        double out = Math.max(0, aside - (intake - AT_END));
+        return COSTS * out * out;
     }
 
     List<Stroke> all() {
         List<Stroke> all = new ArrayList<>();
         for (int ball = 0; ball < balls.size; ball++) {
-            for (int i = 0; i < DIRECTIONS; i++) {
-                double way = 2 * Math.PI * i / DIRECTIONS;
-                add(all, ball, Math.cos(way), Math.sin(way));
-            }
+            int before = all.size();
+            addFromAllSides(all, ball);
+            if (all.size() > before) continue;
+            difficult[ball] = true;
+            addFromAllSides(all, ball);
         }
         return all;
     }
 
-    /** The ones that go on straight from a place. */
+    private void addFromAllSides(List<Stroke> all, int ball) {
+        for (int i = 0; i < DIRECTIONS; i++) {
+            double way = 2 * Math.PI * i / DIRECTIONS;
+            add(all, ball, Math.cos(way), Math.sin(way));
+        }
+    }
+
+    /** The ones that go on straight from a place. Ask for {@link #all} first. */
     List<Stroke> from(double x, double y, int without) {
         List<Stroke> all = new ArrayList<>();
         for (int ball = 0; ball < balls.size; ball++) {
@@ -165,7 +196,7 @@ final class Strokes {
 
     /** Adds the ones over this ball in one direction, if there are any: over it alone, and over as many of its neighbors as get in as well. */
     private void add(List<Stroke> all, int ball, double c, double s) {
-        Stroke alone = over(ball, c, s, 0);
+        Stroke alone = difficult[ball] ? aside(ball, c, s) : over(ball, c, s, 0);
         if (alone != null) all.add(alone);
         double low = 0, high = 0; // so many inches to the left of this ball
         double[] middle = new double[most]; // of this ball and so many of its neighbors
@@ -190,6 +221,18 @@ final class Strokes {
         if (more != null && (alone == null || more.many > alone.many)) all.add(more);
     }
 
+    /** The best one that gets a ball with the left or the right side of the intake, as close to its middle as possible. Null if there is none. */
+    private Stroke aside(int ball, double c, double s) {
+        Stroke best = null;
+        for (double left = ASIDE; left <= intake - OFF; left += ASIDE) {
+            for (int side = -1; side <= 1; side += 2) {
+                Stroke it = over(ball, c, s, side * left);
+                if (it != null && (best == null || it.costs < best.costs)) best = it;
+            }
+        }
+        return best;
+    }
+
     /** The one whose middle goes so many inches to the left of a ball, or null if the robot can't do that. */
     private Stroke over(int ball, double c, double s, double left) {
         double middleX = balls.x[ball] - left * s, middleY = balls.y[ball] + left * c, past = -1;
@@ -200,23 +243,24 @@ final class Strokes {
         Stroke it = new Stroke(ball, c, s);
         it.takes = 1 << ball;
         it.many = 1;
-        int perhaps = 0;
+        it.costs = costs(Math.abs(left), intake);
         double before = balls.radius[ball] + STRAIGHT;
         for (int i = 0; i < balls.size; i++) {
             double dx = balls.x[i] - middleX, dy = balls.y[i] - middleY, ahead = dx * c + dy * s, aside = Math.abs(dy * c - dx * s);
-            if (((it.takes | perhaps) >> i & 1) != 0 || ahead < -before || ahead > past || aside > intake + balls.radius[i] / 2) continue;
+            if (((it.takes | it.perhaps) >> i & 1) != 0 || ahead < -before || ahead > past || aside > intake + balls.radius[i] / 2) continue;
             if (aside > intake - OFF) {
-                perhaps |= 1 << i;
+                it.perhaps |= 1 << i;
                 it.costs += EDGE;
             } else {
                 it.takes |= 1 << i;
                 it.many++;
+                it.costs += costs(aside, intake);
                 if (balls.radius[i] + STRAIGHT - ahead > before) { // then it has to begin earlier, and there may be others
                     before = balls.radius[i] + STRAIGHT - ahead;
                     i = -1;
                 }
             }
-            if (it.many + Integer.bitCount(perhaps) > most) return null;
+            if (it.many + Integer.bitCount(it.perhaps) > most) return null;
         }
         it.toX = middleX - (reach - past) * c;
         it.toY = middleY - (reach - past) * s;
@@ -227,7 +271,7 @@ final class Strokes {
         for (int i = 0; i < balls.size; i++) {
             double dx = balls.x[i] - middleX, dy = balls.y[i] - middleY, ahead = dx * c + dy * s, aside = Math.abs(dy * c - dx * s);
             double room = balls.radius[i] + OFF;
-            if (((it.takes | perhaps) >> i & 1) != 0 || aside > intake + balls.radius[i] / 2) continue;
+            if (((it.takes | it.perhaps) >> i & 1) != 0 || aside > intake + balls.radius[i] / 2) continue;
             if (ahead < past || ahead > past + ROLLS_ON + room) continue;
             if (ahead < past + room) it.close |= 1 << i;
             else it.beyond |= 1 << i;
@@ -240,10 +284,10 @@ final class Strokes {
                 if (ahead < past + room) return null;
                 it.stops = true;
             } else {
-                it.costs += PUSHES;
+                it.pushes += PUSHES;
             }
         }
-        it.costs += it.waits();
+        it.costs += it.pushes + it.waits();
         return it;
     }
 

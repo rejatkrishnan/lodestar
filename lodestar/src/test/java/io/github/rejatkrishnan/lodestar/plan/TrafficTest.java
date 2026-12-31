@@ -513,11 +513,12 @@ public class TrafficTest {
         traffic.robotIs(17, 15, null);
         look(Pose.of(-30, 0, 0));
         for (int i = 0; i < 10; i++) look(Pose.of(-30 + i, 0, 0));
-        assertFalse(traffic.floor().isUnseen(-30, 0, time));
-        assertFalse(traffic.floor().isUnseen(-34, 3, time));
-        assertTrue("beside it", traffic.floor().isUnseen(-30, 15, time));
+        assertTrue(traffic.floor().unseenFor(-30, 0, time) < 1);
+        assertTrue(traffic.floor().unseenFor(-34, 3, time) < 1);
+        assertTrue("beside it", traffic.floor().unseenFor(-30, 15, time) > 1000);
+        double left = time;
         for (int i = 0; i < 100; i++) look(Pose.of(-20 + 0.4 * i, 0, 0));
-        assertTrue("somebody may have come since then", traffic.floor().isUnseen(-34, 3, time));
+        assertEquals("somebody may have come since then", time - left, traffic.floor().unseenFor(-34, 3, time), 0.5);
     }
 
     /** It has seen an AprilTag, and now it knows better where it is. Everybody else is somewhere else, too. */
