@@ -811,6 +811,7 @@ is lost if somebody turns the robot off right then. The page saves nothing if th
 | `mechanism/UnseenWay.java`, `GravityFinder.java` | How far a mechanism drops or rolls while its hub has no power |
 | `sim/MecanumSim.java` | The simulated robot |
 | `dashboard/PathCode.java`, `PathMaker.java` | How the path maker reads your code, and its times and warnings |
+| `dashboard/PedroFile.java` | How it makes Lodestar paths of a file from Pedro Pathing's visualizer |
 | `hardware/CodeFolder.java`, `ftc/OnBotJava.java` | How it saves your code, and how the robot builds it |
 | `lodestar/*.java`, `ftc/BlocksProgram.java`, `BlocksRobot.java`, `BlocksPaths.java` | The blocks for FTC Blocks and what they do, the robot that they describe, and the paths that a team has drawn |
 | `RunLog.java` | What is written down on every loop |

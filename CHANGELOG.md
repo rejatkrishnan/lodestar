@@ -4,6 +4,17 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.40.0, December 31, 2026
+
+**[Bring your paths along from Pedro Pathing.](docs/switching.md#bring-your-paths-along)** The path maker opens the `.pp` files of its visualizer: press
+**Open .pp file**, or drop one on the page. Each line becomes a Lodestar path with the name that you gave it, and you get a complete autonomous, with the
+waiting times and the turns on the spot. You don't have to tune again.
+
+- **The same curves:** we compared 500 made-up files with what the visualizer's own code makes of them. Each line lies in the same place to within 0.2
+  inches, and the robot arrives with the same heading.
+- **All of its headings:** linear, constant, along the path, toward a point, and rules that change on the way.
+- **Older files**, too.
+
 ## 0.39.0, December 31, 2026
 
 More loops while the launcher runs, and help for launchers whose balls scatter. You don't have to tune again. What is new here has only run in

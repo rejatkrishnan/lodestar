@@ -151,7 +151,7 @@ You can rule this out with all three libraries: **plug your odometry into the Co
 
 ## Why Lodestar follows more closely
 
-| | Lodestar 0.39.0 | Pedro Pathing 3.0.2 | Road Runner 1.0.1 |
+| | Lodestar 0.40.0 | Pedro Pathing 3.0.2 | Road Runner 1.0.1 |
 |---|---|---|---|
 | In a bend | Calculates the sideways push the bend needs and gives it to the wheels first | Corrects once the robot is already off the line | Gives the wheels the speed and the push that its plan needs at this moment |
 | Speed in a bend | Slows down exactly as much as the tires need | Full power, unless you set a limit | Limits for the speed of the wheels and of turning. It has none for the grip of the tires, but you can write your own |
@@ -185,7 +185,8 @@ The columns of the other two describe the source code of these versions and of t
   later. The worst single drive was 3.2 inches with Pedro, 4.0 with Road Runner, and 3.7 with Lodestar.
 - **More help.** They have a large community and years of examples. There are websites and programs for drawing their paths, and some have
   more extras than [Lodestar's path maker](paths.md#draw-it-in-your-browser), such as obstacles you draw yourself. What Lodestar's does
-  differently: it works on your own Java file, instead of exporting new code.
+  differently: it works on your own Java file, instead of exporting new code. And it [opens what you drew](switching.md#bring-your-paths-along) with
+  Pedro Pathing's visualizer.
 - **More hardware.** Both read an OctoQuad. Pedro also drives swerve, and Road Runner a robot with plain wheels (tank drive). Lodestar only
   drives mecanum, with the odometry listed in [Setup](setup.md#describe-your-robot).
 
@@ -304,7 +305,7 @@ On Windows, write `.\gradlew` instead. It takes about two minutes and needs Java
 `./gradlew -p benchmarks lostPinpoint` repeats the drives in which the Pinpoint, one of its wheels or a drive motor fails, two motors have
 each other's cables, or a hub has no power for a moment. That takes about two minutes, too.
 
-The numbers here were measured with version 0.39.0. Versions 0.30.1 to 0.38.0 drive exactly the same, and those of 0.13.0 to 0.30.0 were the same on
+The numbers here were measured with version 0.40.0. Versions 0.30.1 to 0.39.0 drive exactly the same, and those of 0.13.0 to 0.30.0 were the same on
 average, to within two hundredths. Version 0.9.0 strays a little further in the same simulator: 0.13 inches on a match day instead of 0.12, 0.18 on a
 rough day instead of 0.14, and 0.15 with the tall robot instead of 0.13.
 

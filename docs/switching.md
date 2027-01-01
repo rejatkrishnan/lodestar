@@ -17,6 +17,29 @@ gains, braking: Auto Tune measures it or Lodestar works it out. In a `LodestarAu
 Both libraries have a `Path` and a `Pose`. When Android Studio asks which one to import, take the one from
 `io.github.rejatkrishnan.lodestar`.
 
+## Bring your paths along
+
+Did you draw your paths with Pedro Pathing's visualizer? Then you don't have to draw them again. The path maker opens the files that it saves,
+which end in `.pp`.
+
+1. Start the [simulator](dashboard.md#the-simulator) and open <http://localhost:8888/paths>. The robot has the same page at
+   <http://192.168.43.1:8888/paths>.
+2. Press **Open .pp file**, or drop the file on the page.
+3. Choose **Copy the new autonomous**, and paste it into the folder `autos` in Android Studio. It is complete: INIT and START drive all of it.
+   Or choose **Add them here**, if the paths belong into the autonomous that is open.
+
+- **The same curves.** Each line of the file becomes a path with the name that you gave it, and the lines of a group become one path together. They
+  lie in the same places, and the robot faces the same way at the end of each one. Only where two lines of a group meet at a sharp corner, the robot
+  cuts it by a few inches, as [on every path](paths.md#make-a-path). With `.cornerRadius(0)` it stops there instead.
+- **The same order.** Where your robot waits, it still waits. A line that only turns the robot becomes `robot.drive.turnTo(...)`.
+- **Headings that jump.** Where a line begins with another heading than the one before it ended with, Pedro's robot turns at once, and Lodestar's turns
+  on the way. A comment in the code says where that is.
+- **Your mechanisms are not in the file.** Add them to the lines of `plan()`, for example `robot.drive.follow(toRow).with(robot.intake.in())`.
+- **Red or blue?** The paths are for the alliance that you drew them for. If that was red, [`alliance.path(...)`](paths.md#red-and-blue) turns them
+  around for blue.
+
+If you only have the Java code of your paths, the tables below help.
+
 ## The same autonomous in both
 
 It drives to BIOBUZZ's LOADING ZONE with the intake running. With Pedro Pathing 3 and Ivy:

@@ -87,6 +87,7 @@ are, and you can go on in Android Studio at any time.
 - **The times** are for your robot once its tuning is in `Robot.java`. Until then they are for a typical one. On the robot, the page knows the tuning
   by itself.
 - **Write for red**, as everywhere. A path inside `alliance.path(...)` is shown as red drives it.
+- **It opens the files of Pedro Pathing's visualizer**, too. [What becomes of them](switching.md#bring-your-paths-along).
 
 The robot has this page too, at <http://192.168.43.1:8888/paths>. If you write your code with OnBot Java, it finds your files there, and
 [**Save and build**](onbot-java.md#draw-your-paths-on-the-robot) is all it takes. If you use FTC Blocks, the robot keeps

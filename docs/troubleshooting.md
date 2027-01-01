@@ -215,6 +215,7 @@ Does something not move, or not as it should? Put the robot on blocks and run **
 |---|---|
 | A path with a line number and a message | The page cannot work this path out without running your code, for example because a number comes from a sensor. The robot still drives it. Write it with plain numbers or constants if you want to draw it. |
 | "There is no path in this code yet" | It looks for `Path.from(...)` and `Path.after(...)` in the file you chose at the top. |
+| "This code has no path yet, so this page cannot tell where they belong" | You opened a file of Pedro Pathing's visualizer. Choose an autonomous at the top that has a path in it, or copy the new autonomous that the page has made. |
 | "The robot is already where piece 2 ends" | Two points are in the same place, one after the other. Delete one of them. |
 | A question about a file that was changed somewhere else | You also changed it in Android Studio or OnBot Java. Choose which of the two you want to keep. |
 | With OnBot Java, a path is back to what it was before | OnBot Java still had the old file open, and saved it with its next build. [Load its page again](onbot-java.md#draw-your-paths-on-the-robot) after you have saved here. |

@@ -425,6 +425,14 @@ public final class Dashboard {
                 } catch (RuntimeException | StackOverflowError e) {
                     throw new Server.Refused("This page could not read the code: " + e);
                 }
+            case "pedro":
+                try {
+                    return PedroFile.read(form.getOrDefault("text", ""), form.getOrDefault("name", ""), form.getOrDefault("code", ""));
+                } catch (IllegalArgumentException e) {
+                    throw new Server.Refused(e.getMessage());
+                } catch (RuntimeException e) {
+                    throw new Server.Refused("This page could not read the file: " + e);
+                }
             case "files":
                 String drawn = its == null ? null : its.drawnPaths();
                 Json j = new Json().open().key("onRobot").flag(r == null).key("drawn").text(drawn == null ? "" : drawn).key("files").openList();

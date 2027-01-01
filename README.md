@@ -50,7 +50,7 @@ drives the paths you write.
 **On your laptop**
 
 - **A path maker in your browser**: drag a point on the field, and the numbers in your own Java file change. It shows how long the
-  path takes and what the robot would touch
+  path takes and what the robot would touch. It also [opens the files of Pedro Pathing's visualizer](docs/switching.md#bring-your-paths-along)
 - **A dashboard in your browser**: watch the path and every subsystem, and change numbers while the robot runs
 - **It tells you what went wrong**: after each run a page shows what the robot did, moment by moment, and says in words what to
   fix, such as a loose plug, a weak wheel, an arm that is blocked or a battery that is worn out. After driver control, it shows how long each round
@@ -61,7 +61,7 @@ drives the paths you write.
 
 ![The Lodestar dashboard: the field with the robot, its planned and its driven path, balls and other robots that its webcam has seen, mechanisms that move, and numbers to change](docs/images/dashboard.png)
 
-> **Status: 0.39.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
+> **Status: 0.40.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
 > drives complete autonomous programs with 0.37.0, and [stops 0.08 inches from its goal on average](PERFORMANCE.md#on-a-real-robot), by its own
 > odometry. Much of the rest has [only been simulated so far](PERFORMANCE.md#what-nobody-has-tried-on-a-real-robot-yet). Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.

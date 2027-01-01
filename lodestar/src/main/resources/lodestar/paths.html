@@ -103,6 +103,7 @@ code { font: 12.5px var(--mono); overflow-wrap: anywhere; }
 #say { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--card); padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80vw; }
 #say.show { opacity: 1; }
 kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+body.over::after { content: "Drop a file of Pedro Pathing's visualizer here"; position: fixed; inset: 10px; border: 2px dashed var(--blue); border-radius: 12px; background: color-mix(in srgb, var(--card) 88%, transparent); display: grid; place-items: center; font-size: 20px; z-index: 11; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -136,7 +137,7 @@ kbd { font: 12px var(--mono); border: 1px solid var(--line); border-radius: 4px;
   </div>
   <div>
     <section>
-      <div class="row between"><h2 id="pathstitle">Paths in this code</h2><button id="fresh" class="small">New path</button></div>
+      <div class="row between"><h2 id="pathstitle">Paths in this code</h2><span class="row"><button id="fresh" class="small">New path</button><button id="pedro" class="small" title="Opens a file that was drawn with Pedro Pathing's visualizer. You can also drop it on this page.">Open .pp file</button></span></div><input type="file" id="pedrofile" accept=".pp,.json" aria-label="File of Pedro Pathing's visualizer" hidden>
       <div id="paths"></div>
     </section>
     <section id="onebox" hidden>
@@ -842,6 +843,48 @@ $('fresh').onclick = () => soon(() => {
 });
 /** A new path wants a good name. */
 function christen() { soon(() => { show(); $('named').focus(); $('named').select(); say('Give your new path a name, and drag its points.'); }); }
+
+// ---- Files of Pedro Pathing's visualizer ---------------------------------------------------
+$('pedro').onclick = () => $('pedrofile').click();
+$('pedrofile').onchange = () => { const f = $('pedrofile').files[0]; $('pedrofile').value = ''; if (f) fromPedro(f); };
+addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); document.body.classList.add('over'); } });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('over'); });
+addEventListener('drop', e => { document.body.classList.remove('over'); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) { e.preventDefault(); fromPedro(f); } });
+/** Makes Lodestar paths of what was drawn there. */
+async function fromPedro(f) {
+  let its = null; try { its = JSON.parse(await f.text()); } catch (e) {}
+  if (!its || !its.startPoint || !its.lines) { say(f.name + ' is not a file of Pedro Pathing\'s visualizer.'); return; }
+  // The rest of the file can be large, because it may have pictures in it.
+  const answer = await ask('pedro', { name: f.name, code: text, text: JSON.stringify({ startPoint: its.startPoint, lines: its.lines, sequence: its.sequence }) });
+  if (answer === null) return;
+  const got = JSON.parse(answer), many = got.paths.length === 1 ? 'the path' : 'all ' + got.paths.length + ' paths';
+  if (!got.paths.length) { say('The robot does not drive anywhere in ' + f.name + '.'); return; }
+  if (!drawn() && !text.trim()) {
+    picked = { path: 0, piece: null, part: null, bend: 0, label: '' }; clock = 0; become(got.program);
+    say('This autonomous drives ' + many + ' of ' + f.name + '. Copy it into your project.');
+  } else if (drawn()) soon(() => join(got, f.name, many));
+  else question('You can have ' + many + ' of ' + f.name + ' here, or in an autonomous of their own.', ['Add them here', () => soon(() => join(got, f.name, many))],
+    ['Copy the new autonomous', () => copy(got.program)], ['Cancel', () => {}]);
+}
+/** Writes these paths behind the picked one, or behind the last one. */
+function join(got, name, many) {
+  const t = seen.text, p = path() && path().statement ? path() : seen.paths.filter(q => q.statement).pop(), first = got.paths[0].name, edits = [];
+  if (drawn()) {
+    const end = t.trimEnd().length, all = got.paths.map(q => q.comment + 'Path ' + q.name + ' = ' + q.code + ';').join('\n\n');
+    edits.push({ from: end, to: t.length, text: (end ? '\n\n' : '') + all + '\n' });
+  } else if (p) {
+    const [from, to, at] = p.statement, line = t.lastIndexOf('\n', from - 1) + 1, before = /^[ \t]*$/.test(t.slice(line, from)) ? t.slice(line, from) : '';
+    const all = got.paths.map(q => '\n\n' + q.comment + t.slice(from, at) + q.name + ' = ' + q.code + ';').join('').replace(/\n(?!\n)/g, '\n' + before);
+    edits.push({ from: to, to, text: all }); if (all.includes('Vec2.of')) edits.push(...imports(t, 'geometry.Vec2'));
+  } else {
+    question('This code has no path yet, so this page cannot tell where they belong.', ['Copy the new autonomous', () => copy(got.program)], ['OK', () => {}]); return;
+  }
+  if (!edit(edits)) return;
+  picked = { path: drawn() ? seen.paths.length : seen.paths.indexOf(p) + 1, piece: null, part: null, bend: 0, label: first }; clock = 0;
+  if (drawn()) say('Added ' + many + ' of ' + name + '. Press Save. Then your blocks can drive them by their names.');
+  else question('Added ' + many + ' of ' + name + '. Next, let plan() drive them.', ['Copy the lines for it', () => copy(got.steps)], ['OK', () => {}]);
+  soon(reveal);
+}
 
 // ---- The code ------------------------------------------------------------------------------
 /** Shows which part of the code belongs to the picked path and point. */
