@@ -42,4 +42,7 @@ dependencies {
     implementation project(':lodestar')
 }
 
+// Gradle only compiles what has changed. After a switch to another robot, that has to be everything.
+tasks.withType(JavaCompile).configureEach { inputs.property('robot', findProperty('robot') ?: '') }
+
 apply plugin: 'io.github.rejatkrishnan.lodestar-push'
