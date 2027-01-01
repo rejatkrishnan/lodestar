@@ -69,8 +69,8 @@ FLOWER.
 ## Setup
 
 - `Mechanism check` tries the intake, the flywheel and both servos.
-- All numbers are in `Robot.java`: servo places, speed, size, camera. `HEIGHT` is not measured yet. 31 means: always around the HIVEs. With the real
-  height, if it is 29 or less, driver control also drives underneath.
+- All numbers are in `Robot.java`: servo places, speed, size, camera. The robot is 370 mm tall, so driver control also
+  drives underneath the HIVEs. Change `HEIGHT` if something taller comes onto it. The autonomous programs always drive around them.
 - If `TIMES NOT AT SPEED` shows and balls are left over: set `feedPause` to 0.6 on the dashboard.
 - "Webcam 1" has to be in the robot configuration, or `USE_CAMERA = false`.
 

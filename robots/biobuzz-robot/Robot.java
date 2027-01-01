@@ -34,10 +34,10 @@ public class Robot extends LodestarRobot implements BiobuzzRobot {
     private static final boolean SEES_ROBOTS = false;
 
     /**
-     * How tall the robot is, in inches. Nobody has measured it yet. With 31, it always drives around the HIVEs. Nothing hangs lower than 30.6 inches
-     * there, so with its real height, if that is 29 or less, driver control also takes the shorter way underneath.
+     * How tall the robot is, in inches, up to its highest point: 370 mm. Nothing of a HIVE hangs lower than 30.6 inches, so driver control also takes
+     * the shorter way underneath. Does something taller come onto the robot? Then change this first. From 29.6 on, it drives around the HIVEs.
      */
-    private static final double HEIGHT = 31;
+    private static final double HEIGHT = 370 / 25.4;
 
     // --------------------------------------------------------------------------------------------------------------
 
