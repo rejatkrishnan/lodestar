@@ -57,6 +57,8 @@ jobs:
           cache: gradle
       - name: Try every autonomous in the simulator
         run: ./gradlew simulator:autos --console=plain
+      - name: Do the same with the programs of a real robot, and build its app
+        run: ./gradlew simulator:autos TeamCode:assembleDebug -Probot=biobuzz-robot --console=plain
       - name: Build the robot app
         run: ./gradlew TeamCode:assembleDebug --console=plain
       - name: Check that an edit alone needs no new installation

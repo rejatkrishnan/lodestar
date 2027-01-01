@@ -81,7 +81,7 @@ dependencies {
 
 // The simulator compiles it, and does that again whenever a file changes. Nothing here compiles it, because Android Studio lets a
 // folder belong to one module only, and that has to be TeamCode.
-def robotCode = teamCode.file('src/main/java').path
+def robotCode = findProperty('robot') ? file("$rootDir/robots/$robot").path : teamCode.file('src/main/java').path
 
 application {
     mainClass = 'io.github.rejatkrishnan.lodestar.simulator.Simulator'

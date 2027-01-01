@@ -25,6 +25,13 @@ apply from: '../build.dependencies.gradle'
 android {
     namespace = 'org.firstinspires.ftc.teamcode'
 
+    // With robot=biobuzz-robot in gradle.properties, the app gets the programs in robots/biobuzz-robot, and not the ones here.
+    if (findProperty('robot')) {
+        def folder = file("$rootDir/robots/$robot")
+        if (!folder.directory) throw new GradleException("gradle.properties says robot=$robot, but there is no folder robots/$robot.")
+        sourceSets.main.java.srcDirs = [folder]
+    }
+
     packagingOptions {
         jniLibs.useLegacyPackaging true
     }

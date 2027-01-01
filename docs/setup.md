@@ -24,6 +24,14 @@ Android Studio may ask a few things the first time:
 It is FIRST's own FTC SDK 12 project with a few folders added. `lodestar` is the library, `simulator` is for your computer, and `push` is what is
 behind the button.
 
+### More than one robot
+
+Do you have two robots, or last year's one for practice? Give each of them a folder in `robots`, such as `robots/practice-robot`, with its own
+`Robot.java`, `Tuning.java`, `DriverControl.java` and autonomous programs. The last line of `gradle.properties` says which of them is built, for
+example `robot=practice-robot`. Press **Sync Now** after you have changed it. With a `#` in front of that line, you get the programs in `TeamCode`.
+
+[`robots/biobuzz-robot`](../robots/biobuzz-robot/README.md) is the whole code of a real robot, to look at and to take ideas from.
+
 ## Add Lodestar to a project you already have
 
 Your project must use FTC SDK 12.0 or newer.

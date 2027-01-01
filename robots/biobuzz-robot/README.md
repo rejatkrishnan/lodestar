@@ -2,7 +2,7 @@
 
 The complete code of one real robot that runs on Lodestar: driver control with one button for a whole round, and autonomous programs for every side.
 
-**This is not part of the library.** Nothing here is built or installed with it. The motor and servo names, servo places, speeds and sizes fit this one
+**This is not part of the library.** Nothing here is built or installed unless you ask for it. The motor and servo names, servo places, speeds and sizes fit this one
 robot, and they can break another one: its two servos hit each other if they move at the same time. Start your own robot with the
 [`Robot.java` in TeamCode](../../TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Robot.java), and take ideas from here.
 
@@ -74,10 +74,14 @@ FLOWER.
 - If `TIMES NOT AT SPEED` shows and balls are left over: set `feedPause` to 0.6 on the dashboard.
 - "Webcam 1" has to be in the robot configuration, or `USE_CAMERA = false`.
 
-## Where the files go
+## Build it
 
-`Robot.java`, `DriverControl.java`, `HiveWatch.java` and `TwoPlaceServo.java` into `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`, the others
-into `autos/` there. They replace the files with the same names.
+**In this project,** open `gradle.properties`, take away the `#` in front of `robot=biobuzz-robot` in the last line, and press **Sync Now**. From then
+on, Run and Push in Android Studio take the programs in this folder, and not the ones in `TeamCode`. To try all of the autonomous programs on a
+computer, without a robot, use the terminal: `./gradlew simulator:autos -Probot=biobuzz-robot`.
+
+**In another project,** copy `Robot.java`, `DriverControl.java`, `Tuning.java`, `HiveWatch.java` and `TwoPlaceServo.java` into
+`TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`, and the others into `autos/` there. They replace the files with the same names.
 
 ## What is proven
 

@@ -371,7 +371,8 @@ what went wrong. **Save as CSV** there gives a file with everything that happene
 Only in a copy of Lodestar's own repository. A team that uses Lodestar never changes anything in `lodestar/`.
 
 - The library is in `lodestar/`, the simulator's page and programs in `simulator/`, the race against Pedro Pathing and Road Runner in `benchmarks/`,
-  and the quick push for Android Studio in `push/`, which has a version of its own.
+  and the quick push for Android Studio in `push/`, which has a version of its own. `robots/biobuzz-robot/` has the programs of a real robot. With
+  `-Probot=biobuzz-robot`, every Gradle command takes those instead of the ones in `TeamCode`.
 - `./gradlew lodestar:test` runs all tests in a few minutes. Every change of what the robot does gets a test.
 - It runs on Android 7.1: no `java.time`, `java.nio.file`, `String.join` or anything else that came after API level 24. And no static methods of
   Java's own interfaces, such as `Comparator.naturalOrder()`, because FIRST's page for uploaded libraries can't translate them.
