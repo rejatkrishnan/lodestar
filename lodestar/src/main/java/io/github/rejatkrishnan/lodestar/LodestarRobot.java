@@ -130,6 +130,7 @@ public abstract class LodestarRobot {
     private String notReady;
     private volatile String notSaved; // why some numbers could not be saved, or null
     private RunLog log;
+    final List<WatchedServo> servos = new ArrayList<>(); // those of all mechanisms
     private final List<Object> liveOwners = new ArrayList<>();
     private final List<String> warnings = new CopyOnWriteArrayList<>();
     private final Map<String, String> said = new HashMap<>(); // each problem, and how the drivers were told
@@ -663,9 +664,9 @@ public abstract class LodestarRobot {
         clock = from.clock();
         load(from);
         scheduler = new Scheduler(clock);
-        Devices devices = forMechanisms(from);
         DeviceSearch search = new DeviceSearch();
-        for (Mechanism m : mechanisms) search.in(() -> m.doConnect(devices, calibration.mechanisms.get(m.name())));
+        servos.clear();
+        for (Mechanism m : mechanisms) search.in(() -> m.doConnect(devicesFor(m, from), calibration.mechanisms.get(m.name())));
         placed = aroundTheMiddle(from);
         List<TagCamera> cameras = new ArrayList<>();
         for (CameraMaker c : cameraMakers) search.in(() -> cameras.add(c.make(from, placed, map)));
@@ -765,8 +766,11 @@ public abstract class LodestarRobot {
         if (motorNamesInCode != null) motorNames = calibration.motorsOf(motorNamesInCode);
     }
 
-    /** The same devices, with the battery's voltage at every moment. The wheels change it long before it is read again. */
-    private Devices forMechanisms(RobotHardware from) {
+    /**
+     * The same devices, with the battery's voltage at every moment. The wheels change it long before it is read again. And the log gets to know
+     * what each servo is told.
+     */
+    private Devices devicesFor(Mechanism mechanism, RobotHardware from) {
         return new Devices() {
             @Override
             public MotorIO motor(String name) {
@@ -775,12 +779,12 @@ public abstract class LodestarRobot {
 
             @Override
             public ServoIO servo(String name) {
-                return from.servo(name);
+                return watch(new WatchedServo(name, mechanism, from.servo(name), null));
             }
 
             @Override
             public CrServoIO crServo(String name) {
-                return from.crServo(name);
+                return watch(new WatchedServo(name, mechanism, null, from.crServo(name)));
             }
 
             @Override
@@ -813,6 +817,11 @@ public abstract class LodestarRobot {
                 return from.clock();
             }
         };
+    }
+
+    private WatchedServo watch(WatchedServo servo) {
+        servos.add(servo);
+        return servo;
     }
 
     /** Why this robot must not drive by itself with that calibration, in words, or null if they fit together. */
@@ -1304,6 +1313,11 @@ public abstract class LodestarRobot {
         } catch (RuntimeException e) {
             warn("An error came up when " + what + " had to stop. " + whatHappened(e));
         }
+    }
+
+    /** For internal use: somebody has pressed a button of a gamepad, or let go of it. The log has that, too. */
+    public final void pressed(String gamepad, String button, boolean down) {
+        if (log != null) log.pressed(gamepad, button, down);
     }
 
     /** For internal use: a mistake in somebody's code ends the program. The Driver Station shows that anyway, and now the log has it, too. */

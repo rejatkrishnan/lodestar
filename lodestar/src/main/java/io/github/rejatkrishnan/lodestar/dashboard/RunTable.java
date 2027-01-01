@@ -16,7 +16,10 @@ final class RunTable {
          */
         final String verb;
 
-        /** What a command belongs to, such as "drive", and its name. Or "hub" with the name of a hub, and what is wrong with that. */
+        /**
+         * What a command belongs to, such as "drive", and its name. Or "hub" with the name of a hub, and what is wrong with that. Or "gamepad1"
+         * and a button that begins and ends to be pressed.
+         */
         final String lane, what;
 
         Event(int row, String verb, String lane, String what) {

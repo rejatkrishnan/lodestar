@@ -30,6 +30,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
     private final Screen screen = new Screen();
     private double nextTelemetry, nextLook;
     private boolean ready, started, hasDriverStation;
+    private final PressedButtons buttons = new PressedButtons();
 
     /** True from the first loop after START in which the robot may move. */
     boolean begun;
@@ -156,6 +157,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
      */
     public final boolean tickBeforeStart() {
         boolean was = ready;
+        buttons.look(robot(), gamepad1, gamepad2);
         ready = robot().loopBeforeStart(startsInAKnownPlace());
         if (ready && !was) isInPlace();
         if (robot().hardware().isSimulated()) lookAtTheScreen();
@@ -176,6 +178,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
             begin();
         }
         if (begun) everyLoop();
+        buttons.look(robot(), gamepad1, gamepad2);
         robot().loop();
         if (robot().hardware().isSimulated()) lookAtTheScreen();
     }

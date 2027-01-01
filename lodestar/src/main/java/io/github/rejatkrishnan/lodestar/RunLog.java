@@ -11,6 +11,7 @@ import io.github.rejatkrishnan.lodestar.hardware.Csv;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
+import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import java.io.IOException;
 import java.util.ArrayDeque;
@@ -41,12 +42,16 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     /** So many commands may begin or end in a burst, and so many each second in the long run. The rest is left out. */
     private static final double BURST = 80, STEADY = 25;
 
+    /** The same for the buttons of the gamepads. Nobody presses more, but a broken one might. */
+    private static final double PRESSES = 40, EACH_SECOND = 10;
+
     private final String opMode;
     private final Drive drive;
     private final RobotHardware hardware;
     private final Game game;
     private final List<Mechanism> mechanisms = new ArrayList<>();
     private final List<String> kinds = new ArrayList<>();
+    private final List<WatchedServo> servos = new ArrayList<>();
     private final View view = new View();
     private final String header;
     private final int columns;
@@ -76,7 +81,8 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     }
 
     private final ArrayDeque<Note> notes = new ArrayDeque<>();
-    private double room = BURST;
+    private double room = BURST, presses = PRESSES;
+    private final List<String> unheard = new ArrayList<>(); // buttons that are pressed, and there was no room for that
     /** What runs now, if its beginning is in the log, and if there was no room for that. */
     private final List<Command> told = new ArrayList<>(), leftOut = new ArrayList<>();
     private boolean overflowed, ready, testing;
@@ -87,7 +93,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     private final double[] parts = new double[4];
     private int part;
 
-    /** Mechanisms that show a number on the dashboard are in the log, too. */
+    /** Mechanisms that show a number on the dashboard are in the log, too, and so is what every servo is told. */
     RunLog(String opMode, LodestarRobot robot) {
         this.opMode = opMode;
         drive = robot.drive;
@@ -111,13 +117,28 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
             if (hasMotor(view.kind)) names.append(',').append(name).append(" power");
             if (moves(view.kind)) names.append(',').append(name).append(" ready");
         }
+        for (WatchedServo s : robot.servos) {
+            if (isShown(s, robot.servos)) continue;
+            servos.add(s);
+            String name = "servo " + simple(s.name).replace(',', ' ');
+            sorts.append(sorts.length() == 0 ? "," : "; ").append(name).append(": servo");
+            names.append(',').append(name);
+        }
         columns = names.toString().split(",").length;
         // What happened comes last. The columns after that are empty: their titles say what wrote this.
-        String size = String.format(Locale.US, robot.height() > 0 ? ",%.2f x %.2f x %.2f in" : ",%.2f x %.2f in", robot.length(), robot.width(), robot.height());
+        String size = String.format(Locale.US, robot.height() > 0 ? ",%.2f x %.2f x %.2f in" : ",%.2f x %.2f in", robot.length(), robot.width(),
+                robot.height());
         header = names.append(",event,Lodestar ").append(Lodestar.VERSION).append(',').append(simple(opMode).replace(',', ' ')).append(size)
                 .append(sorts).append('\n').toString();
         most = hardware.logs().rows();
         data = new float[columns * most];
+    }
+
+    /** With only one servo, a claw or a gate has the same number in its own column. */
+    private static boolean isShown(WatchedServo servo, List<WatchedServo> all) {
+        if (!(servo.of instanceof Positions)) return false;
+        for (WatchedServo other : all) if (other != servo && other.of == servo.of) return false;
+        return true;
     }
 
     /** True for what a motor moves to a goal: a wheel at a speed, or an arm to an angle. */
@@ -268,6 +289,18 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         return false;
     }
 
+    /** Somebody has pressed a button of a gamepad, or let go of it. */
+    void pressed(String gamepad, String button, boolean down) {
+        String which = gamepad + button;
+        if (!down && unheard.remove(which)) return;
+        if (down && presses < 1) {
+            unheard.add(which);
+            return;
+        }
+        if (down) presses--;
+        note(down ? "begin" : "done", gamepad, button);
+    }
+
     /** Between INIT and START, says whether the robot is ready. */
     void waits(boolean isReady) {
         if (isReady != ready) note(isReady ? "READY" : "WAIT", "");
@@ -296,6 +329,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         if (Double.isNaN(began)) began = last = seconds;
         else if (waiting && seconds - last < WHILE_WAITING) return;
         room = Math.min(BURST, room + STEADY * (seconds - last));
+        presses = Math.min(PRESSES, presses + EACH_SECOND * (seconds - last));
         last = seconds;
         placed();
         touched();
@@ -354,6 +388,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
             if (hasMotor(kind)) data[i++] = (float) view.power;
             if (moves(kind)) data[i++] = view.ready ? 1 : 0;
         }
+        for (int k = 0; k < servos.size(); k++) data[i++] = (float) servos.get(k).told;
     }
 
     int rows() {
@@ -382,7 +417,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
             boolean end = r == rows - 1; // what stopped after the last loop belongs there, too
             while (!left.isEmpty() && (end || left.peekFirst().row <= r)) write(events, left.removeFirst());
             if (events.length() > 0) line.append('"').append(events).append('"');
-            out.append(line.append(mechanisms.isEmpty() ? ",,,\n" : ",,,,\n"));
+            out.append(line.append(kinds.isEmpty() && servos.isEmpty() ? ",,,\n" : ",,,,\n"));
         }
     }
 

@@ -1103,7 +1103,7 @@ final class RunCheck {
         RunReport.Span left = null;
         for (RunReport.Span s : run.spans) {
             if (s == plan || s.to < last - 1 || !(s.how.equals("stopped") || s.how.equals("running"))) continue;
-            if (s.lane.equals("steps") || s.what.equals("hold position")) continue;
+            if (s.lane.equals("steps") || s.what.equals("hold position") || RunReport.isGamepad(s.lane)) continue;
             if (left == null || s.lane.equals("drive") || s.lane.isEmpty() && !left.lane.equals("drive")) left = s;
         }
         if (left == null && plan == null) return;
