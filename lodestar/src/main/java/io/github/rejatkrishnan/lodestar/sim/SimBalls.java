@@ -65,6 +65,12 @@ public final class SimBalls {
         /** After so many seconds, it has two thirds of a new speed. So it goes on for a moment after it has been stopped, or turned around. */
         public double timeConstant = 0.06;
 
+        /**
+         * It gets hold of a ball once the middle of that is so many inches in front of the robot. That is about 0 for a roller that sits right behind
+         * the robot's front edge, more for one with long flaps, and below 0 for one that sits further back. Nobody has measured it on a real robot.
+         */
+        public double reaches;
+
         /** It loses this share of the balls, because they jump away from it. When the robot is faster than so many in/s, it loses more of them. */
         public double loses = 0.05, tooFast = 35;
 
@@ -320,8 +326,10 @@ public final class SimBalls {
         Twist v = world.sim.trueVelocity();
         double faces = Math.toRadians(intake.faces), ux = Math.cos(faces), uy = Math.sin(faces), reach = Math.abs(ux) > 0.5 ? front : side;
         double away = its * ux + left * uy - reach, aside = Math.abs(left * ux - its * uy), speed = v.vx * ux + v.vy * uy;
-        boolean atIntake = away > -INSIDE && away < r + REACHES && aside < intake.width / 2 + BESIDE;
+        double begins = Math.max(r + REACHES, intake.reaches), ends = Math.min(0, intake.reaches) - INSIDE; // the robot is open there
+        boolean atIntake = away > ends && away < begins && aside < intake.width / 2 + BESIDE;
         if (atIntake && b.slips == 0 && turns > GRABS && intake.hasRoom(b.kind)) {
+            if (away > intake.reaches) return false; // it lies in front of the roller, and nothing touches it yet
             if (busy > 0) { // it holds this one until its turn comes
                 b.vx = v.vx * c - v.vy * s;
                 b.vy = v.vx * s + v.vy * c;

@@ -11,7 +11,7 @@ import java.util.TreeMap;
 
 /** What a robot did during a run, worked out from its log: its commands, its drives, and what went wrong, in words. */
 final class RunReport {
-    /** A command from its beginning to its end. Both are rows of the table. */
+    /** A command from its beginning to its end, or a button that somebody has pressed for so long. Both are rows of the table. */
     static final class Span {
         final String lane, what;
         final int from;
@@ -131,7 +131,7 @@ final class RunReport {
         for (RunTable.Event e : table.events) if (e.verb.equals("START")) return Math.min(last, e.row);
         if (!table.version.isEmpty() && table.column("event") != null) {
             // A long run loses its beginning. Then the robot was going from the first row on.
-            for (RunTable.Event e : table.events) if (e.row == 0 && e.verb.equals("begin")) return 0;
+            for (RunTable.Event e : table.events) if (e.row == 0 && e.verb.equals("begin") && !isGamepad(e.lane)) return 0;
             return last;
         }
         float[] mode = table.column("mode");
@@ -151,6 +151,11 @@ final class RunReport {
     Span plan() {
         for (Span s : spans) if (s.lane.equals("steps") && s.what.equals("plan")) return s;
         return null;
+    }
+
+    /** True if it says how long somebody has pressed a button, and not what the robot did. */
+    static boolean isGamepad(String lane) {
+        return lane.startsWith("gamepad");
     }
 
     // ---- Commands ----------------------------------------------------------------------------------------

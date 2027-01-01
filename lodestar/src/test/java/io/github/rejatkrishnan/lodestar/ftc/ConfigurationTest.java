@@ -1,10 +1,13 @@
 package io.github.rejatkrishnan.lodestar.ftc;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import com.qualcomm.robotcore.hardware.AnalogInput;
+import com.qualcomm.robotcore.hardware.AnalogInputController;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DigitalChannel;
 import com.qualcomm.robotcore.hardware.DistanceSensor;
@@ -136,15 +139,34 @@ public class ConfigurationTest {
         assertEquals(0, beam.inches(), 0);
     }
 
+    /** The robot configuration calls one at a motor port a motor. */
+    @Test
+    public void anEncoderMayBeAtAMotorPortOrAtAnAnalogOne() {
+        DcMotorEx arm = has(DcMotorEx.class, "Arm Encoder");
+        AnalogInput turret = new AnalogInput(real.device(AnalogInputController.class, "getMaxAnalogInputVoltage", 3.3), 1);
+        real.put("turret encoder", turret);
+        real.put("claw", real.device(Servo.class, "getDeviceName", "Servo"));
+        assertSame(arm, configuration.findAny(Configuration.ENCODERS, "encoder", "armEncoder"));
+        assertSame(turret, configuration.findAny(Configuration.ENCODERS, "encoder", "turretEncoder"));
+        String missing = missing(() -> configuration.findAny(Configuration.ENCODERS, "encoder", "claw"));
+        assertTrue(missing, missing.startsWith("There is no encoder called \"claw\" in the robot configuration."));
+        assertTrue(missing, missing.contains("There, \"claw\" is something else: Servo."));
+        assertTrue(missing, missing.contains("Its encoders: Arm Encoder, turret encoder."));
+        assertEquals("nobody has told any of them to move", "[]", real.moved().toString());
+    }
+
     /** In a dry run, nothing is started, but the names are checked in the same way. */
     @Test
     public void aDryRunFindsTheSameNames() {
         has(DcMotorEx.class, "Lift");
+        has(DcMotorEx.class, "arm encoder");
         has(WebcamName.class, "Webcam 1");
         DeviceSearch search = new DeviceSearch();
         SimHardware simulated = new SimHardware(new SimConfig(), 1);
         RobotHardware both = configuration.lookUpFor(simulated, search);
         both.motor("lift");
+        both.encoder("armEncoder");
+        assertNotNull(simulated.simEncoder("armEncoder"));
         both.webcam("camera", CameraMount.at(7, 0, 9), new TagMap());
         search.end();
         both.motor("arm");

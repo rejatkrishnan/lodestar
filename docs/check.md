@@ -42,7 +42,7 @@ Run it when the robot is built, after each repair, and before a match. Whoever k
 | `Flywheel` | Each of its motors turns it alone for a moment. Then it spins up to your fastest shot and keeps that speed | A motor without power, or one that pushes against the others. An encoder that doesn't count. A wheel that rubs, or takes longer than it did when it was tuned |
 | `Roller` | It turns in, and then out | A motor without power. For anything else it asks you whether it turned |
 | `Positions` | The servo goes to each of its places | It asks you, because a servo can't say whether it moves |
-| `PositionMotor` | It moves by a seventh of its way, and comes back | A motor without power. An encoder that doesn't count, or counts the wrong way. A lift or an arm that is stuck |
+| `PositionMotor` | It moves by a seventh of its way, and comes back | A motor without power. An encoder that doesn't count, or counts the wrong way. A lift or an arm that is stuck. With normal servos, it asks you whether it moved |
 | `Sensor` | You hold something in front of it, or press the switch | One that always says the same |
 | Cables | Nothing turns any more. You move each cable a little, at both of its ends | The gamepad buzzes when an Expansion Hub, the odometry or a camera loses its contact |
 

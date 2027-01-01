@@ -20,6 +20,7 @@ public class MotorModelTest {
             m.kV = 0.01 + random.nextDouble() * 0.5;
             m.kA = m.kV * (0.03 + random.nextDouble() * 0.3);
             m.loss = random.nextDouble() * 0.4;
+            m.brakesItself = i % 2 > 0; // as in many servos
             double free = 12 / m.kV;
             m.speed = random.nextInt(4) == 0 ? 0 : (random.nextDouble() * 2 - 1) * free;
             double given = random.nextInt(4) == 0 ? 0 : random.nextDouble() * 24 - 12;
@@ -27,7 +28,8 @@ public class MotorModelTest {
             double x = 0, v = m.speed, dt = 5e-6;
             String which = "run " + i + ": " + given + " V, against " + hold + " V, from " + v + " of " + free;
             for (double t = 0; t < seconds; t += dt) {
-                double push = given * v > 0 && Math.abs(given) < m.kV * Math.abs(v) ? 0 : given - m.kV * v;
+                boolean coasts = given * v > 0 && Math.abs(given) < m.kV * Math.abs(v) && !m.brakesItself;
+                double push = coasts ? 0 : given - m.kV * v;
                 if (v == 0) {
                     double left = push - hold;
                     if (Math.abs(left) > m.kS + m.loss * Math.abs(push)) {
@@ -79,6 +81,24 @@ public class MotorModelTest {
                 String which = "run " + i + ", part " + k + ": " + given + " V, against " + hold + " V";
                 assertEquals(which, m.position, all[0].truePosition() / size, 0.003 * free);
             }
+        }
+    }
+
+    @Test
+    public void aCopyMovesInTheSameWay() {
+        for (boolean brakes : new boolean[] {true, false}) {
+            MotorModel m = new MotorModel();
+            m.kV = 0.1;
+            m.kA = 0.01;
+            m.kS = 0.5;
+            m.loss = 0.2;
+            m.brakesItself = brakes;
+            m.speed = 100;
+            MotorModel same = m.copy();
+            m.move(3, 0, 0.05);
+            same.move(3, 0, 0.05);
+            assertEquals(m.speed, same.speed, 0);
+            assertEquals(m.position, same.position, 0);
         }
     }
 

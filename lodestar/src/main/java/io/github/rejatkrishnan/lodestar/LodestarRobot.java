@@ -15,6 +15,7 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.DeviceSearch;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
+import io.github.rejatkrishnan.lodestar.hardware.EncoderIO;
 import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.MotorIO;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
@@ -69,14 +70,15 @@ import java.util.regex.Pattern;
  *     public Robot() {
  *         motors("frontLeft", "frontRight", "backLeft", "backRight");
  *         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
- *         webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(35));
+ *         webcam("Webcam 1");
  *         game(new Biobuzz());
  *     }
  * }
  * }</pre>
  *
  * <p>Names in quotes are the ones in the robot configuration on the Driver Station. Motor directions,
- * odometry wheel positions and motor constants are not here because Auto Tune measures them.
+ * odometry wheel positions and motor constants are not here because Auto Tune measures them. Where a camera sits that sees
+ * AprilTags, "Lodestar 4: Calibrate Camera" finds out.
  *
  * <p>A robot without a Pinpoint says {@link #otos}, {@link #twoWheels}, {@link #threeWheels} or {@link #driveEncoders} instead.
  */
@@ -115,7 +117,7 @@ public abstract class LodestarRobot {
     private TagMap map = new TagMap();
     private Game game;
     private double length = 18, width = 18, height; // 0 if nobody has said it
-    private double intakeWidth, intakeAt; // the same
+    private double intakeWidth, intakeAt, intakeReaches; // the same
     private boolean measured; // somebody has said how large the robot is
     private boolean hasPages = true; // the team wants to have the dashboard and the other web pages
     private boolean hidden; // the dashboard never hears of this robot, and numbers that somebody has saved there are not for it
@@ -130,6 +132,7 @@ public abstract class LodestarRobot {
     private String notReady;
     private volatile String notSaved; // why some numbers could not be saved, or null
     private RunLog log;
+    final List<WatchedServo> servos = new ArrayList<>(); // those of all mechanisms
     private final List<Object> liveOwners = new ArrayList<>();
     private final List<String> warnings = new CopyOnWriteArrayList<>();
     private final Map<String, String> said = new HashMap<>(); // each problem, and how the drivers were told
@@ -285,10 +288,23 @@ public abstract class LodestarRobot {
         odometryWheels = -1;
     }
 
+    /**
+     * A USB webcam that looks for AprilTags. Nobody has to measure where it sits: run "Lodestar 4: Calibrate Camera" once, and the robot
+     * finds that out by itself. Until then it does not use this camera.
+     */
+    protected final void webcam(String name) {
+        webcam(name, CameraMount.unmeasured());
+    }
+
     /** A USB webcam that looks for AprilTags. Call it again for a second camera. */
     protected final void webcam(String name, CameraMount mount) {
         camerasInCode.put(name, mount);
         cameraMakers.add((h, c, m) -> h.webcam(name, calibrated(c, name, mount), m));
+    }
+
+    /** The same for a Limelight 3A. Set its pipeline 0 to AprilTags with full 3D switched on. */
+    protected final void limelight(String name) {
+        limelight(name, CameraMount.unmeasured());
     }
 
     /** A Limelight 3A that looks for AprilTags. Set pipeline 0 to AprilTags with full 3D switched on. */
@@ -321,7 +337,7 @@ public abstract class LodestarRobot {
         if (drive == null) return;
         List<TagCamera> cameras = drive.cameras();
         for (int i = 0; i < cameras.size(); i++) {
-            RobotWatcher w = cameras.get(i).robots();
+            RobotWatcher w = cameras.get(i).mount().measured ? cameras.get(i).robots() : null;
             if (w != null && w.sees()) all.add(w);
         }
     }
@@ -415,6 +431,15 @@ public abstract class LodestarRobot {
     protected final void intakeWidth(double inches, double degrees) {
         intakeWidth = inches;
         intakeAt = degrees;
+    }
+
+    /**
+     * How far the intake reaches. Switch the robot off and push a small ball straight into the intake, until that touches it. So many inches is the
+     * middle of the ball in front of the robot then, or behind the robot's front edge if this is below 0. Without this, the robot takes it to be
+     * right below that edge. If the intake is on another side, measure it there.
+     */
+    protected final void intakeReaches(double inches) {
+        intakeReaches = inches;
     }
 
     /** Adds a mechanism. Use it where you declare the mechanism as a field. */
@@ -650,9 +675,9 @@ public abstract class LodestarRobot {
         clock = from.clock();
         load(from);
         scheduler = new Scheduler(clock);
-        Devices devices = forMechanisms(from);
         DeviceSearch search = new DeviceSearch();
-        for (Mechanism m : mechanisms) search.in(() -> m.doConnect(devices, calibration.mechanisms.get(m.name())));
+        servos.clear();
+        for (Mechanism m : mechanisms) search.in(() -> m.doConnect(devicesFor(m, from), calibration.mechanisms.get(m.name())));
         placed = aroundTheMiddle(from);
         List<TagCamera> cameras = new ArrayList<>();
         for (CameraMaker c : cameraMakers) search.in(() -> cameras.add(c.make(from, placed, map)));
@@ -679,7 +704,7 @@ public abstract class LodestarRobot {
         }
         drive.obstacles = obstacles();
         traffic = new Traffic(drive.obstacles, game == null ? Collections.emptyList() : game.solids(), Game.FIELD_WALL);
-        Intake intake = new Intake(length, width, intakeWidth, intakeAt);
+        Intake intake = new Intake(length, width, intakeWidth, intakeAt, intakeReaches);
         traffic.robotIs(length, width, intake);
         if (game != null) traffic.looksForBalls(game.balls());
         for (Mechanism m : mechanisms) if (m instanceof Sensor) countsWith((Sensor) m);
@@ -752,8 +777,11 @@ public abstract class LodestarRobot {
         if (motorNamesInCode != null) motorNames = calibration.motorsOf(motorNamesInCode);
     }
 
-    /** The same devices, with the battery's voltage at every moment. The wheels change it long before it is read again. */
-    private Devices forMechanisms(RobotHardware from) {
+    /**
+     * The same devices, with the battery's voltage at every moment. The wheels change it long before it is read again. And the log gets to know
+     * what each servo is told.
+     */
+    private Devices devicesFor(Mechanism mechanism, RobotHardware from) {
         return new Devices() {
             @Override
             public MotorIO motor(String name) {
@@ -762,17 +790,22 @@ public abstract class LodestarRobot {
 
             @Override
             public ServoIO servo(String name) {
-                return from.servo(name);
+                return watch(new WatchedServo(name, mechanism, from.servo(name), null));
             }
 
             @Override
             public CrServoIO crServo(String name) {
-                return from.crServo(name);
+                return watch(new WatchedServo(name, mechanism, null, from.crServo(name)));
             }
 
             @Override
             public SensorIO sensor(String name) {
                 return from.sensor(name);
+            }
+
+            @Override
+            public EncoderIO encoder(String name) {
+                return from.encoder(name);
             }
 
             @Override
@@ -800,6 +833,11 @@ public abstract class LodestarRobot {
                 return from.clock();
             }
         };
+    }
+
+    private WatchedServo watch(WatchedServo servo) {
+        servos.add(servo);
+        return servo;
     }
 
     /** Why this robot must not drive by itself with that calibration, in words, or null if they fit together. */
@@ -914,7 +952,7 @@ public abstract class LodestarRobot {
         if (Thread.currentThread().isInterrupted()) return false;
         sayWhatIsWrong();
         double now = clock.seconds();
-        if (game != null) game.sees(drive.sightings(), now);
+        if (game != null) game.sees(drive.placedSightings(), now);
         findWatchers(watchers);
         traffic.look(watchers, now, drive.pose(), drive.localization().isGuess());
         double dt = now - lastLoop;
@@ -1291,6 +1329,11 @@ public abstract class LodestarRobot {
         } catch (RuntimeException e) {
             warn("An error came up when " + what + " had to stop. " + whatHappened(e));
         }
+    }
+
+    /** For internal use: somebody has pressed a button of a gamepad, or let go of it. The log has that, too. */
+    public final void pressed(String gamepad, String button, boolean down) {
+        if (log != null) log.pressed(gamepad, button, down);
     }
 
     /** For internal use: a mistake in somebody's code ends the program. The Driver Station shows that anyway, and now the log has it, too. */

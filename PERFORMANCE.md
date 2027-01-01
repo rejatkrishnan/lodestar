@@ -7,7 +7,7 @@ How exactly does Lodestar drive, how quickly, what happens when a part of the ro
 >
 > **Simulation:** all three libraries ran their own code on the same simulated robot, on the same days. We wrote that simulator for Lodestar.
 >
-> **Real robot:** one robot, one night, and an early version of Lodestar. The other two have not driven that robot. So who is better on a real
+> **Real robot:** one robot on two evenings, December 22 and 31, 2026. The other two have not driven that robot. So who is better on a real
 > field is still open. [Race them on your robot](docs/race.md) and tell us.
 
 ## At a glance
@@ -52,7 +52,7 @@ The other two are made for any season, and leave this season's game to your team
 | [The smart autonomous](docs/smart-auto.md) | Plans for itself, and launches into the opening of the HIVE that is up. For a robot that also takes balls from the FLOWERs, and with 85% of its shots going in: 43.0 points in 30 seconds without a camera, and 45.6 with one webcam that looks up at the HIVE |
 | [Teleport](docs/teleport.md) | One button in driver control, and the robot drives to where it can launch soonest, and launches. From anywhere on an empty field it gets there in 2.0 seconds on average |
 | … in safe mode, among three other robots | If they are parked, it drives into one of them in 6 of 1,200 trips with one webcam, instead of in almost every 2nd. If they drive around, in every 14th. It takes 4.1 seconds instead of 2.5 among parked robots, and 5.1 among others that drive |
-| [Picking up balls](docs/teleport.md#picking-up-balls) | Hold one button, and the robot collects the balls that its webcam sees, drives to its launch place, launches, and begins again. In matches of two minutes it launched 50 balls alone on the field, and 30 among three other robots. One with room for 9 balls and [a sensor that counts them](docs/teleport.md#count-them-with-a-sensor) had more than the 4 that the rules allow in 1 of 944 rounds. How balls roll and how well an intake works are guesses there |
+| [Picking up balls](docs/teleport.md#picking-up-balls) | Hold one button, and the robot collects the balls that its webcam sees, drives to its launch place, launches, and begins again. In matches of two minutes it launched 47 balls alone on the field, and 28 among three other robots. One with room for 9 balls and [a sensor that counts them](docs/teleport.md#count-them-with-a-sensor) had more than the 4 that the rules allow in 2 of 878 rounds. How balls roll and how well an intake works are guesses there |
 | [Its own way around things](docs/paths.md#let-the-robot-find-its-own-way) | Of 3,000 ways from anywhere to anywhere, none touched the frame of the HIVE or a FLOWER |
 | Slowing down before the HIVE when you drive by hand | With the sticks held in any direction for 2.5 seconds, the robot touches the frame or a FLOWER half as often, at 8 inches per second instead of 32 |
 
@@ -86,7 +86,7 @@ about 12 times slower. That is still little next to the 5 to 15 milliseconds in 
 
 ### How it is tested
 
-- **1502 automatic tests** run after every change, and every autonomous drives in the simulator. The badge at the top of the
+- **1626 automatic tests** run after every change, and every autonomous drives in the simulator. The badge at the top of the
   [front page](README.md) shows the last result.
 - **On the Android of a Control Hub:** the tests also pass on the Java machine of Android 7.1, which behaves differently from a laptop's.
 - **With FIRST's own software:** complete programs run with FIRST's code for hubs and motors, and in FIRST's Robot Controller app on an emulated hub.
@@ -96,20 +96,30 @@ about 12 times slower. That is still little next to the 5 to 15 milliseconds in 
 
 ### On a real robot
 
-A robot with a tall launcher and a goBILDA Pinpoint drove Lodestar on the night of December 22 to 23, 2026. That was the version before 0.2.0. These
-are all drives of its Test Path program that night. The path is 58 inches long, bends to both sides, and the robot was up to 56 inches per second
-fast. The numbers come from the robot's own logs, so they say where it thought it was. Nobody has measured it from outside.
+A robot with a tall launcher and a goBILDA Pinpoint has driven Lodestar on two evenings. The numbers come from its own logs, so they say where it
+thought it was. Nobody has measured it from outside.
 
-| | First run, 22 drives | After another Auto Tune, 16 drives |
+| | December 22, before 0.2.0 | December 31, 0.37.0 |
 |---|---|---|
-| Furthest from the path, average (worst) | 0.59 in (1.38) | 0.72 in (1.11) |
-| Stopped this far from the end, average (worst) | 0.17 in (1.0) | 0.05 in (0.13) |
-| Pointed this far from where it should, average (worst) | 0.3 degrees (2.0) | 0.1 degrees (0.3) |
-| By eye | A few inches off, and it shook | Back at the same place each time. It still shook, until it corrected more gently for the last 4 drives |
+| What it drove | 38 drives of Test Path, 58 inches with bends to both sides | 23 drives in its autonomous programs, 10 to 141 inches |
+| Top speed | 56 in/s | 70 in/s |
+| Furthest from the path, average (worst) | 0.64 in (1.38) | **0.13 in (0.42)** |
+| Stopped this far from the end, average (worst) | 0.12 in (1.0) | **0.08 in (0.15)** |
+| Pointed this far from where it should, average (worst) | 0.2 degrees (2.0) | 0.2 degrees (0.8) |
+| Shook | Yes, until it corrected more gently for the last 4 drives | In none of them |
 
-Later that night it finished a whole autonomous: launch 4 balls, collect 4 more in the corner, and launch them.
+Four drives of December 31 are not in the third row, because the robot had just pressed against the wall in a corner and began up to an inch beside
+its path. A third of a second later it was back on it.
 
-Not everything went well, and each of these led to a change:
+**A whole autonomous,** five times that evening: launch 4 balls, collect 4 more in the corner, launch them, and park at the other end of the field. It
+drove all of that each time, and was done after 22 to 26 seconds. In the first one its intake still turned the wrong way, and in the second one it
+got no balls from the corner.
+
+**Its flywheel, which nobody has tuned yet:** before each of the last 26 balls, it was within 14 RPM of its goal of 3250 or 3400 RPM, and 0.07 to 0.14
+seconds after each ball it was back. Its shots still scatter: in one of these runs 6 balls went in, and in the next one only 1 of 8. So that comes
+from the launcher itself, and not from its speed.
+
+On December 22, not everything went well, and each of these led to a change:
 
 | What went wrong | What Lodestar does since then |
 |---|---|
@@ -118,8 +128,7 @@ Not everything went well, and each of these led to a change:
 | Once it missed its goal by 6 to 8 inches. Somebody had probably touched the robot while the Pinpoint calibrated its gyro, in the quarter second after INIT | Calibrates only while nobody touches the robot, and says READY after that. It corrects what is left at every stop |
 | It turned a little to the left each time it set off, because its frame is slightly twisted | Learns how much each wheel pushes, and steers against it |
 
-**Since that night, everything new has only been simulated.** The simulated robot has been corrected with the logs of the real one. It needs the
-same volts to roll, to strafe and to turn, within 8%.
+The simulated robot has been corrected with the logs of the real one. It needs the same volts to roll, to strafe and to turn, within 8%.
 
 ### When a part fails (simulation)
 
@@ -144,7 +153,7 @@ The Driver Station names the part, so that you can fix it before the next match.
 | SparkFun OTOS | Yes, not tried on a real robot yet | Yes | Yes |
 | DigitalChickenLabs OctoQuad | No | Yes | Yes |
 | No odometry wheels, only the drive motors | Yes, less exact | No | Yes |
-| Webcam with AprilTags, Limelight | Built in, not tried on a real robot yet | You read the camera yourself | You read the camera yourself |
+| Webcam with AprilTags, Limelight | Built in. On a real robot, a webcam has seen the HIVE's tags so far, but not corrected the robot's place | You read the camera yourself | You read the camera yourself |
 
 A Control Hub is enough. With an Expansion Hub, plug the drive motors and the odometry into the Control Hub.
 
@@ -152,14 +161,19 @@ A Control Hub is enough. With an Expansion Hub, plug the drive motors and the od
 
 | | Loops per second |
 |---|---|
-| Real Control Hub, version of December 22, robot stands | 95 |
-| Real Control Hub, version of December 22, robot drives | 60 to 90 |
-| Since 0.6.0 it asks and tells the hub less. In our tests with FIRST's code for hubs that comes to | about 110 while it drives. Not measured on a real one yet |
+| Real robot, December 22, before 0.2.0: stands | 95 |
+| … drives | 60 to 90 |
+| Real robot, December 31, 0.37.0: stands | 123 to 139 |
+| … drives | 75 to 95 |
+| … stands, with its flywheel running | 74 to 104 |
+| … drives, with its flywheel running | 41 to 68 |
+
+The flywheel of that robot is plugged into the Expansion Hub. Each command to that one took about 3 milliseconds, and to the Control Hub about 1.
 
 ## What nobody has tried on a real robot yet
 
-Everything since version 0.2.0. That includes teleport, picking up balls, the smart autonomous, cameras, finding its own way, Push, everything that a
-robot does when a part fails, tuned launchers, lifts and arms, and OnBot Java and FTC Blocks. If you try one of these, please
+Calibrate Camera, and a camera that corrects the robot's place. Teleport, picking up balls, and the smart autonomous. Everything that a robot does when a
+part of its drivetrain or its odometry fails. Tuned launchers, lifts, arms, turrets and servos, and OnBot Java and FTC Blocks. If you try one of these, please
 [tell us how it went](https://github.com/rejatkrishnan/lodestar/issues), and attach the file of the run. Start with
 [your first robot test](docs/first-test.md).
 

@@ -16,6 +16,9 @@ final class MotorModel {
     /** Seconds until new volts reach the motor. */
     double delay;
 
+    /** Whether its own electronics brake it down to the speed that fits its volts, as in many servos. A hub lets a motor coast then. */
+    boolean brakesItself;
+
     /** Where it is now, and how fast it moves. */
     double position, speed;
 
@@ -26,6 +29,7 @@ final class MotorModel {
         same.kA = kA;
         same.loss = loss;
         same.delay = delay;
+        same.brakesItself = brakesItself;
         same.position = position;
         same.speed = speed;
         return same;
@@ -58,9 +62,8 @@ final class MotorModel {
 
     /** With less power than the motor makes by itself, a hub lets it coast. Only friction and gravity change its speed then. */
     private boolean coasts(double given, double hold) {
-        double more = kV * Math.abs(speed) - Math.abs(given);
-        if (given * speed <= 0) return false;
-        return Math.abs(more) > 1e-9 * Math.abs(given) ? more > 0 : (hold + kS * Math.signum(speed)) * speed < 0;
+        if (brakesItself) return false; // see push
+        return given * speed > 0 && isTooFast(given, hold, Math.signum(speed));
     }
 
     /** @return the time left when it has become slow enough for the motor to push again */
@@ -75,11 +78,14 @@ final class MotorModel {
     /** @return the time left when it stops on the way, or when gravity makes it so fast that it coasts */
     private double push(double given, double hold, double seconds) {
         if (speed == 0 && Math.abs(given - hold) <= kS + loss * Math.abs(given)) return 0; // friction holds it
-        double way = Math.signum(speed != 0 ? speed : given - hold), share = given * way > 0 ? 1 - loss : 1 + loss;
+        double way = Math.signum(speed != 0 ? speed : given - hold);
+        boolean slows = brakesItself && given * way > 0 && isTooFast(given, hold, way); // the servo brakes it down to its speed
+        double share = given * way > 0 && !slows ? 1 - loss : 1 + loss;
         double lasting = (given * share - hold - kS * way) / (kV * share); // the speed it would end up with
         double settling = kA / (kV * share), end = given * way > 0 ? given / kV : lasting;
-        if (lasting * way < 0) end = 0;
-        double time = (lasting - end) * way > 0 || lasting * way < 0 ? settling * Math.log((speed - lasting) / (end - lasting)) : seconds;
+        if (lasting * way < 0 && !slows) end = 0;
+        boolean ends = slows ? (end - lasting) * way > 0 : (lasting - end) * way > 0 || lasting * way < 0;
+        double time = ends ? settling * Math.log((speed - lasting) / (end - lasting)) : seconds;
         if (time < seconds) {
             position += lasting * time + (speed - end) * settling;
             speed = end;
@@ -89,6 +95,12 @@ final class MotorModel {
         position += lasting * seconds + (speed - lasting) * settling * (1 - faded);
         speed = lasting + (speed - lasting) * faded;
         return 0;
+    }
+
+    /** Whether it turns faster this way than its volts would turn it, or is about to. */
+    private boolean isTooFast(double given, double hold, double way) {
+        double more = kV * Math.abs(speed) - Math.abs(given);
+        return Math.abs(more) > 1e-9 * Math.abs(given) ? more > 0 : (hold + kS * way) * way < 0;
     }
 
     /**
@@ -102,7 +114,10 @@ final class MotorModel {
         all[0].timeConstant = Math.max(0.005, kA / kV);
         all[0].friction = kS / 12;
         all[0].gearLoss = loss;
-        for (SimMotor each : all) each.delay = delay;
+        for (SimMotor each : all) {
+            if (each.isServo) each.coasts = !brakesItself;
+            else each.delay = delay;
+        }
     }
 
     /** The volts for a push that has to come out of the gears this strong while it moves at this speed. */

@@ -82,7 +82,7 @@ public final class Drive {
     private final boolean remembers; // the next program may know what this one has learned
     private final PathFollower follower;
     private PoseEstimator estimator;
-    private final List<TagSighting> sightings = new ArrayList<>();
+    private final List<TagSighting> sightings = new ArrayList<>(), placed = new ArrayList<>();
     private final double[] sent = {9, 9, 9, 9};
     private boolean tellAll; // the next powers, even if they are the same, because some motors have not heard the last ones
     private final double[] really = new double[4]; // what they really get, NaN for one that is off
@@ -1682,6 +1682,12 @@ public final class Drive {
         /** Where it has no room to turn, it first goes to where it has, see {@link Drive#roomToTurn}. When it is nearly there, it begins to look. */
         private static final double NEARLY = 0.6;
 
+        /**
+         * At a wall it leans on that, because it aims so many inches further. Otherwise it might stop a little too early for its intake. But it
+         * stays so many inches away from whatever else stands on the field. So it may have to aim less far there, by so many inches each time.
+         */
+        private static final double LEANS = 1.5, STAYS_AWAY = 0.5, LESS = 0.25;
+
         private final Predicate<SeenBall> which;
         private final IntSupplier more;
         private final double sizeX, sizeY;
@@ -1769,7 +1775,7 @@ public final class Drive {
             if (done || hasRefused()) return;
             if (traffic.floor().sees()) sawAt = now;
             if (most <= 0) {
-                ends(null);
+                if (!goesPast(now)) ends(null);
             } else if (now - sawAt > BLIND) {
                 ends("no camera"); // its cable is loose
             } else if (now < waitsUntil) {
@@ -1790,7 +1796,7 @@ public final class Drive {
             double from = on ? follower.distanceAlongPath() : way.path.length();
             if (way.path.length() - from < ARRIVED) {
                 if (way.waits > 0 && Double.isNaN(waitsUntil)) {
-                    waitsUntil = now + way.waits;
+                    leans(now);
                     return;
                 }
                 // It has stood in front of these for long enough. If one is still there, a camera sees that later.
@@ -1807,14 +1813,17 @@ public final class Drive {
             if (free == Double.MAX_VALUE) heldUpSince = Double.NaN;
             else if (Double.isNaN(heldUpSince)) heldUpSince = now;
             boolean heldUp = free < Double.MAX_VALUE && !(lookout.itMoves() && now - heldUpSince < YIELDS);
+            List<SeenBall> there = new ArrayList<>(wanted), inside = traffic.inside();
+            boolean isOver = planner.past(way, from, inside) > from; // a ball that may not really be in yet
             // The driver watches the robot meanwhile. So it only goes slowly where it can't see what is right in front of it.
             lookout.seen(way.path, from, pose(), now);
-            follower.slowsAt(from + lookout.seenAhead(), Lookout.SLOWLY);
+            double unseen = from + lookout.seenAhead();
+            if (isOver && unseen > from) follower.slowsAt(from, WayToBalls.OVER_ONE);
+            else follower.slowsAt(unseen, Lookout.SLOWLY);
             if (on) passesSlowly();
-            List<SeenBall> there = new ArrayList<>(wanted), inside = traffic.inside();
             there.addAll(inside); // it may have the next one already
             boolean good = !heldUp && planner.isStillGood(way, from, there, unwanted);
-            if (good && way.next(from, inside) - from < CLOSE) return;
+            if (good && (isOver || way.next(from, inside) - from < CLOSE)) return;
             int left = way.ballsLeft(from, inside);
             good &= left <= most; // if another ball has got in by the way, it needs one less
             news.clear();
@@ -1823,6 +1832,49 @@ public final class Drive {
             if (finds(most, places, good) || good) return;
             way = null;
             stopsHere();
+        }
+
+        /** It stands at a wall for a while, or in front of something else, until the balls there are in. */
+        private void leans(double now) {
+            waitsUntil = now + way.waits;
+            Pose end = way.path.end();
+            double c = Math.cos(end.heading + intake.faces), s = Math.sin(end.heading + intake.faces);
+            for (double on = LEANS; on > 0; on -= LESS) {
+                Pose further = new Pose(end.x + on * c, end.y + on * s, end.heading);
+                if (!canLean(further)) continue;
+                follower.hold(further, now);
+                return;
+            }
+        }
+
+        /** Whether it touches nothing there but a wall. */
+        private boolean canLean(Pose there) {
+            for (Obstacle o : obstacles) if (o.touches(there, sizeX, sizeY, STAYS_AWAY)) return false;
+            for (Obstacle o : avoided) if (o.touches(there, sizeX, sizeY, STAYS_AWAY)) return false;
+            return lookout.isFreeGoal(there, traffic.others());
+        }
+
+        /**
+         * It seems to have as many balls as it may take. But some intakes get hold of a ball only right above its middle, and the ball may lie a
+         * little further away than the robot thinks. So it goes on until it is far enough past the last one.
+         */
+        private boolean goesPast(double now) {
+            if (way == null || !Double.isNaN(turnsUntil)) return false;
+            if (!Double.isNaN(waitsUntil)) return now < waitsUntil;
+            boolean on = follower.mode() == PathFollower.Mode.PATH;
+            double from = on ? follower.distanceAlongPath() : way.path.length();
+            if (way.waits > 0 && way.path.length() - from < ARRIVED) {
+                leans(now);
+                return true;
+            }
+            if (!on) return false;
+            WayToBalls planner = planner();
+            double to = planner.past(way, from, traffic.inside()), free = lookout.free(way.path, from, follower::comes, traffic.others(), now);
+            if (way.waits > 0 && way.path.length() - to < 1) to = way.path.length();
+            double full = planner.endsBefore(way, from, AHEAD, wanted, 0);
+            if (to - from < 0.1 || free < to || full < from + 0.3) return false;
+            follower.stopsAt(Math.min(free, full));
+            return true;
         }
 
         private WayToBalls planner() {
@@ -2250,13 +2302,15 @@ public final class Drive {
             cables.pause();
         }
         sightings.clear();
+        placed.clear();
         double facing = estimator.pose().heading;
         for (int i = 0; i < cameras.size(); i++) {
             int before = sightings.size();
             cameras.get(i).collect(map, sightings);
-            if (!useCameras || needsCalibration(cameras.get(i))) continue;
+            if (needsCalibration(cameras.get(i))) continue;
             for (int k = before; k < sightings.size(); k++) {
-                if (!estimator.see(sightings.get(k))) continue;
+                placed.add(sightings.get(k));
+                if (!useCameras || !estimator.see(sightings.get(k))) continue;
                 odometry.placed();
                 cables.placed();
             }
@@ -2526,22 +2580,31 @@ public final class Drive {
         return sightings;
     }
 
+    /** Only those from cameras of which the robot knows where they sit. From any other one it can't tell where on the field a tag is. */
+    List<TagSighting> placedSightings() {
+        return placed;
+    }
+
     /** How many tags the cameras saw in their last pictures. */
     public int tagsInView() {
         return inView;
     }
 
-    /** Through a lens that nobody knows, everything looks too near or too far. The calibration finds out by how much. */
+    /**
+     * Through a lens that nobody knows, everything looks too near or too far. The calibration finds out by how much, and where a camera sits
+     * that nobody has measured.
+     */
     private static boolean needsCalibration(TagCamera camera) {
-        return !camera.knowsLens() && camera.mount().stretch == 0;
+        return !camera.mount().measured || !camera.knowsLens() && camera.mount().stretch == 0;
     }
 
     /** Which camera cannot be used before it has been calibrated, in words, or null. */
     String cameraToCalibrate() {
         for (int i = 0; i < cameras.size(); i++) {
             if (!needsCalibration(cameras.get(i))) continue;
-            return "The FTC SDK does not know the lens of \"" + cameras.get(i).name() + "\", so the robot cannot use this"
-                    + " camera yet. Run \"Lodestar 4: Calibrate Camera\" once.";
+            String name = "\"" + cameras.get(i).name() + "\"";
+            return (cameras.get(i).mount().measured ? "The FTC SDK does not know the lens of " + name : "Nobody has measured where " + name + " sits")
+                    + ", so the robot cannot use this camera yet. Run \"Lodestar 4: Calibrate Camera\" once.";
         }
         return null;
     }
@@ -2562,7 +2625,7 @@ public final class Drive {
         for (int i = 0; i < cameras.size(); i++) {
             CameraReport report = estimator.report(cameras.get(i).mount());
             String problem = report == null ? null : report.problem();
-            RobotWatcher floor = problem == null ? cameras.get(i).robots() : null;
+            RobotWatcher floor = problem == null && cameras.get(i).mount().measured ? cameras.get(i).robots() : null;
             if (floor != null) problem = floor.problem();
             if (problem != null) return cameras.size() > 1 ? cameras.get(i).name() + ": " + problem : problem;
         }

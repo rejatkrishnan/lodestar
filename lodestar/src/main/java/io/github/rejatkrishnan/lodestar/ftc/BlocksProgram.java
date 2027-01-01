@@ -225,7 +225,7 @@ public final class BlocksProgram implements OpModeManagerNotifier.Notifications 
             lines.add("NEXT: press STOP. Then run \"" + TuningOpModes.AUTO_TUNE + "\". It is in the list of the TeleOp programs.");
         } else {
             List<String> untuned = new ArrayList<>();
-            for (Mechanism m : its.mechanisms()) if (!its.calibration().mechanisms.containsKey(m.name())) untuned.add(m.name());
+            for (Mechanism m : its.mechanisms()) if (!m.isTunedBy(its.calibration())) untuned.add(m.name());
             lines.add(untuned.isEmpty() ? "It is tuned, too. Press STOP, and drive."
                     : "NEXT: press STOP. Then run \"" + TuningOpModes.TUNE_MECHANISMS + "\" for " + Words.list(untuned, " and ")
                             + ". It is in the list of the TeleOp programs.");
@@ -666,7 +666,7 @@ public final class BlocksProgram implements OpModeManagerNotifier.Notifications 
                         + "\" with a block such as lodestar.MyRobot.lift, and press INIT for that once." : "");
     }
 
-    private static Mechanism find(String name, LodestarRobot its) {
+    static Mechanism find(String name, LodestarRobot its) {
         List<String> asked = Arrays.asList(BlocksRobot.names(name.toLowerCase(Locale.US)));
         Mechanism itsKind = null;
         int ofKind = 0;

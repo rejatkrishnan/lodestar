@@ -17,6 +17,7 @@ public class EncoderWatchTest {
 
     private static final class Motor implements MotorIO {
         DoubleSupplier amps;
+        double ticks;
         int asked;
 
         @Override
@@ -30,7 +31,7 @@ public class EncoderWatchTest {
 
         @Override
         public double ticks() {
-            return 0;
+            return ticks;
         }
 
         @Override
@@ -173,6 +174,57 @@ public class EncoderWatchTest {
         // It has just begun to move, so it draws nearly as much as a blocked one.
         assertEquals(Double.NaN, secondsUntilItKnows(GOBILDA, 9, 1, 20, () -> draws(GOBILDA, 8)), 0);
         assertEquals(0, motor.asked);
+    }
+
+    /** Nobody can measure what a servo draws. Something may hold it one way, but hardly both ways. */
+    @Test
+    public void withoutACurrentItHasToBePushedBothWays() {
+        motor.amps = () -> Double.NaN;
+        watch = new EncoderWatch(motor);
+        for (int i = 0; i < 300; i++) watch.see(0, 9, 0, true, 0.01);
+        assertFalse(watch.isSilent());
+        assertTrue(watch.hasNeverCounted());
+        int back = 0;
+        while (!watch.isSilent()) {
+            watch.see(0, -9, 0, true, 0.01);
+            assertTrue(back++ < 20);
+        }
+        assertTrue("after " + back + " loops", back > 10);
+    }
+
+    /** An analog encoder always trembles by a few ticks, also when its cable is off. */
+    @Test
+    public void tremblingIsNoCounting() {
+        for (int ticks : new int[] {4, 9}) {
+            motor.amps = () -> Double.NaN;
+            motor.ticks = 0;
+            watch = new EncoderWatch(motor);
+            watch.trembles(0.6);
+            for (int i = 0; i < 100; i++) {
+                motor.ticks = i % 2 * ticks;
+                watch.see(0, i < 50 ? 9 : -9, 0, true, 0.01);
+            }
+            assertEquals(ticks + " ticks", ticks < 6, watch.isSilent());
+        }
+    }
+
+    /** When its cable makes contact again, a mechanism should find out quickly whether it does. */
+    @Test
+    public void afterAJumpItHasToCountSoon() {
+        for (boolean counts : new boolean[] {true, false}) {
+            motor.amps = () -> Double.NaN;
+            motor.ticks = 0;
+            watch = new EncoderWatch(motor);
+            watch.hasJumped();
+            int loops = 0;
+            while (loops < 50 && !watch.isSilent()) {
+                if (counts) motor.ticks += 2;
+                watch.see(0, 9, 0, false, 0.01);
+                loops++;
+            }
+            assertEquals(counts, !watch.isSilent());
+            if (!counts) assertTrue("after " + loops + " loops", loops > 8 && loops < 14);
+        }
     }
 
     /** Then it cannot know, so it blames nobody. */

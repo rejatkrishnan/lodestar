@@ -4,6 +4,59 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.38.0, December 31, 2026
+
+Nobody has to measure where a camera sits any more, and servos may move an arm, a lift or a turret. You don't have to tune again.
+What is new here has only run in simulation so far. But 0.37.0 has now driven on a real robot:
+[23 drives, and it stopped 0.08 inches from its goal on average](PERFORMANCE.md#on-a-real-robot), by its own odometry.
+
+**[The robot finds out where its camera sits](docs/cameras.md#calibrate):** write `webcam("Webcam 1")` without any numbers, put the robot in front of the
+HIVE, and run **Lodestar 4: Calibrate Camera**. About 15 seconds later it knows how high the camera is, where it sits and how it points.
+
+- **As exact as a ruler:** in simulation, it worked at the first try for 118 of 120 webcams that were tilted up by 40 degrees. Afterwards the robot knew its
+  place as well as with a camera that somebody had measured.
+- **It tells you how to begin:** the Driver Station says which way to move the robot until the camera sees enough.
+- **Your numbers still count.** If there are some in `Robot.java`, nothing changes.
+
+**[Servos instead of motors](docs/mechanisms.md#moved-by-servos):** write `PositionMotor.arm("arm").servo()`. Then the arm moves as smoothly as with a
+motor, and the rest of your code stays the same.
+
+- **Normal servos:** you move the arm with the stick to a few places that are easy to see, which takes about a minute. If you know where they go,
+  `.servo(-60, 240)` needs no tuning at all.
+- **Continuous servos** need an encoder. They tune themselves in about half a minute, like a motor. In simulation, that worked for 540 of 540 arms,
+  lifts and turrets.
+- **Several servos on one arm** may face each other. The tuning finds out where each of them has to go, so that they don't push against each other.
+- **A turret on servos** points at the opening by itself, too, in driver control and in the smart autonomous.
+- **With FTC Blocks,** the new blocks `servos` and `encoder` in Robot Setup do the same.
+
+**[An encoder of its own](docs/mechanisms.md#an-encoder-of-its-own):** `.encoder("armEncoder")` is for an encoder that sits on the axle of the arm and
+not in its motor. It may be plugged into a motor port that is free, or into an analog port. One at an analog port knows where the arm is as soon as
+the robot is switched on.
+
+**Two servos with different numbers** for the same place: `new Positions("clawLeft", "clawRight").at("open", 0.2, 0.8)`.
+
+**The simulator's servos** take their time now, as real ones do. Until now, they were at their new place at once.
+
+**[Picking up balls](docs/teleport.md#picking-up-balls) works with more intakes.** Until now, our simulated intake got hold of a ball 1.7 inches in
+front of the robot. Many real ones only do that once the ball touches a roller behind the front edge. With such an intake, 0.37.0 launched only 41
+balls in a simulated match of two minutes, because the robot often turned away before a ball was in. Now it launches 47.
+
+- **The numbers for matches in the guide are new,** and all of them are with such an intake now. That is why they are lower than before.
+- **Does your roller sit even further back?** One more line in `Robot.java` says where it touches a ball: `intakeReaches(-1)`.
+- **Balls that touch the frame of the HIVE:** the robot now gets them, too, and stops half an inch in front of the frame.
+
+**[The page after a run](docs/runs.md) and its table** now also show what each servo was told, and which buttons somebody pressed. So you see whether a
+servo did nothing because nobody told it to, or although it was told.
+
+**Tuning a lift, an arm or a turret** ends about a second after it has stopped on its way, and says what to check. Until now, if the cable of its encoder
+came off while it tuned itself, it was pushed against its end for up to 38 seconds in our simulations.
+
+**Corrected:** a motor that something holds is meant to push with less power after 1.5 seconds, so that it doesn't burn out. But most things give way
+a little. Then a lift, an arm or a turret went on pushing with all of its power. Now it uses about 40% of it in our simulations, until the way is free.
+
+**Two messages were wrong** on the page after a run. A hub that missed a single answer "did not answer for 0.0 seconds". And with a weak battery, the
+robot called the floor slippery.
+
 ## 0.37.0, December 31, 2026
 
 Quicker rounds from launch to launch, and help with aiming for a launcher on a turret. You don't have to tune again.

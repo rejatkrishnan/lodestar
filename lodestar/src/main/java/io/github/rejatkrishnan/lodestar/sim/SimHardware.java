@@ -6,8 +6,10 @@ import io.github.rejatkrishnan.lodestar.control.BatteryModel;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.AnalogEncoder;
 import io.github.rejatkrishnan.lodestar.hardware.CodeFiles;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
+import io.github.rejatkrishnan.lodestar.hardware.EncoderIO;
 import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
@@ -87,7 +89,7 @@ public final class SimHardware implements RobotHardware {
     /** How far off the cameras' measured mounts are, in inches and degrees. */
     public double mountError = 0.4, mountAngleError = 0.6;
 
-    /** Where the cameras really are, if that is something quite different. */
+    /** Where the cameras really are, if that is something quite different. Without it, one that nobody has measured sits where most of them are. */
     public CameraMount cameraAt;
 
     /** Keeps the log of each run, unless it is null. */
@@ -102,6 +104,8 @@ public final class SimHardware implements RobotHardware {
     private final Map<String, SimMotor> motors = new HashMap<>();
     private final Map<String, SimServo> servos = new HashMap<>();
     private final Map<String, SimSensor> sensors = new HashMap<>();
+    private final Map<String, SimEncoder> encoders = new HashMap<>(); // those without a motor
+    private Hub mainHub; // for what is plugged into its analog ports, or null
     private final List<SimCamera> cameras = new ArrayList<>();
 
     /** Driving into something is worth a word if it is faster than so many in/s. That is known after so many seconds. */
@@ -195,6 +199,8 @@ public final class SimHardware implements RobotHardware {
                 m.advance(dt, sim.voltage());
                 draws += m.draws();
             }
+            for (SimEncoder e : encoders.values()) e.step();
+            for (SimServo s : servos.values()) s.step(dt);
             sim.othersDraw(draws * sim.config.stallCurrent);
             for (int i = 0; i < others.size(); i++) others.get(i).advance(dt, sim);
             loose.advance(dt);
@@ -267,7 +273,7 @@ public final class SimHardware implements RobotHardware {
     public void matchMechanisms(LodestarRobot robot) {
         for (Mechanism m : robot.mechanisms()) {
             if (m instanceof Flywheel) ((Flywheel) m).match(all(((Flywheel) m).motorNames()));
-            if (m instanceof PositionMotor) ((PositionMotor) m).match(all(((PositionMotor) m).motorNames()));
+            if (hasEncoder(m)) ((PositionMotor) m).match(all(((PositionMotor) m).motorNames()), ofIts((PositionMotor) m));
             SimSensor sensor = simSensor(m.name());
             if (sensor == null || !(m instanceof Sensor)) continue;
             sensor.backward = ((Sensor) m).isReversed();
@@ -278,7 +284,7 @@ public final class SimHardware implements RobotHardware {
     /** On a real robot, lifts, arms and turrets are still where the last program has left them. */
     public void leaveMechanismsWhereTheyWere(LodestarRobot robot) {
         for (Mechanism m : robot.mechanisms()) {
-            if (m instanceof PositionMotor) ((PositionMotor) m).leaveWhereItWas(all(((PositionMotor) m).motorNames())[0]);
+            if (hasEncoder(m)) ((PositionMotor) m).leaveWhereItWas(all(((PositionMotor) m).motorNames())[0]);
         }
     }
 
@@ -316,6 +322,7 @@ public final class SimHardware implements RobotHardware {
         robot.game().scatter(loose, robot);
         Intake its = robot.traffic().intake();
         loose.intake.width = 2 * its.half;
+        loose.intake.reaches = its.reaches;
         loose.intake.faces = Math.toDegrees(its.faces);
         for (Mechanism m : robot.mechanisms()) {
             SimSensor sensor = simSensor(m.name());
@@ -364,8 +371,22 @@ public final class SimHardware implements RobotHardware {
         return found;
     }
 
+    private static boolean hasEncoder(Mechanism m) {
+        return m instanceof PositionMotor && ((PositionMotor) m).hasEncoder();
+    }
+
+    private SimEncoder ofIts(PositionMotor motor) {
+        return motor.encoderName() == null ? null : simEncoder(motor.encoderName());
+    }
+
+    /** What turns a mechanism: a motor, or a continuous servo. */
     public SimMotor simMotor(String name) {
         return motors.get(name);
+    }
+
+    /** An encoder that does not belong to a motor. */
+    public SimEncoder simEncoder(String name) {
+        return encoders.computeIfAbsent(name, n -> new SimEncoder(sim));
     }
 
     public SimServo simServo(String name) {
@@ -389,6 +410,7 @@ public final class SimHardware implements RobotHardware {
     @Override
     public void beginLoop() {
         expansionHub.beginLoop();
+        if (mainHub != null) mainHub.beginLoop();
     }
 
     @Override
@@ -585,8 +607,10 @@ public final class SimHardware implements RobotHardware {
         return camera(name, mount, map, !map.clusters().isEmpty());
     }
 
-    private SimCamera camera(String name, CameraMount mount, TagMap map, boolean clusters) {
+    private SimCamera camera(String name, CameraMount said, TagMap map, boolean clusters) {
         if (field == null) field = new SimField(map);
+        // Here nobody can find out where a real camera sits. So programs are to use the simulated one right away.
+        CameraMount mount = said.measured || cameraAt != null ? said : said.measuredAs(said);
         CameraMount real = cameraAt != null ? cameraAt : new CameraMount(
                 mount.forward + mountError * random.nextGaussian(), mount.left + mountError * random.nextGaussian(),
                 mount.up + mountError * random.nextGaussian(), mount.yaw + mountAngleError * random.nextGaussian(),
@@ -717,7 +741,51 @@ public final class SimHardware implements RobotHardware {
     @Override
     public CrServoIO crServo(String name) {
         SimServo servo = servos.computeIfAbsent(name, n -> new SimServo());
+        servo.turns(motors.computeIfAbsent(name, n -> new SimMotor(sim.seconds(), true)));
         return expansionHub.has(name) ? expansionHub.servo(name, servo) : servo;
+    }
+
+    @Override
+    public EncoderIO encoder(String name) {
+        SimEncoder its = simEncoder(name);
+        boolean second = expansionHub.has(name);
+        if (its.isAnalog) return new AnalogEncoder(second ? expansionHub.hub() : mainHub(), its::volts, SimEncoder.VOLTS);
+        return second ? expansionHub.encoder(name, its::ticks, its::ticksPerSecond) : its;
+    }
+
+    /** The hub that runs the program. It always answers. */
+    private Hub mainHub() {
+        if (mainHub != null) return mainHub;
+        mainHub = new Hub(new Hub.Link() {
+            @Override
+            public String name() {
+                return "The Control Hub";
+            }
+
+            @Override
+            public boolean read() {
+                return true;
+            }
+
+            @Override
+            public double count(int port) {
+                return 0;
+            }
+
+            @Override
+            public double speed(int port) {
+                return 0;
+            }
+
+            @Override
+            public boolean answers() {
+                return true;
+            }
+
+            @Override
+            public void forget() {}
+        }, false, sim);
+        return mainHub;
     }
 
     @Override

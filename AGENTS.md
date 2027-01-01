@@ -42,7 +42,6 @@ import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
-import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
@@ -60,7 +59,7 @@ public class Robot extends LodestarRobot {
     public Robot() {
         motors("frontLeft", "frontRight", "backLeft", "backRight");      // with odometry wheels, any order works: Auto Tune sorts them out
         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);                  // exactly one kind of odometry, see below
-        webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));         // optional. In front of the middle, left of it, above the floor
+        webcam("Webcam 1");                                              // optional. "Lodestar 4: Calibrate Camera" finds out where it sits
         game(new Biobuzz());
         size(17, 17);                                                    // length and width in inches, with everything that sticks out
     }
@@ -74,16 +73,20 @@ public class Robot extends LodestarRobot {
 
 - Odometry, one of: `pinpoint(name, pod)`, `otos(name)`, `twoWheels(forward, strafe, pod)`, `threeWheels(left, right, strafe, pod)`,
   `driveEncoders()`. Pods: `OdometryPod.GOBILDA_4_BAR`, `GOBILDA_SWINGARM`, `REV_35_MM`, `OdometryPod.wheel(diameterInInches, ticksPerTurn)`.
-- `limelight(name, mount)` instead of `webcam(...)`. A second webcam that looks down a little, `.pitchUp(-10)`, sees other robots, and balls on the
-  floor. For a robot that drives over balls by itself, say how many inches wide the opening is that they go into: `intakeWidth(12)`, or
-  `intakeWidth(12, 180)` if it is at the back.
+- `limelight(name)` instead of `webcam(name)`. Both also take numbers that somebody has measured: `webcam(name, CameraMount.at(7, 0, 9).pitchUp(40))`,
+  in inches in front of the robot's middle, left of it and above the floor (import `io.github.rejatkrishnan.lodestar.localization.CameraMount`). A
+  second webcam that looks down a little needs them, `.pitchUp(-10)`, and sees other robots, and balls on the floor. For a robot that drives over
+  balls by itself, say how many inches wide the opening is that they go into: `intakeWidth(12)`, or `intakeWidth(12, 180)` if it is at the back. If
+  its roller only touches a ball once the middle of that is more than half an inch behind the front edge of the robot, say so, too:
+  `intakeReaches(-1)`.
 - `Roller`: `.servo()` for continuous servos, `.reversed()`, `.power(in, out)`.
 - `Flywheel`: `.maxRpm(rpm)`, `.ticksPerTurn(ticks)`, `.tolerance(rpm)`, `.reversed()`. Nobody knows how fast it has to be? Leave out the
   `.shot(...)`. It then begins with a guess, and the drivers correct it (see driver control).
 - `PositionMotor`: `.ticksPerUnit(ticks)`, `.limits(lowest, highest)`, `.startsAt(value)`, `.speed(0.5)` (half as fast), `.gravity(power)` for a
   lift, `.armGravity(power)` for an arm, `.tolerance(value)`, `.reversed()`. Tuning measures most of that. `.opposed(1)`: the second motor turns the
-  other way.
-- `Positions`: `.startAt("closed")`, `.moveTime(seconds)`.
+  other way. If servos move it: `.servo()`, and for continuous servos also `.encoder("name")`, the encoder at a motor port or an analog port. Two
+  numbers need no tuning: `.servo(-60, 240)` is where it is when a normal servo is at 0 and at 1.
+- `Positions`: `.startAt("closed")`, `.moveTime(seconds)`. One number for each servo: `new Positions("left", "right").at("open", 0.2, 0.8)`.
 - After a change here, run the simulator (see the end of this page).
 
 ## An autonomous
@@ -195,8 +198,8 @@ public void loop()      { robot.update(); if (!robot.drive.isBusy()) { /* the ne
 
 `robot.update()` once in each loop is all it needs. In a `LinearOpMode`: `robot.init(this, start)`, `robot.waitForStart()`,
 `robot.runAndWait(command)`, `robot.waitSeconds(0.8)`, and `while (robot.update()) { ... }` instead of `while (opModeIsActive())`. The team's own
-motors, servos and sensors still come from `hardwareMap`, but nothing that is in `Robot.java`. `robot.drive` is `null` before `robot.init(...)`, so make
-drive commands after it. More: `docs/own-opmodes.md`.
+motors, servos and sensors still come from `hardwareMap`, but nothing that is in `Robot.java`. `robot.drive` is `null` before `robot.init(...)`, so
+make drive commands after it. More: `docs/own-opmodes.md`.
 
 ## Paths
 

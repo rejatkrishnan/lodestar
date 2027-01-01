@@ -77,6 +77,13 @@ public class TuningOpModesTest {
         }
     }
 
+    private static final class WithNewCamera extends Robot {
+        WithNewCamera() {
+            super(true);
+            webcam("webcam");
+        }
+    }
+
     @After
     public void clean() {
         TuningOpModes.hardware = FtcHardware::new;
@@ -121,6 +128,7 @@ public class TuningOpModesTest {
         boolean stop = screen.contains(until);
         if (stop) press("stopRequested");
         if (stop || screen.contains("Press START")) press("isStarted"); // STOP also ends the waiting for START
+        if (screen.contains("Is that height right?")) pad.b = true;
     }
 
     /** The FTC SDK keeps the buttons START and STOP to itself. */
@@ -335,14 +343,45 @@ public class TuningOpModesTest {
         }
     }
 
+    /** Nobody has measured the camera. The robot stands where the screen says. */
     @Test
     public void findsACamera() throws Exception {
-        run(new TuningOpModes.CalibrateCamera(), WithCamera::new, "Auto Tune\" first", () -> {}); // that has to be done before
+        run(new TuningOpModes.CalibrateCamera(), WithNewCamera::new, "Auto Tune\" first", () -> {}); // that has to be done before
         hub.saveCalibration(TestRobot.tunedOnce());
-        hub.place(Pose.of(-52, -14, 3));
-        run(new TuningOpModes.CalibrateCamera(), WithCamera::new, "DONE", () -> {
-            if (screen.contains("Tags in view: ") && !screen.contains("Tags in view: 0")) press("isStarted");
+        hub.cameraAt = CameraMount.at(8.2, -0.6, 7.8).pitchUp(35);
+        hub.place(Pose.of(47.1, -47.1, 60)); // one tile from two walls, but it looks past the HIVE
+        run(new TuningOpModes.CalibrateCamera(), WithNewCamera::new, "DONE", () -> {
+            if (screen.contains("It sees no tag.")) hub.place(Pose.of(47.1, -47.1, 135));
         });
-        assertEquals(40, hub.loadCalibration().cameras.get("webcam").pitch, 2);
+        String all = String.join("\n", screens);
+        for (String line : new String[] {"Put the robot's middle where the tile seams cross", "It sees no tag.", "It stands well. Press START."}) {
+            assertTrue(line, all.contains(line));
+        }
+        assertTrue(screen, screen.contains("It points 35 degrees up."));
+        CameraMount found = hub.loadCalibration().cameras.get("webcam");
+        assertEquals(35, found.pitch, 1);
+        assertEquals(7.8, found.up, 1);
+    }
+
+    /** From there the robot sees tags that all hang at the same height, and the lens could be at two. */
+    @Test
+    public void asksHowHighACameraSits() throws Exception {
+        hub.saveCalibration(TestRobot.tunedOnce());
+        hub.cameraAt = CameraMount.at(6, 0, 16.5).pitchUp(34);
+        hub.place(Pose.of(47.1, -47.1, 135));
+        run(new TuningOpModes.CalibrateCamera(), WithNewCamera::new, "The other height is saved", () -> {
+            if (hub.sim.seconds() < 0.2) Biobuzz.lean(hub.field, false, true);
+        });
+        assertTrue(String.join("\n", screens).contains("Is that height right? If it is 16"));
+        assertEquals(16.5, hub.loadCalibration().cameras.get("webcam").up, 1);
+    }
+
+    /** In a dark room a webcam sends only a few pictures each second. The robot waits for them. */
+    @Test
+    public void waitsForASlowCamera() throws Exception {
+        hub.saveCalibration(TestRobot.tunedOnce());
+        hub.place(Pose.of(47.1, -47.1, 135));
+        run(new TuningOpModes.CalibrateCamera(), WithNewCamera::new, "DONE", () -> hub.cameras().get(0).framesPerSecond = 4);
+        assertEquals(40, hub.loadCalibration().cameras.get("webcam").pitch, 1.5);
     }
 }

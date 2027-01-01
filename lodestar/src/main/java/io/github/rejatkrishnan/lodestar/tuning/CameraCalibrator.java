@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.tuning;
 import static io.github.rejatkrishnan.lodestar.command.Commands.run;
 import static io.github.rejatkrishnan.lodestar.command.Commands.sequence;
 import static io.github.rejatkrishnan.lodestar.command.Commands.waitSeconds;
+import static io.github.rejatkrishnan.lodestar.command.Commands.waitUntil;
 
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.Words;
@@ -13,7 +14,7 @@ import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.localization.TagMap;
 import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -24,28 +25,61 @@ import java.util.Map;
  * moves. A tag that does not move must always come out at the same place in the room, and only the right
  * camera position makes that true. The tag can be anywhere, because its place is worked out too.
  *
- * <p>The height of the camera is the one thing this cannot see, so that is taken from the ruler.
+ * <p>The robot never leaves the floor, so its movements don't show how high the camera is. That comes from the height at which the tags
+ * hang, which the {@link TagMap} knows.
  */
 public final class CameraCalibrator {
-    private static final class View {
-        final Pose robot;
-        final TagSighting tag;
-        final int landmark;
+    /** Where the robot stands still and looks: inches ahead, inches to the left and degrees to the left. */
+    private static final double[][] STOPS = {
+        {0, 0, 0}, {0, 0, 14}, {0, 0, -14}, {10, 0, 0}, {10, 0, 10}, {0, 10, 0}, {0, 10, -14},
+        {0, -10, 0}, {0, -10, 14}, {-10, 0, 0}, {-10, 0, 12}, {-10, 0, -12}, {0, 0, 0}
+    };
 
-        View(Pose robot, TagSighting tag, int landmark) {
-            this.robot = robot;
-            this.tag = tag;
-            this.landmark = landmark;
-        }
+    /** How long it looks from each place, how much longer if the camera is slow, and how long a robot that has stopped still rocks, in seconds. */
+    private static final double LOOKS = 0.7, WAITS = 2, ROCKS = 0.1;
+
+    /** It has to see a tag in so many pictures from one place, and from so many places. */
+    private static final int PICTURES = 4, PLACES = 4;
+
+    /** A camera that sits lower or higher than this on a robot, in inches, is a mistake. So is one that is further outside of the robot. */
+    private static final double LOWEST = 1, HIGHEST = 18.5, OUTSIDE = 6;
+
+    /** If one of its numbers may be further off than that, in inches or degrees, the robot has seen too little. */
+    private static final double UNSURE = 1.3;
+
+    /** Tags whose heights fit together to so many inches hang as the map says. */
+    private static final double FITS = 3;
+
+    /** How far off the height in {@code Robot.java} usually is. That only decides between two heights that both fit. */
+    private static final double BY_EYE = 6;
+
+    /** A tag that is further from the middle of the picture than this, for each inch ahead, may get out of view while the robot moves. */
+    private static final double ASIDE = 0.2, ABOVE = 0.15;
+
+    /** From here a tag is seen well: inches from the lens. And so many seconds after it has last been there, a tag is out of view. */
+    private static final double NEAREST = 30, FARTHEST = 80, GONE = 0.5;
+
+    /** What the camera sees of one tag from where the robot stands: how far ahead it is, and how far left and up for each inch ahead. */
+    private static final class Seen {
+        final List<Double> ahead = new ArrayList<>(), left = new ArrayList<>(), up = new ArrayList<>();
     }
 
     private final LodestarRobot robot;
     private final TagCamera camera;
     private final CameraMount guess;
-    private final List<View> views = new ArrayList<>();
-    private final Map<TagMap.Landmark, Integer> landmarks = new LinkedHashMap<>();
+    private final MountFit fit = new MountFit();
+    private final List<TagMap.Landmark> tags = new ArrayList<>();
+    private final Map<TagMap.Landmark, Seen> here = new LinkedHashMap<>();
+    private double stoodAt = Double.NaN; // when the robot came to rest, or NaN while it moves
+    private double x, y, heading; // the sums of where it was since then
+    private int loops, sent; // and how many pictures the camera has sent since then, also those with no tag on them
+    private double newest = Double.NaN;
+    private int pictures, places;
+    private double viewAt = Double.NEGATIVE_INFINITY, viewLeft, viewUp, viewAway; // the tag closest to the middle of the picture
     private boolean finished;
     private String problem;
+    private String note;
+    private double otherHeight = Double.NaN;
     private double error;
     private final int gaps;
 
@@ -56,20 +90,69 @@ public final class CameraCalibrator {
         gaps = robot.drive.odometry().gaps();
     }
 
+    /**
+     * Before the robot moves: what is wrong with the place where it stands, or null if the camera sees a tag well from there. Call it on every
+     * loop.
+     */
+    public String place() {
+        double now = robot.hardware().clock().seconds(), least = Double.POSITIVE_INFINITY;
+        for (TagSighting t : robot.drive.sightings()) {
+            if (t.mount != camera.mount()) continue;
+            // Tags that belong together come as several points.
+            String group = group(t);
+            double ahead = 0, left = 0, up = 0;
+            int points = 0;
+            for (TagSighting other : robot.drive.sightings()) {
+                if (other.mount != t.mount || other.time != t.time || !group(other).equals(group)) continue;
+                ahead += other.ahead;
+                left += other.left;
+                up += other.up;
+                points++;
+            }
+            double off = Math.max(Math.abs(left / ahead) / ASIDE, Math.abs(up / ahead) / ABOVE);
+            if (off >= least) continue;
+            least = off;
+            viewLeft = left / ahead;
+            viewUp = up / ahead;
+            viewAway = Math.sqrt(ahead * ahead + left * left + up * up) / points;
+            viewAt = now;
+        }
+        if (now - viewAt > GONE) return "It sees no tag. Point it at one, and tilt it up if they hang high.";
+        if (viewAway > FARTHEST) return "The tag is far away. Move the robot closer.";
+        if (viewAway < NEAREST) return "The tag is too close. Move the robot back.";
+        if (Math.abs(viewUp) > ABOVE) {
+            return viewUp > 0 ? "The tag is near the top of the picture. Move the robot back a little, or tilt the camera up."
+                    : "The tag is near the bottom of the picture. Move the robot a little closer, or tilt the camera down.";
+        }
+        if (Math.abs(viewLeft) > ASIDE) {
+            return viewLeft > 0 ? "The tag is on the left of the picture. Turn the robot a little to the left."
+                    : "The tag is on the right of the picture. Turn the robot a little to the right.";
+        }
+        return null;
+    }
+
+    private static String group(TagSighting t) {
+        int end = t.landmark.key.indexOf('#');
+        return end < 0 ? t.landmark.key : t.landmark.key.substring(0, end);
+    }
+
     /** The movements that show the camera the tag from enough different places. */
     public Command moves() {
-        double[][] stops = {
-            {0, 0, 0}, {0, 0, 14}, {0, 0, -14}, {10, 0, 0}, {10, 0, 10}, {0, 12, 0}, {0, 12, -12},
-            {0, -12, 0}, {0, -12, 12}, {-12, 0, 0}, {-12, 0, 12}, {-12, 0, -12}, {0, 0, 0}
-        };
         Pose origin = robot.pose();
         List<Command> all = new ArrayList<>();
-        for (double[] s : stops) {
+        for (double[] s : STOPS) {
             all.add(robot.drive.goTo(origin.plusLocal(Pose.of(s[0], s[1], s[2]))));
-            all.add(waitSeconds(0.7));
+            all.add(robot.drive.stop()); // a robot that corrects its place all the time may shake
+            all.add(waitSeconds(LOOKS));
+            all.add(waitUntil(this::hasLooked).timeout(WAITS));
         }
         all.add(run(() -> finished = true));
         return sequence(all.toArray(new Command[0]));
+    }
+
+    /** In a dark room, a webcam sends only a few pictures each second. */
+    private boolean hasLooked() {
+        return sent > PICTURES || Double.isNaN(camera.lastPicture());
     }
 
     /** Takes in what the camera sees now. Call it on every loop. */
@@ -78,16 +161,57 @@ public final class CameraCalibrator {
             problem = "The odometry did not work all the time, so the result would be wrong. Check its cables and try again.";
         }
         // Only while standing still, so that camera delay cannot matter.
-        if (robot.drive.velocity().speed() > 0.6 || Math.abs(robot.drive.velocity().omega) > 0.03) return;
-        for (TagSighting t : robot.drive.sightings()) {
-            if (t.mount != camera.mount()) continue;
-            Integer index = landmarks.get(t.landmark);
-            if (index == null) {
-                index = landmarks.size();
-                landmarks.put(t.landmark, index);
-            }
-            views.add(new View(robot.pose(), t, index));
+        if (robot.drive.velocity().speed() > 0.6 || Math.abs(robot.drive.velocity().omega) > 0.03) {
+            leaves();
+            return;
         }
+        double now = robot.hardware().clock().seconds();
+        if (Double.isNaN(stoodAt)) stoodAt = now;
+        if (now < stoodAt + ROCKS) return;
+        Pose at = robot.pose();
+        x += at.x;
+        y += at.y;
+        heading += at.heading;
+        loops++;
+        double picture = camera.lastPicture();
+        if (picture >= stoodAt + ROCKS && picture != newest) sent++;
+        newest = picture;
+        for (TagSighting t : robot.drive.sightings()) {
+            if (t.mount != camera.mount() || t.time < stoodAt + ROCKS || t.ahead < 1) continue;
+            Seen its = here.get(t.landmark);
+            if (its == null) here.put(t.landmark, its = new Seen());
+            its.ahead.add(t.ahead);
+            its.left.add(t.left / t.ahead);
+            its.up.add(t.up / t.ahead);
+            pictures++;
+        }
+    }
+
+    /** The robot moves on. What it has seen from here becomes one picture, in which single mistakes no longer show. */
+    private void leaves() {
+        boolean any = false;
+        for (Map.Entry<TagMap.Landmark, Seen> e : here.entrySet()) {
+            Seen its = e.getValue();
+            if (its.ahead.size() < PICTURES) continue;
+            int tag = tags.indexOf(e.getKey());
+            if (tag < 0) {
+                tag = tags.size();
+                tags.add(e.getKey());
+            }
+            fit.saw(tag, new Pose(x / loops, y / loops, heading / loops), middle(its.ahead), middle(its.left), middle(its.up), its.ahead.size());
+            any = true;
+        }
+        if (any) places++;
+        here.clear();
+        stoodAt = Double.NaN;
+        x = y = heading = 0;
+        loops = sent = 0;
+    }
+
+    private static double middle(List<Double> all) {
+        Collections.sort(all);
+        int half = all.size() / 2;
+        return all.size() % 2 == 1 ? all.get(half) : (all.get(half - 1) + all.get(half)) / 2;
     }
 
     public boolean isFinished() {
@@ -96,12 +220,25 @@ public final class CameraCalibrator {
 
     /** Pictures used so far. */
     public int count() {
-        return views.size();
+        return pictures;
     }
 
     /** What went wrong, or null. */
     public String problem() {
         return problem;
+    }
+
+    /** What somebody should have a look at although it went well, or null. */
+    public String note() {
+        return note;
+    }
+
+    /**
+     * How high the lens is if the tags hang at the other one of their two heights, in inches, or NaN if that is not possible on a robot. Only
+     * somebody who looks at the robot can tell which one it is.
+     */
+    public double otherHeight() {
+        return otherHeight;
     }
 
     /** Typical distance between where the tag seemed to be and where it is, inches. */
@@ -116,185 +253,92 @@ public final class CameraCalibrator {
             problem = "\"" + camera.name() + "\" has sent no picture. Check its cable, and try again.";
             return null;
         }
-        if (views.size() < 60) {
-            problem = "The camera saw a tag in only " + views.size() + " pictures. Start with a tag "
-                    + Words.code("from Robot.java's map", "of this season's field") + " in the middle of the view, 3 to 4 feet away, and try again.";
+        leaves();
+        if (places < PLACES || !fit.solve(guess, camera.knowsLens())) {
+            problem = "The camera saw a tag from only " + places + " of " + STOPS.length + " places. Start with a tag "
+                    + Words.code("from Robot.java's map", "of this season's field") + " in the middle of the view, 3 to 5 feet away, and try again.";
             return null;
         }
-        double[] lenses = camera.knowsLens() ? KNOWN_LENS : ANY_LENS, x = fit(lenses[0]);
-        for (int i = 1; i < lenses.length; i++) {
-            double[] found = fit(lenses[i]);
-            if (found[found.length - 1] < x[x.length - 1]) x = found;
-        }
-        CameraMount mount = mount(x);
-        double[] misses = new double[views.size()], spot = new double[3];
-        for (int i = 0; i < misses.length; i++) {
-            place(mount, views.get(i), spot);
-            misses[i] = squareOff(x, views.get(i), spot);
-        }
-        Arrays.sort(misses);
-        error = Math.sqrt(misses[misses.length / 2]); // the median, because now and then a picture is quite wrong
-        if (camera.knowsLens() && Math.abs(x[5]) > 0.08) {
+        error = fit.error();
+        CameraMount found = fit.mount(0);
+        if (camera.knowsLens() && Math.abs(found.stretch) > 0.08) {
             problem = String.format(Locale.US, "The tag looks %.0f%% too %s. Is it printed at full size? The black square"
-                    + " has to be %.2f inches wide.", 100 * Math.abs(x[5]), x[5] > 0 ? "near" : "far away",
-                    views.get(0).tag.landmark.size);
+                    + " has to be %.2f inches wide.", 100 * Math.abs(found.stretch), found.stretch > 0 ? "near" : "far away",
+                    tags.get(0).size);
             return null;
         }
-        if (Math.abs(x[0] - guess.forward) > 4 || Math.abs(x[1] - guess.left) > 4
-                || Math.abs(x[2] - guess.yaw) > 20 || Math.abs(x[3] - guess.pitch) > 20 || error > 1.2) {
-            problem = String.format(Locale.US, "The result is far from what %s says (%.1f forward, "
-                    + "%.1f left, yaw %.0f, pitch %.0f, error %.1f in). Check those numbers, the tag size and that"
-                    + " the tag did not move, then try again.", Words.robot(), x[0], x[1], x[2], x[3], error);
+        if (error > 2) {
+            problem = String.format(Locale.US, "The pictures do not fit together, they are off by %.1f in. Did a tag move, or did something touch the"
+                    + " robot? Try again.", error);
             return null;
         }
-        return mount;
+        if (Math.abs(found.forward) > robot.length() / 2 + OUTSIDE || Math.abs(found.left) > robot.width() / 2 + OUTSIDE) {
+            problem = String.format(Locale.US, "The camera seems to sit %.1f in in front of the robot's middle and %.1f in left of it. That cannot be"
+                    + " right. Did a tag move, or did something touch the robot? Try again.", found.forward, found.left);
+            return null;
+        }
+        if (fit.unsure() > UNSURE) {
+            problem = "The camera did not see enough of the tags. Start with one in the middle of the view, 3 to 5 feet away, and try again.";
+            return null;
+        }
+        return fit.mount(height());
     }
 
-    /** What it looks for: forward, left, yaw, pitch, roll and stretch of the camera, and then x, y and height of each tag. */
-    private static final int OWN = 6;
+    /** The same in words that somebody can check by looking at the robot. */
+    public static String describe(CameraMount mount) {
+        String aside = Math.abs(mount.yaw) < 1 ? "" : String.format(Locale.US, " and %.0f to the %s", Math.abs(mount.yaw),
+                mount.yaw < 0 ? "right" : "left");
+        return String.format(Locale.US, "Its lens is %.1f in %s the robot's middle, %.1f in %s of it and %.1f in above the floor. It points"
+                + " %.0f degrees %s%s.", Math.abs(mount.forward), mount.forward < 0 ? "behind" : "in front of", Math.abs(mount.left),
+                mount.left < 0 ? "right" : "left", mount.up, Math.abs(mount.pitch), mount.pitch < 0 ? "down" : "up", aside);
+    }
 
-    /** How much it changes each of those to see what that does. */
-    private static final double[] SMALL = {0.01, 0.01, 0.01, 0.01, 0.01, 0.0002};
-
-    /** The stretch to start from. For a lens that nobody knows, one of these is near enough to lead to the right one. */
-    private static final double[] KNOWN_LENS = {0}, ANY_LENS = {-0.5, -0.25, 0, 0.3, 0.7};
-
-    /** Finds the numbers that fit the pictures best. How badly they fit is the last one. */
-    private double[] fit(double lens) {
-        int tags = landmarks.size(), n = OWN + 3 * tags;
-        double[] x = new double[n + 1];
-        x[0] = guess.forward;
-        x[1] = guess.left;
-        x[2] = guess.yaw;
-        x[3] = guess.pitch;
-        x[4] = guess.roll;
-        x[5] = lens;
-        CameraMount[] mounts = new CameraMount[OWN + 1];
-        double[] base = new double[3], moved = new double[3];
-        int[] seen = new int[tags];
-        CameraMount first = mount(x);
-        for (View v : views) {
-            place(first, v, base);
-            for (int k = 0; k < 3; k++) x[OWN + 3 * v.landmark + k] += base[k];
-            seen[v.landmark]++;
-        }
-        for (int t = 0; t < tags; t++) for (int k = 0; k < 3; k++) x[OWN + 3 * t + k] /= seen[t];
-
-        // The ruler is right to about an inch and the angles to a few degrees. That settles whatever the pictures leave open.
-        double[] expected = {guess.forward, guess.left, guess.yaw, guess.pitch, guess.roll, 0};
-        double[] trust = {1 / 1.2, 1 / 1.2, 1 / 8.0, 1 / 8.0, 1 / 4.0, camera.knowsLens() ? 1 / 0.02 : 1 / 0.5};
-        double damping = 1e-3;
-        x[n] = cost(x, expected, trust);
-        for (int round = 0; round < 40; round++) {
-            double[][] a = new double[n][n + 1];
-            double[][] slope = new double[3][OWN];
-            mounts[OWN] = mount(x);
-            for (int p = 0; p < OWN; p++) {
-                double keep = x[p];
-                x[p] += SMALL[p];
-                mounts[p] = mount(x);
-                x[p] = keep;
-            }
-            for (View v : views) {
-                place(mounts[OWN], v, base);
-                for (int p = 0; p < OWN; p++) {
-                    place(mounts[p], v, moved);
-                    for (int k = 0; k < 3; k++) slope[k][p] = (moved[k] - base[k]) / SMALL[p];
-                }
-                double sigma = sigma(v), w = 1 / (sigma * sigma + squareOff(x, v, base) / 9);
-                for (int k = 0; k < 3; k++) {
-                    int at = OWN + 3 * v.landmark + k;
-                    double r = base[k] - x[at];
-                    for (int p = 0; p < OWN; p++) {
-                        for (int q = 0; q < OWN; q++) a[p][q] += w * slope[k][p] * slope[k][q];
-                        a[p][at] -= w * slope[k][p];
-                        a[at][p] -= w * slope[k][p];
-                        a[p][n] -= w * slope[k][p] * r;
+    /** How high the lens sits. A HIVE's tags hang at one of two heights, so this looks for the one that fits to all of them. */
+    private double height() {
+        double best = Double.POSITIVE_INFINITY, second = Double.POSITIVE_INFINITY, height = guess.up;
+        for (int i = 0; i < tags.size(); i++) {
+            for (double[] place : tags.get(i).places()) {
+                double here = place[2] - fit.above(i), sum = 0, off = Math.pow((here - guess.up) / BY_EYE, 2);
+                if (here < LOWEST || here > HIGHEST) continue;
+                int fits = 0;
+                for (int k = 0; k < tags.size(); k++) {
+                    double nearest = nearest(tags.get(k), here + fit.above(k)) - fit.above(k);
+                    boolean agrees = Math.abs(nearest - here) < FITS;
+                    if (agrees) {
+                        sum += nearest;
+                        fits++;
                     }
-                    a[at][at] += w;
-                    a[at][n] += w * r;
+                    off += agrees ? Math.pow((nearest - here) / FITS, 2) : 10;
+                }
+                double its = sum / fits;
+                if (off < best) {
+                    if (Math.abs(its - height) > FITS) {
+                        otherHeight = height;
+                        second = best;
+                    }
+                    best = off;
+                    height = its;
+                } else if (off < second && Math.abs(its - height) > FITS) {
+                    otherHeight = its;
+                    second = off;
                 }
             }
-            for (int p = 0; p < OWN; p++) {
-                a[p][p] += trust[p] * trust[p];
-                a[p][n] -= trust[p] * trust[p] * (x[p] - expected[p]);
-            }
-            for (int i = 0; i < n; i++) a[i][i] *= 1 + damping;
-            double[] step = solveLinear(a);
-            if (step == null) break;
-            double[] next = x.clone();
-            for (int i = 0; i < n; i++) next[i] += step[i];
-            next[n] = cost(next, expected, trust);
-            if (next[n] < x[n]) {
-                boolean done = x[n] - next[n] < 1e-9 * x[n];
-                x = next;
-                damping = Math.max(1e-9, damping / 5);
-                if (done) break;
-            } else {
-                damping *= 8;
-                if (damping > 1e6) break;
-            }
         }
-        return x;
-    }
-
-    private CameraMount mount(double[] x) {
-        return new CameraMount(x[0], x[1], guess.up, x[2], x[3], x[4]).stretched(x[5]);
-    }
-
-    /** Where a picture says the tag is in the room, for a camera position. */
-    private static void place(CameraMount mount, View v, double[] out) {
-        mount.toRobot(v.tag.ahead, v.tag.left, v.tag.up, out);
-        double c = Math.cos(v.robot.heading), s = Math.sin(v.robot.heading);
-        double gx = v.robot.x + out[0] * c - out[1] * s, gy = v.robot.y + out[0] * s + out[1] * c;
-        out[0] = gx;
-        out[1] = gy;
-    }
-
-    /** How far from its tag a picture puts it, squared. */
-    private static double squareOff(double[] x, View v, double[] at) {
-        double sum = 0;
-        for (int k = 0; k < 3; k++) sum += Math.pow(at[k] - x[OWN + 3 * v.landmark + k], 2);
-        return sum;
-    }
-
-    /** How far off a picture may be. Far tags count for less. */
-    private static double sigma(View v) {
-        return 0.15 + v.tag.ahead * v.tag.ahead * 0.0008 / Math.max(1, v.tag.landmark.size) * 3;
-    }
-
-    /** Pictures that disagree with all the others hardly count. */
-    private double cost(double[] x, double[] expected, double[] trust) {
-        CameraMount mount = mount(x);
-        double sum = 0;
-        double[] at = new double[3];
-        for (View v : views) {
-            place(mount, v, at);
-            double sigma = sigma(v);
-            sum += 9 * Math.log1p(squareOff(x, v, at) / (9 * sigma * sigma));
+        // One at which half of the tags would hang wrong is none.
+        if (second > best + 10) otherHeight = Double.NaN;
+        if (Double.isInfinite(best)) {
+            note = String.format(Locale.US, "The tags do not hang as high as the map says, so the height of the lens is %s: %.1f in.",
+                    guess.measured ? "still the one from " + Words.robot() : "only a guess", height);
         }
-        for (int p = 0; p < OWN; p++) sum += Math.pow(trust[p] * (x[p] - expected[p]), 2);
-        return sum;
+        return height;
     }
 
-    private static double[] solveLinear(double[][] a) {
-        int n = a.length;
-        for (int c = 0; c < n; c++) {
-            int best = c;
-            for (int i = c + 1; i < n; i++) if (Math.abs(a[i][c]) > Math.abs(a[best][c])) best = i;
-            if (Math.abs(a[best][c]) < 1e-12) return null;
-            double[] swap = a[c];
-            a[c] = a[best];
-            a[best] = swap;
-            for (int i = 0; i < n; i++) {
-                if (i == c) continue;
-                double k = a[i][c] / a[c][c];
-                if (k == 0) continue;
-                for (int j = c; j <= n; j++) a[i][j] -= k * a[c][j];
-            }
+    /** The height at which the tag can hang that is closest to this one. */
+    private static double nearest(TagMap.Landmark tag, double height) {
+        double nearest = Double.NaN;
+        for (double[] place : tag.places()) {
+            if (!(Math.abs(nearest - height) <= Math.abs(place[2] - height))) nearest = place[2];
         }
-        double[] x = new double[n];
-        for (int i = 0; i < n; i++) x[i] = a[i][n] / a[i][i];
-        return x;
+        return nearest;
     }
 }

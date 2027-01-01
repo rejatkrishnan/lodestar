@@ -53,6 +53,9 @@ public final class Hub {
 
         /** Asks the hub whether it is on. */
         boolean isOn();
+
+        /** Switches it off. The next {@link #tell} switches it on again. */
+        default void letGo() {}
     }
 
     /** A motor on the hub, with its encoder. */
@@ -479,8 +482,9 @@ public final class Hub {
             what = " had no power " + (cuts == 1 ? "for a moment" : cuts + " times");
             check = "its power cable and the battery";
         } else {
-            what = String.format(Locale.US, silences == 1 ? " did not answer for %.1f seconds" : " stopped answering %2$d times, once for %1$.1f"
-                    + " seconds", longest, silences);
+            boolean brief = longest < 0.05;
+            what = (silences == 1 ? " did not answer for " : " stopped answering " + silences + " times, " + (brief ? "each time for " : "once for "))
+                    + (brief ? "a moment" : String.format(Locale.US, "%.1f seconds", longest));
             check = !canLoseCable ? "that nothing metal touches it" : "the thin cable between it and the Control Hub" + (unclear == silences
                     ? ", and its power cable" : "");
         }

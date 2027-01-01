@@ -10,6 +10,7 @@ import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.SafeFile;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
+import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.season.Game;
@@ -86,6 +87,10 @@ public final class BlocksRobot extends LodestarRobot {
         game(SEASON);
         for (String[] block : says.blocks) takes(block);
         // Some blocks say more about what others have set, no matter which of them comes first.
+        for (String[] block : says.blocks) {
+            if (block[0].equals("servos")) mechanism(block).servo();
+            if (block[0].equals("encoder")) mechanism(block).encoder(block[2]);
+        }
         String[] odometry = says.last(ODOMETRY), hardest = says.last("maxAcceleration"), place = says.last("odometryAt");
         if (hardest != null) tuning().maxAcceleration = above0(hardest, 1);
         if (place == null) return;
@@ -116,6 +121,14 @@ public final class BlocksRobot extends LodestarRobot {
             case "noDashboard": noDashboard(); break;
             default: break; // see above, or a newer version of Lodestar has written the file
         }
+    }
+
+    /** The lift, the arm or the turret that a block says more about. */
+    private PositionMotor mechanism(String[] block) {
+        Mechanism its = BlocksProgram.find(block[1], this);
+        if (its instanceof PositionMotor) return (PositionMotor) its;
+        throw new IllegalArgumentException("The block lodestar.MyRobot." + block[0] + " says something about \"" + block[1] + "\", but this robot has no"
+                + " lift, arm or turret with that name.");
     }
 
     OdometryPod wheels(String name) {

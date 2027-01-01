@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
 import io.github.rejatkrishnan.lodestar.Lodestar;
+import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.dashboard.Panel;
@@ -110,6 +111,17 @@ public abstract class Mechanism {
     /** Takes the numbers {@link #tune} returned. Called before {@link #connect} on every start after that. */
     protected void useTuning(Map<String, Double> numbers) {}
 
+    /** Whether these numbers were measured for a mechanism of the same kind. */
+    boolean canUse(Map<String, Double> numbers) {
+        return !numbers.isEmpty();
+    }
+
+    /** Whether somebody has tuned it, and nothing has been changed since then that would make the numbers useless. For internal use. */
+    public final boolean isTunedBy(RobotCalibration calibration) {
+        Map<String, Double> its = calibration.mechanisms.get(name);
+        return its != null && canUse(its);
+    }
+
     /** One line for telemetry, or null for nothing. */
     public String status() {
         return null;
@@ -181,7 +193,7 @@ public abstract class Mechanism {
     /** For internal use. */
     public final void doConnect(Devices devices, Map<String, Double> tuned) {
         this.devices = devices;
-        if (tuned != null && !tuned.isEmpty()) useTuning(tuned);
+        if (tuned != null && canUse(tuned)) useTuning(tuned);
         connected = false;
         connect(devices);
         connected = true;

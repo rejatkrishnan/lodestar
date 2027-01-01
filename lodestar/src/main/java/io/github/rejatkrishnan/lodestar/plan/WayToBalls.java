@@ -100,6 +100,12 @@ public final class WayToBalls {
      */
     private static final double LONGER = 1.3;
 
+    /** Over a ball that lies alone, the robot goes no faster than so many in/s. */
+    public static final double OVER_ONE = Strokes.FAST;
+
+    /** A ball that has just got in was no more than so many inches in front of the intake. So many inches past it, it surely counts. */
+    private static final double JUST_IN = 1, COUNTS = 0.5;
+
     /** A stop on the way takes so many seconds. So does it, about, to go around something. */
     private static final double STOP = 0.2, AROUND = 0.6;
 
@@ -285,13 +291,16 @@ public final class WayToBalls {
             double[] now = atIntake(way.path, way.at.get(i), b.stopsAtX(), b.stopsAtY()), planned = way.planned[i];
             if (Math.abs(now[0]) > Math.max(MOVED, Math.abs(planned[0]) + WORSE)) return false;
             // Where the robot stops at a wall, the ball has to touch the intake in the end. It can't be further away.
-            if (way.waits > 0 && now[0] > Math.max(b.kind.thick / 2 + way.path.length() - way.at.get(i), planned[0] + WORSE)) return false;
+            double touches = intake.touches(b.kind.thick / 2);
+            if (way.waits > 0 && now[0] > Math.max(touches + way.path.length() - way.at.get(i), planned[0] + WORSE)) return false;
             if (Math.abs(now[1]) > Math.max(intake.half - LEAST, Math.abs(planned[1]) + WORSE)) return false;
         }
         for (double s = Math.max(0, from); s < way.path.length(); s += LOOKS) {
             way.path.sample(s, at);
             double c = Math.cos(at.heading + intake.faces), sine = Math.sin(at.heading + intake.faces);
-            for (SeenBall b : unwanted) if (toIntake(at.x, at.y, c, sine, b.stopsAtX(), b.stopsAtY()) < b.kind.thick / 2) return false;
+            for (SeenBall b : unwanted) {
+                if (toIntake(at.x, at.y, c, sine, b.stopsAtX(), b.stopsAtY()) < intake.touches(b.kind.thick / 2)) return false;
+            }
         }
         return true;
     }
@@ -313,12 +322,12 @@ public final class WayToBalls {
             boolean another = false;
             for (int i = left.size() - 1; i >= 0; i--) {
                 SeenBall b = left.get(i);
-                double dx = b.stopsAtX() - at.x, dy = b.stopsAtY() - at.y, past = intake.reach - dx * c - dy * sine;
-                if (past > Strokes.PAST[0] && past < INSIDE && Math.abs(dy * c - dx * sine) < intake.half) {
+                double dx = b.stopsAtX() - at.x, dy = b.stopsAtY() - at.y, past = intake.line - dx * c - dy * sine;
+                if (past > enough() && past < INSIDE && Math.abs(dy * c - dx * sine) < intake.half) {
                     left.remove(i); // it is in
-                    stops = Math.max(stops, s - (past - Strokes.PAST[0]));
+                    stops = Math.max(stops, s - (past - enough()));
                 } else {
-                    another |= toIntake(at.x, at.y, c, sine, b.stopsAtX(), b.stopsAtY()) < b.kind.thick / 2 + Strokes.OFF;
+                    another |= toIntake(at.x, at.y, c, sine, b.stopsAtX(), b.stopsAtY()) < intake.touches(b.kind.thick / 2) + Strokes.OFF;
                 }
             }
             if (balls.size() - left.size() < most) continue;
@@ -326,6 +335,25 @@ public final class WayToBalls {
             stops = s;
         }
         return Double.MAX_VALUE;
+    }
+
+    /** So many inches past a ball, the robot may stop. An intake that reaches further than the robot has it sooner. */
+    private double enough() {
+        return Math.max(COUNTS, Strokes.PAST - intake.early);
+    }
+
+    /**
+     * The robot is so many inches along a way, and some of its balls seem to have just got in. How many inches along it will the robot be once it is
+     * far enough past them? So many as now if it is.
+     */
+    public double past(Found way, double from, List<SeenBall> inside) {
+        double past = from;
+        for (SeenBall b : way.balls) {
+            if (!inside.contains(b)) continue;
+            double ahead = atIntake(way.path, from, b.x, b.y)[0];
+            if (ahead < JUST_IN) past = Math.max(past, from + ahead + enough());
+        }
+        return Math.min(past, Math.max(from, way.path.length()));
     }
 
     /** Whether one of these balls lies right on a way, no more than so many inches further on. */
@@ -339,12 +367,15 @@ public final class WayToBalls {
         return false;
     }
 
-    /** How many inches a place is ahead of the middle of the intake, and to the left of it, when the robot is so many inches along a path. */
+    /**
+     * How many inches a place is ahead of where a ball counts as in, and to the left of the middle of the intake, when the robot is so many inches
+     * along a path.
+     */
     private double[] atIntake(Path path, double inches, double x, double y) {
         PathSample at = new PathSample();
         path.sample(inches, at);
         double c = Math.cos(at.heading + intake.faces), s = Math.sin(at.heading + intake.faces), dx = x - at.x, dy = y - at.y;
-        return new double[] {dx * c + dy * s - intake.reach, dy * c - dx * s};
+        return new double[] {dx * c + dy * s - intake.line, dy * c - dx * s};
     }
 
     /**
@@ -723,7 +754,7 @@ public final class WayToBalls {
             double[][] planned = new double[takes.size()][];
             int flaws = flaws(path, marks, planned);
             for (double[] each : planned) others += Strokes.costs(Math.abs(each[1]), intake.half);
-            for (Way way = end; way.last != null; way = way.before) others += way.last.pushes;
+            for (Way way = end; way.last != null; way = way.before) others += way.last.pushes + way.last.shallow;
             if (marks.size() == most && close != 0) others += ONE_MORE;
             double seconds = first + its[its.length - 1] + waits + last.waits() + all - end.seconds + FLAW * flaws + others;
             double more = seconds - afterwards(x, y, heading);
@@ -746,7 +777,7 @@ public final class WayToBalls {
                     double dx = balls.x[i] - at.x, dy = balls.y[i] - at.y, ahead = dx * c + dy * s, aside = Math.abs(dy * c - dx * s);
                     boolean isNear = ahead < intake.reach + balls.radius[i] + ALMOST && ahead > intake.reach - INSIDE;
                     if (isNear && aside < intake.half + BY_THE_WAY) maybe[i] = true;
-                    if (ahead > intake.reach || ahead < -intake.reach || aside > intake.side) continue;
+                    if (ahead > intake.line || ahead < -intake.reach || aside > intake.side) continue;
                     done[i] = true; // it is in now, or the frame has pushed it away
                     if (ahead > intake.reach - INSIDE && aside < intake.half - Strokes.OFF) marks.add(new double[] {inches, i});
                 }

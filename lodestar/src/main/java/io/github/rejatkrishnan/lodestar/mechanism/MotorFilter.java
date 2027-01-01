@@ -321,7 +321,7 @@ abstract class MotorFilter {
                 steps += step * step;
             }
             hardest = Math.max(hardest, Math.abs(given - hold));
-            coasts = given * motor.speed > 0 && Math.abs(given) < motor.kV * Math.abs(motor.speed);
+            coasts = !motor.brakesItself && given * motor.speed > 0 && Math.abs(given) < motor.kV * Math.abs(motor.speed);
             at = end;
             next++;
         }

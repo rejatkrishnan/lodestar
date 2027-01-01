@@ -62,6 +62,19 @@ class Told {
         }
     }
 
+    /** Switches it off until the code wants something new from it. */
+    final void letGo() {
+        synchronized (hub) {
+            leave();
+            forget();
+            isOn = false;
+            if (hub.isSilent()) return;
+            double now = hub.seconds();
+            output.letGo();
+            hub.heard(now);
+        }
+    }
+
     /** What it was told may be gone. */
     void forget() {
         sent = Double.NaN;

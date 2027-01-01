@@ -813,6 +813,22 @@ public class RunCheckTest {
         }, "LOOK 0 This floor is slippery. It has only ...% of the grip of the floor where the robot was tuned.");
     }
 
+    /** With a battery that gives in, the robot takes off slowly on any floor, and then it looks as if the wheels slipped. */
+    @Test
+    public void doesNotBlameTheFloorForTheBattery() {
+        says(new Run() {
+            {
+                config.grip = 0.5;
+                config.batteryResistance = 0.5;
+            }
+
+            @Override
+            Command program() {
+                return robot.drive.follow(Path.from(START).lineTo(48, 0).build());
+            }
+        }, "LOOK * The battery fell from ... to ... V, further than a good one.");
+    }
+
     @Test
     public void namesAWeakBattery() {
         says(new Run() {
@@ -964,6 +980,21 @@ public class RunCheckTest {
                 limit = 3;
             }
         }, "NOTE 3 The program was stopped after 3.0 s, before it was done. This was not finished: ");
+        says(new Run() {
+            {
+                limit = 3;
+            }
+
+            @Override
+            Command program() {
+                return sequence(waitUntil(() -> false).named("ball is in"));
+            }
+
+            @Override
+            void inEachLoop() {
+                if (isTime(2)) robot.pressed("gamepad1", "A", true);
+            }
+        }, "NOTE 0 The program was stopped after 3.0 s, before it was done. This was not finished: ball is in.");
     }
 
     @Test

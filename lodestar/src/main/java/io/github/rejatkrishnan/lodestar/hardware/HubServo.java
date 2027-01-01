@@ -17,4 +17,9 @@ public final class HubServo implements ServoIO, CrServoIO {
     public void setPower(double power) {
         told.tell(Double.isNaN(power) ? 0 : power);
     }
+
+    @Override
+    public void letGo() {
+        told.letGo();
+    }
 }

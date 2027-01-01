@@ -127,6 +127,22 @@ public class SeenBallsTest {
         knows(0, 0);
     }
 
+    /** One intake sits 2 inches further back. Another one reaches out in front of the robot, but nobody knows exactly where the ball lies. */
+    @Test
+    public void knowsWhereItsIntakeGetsHoldOfABall() {
+        for (double reaches : new double[] {-2, 0, 2}) {
+            memory.robotIs(LENGTH, WIDTH, new Intake(LENGTH, WIDTH, INTAKE, 0, reaches));
+            memory.forget();
+            memory.inside().emptied();
+            balls.clear();
+            ball(-20, -44);
+            Pose there = drives(START, 35 - LENGTH / 2 - Math.min(0, reaches) - 0.5);
+            knows(1, 0);
+            drives(there, 1);
+            knows(0, 1);
+        }
+    }
+
     /** The ball touches the front of the robot when the driver lets go of the button. The intake still pulls it in. */
     @Test
     public void hasTheBallThatItsIntakeTouchesWhenItStops() {
@@ -463,6 +479,18 @@ public class SeenBallsTest {
         memory.stoodBefore(only(), time, there);
         knows(1, 0);
         there = drives(there, 1.6);
+        memory.stoodBefore(only(), time, there);
+        knows(0, 1);
+    }
+
+    /** With long flaps, it has the ball although it stands 2 inches in front of it. */
+    @Test
+    public void hasItSoonerWithLongFlaps() {
+        memory.robotIs(LENGTH, WIDTH, new Intake(LENGTH, WIDTH, INTAKE, 0, 3));
+        double y = -Game.FIELD_WALL + Biobuzz.POLLEN.thick / 2, touches = y + (Biobuzz.POLLEN.thick + LENGTH) / 2;
+        ball(-20, y);
+        Pose there = drives(Pose.of(-20, -30, 270), -30 - touches - 2);
+        knows(1, 0);
         memory.stoodBefore(only(), time, there);
         knows(0, 1);
     }

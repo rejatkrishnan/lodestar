@@ -567,6 +567,11 @@ one. How long it would take from the last ball to the launch place counts, too, 
 A ball that costs more than 3 seconds stays where it is, unless there is no other one. While the robot drives, it looks for a better way every
 0.4 seconds. And in every loop it counts the balls that lie along its way. If one more has shown up there, it stops in front of the fifth.
 
+**How far past a ball?** The camera can't see the last foot in front of the robot, and the place that it remembers for a ball is off by an inch or so.
+Many intakes only get hold of a ball when that touches a roller behind the front edge of the robot. So the robot goes on until this edge is 1.5 inches
+past the ball, or as far as a wall lets it. Until then it neither stops nor turns to the next one. In our simulations, that brought 6 more balls into
+the HIVE in each match.
+
 **Where to look?** It remembers when a camera has looked at each part of the floor. The longer ago that was, the more likely is a ball there by now.
 When it knows of no ball, it goes to the place from which it sees the most of such floor for the time that it takes to get there. Often it only has
 to turn.
@@ -636,10 +641,31 @@ measures all of this, and friction, too. That makes the first moves quicker and 
 In 240 random programs, lifts that nobody had tuned had a REV Through Bore Encoder on the axle of their spool. Version 0.19.1 went by the
 kind of motor. 100 of these lifts ran into one of their ends, and 58 never got to a goal. Now none of them does either.
 
+**Continuous servos** are motors with electronics of their own. A hub hears neither how fast they turn nor how much current each of them takes, and it
+tells them only 50 times a second how fast to turn. Two things are different for each kind, and hardly anybody says so:
+
+- They have their full speed long before the end of the range of these orders. The data sheets of goBILDA and Axon say two thirds and half of it.
+- Their electronics may brake a sinking load, or let it roll, as a hub does with a motor.
+
+So the tuning measures both. It looks how fast the servo gets with smaller and with larger orders, and compares its test runs with both ways to brake.
+
+In simulation, 540 arms, lifts and turrets on continuous servos tuned themselves that way. The full speed that this found was 1% off on average, and
+never more than 4%. It has not been tried on a real servo yet.
+
+**Normal servos** go where they are told, as fast as they can. So they are told where the plan is, 50 times a second. That way they start and stop
+gently, and several of them stay together.
+
+**An encoder with a voltage** can't count from zero again, and it can't miss ticks. But its voltage always trembles a little, and it
+jumps where a turn begins. So Lodestar works out how far it can have turned since the last loop, and believes a jump only if the next readings say
+the same. Then its cable is loose, and the arm stops until it is where it can be again.
+
 **A cable that comes off.** The encoder stands still, although the motor pushes. Has something blocked the lift, or has its encoder come
 off? The current of the motor tells. A blocked motor draws a lot, one that turns draws little, and one without power draws nothing.
 To ask for it takes as long as a third of a loop, so Lodestar only asks when ticks are missing. A mechanism without its encoder goes on by
 the model alone, and Lodestar keeps track of how far off that can be by now.
+
+A hub can't say how much current a single servo takes. So when a mechanism on continuous servos stands still, Lodestar pushes it back for 0.15
+seconds. If the encoder shows that, something is in the way. Otherwise its cable is off, or the servo has no power.
 
 When several motors turn the same axle, nobody would notice that one of them has lost its cable. The others move the lift without it, only
 slower. So while all of them push hard, Lodestar asks each of them for its current now and then. One that draws next to nothing gets no
@@ -766,6 +792,7 @@ is lost if somebody turns the robot off right then. The page saves nothing if th
 | `localization/OwnWheels.java` | Goes by the wheels of a Pinpoint until its gyro has calibrated again |
 | `localization/SpareGyro.java` | The hub's gyro, for when the odometry fails |
 | `hardware/Hub.java`, `Told.java` | When the encoders were read, and hubs that lose their cable or their power |
+| `hardware/EncodedMotor.java`, `ServoMotor.java`, `AnalogEncoder.java` | Encoders of their own, continuous servos, and encoders that say with a voltage how they are turned |
 | `control/GuessedWay.java` | The way that the robot went while nobody counted |
 | `tuning/AutoTuner.java` | The tuning procedure |
 | `tuning/Recording.java`, `EncoderFit.java`, `OtosFit.java` | How its test runs become numbers, how the encoders of the drive motors count, and how an OTOS sits on the robot |
@@ -774,6 +801,7 @@ is lost if somebody turns the robot off right then. The page saves nothing if th
 | `ftc/OwnOpMode.java` | Lodestar in an OpMode that you have written in your own way |
 | `Relay.java`, `ftc/Guard.java` | Goes on while your code takes its time |
 | `mechanism/PositionMotorTuner.java`, `FlywheelTuner.java`, `MotorFit.java` | Mechanism tuning |
+| `mechanism/ServoTuner.java`, `ServoPlaces.java` | Servos that go to a place by themselves |
 | `mechanism/MotorModel.java` | How a motor moves a mechanism |
 | `mechanism/PositionMotor.java`, `MotionPlan.java` | Lifts, arms and turrets, and the plan they follow |
 | `mechanism/MotorObserver.java`, `WheelObserver.java`, `MotorFilter.java` | How fast a mechanism moves right now, and what else pushes it |

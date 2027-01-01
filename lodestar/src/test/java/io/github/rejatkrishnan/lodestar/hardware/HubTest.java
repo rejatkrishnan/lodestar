@@ -111,7 +111,7 @@ public class HubTest {
     /** A motor or a servo that is plugged into it. */
     private final class Thing implements Hub.Motor {
         double does = Double.NaN;
-        boolean brakes;
+        boolean brakes, faces; // the other way
         Double told; // the last value, because the FTC SDK sends nothing twice
         int sent;
 
@@ -130,8 +130,18 @@ public class HubTest {
             return !send() || !Double.isNaN(does);
         }
 
+        /** After that, the FTC SDK doesn't know its last position any more. */
         @Override
-        public void setReversed(boolean reversed) {}
+        public void letGo() {
+            told = null;
+            send();
+            if (arrives) does = Double.NaN;
+        }
+
+        @Override
+        public void setReversed(boolean reversed) {
+            faces = reversed;
+        }
 
         @Override
         public void setBrake(boolean brake) {
@@ -141,7 +151,7 @@ public class HubTest {
 
         @Override
         public boolean countsDown() {
-            return false;
+            return faces;
         }
 
         @Override
@@ -266,6 +276,17 @@ public class HubTest {
         assertEquals("Expansion Hub 2 stopped answering 2 times, once for 0.6 seconds. " + THIN_CABLE + ".", hub.problem());
     }
 
+    /** A single answer that got lost, as on a real robot with a weak battery. */
+    @Test
+    public void doesNotCountZeroSeconds() {
+        loops(0.5, 0.8, 0.7);
+        for (String said : new String[] {" did not answer for a moment. ", " stopped answering 2 times, each time for a moment. "}) {
+            answers = false;
+            loops(0.5, 0.8, 0.7);
+            assertEquals("Expansion Hub 2" + said + THIN_CABLE + ".", hub.problem());
+        }
+    }
+
     /** Then its motors are off, its servos are limp and its encoders count from zero. But nothing changes for the code. */
     @Test
     public void goesOnAfterItHadNoPower() {
@@ -288,6 +309,26 @@ public class HubTest {
             assertEquals(about + "it counts on from where it was", 1560, lift.ticks(), 0);
             assertEquals(about, NO_POWER, hub.problem());
         }
+    }
+
+    /** Its encoder counts down where the code calls up. */
+    @Test
+    public void aMotorMayFaceTheOtherWay() {
+        lift.setReversed(true);
+        counts[0] = -1500;
+        speeds[0] = -300;
+        loops(0.5, 0.5, 0.2);
+        assertEquals(1500, lift.ticks(), 0);
+        assertEquals(300, lift.ticksPerSecond(), 0);
+        assertEquals(1500, lift.hubTicks(), 0);
+        losesPower();
+        loops(0.5, 0.5, 0.2);
+        connected = true;
+        loops(0.2, 0.5, 0.2);
+        counts[0] = -60;
+        loop(0.5, 0.2);
+        assertEquals(1560, lift.ticks(), 0);
+        assertEquals("the hub has begun from zero", 60, lift.hubTicks(), 0);
     }
 
     /** Its encoder comes back to zero, or goes past it, and once in a while a loop takes long. That is no power cut. */
@@ -635,6 +676,20 @@ public class HubTest {
         connected = true;
         loops(0.3, 0.5, 0.6);
         assertEquals(0.6, servo.does, 0);
+    }
+
+    /** Somebody wants to move an arm by hand, so its servo goes limp. Nothing switches it on again until the code wants something from it. */
+    @Test
+    public void letsGoOfAServo() {
+        loops(5, 0.5, 0.2);
+        claw.letGo();
+        assertTrue(Double.isNaN(servo.does));
+        loops(5, 0.5, Double.NaN);
+        assertTrue(Double.isNaN(servo.does));
+        assertEquals(0.5, motor.does, 0);
+        assertNull(hub.problem());
+        loops(0.1, 0.5, 0.2);
+        assertEquals("the place where it was before", 0.2, servo.does, 0);
     }
 
     /** The team's own code may switch off a servo by the FTC SDK. The hub is all right then. */

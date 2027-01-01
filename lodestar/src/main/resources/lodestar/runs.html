@@ -483,9 +483,9 @@ function buildCharts() {
   }
   $('rows').replaceChildren(...rows);
 }
-/** Puts the commands into rows, one for the drive and one for each mechanism. Where commands overlap, a row gets another one below. */
+/** Puts the buttons that somebody has pressed and the commands into rows, one for the drive and one for each mechanism. Where commands overlap, a row gets another one below. */
 function lanes() {
-  const order = ['drive', ...run.report.parts.map(p => p.name)], groups = new Map(order.map(n => [n, []]));
+  const order = ['gamepad1', 'gamepad2', 'drive', ...run.report.parts.map(p => p.name)], groups = new Map(order.map(n => [n, []]));
   for (const s of run.spans) {
     if (s === run.plan || s.to < run.first) continue;
     const lane = groups.has(s.lane) ? s.lane : s.lane === 'steps' || !s.lane ? 'other' : s.lane;

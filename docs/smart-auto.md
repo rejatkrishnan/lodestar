@@ -84,7 +84,7 @@ An ordinary webcam sees about 40 degrees from top to bottom. In front of the HIV
 below it. So one ordinary camera can't look at both.
 
 ```java
-webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));    // the HIVE
+webcam("Webcam 1");                                         // the HIVE. "Lodestar 4: Calibrate Camera" finds out where it sits
 webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));   // other robots, and in driver control also balls
 ```
 

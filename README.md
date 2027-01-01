@@ -24,7 +24,8 @@ drives the paths you write.
 **Little to set up**
 
 - **It tunes itself.** It finds out which motor sits at which wheel, which way everything turns, where the odometry wheels are, and how hard it can
-  push. **Launchers, lifts, arms, turrets, claws and intakes** also tune themselves, and already work before that
+  push. **Launchers, lifts, arms, turrets, claws and intakes** also tune themselves, and already work before that. An arm, a lift or a turret may
+  have motors, [normal servos or continuous servos](docs/mechanisms.md#moved-by-servos)
 - **2 or 3 odometry wheels**, with or without a goBILDA Pinpoint, or a [SparkFun OTOS](docs/setup.md#sparkfun-otos). It drives
   [without any of them](docs/setup.md#no-odometry-wheels), too, only less exactly
 - **[Push](docs/push.md)**: an edit in your code is on the robot within seconds, because only your own code travels
@@ -34,8 +35,8 @@ drives the paths you write.
 
 **Exact in every match**
 
-- **Webcams or a Limelight** put the robot right again after a hit, even with BIOBUZZ's moving AprilTags. Measure where the
-  camera sits with a ruler, and the robot learns the rest
+- **Webcams or a Limelight** put the robot right again after a hit, even with BIOBUZZ's moving AprilTags. Nobody has to measure where the
+  camera sits: [the robot finds that out](docs/cameras.md#calibrate) in about 15 seconds
 - **Without a camera, too**: with one command or one button, the robot lays itself flat against a wall of the field, and
   [knows its exact place again](docs/paths.md#take-the-exact-place-from-a-wall)
 - **Driver control as exact as a path**: the robot goes where the stick points, keeps its heading, and aims at a point while it drives
@@ -60,8 +61,9 @@ drives the paths you write.
 
 ![The Lodestar dashboard: the field with the robot, its planned and its driven path, balls and other robots that its webcam has seen, mechanisms that move, and numbers to change](docs/images/dashboard.png)
 
-> **Status: 0.37.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
-> has driven complete autonomous programs with an early version. The changes since then have only been simulated so far. Start with
+> **Status: 0.38.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
+> drives complete autonomous programs with 0.37.0, and [stops 0.08 inches from its goal on average](PERFORMANCE.md#on-a-real-robot), by its own
+> odometry. Much of the rest has [only been simulated so far](PERFORMANCE.md#what-nobody-has-tried-on-a-real-robot-yet). Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.
 
 ## Start here

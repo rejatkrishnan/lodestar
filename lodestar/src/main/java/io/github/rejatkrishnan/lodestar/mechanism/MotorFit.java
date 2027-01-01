@@ -12,12 +12,18 @@ import java.util.List;
  */
 final class MotorFit {
     /** Which number is which in the lists below. The two for gravity count when an arm is level, and when it points straight up. */
-    private static final int KS = 0, LEVEL = 1, UPRIGHT = 2, KV = 3, KA = 4, LOSS = 5, DELAY = 6, ALL = 7;
+    private static final int KS = 0, LEVEL = 1, UPRIGHT = 2, KV = 3, KA = 4, LOSS = 5, DELAY = 6, FULL = 7, ALL = 8;
 
     /** And after them, for each piece of the recording: where it was at the beginning, how fast, and how far off the model is. */
-    private static final int PLACE = 7, SPEED = 8, OFF = 9;
+    private static final int PLACE = 8, SPEED = 9, OFF = 10;
 
-    private static final double[] LOWEST = {0, -24, -24, 1e-6, 1e-9, 0, 0}, HIGHEST = {12, 24, 24, 1e9, 1e9, 0.5, 0.1};
+    private static final double[] LOWEST = {0, -24, -24, 1e-6, 1e-9, 0, 0, 1.2}, HIGHEST = {12, 24, 24, 1e9, 1e9, 0.5, 0.1, 12};
+
+    /** Where it begins to look for the volts from which on a servo turns as fast as it can. */
+    private static final double[] FULLS = {5, 7.5, 11};
+
+    /** A servo hears of a new power only 50 times a second, so half of that time belongs to its delay. */
+    private static final double HEARS = 0.01;
 
     /** Seconds that the model has to repeat at a time, and the fewest readings in them. */
     private static final double PIECE = 0.3;
@@ -37,10 +43,12 @@ final class MotorFit {
         boolean start;
     }
 
+    private boolean findsFull;
+
     private final List<Sample> samples = new ArrayList<>();
     private final List<Sent> sent = new ArrayList<>();
     private final double window;
-    private final boolean brakes;
+    private final boolean brakes, isServo;
     private boolean freshRead = true, freshSent = true;
 
     /** Friction, gravity, speed and acceleration in volts. */
@@ -51,6 +59,10 @@ final class MotorFit {
 
     /** See {@link MotorModel}. */
     double loss, delay;
+    boolean brakesItself;
+
+    /** From these volts on, a continuous servo turns no faster. All of the numbers here are as if it got 12 volts there. Motors have no such number. */
+    double full = Double.MAX_VALUE;
 
     /** How far the model is from the encoder, as a share of how far the mechanism moved. */
     double error;
@@ -60,8 +72,14 @@ final class MotorFit {
      * @param brakes true if the recording also shows how it brakes. Only then it says what the gears lose
      */
     MotorFit(double window, boolean brakes) {
+        this(window, brakes, false);
+    }
+
+    /** @param isServo true if nobody knows whether its own electronics brake it */
+    MotorFit(double window, boolean brakes, boolean isServo) {
         this.window = window;
         this.brakes = brakes;
+        this.isServo = isServo;
     }
 
     /**
@@ -92,6 +110,11 @@ final class MotorFit {
         sent.add(s);
     }
 
+    /** The volts that reach the motor. In a servo, those that make it turn as fast as it can count as 12. */
+    private static double arrives(Sent s, double full) {
+        return full == Double.MAX_VALUE ? s.volts : 12 / full * Math.max(-full, Math.min(full, s.volts));
+    }
+
     /** What comes next does not follow on from what was written down so far. */
     void newRun() {
         freshRead = freshSent = true;
@@ -103,16 +126,39 @@ final class MotorFit {
      * @return false if there was not enough movement to tell
      */
     boolean solve(double slow, double tick) {
-        double[] x = guess(slow);
-        if (x == null) return false;
-        refine(x, tick);
-        kS = x[KS];
-        kG = x[UPRIGHT] == 0 ? x[LEVEL] : Math.hypot(x[LEVEL], x[UPRIGHT]);
-        tilt = x[UPRIGHT] == 0 ? 0 : Math.toDegrees(Math.atan2(-x[UPRIGHT], x[LEVEL]));
-        kV = x[KV];
-        kA = x[KA];
-        loss = x[LOSS];
-        delay = x[DELAY];
+        return solve(slow, tick, false);
+    }
+
+    /** @param toFull for a servo whose recording also shows how fast it turns at most. Then this finds out from which volts on it does, too */
+    boolean solve(double slow, double tick, boolean toFull) {
+        List<Moment> moments = moments(slow);
+        double[] best = {};
+        double least = Double.MAX_VALUE;
+        boolean brakesBest = false;
+        findsFull = toFull;
+        for (double begins : toFull ? FULLS : new double[] {Double.MAX_VALUE}) {
+            double[] first = guess(moments, begins);
+            for (int way = 0; first != null && way < (isServo ? 2 : 1); way++) { // nobody knows whether a servo's electronics brake it
+                double[] x = first.clone();
+                model.brakesItself = way == 1;
+                refine(x, tick);
+                if (error >= least) continue;
+                best = x;
+                least = error;
+                brakesBest = model.brakesItself;
+            }
+        }
+        if (best.length == 0) return false;
+        error = least;
+        brakesItself = brakesBest;
+        kS = best[KS];
+        kG = best[UPRIGHT] == 0 ? best[LEVEL] : Math.hypot(best[LEVEL], best[UPRIGHT]);
+        tilt = best[UPRIGHT] == 0 ? 0 : Math.toDegrees(Math.atan2(-best[UPRIGHT], best[LEVEL]));
+        kV = best[KV];
+        kA = best[KA];
+        loss = best[LOSS];
+        delay = best[DELAY];
+        full = best[FULL];
         return true;
     }
 
@@ -122,13 +168,61 @@ final class MotorFit {
      * Acceleration from an encoder is very noisy. So every term is averaged with the same triangular window, which turns the acceleration
      * into a difference of positions and leaves the equation exact.
      */
-    private double[] guess(double slow) {
+    private List<Moment> moments(double slow) {
+        List<Moment> all = new ArrayList<>();
+        int n = samples.size();
+        double usual = 0; // seconds between two readings
+        for (int i = 0; i + 1 < n; i++) if (!samples.get(i + 1).start) usual += (samples.get(i + 1).time - samples.get(i).time) / n;
+        double half = Math.max(window / 2, 2.5 * usual);
+        for (int i = 0; i < n; i++) {
+            Sample middle = samples.get(i);
+            // Walk out to both ends of the window without leaving this run.
+            int from = i, to = i;
+            while (from > 0 && !samples.get(from).start && middle.time - samples.get(from).time < half) from--;
+            while (to + 1 < n && !samples.get(to + 1).start && samples.get(to).time - middle.time < half) to++;
+            double before = middle.time - samples.get(from).time, after = samples.get(to).time - middle.time;
+            if (before < half * 0.9 || after < half * 0.9) continue;
+            double vBefore = (middle.position - samples.get(from).position) / before;
+            double vAfter = (samples.get(to).position - middle.position) / after;
+            double weight = 0;
+            Moment m = new Moment();
+            for (int k = from; k < to; k++) {
+                Sample p = samples.get(k), q = samples.get(k + 1);
+                double dt = q.time - p.time, t = (p.time + q.time) / 2;
+                double w = dt * (t < middle.time ? (t - samples.get(from).time) / before : (samples.get(to).time - t) / after);
+                weight += w;
+                m.level += w * (p.level + q.level) / 2;
+                m.upright += w * (p.upright + q.upright) / 2;
+                m.speed += w * (q.position - p.position) / Math.max(1e-6, dt);
+            }
+            m.level /= weight;
+            m.upright /= weight;
+            m.speed /= weight;
+            if (Math.abs(m.speed) < slow || Math.signum(vBefore) != Math.signum(vAfter)) continue;
+            m.acceleration = 2 * (vAfter - vBefore) / (before + after);
+            m.weight = weight;
+            m.from = from;
+            m.middle = i;
+            m.to = to;
+            all.add(m);
+        }
+        return all;
+    }
+
+    /** What the encoder says about one moment, averaged over the window around it. */
+    private static final class Moment {
+        int from, middle, to; // samples
+        double level, upright, speed, acceleration, weight;
+    }
+
+    /** Nobody knows the delay yet. So this tries many of them, and keeps the one with which volts and speeds fit best. */
+    private double[] guess(List<Moment> moments, double full) {
         double[] x = new double[ALL + 1];
         for (int round = 0; round < 4; round++) { // each round knows better when the motor coasted
             double[] answer = new double[ALL + 1];
             answer[ALL] = Double.MAX_VALUE;
             for (double d = 0; d <= 0.0601; d += 0.005) {
-                double[] now = guess(slow, d, x[KV]);
+                double[] now = guess(moments, d, full, x[KV]);
                 if (now != null && now[ALL] < answer[ALL]) answer = now;
             }
             if (answer[KV] <= 0) return null;
@@ -140,61 +234,45 @@ final class MotorFit {
     }
 
     /** Average volts that reached the motor between sample i and the next one, when they arrive late. */
-    private double voltsAfter(int i, double late) {
+    private double voltsAfter(int i, double late, double full) {
         double from = samples.get(i).time - late, to = samples.get(i + 1).time - late, end = to, sum = 0;
         for (int k = samples.get(i + 1).sentBefore - 1; end > from; k--) {
             Sent s = sent.get(k);
             double begin = s.start ? from : Math.max(from, Math.min(end, s.time)); // before the first ones it had the same
-            sum += s.volts * (end - begin);
+            sum += arrives(s, full) * (end - begin);
             end = begin;
         }
         return to > from ? sum / (to - from) : 0;
     }
 
     /** @return the numbers, and after them how far off they are in volts */
-    private double[] guess(double slow, double late, double knownV) {
+    private double[] guess(List<Moment> moments, double late, double full, double knownV) {
         int n = samples.size();
-        double[] arrived = new double[n];
-        double usual = 0; // seconds between two readings
+        // The window's average of the volts comes from two running sums, so that it takes no longer for a long window than for a short one.
+        double[] sum = new double[n + 1], timed = new double[n + 1], row = new double[6];
+        double zero = n == 0 ? 0 : samples.get(0).time;
         for (int i = 0; i + 1 < n; i++) {
-            if (samples.get(i + 1).start) continue;
-            arrived[i] = voltsAfter(i, late);
-            usual += (samples.get(i + 1).time - samples.get(i).time) / n;
+            double begin = samples.get(i).time - zero, end = samples.get(i + 1).time - zero;
+            double volts = samples.get(i + 1).start ? 0 : voltsAfter(i, late, full) * (end - begin);
+            sum[i + 1] = sum[i] + volts;
+            timed[i + 1] = timed[i] + volts * (begin + end) / 2;
         }
-        double half = Math.max(window / 2, 2.5 * usual), sumSquares = 0;
+        double sumSquares = 0;
         double[][] a = new double[5][6];
         int used = 0;
-        for (int i = 0; i < n; i++) {
-            Sample middle = samples.get(i);
-            // Walk out to both ends of the window without leaving this run.
-            int from = i, to = i;
-            while (from > 0 && !samples.get(from).start && middle.time - samples.get(from).time < half) from--;
-            while (to + 1 < n && !samples.get(to + 1).start && samples.get(to).time - middle.time < half) to++;
-            double before = middle.time - samples.get(from).time, after = samples.get(to).time - middle.time;
-            if (before < half * 0.9 || after < half * 0.9) continue;
-            double vBefore = (middle.position - samples.get(from).position) / before;
-            double vAfter = (samples.get(to).position - middle.position) / after;
-            double acceleration = 2 * (vAfter - vBefore) / (before + after);
-            double weight = 0, volts = 0, level = 0, upright = 0, speed = 0;
-            for (int k = from; k < to; k++) {
-                Sample p = samples.get(k), q = samples.get(k + 1);
-                double dt = q.time - p.time, t = (p.time + q.time) / 2;
-                double w = dt * (t < middle.time ? (t - samples.get(from).time) / before
-                        : (samples.get(to).time - t) / after);
-                weight += w;
-                volts += w * arrived[k];
-                level += w * (p.level + q.level) / 2;
-                upright += w * (p.upright + q.upright) / 2;
-                speed += w * (q.position - p.position) / Math.max(1e-6, dt);
-            }
-            volts /= weight;
-            level /= weight;
-            upright /= weight;
-            speed /= weight;
-            if (Math.abs(speed) < slow || Math.signum(vBefore) != Math.signum(vAfter)) continue;
+        for (Moment m : moments) {
+            double begin = samples.get(m.from).time - zero, middle = samples.get(m.middle).time - zero, end = samples.get(m.to).time - zero;
+            double rises = (timed[m.middle] - timed[m.from] - begin * (sum[m.middle] - sum[m.from])) / (middle - begin);
+            double falls = (end * (sum[m.to] - sum[m.middle]) - (timed[m.to] - timed[m.middle])) / (end - middle);
+            double volts = (rises + falls) / m.weight;
             // Leave out what coasted, because the volts say nothing then. Before anything is known, that is whatever gravity helped along.
-            if (knownV == 0 ? level * speed < 0 : volts * speed > 0 && Math.abs(volts) < knownV * Math.abs(speed)) continue;
-            double[] row = {Math.signum(speed), level, upright, speed, acceleration, volts};
+            if (knownV == 0 ? m.level * m.speed < 0 : volts * m.speed > 0 && Math.abs(volts) < knownV * Math.abs(m.speed)) continue;
+            row[0] = Math.signum(m.speed);
+            row[1] = m.level;
+            row[2] = m.upright;
+            row[3] = m.speed;
+            row[4] = m.acceleration;
+            row[5] = volts;
             for (int r = 0; r < 5; r++) for (int c = 0; c < 6; c++) a[r][c] += row[r] * row[c];
             sumSquares += volts * volts;
             used++;
@@ -204,7 +282,7 @@ final class MotorFit {
         double[] y = Linear.solve(a, 1e-9 * used);
         double explained = 0;
         for (int r = 0; r < 5; r++) explained += y[r] * a[r][5];
-        return new double[] {y[0], y[1], y[2], y[3], y[4], 0, late, Math.sqrt(Math.max(0, sumSquares - explained) / used)};
+        return new double[] {y[0], y[1], y[2], y[3], y[4], 0, late, full, Math.sqrt(Math.max(0, sumSquares - explained) / used)};
     }
 
     // ---- Then the model has to repeat it -------------------------------------------------------------------------------------
@@ -274,7 +352,7 @@ final class MotorFit {
             double hold = (x[LEVEL] * (a.level + b.level) + x[UPRIGHT] * (a.upright + b.upright)) / 2;
             while (at < b.time) {
                 double arrives = next < b.sentBefore ? sent.get(next).time + x[DELAY] : Double.MAX_VALUE, until = Math.min(b.time, arrives);
-                model.move(next > 0 && !(next < sent.size() && sent.get(next).start) ? sent.get(next - 1).volts : 0, hold, until - at);
+                model.move(next > 0 && !(next < sent.size() && sent.get(next).start) ? arrives(sent.get(next - 1), x[FULL]) : 0, hold, until - at);
                 at = until;
                 if (arrives <= at) next++;
             }
@@ -285,7 +363,7 @@ final class MotorFit {
     /** Changes the numbers step by step until the model repeats the recording as exactly as it can (the method of Levenberg and Marquardt). */
     private void refine(double[] numbers, double tick) {
         List<Piece> pieces = pieces();
-        double[] x = numbers.clone(), small = {0.02, 0.02, 0.02, 0.01 * x[KV], 0.02 * x[KA], 0.01, 0.001};
+        double[] x = numbers.clone(), small = {0.02, 0.02, 0.02, 0.01 * x[KV], 0.02 * x[KA], 0.01, 0.001, 0.1};
         double best = Double.MAX_VALUE, careful = 1e-3, change = 1;
         for (int round = 0; round < 25 && careful < 1e4 && change > 0.02; round++) {
             double off = 0;
@@ -310,6 +388,7 @@ final class MotorFit {
         double[][] d = new double[OFF + 1][n]; // how each number moves the model, and last how far off it is
         repeat(p, x, p.position, p.speed, base);
         for (int k = 0; k < ALL; k++) {
+            if (k == FULL && !findsFull) continue;
             double was = x[k];
             x[k] += small[k];
             repeat(p, x, p.position, p.speed, other);
@@ -373,7 +452,8 @@ final class MotorFit {
         double[] change = Linear.solve(a, 1e-12);
         double most = 0;
         for (int r = 0; r < ALL; r++) {
-            x[r] = Math.max(LOWEST[r], Math.min(HIGHEST[r], best[r] + change[r]));
+            if (r == FULL && !findsFull) continue; // nothing depends on it
+            x[r] = Math.max(r == DELAY && isServo ? HEARS : LOWEST[r], Math.min(HIGHEST[r], best[r] + change[r]));
             change[r] = x[r] - best[r];
             most = Math.max(most, Math.abs(change[r]) / small[r]);
         }

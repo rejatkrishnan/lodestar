@@ -3,9 +3,9 @@
 Odometry is smooth but it drifts, and it misses hits. A camera sees AprilTags and puts the robot right again. Lodestar
 blends the two: odometry steers from loop to loop, and each good tag sighting corrects it a little.
 
-You can use a USB webcam, a Limelight 3A, or several of them. Measure where the camera sits with a ruler, and you are done:
-there is nothing to tune. The robot learns the rest by itself while it drives. That includes how the camera is really turned
-and tilted, how late its pictures are, and where each HIVE really rests.
+You can use a USB webcam, a Limelight 3A, or several of them. **Nobody has to measure where the camera sits.** You name it in `Robot.java`, and
+in [about 15 seconds](#calibrate) the robot finds out by itself how high it is, where it sits and how it points. It learns the rest while it drives:
+how late the pictures are, whether somebody has bumped the camera since then, and where each HIVE really rests.
 
 **It also tells which way each HIVE is tipped,** and a webcam that sees the floor finds other robots and the balls that lie around.
 [Which camera does what](smart-auto.md#cameras)
@@ -31,8 +31,8 @@ inches from its goal the robot stopped.
 
 A Limelight does as well as the webcam. `./gradlew -p benchmarks cameraMatches` repeats all of this in under a minute.
 
-No camera has seen a real BIOBUZZ field with Lodestar yet, so check it on yours before you rely on it. Your odometry works
-without a camera too.
+On a real robot, a webcam has seen the tags of a real HIVE with Lodestar for the first time on December 31, 2026. How exactly it corrects the robot on
+a real field is not measured yet, so check it on yours before you rely on it. Your odometry works without a camera too.
 
 ![Position error with and without a camera, after the robot is moved 3.7 inches](../benchmarks/results/camera.svg)
 
@@ -41,13 +41,11 @@ without a camera too.
 **1. Mount it** high up, looking forward, and **tilted up 35 to 45 degrees**. The tags are 3 to 4 feet above the floor. Make it
 tight, because a camera that turns by half a degree moves the robot by half an inch at 5 feet.
 
-**2. Measure it** from the **center of the robot**: inches forward, left, and from the floor up to the lens. The level in a
-phone tells you the tilt. Write it in `Robot.java`:
+**2. Name it** in `Robot.java`:
 
 ```java
-webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));
-limelight("limelight", CameraMount.at(-6, 3, 10).pitchUp(40).yawLeft(180));   // looks backward
-webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));                     // a second one looks down a little, and finds robots and balls
+webcam("Webcam 1");         // or
+limelight("limelight");
 ```
 
 If you have only one webcam, or only one Limelight, its name doesn't matter. With two webcams, the names have to be those of your robot
@@ -56,10 +54,27 @@ configuration.
 **3. For a Limelight,** open its web page. Make pipeline 0 an AprilTag pipeline for family 36h11, set the tag size to
 82.55 mm, and turn on Full 3D.
 
-**4. Let an autonomous check it.** Put the robot where one of your autonomous programs starts, choose that program and press
+**4. Let the robot measure it:** run [**Lodestar 4: Calibrate Camera**](#calibrate) once. Until then, the robot doesn't use this camera, and the
+Driver Station says so. In the [simulator](dashboard.md#the-simulator) it works right away.
+
+**5. Let an autonomous check it.** Put the robot where one of your autonomous programs starts, choose that program and press
 INIT. An autonomous knows where the robot stands, so it can compare that with the tags. The Driver Station shows how many tags
 are in view and how sure the robot is of its place. If something is set up wrong, it says what to change. From the start of all
 four [base autonomous programs](biobuzz.md), a camera that looks forward sees at least three tags.
+
+### If you would rather write the numbers yourself
+
+Measure from the **center of the robot**: inches forward, left, and from the floor up to the lens. The level in a phone tells you the tilt. Then
+nobody has to run Calibrate Camera, and the robot finds out by itself how the camera is really turned and tilted.
+
+```java
+webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));
+limelight("limelight", CameraMount.at(-6, 3, 10).pitchUp(40).yawLeft(180));   // looks backward
+webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));                     // a second one looks down a little, and finds robots and balls
+```
+
+A camera that looks at the floor needs its numbers, because it may never see a tag. For one that looks at tags, numbers that are about right are
+enough: run Calibrate Camera afterwards, and it finds the exact ones.
 
 A webcam's pictures blur while the robot drives. A short exposure keeps them sharp, if there is enough light:
 `CameraMount.at(7, 0, 9).pitchUp(40).exposure(6, 0.8)` is 6 milliseconds and 80% gain.
@@ -128,6 +143,7 @@ The dashboard shows the same messages at the top.
 
 | Message | What to do |
 |---|---|
+| Nobody has measured where "Webcam 1" sits, so the robot cannot use this camera yet | Run [**Lodestar 4: Calibrate Camera**](#calibrate) once. |
 | "Webcam 1" sends no pictures | Its cable is loose, or nobody has plugged it in. Look at that, and press INIT again. A Limelight needs about 20 seconds after you have switched the robot on. In a match, the robot goes on without this camera. |
 | Lodestar couldn't use 12 pictures because of a mistake in its own code | The robot goes on without them. Please [send us](https://github.com/rejatkrishnan/lodestar/issues) the whole message. |
 | The FTC SDK does not know the lens of "Webcam 1" | [Calibrate it](#calibrate) once. Until then the robot does not use this camera. |
@@ -142,22 +158,31 @@ camera. In driver control it goes wherever the tags say, because people may have
 
 ## Calibrate
 
-You need this in two cases:
+**Lodestar 4: Calibrate Camera** finds out where a camera sits and how it points. You need it in two cases:
 
+- **You haven't written any numbers** for a camera that looks at the tags.
 - **The Driver Station asks for it,** because the FTC SDK does not know your webcam's lens. It knows the Logitech C270, C310 and
   C920, the Microsoft LifeCam HD-3000 and goBILDA's webcam. Any other works just as well once it has been calibrated.
-- **You cannot measure where the camera is,** because something is in the way.
 
-It takes 20 seconds, and the robot has to be [tuned](tuning.md#drivetrain-and-odometry-wheels) first.
+The robot has to be [tuned](tuning.md#drivetrain-and-odometry-wheels) first.
 
-1. Measure the height of the lens above the floor well, and put it in `Robot.java`. The program does not measure that one.
-2. Put the robot 3 to 4 feet from a tag that does not move. Leave 2 feet of space all around.
-3. Run **Lodestar 4: Calibrate Camera**. With several cameras, press **A** to choose one.
-4. Wait until "Tags in view" is more than 0, then press START. The robot moves and turns by itself for about 15 seconds.
-5. It says DONE and saves the result. That counts until you change the camera's line in `Robot.java`.
+1. Put the robot's middle where the seams of the tiles cross, one tile from two walls, and point the camera at the HIVE. It may sit on any side of the
+   robot. There is nothing in the robot's way there: it needs 2 feet of free space all around.
+2. Run **Lodestar 4: Calibrate Camera**. With several cameras, press **A** to choose one.
+3. Wait until the Driver Station says "It stands well. Press START." Otherwise it says which way to move the robot.
+4. Press START. The robot moves by up to 10 inches and turns by up to 14 degrees, and stops 13 times to look. That takes about 15 seconds.
+5. It says DONE, and where it has found the camera. Look whether that can be true. If the tags could also hang at the other height, because the HIVE
+   is tipped the other way, it asks: "Is that height right? If it is 23.3 in, press B."
 
-No BIOBUZZ field? Print one of its tags at full size (3.25 inches across the black square), tape it to a wall, and tell
-Lodestar where it is while you test:
+The result is saved on the robot. It counts until you change the camera's line in `Robot.java`. Run it again if you have moved the camera.
+
+**How exact is that?** We simulated 200 ordinary webcams that nobody had measured, each a little different. Tilted up by 40 degrees, it worked at the
+first try for 118 of 120, by 32 degrees for 38 of 40, and by 48 degrees for 33 of 40. For the others, the robot said that it saw too few tags. In 95 of
+100 cases, the place was right to within 1.3 inches, and each angle to within 0.9 degrees. Afterwards the robot knew its own place as well as with a
+camera that somebody had measured with a ruler: within half an inch at half of its stops, and within 1.2 inches at 95 of 100.
+
+No BIOBUZZ field? Print one of its tags at full size (3.25 inches across the black square), and tape it to a wall. Put the robot 3 to 5 feet from it,
+and tell Lodestar where the tag is while you test:
 
 ```java
 game(new Biobuzz());

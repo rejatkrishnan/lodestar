@@ -66,6 +66,7 @@ public final class OwnOpMode {
     private final World world;
     private final boolean inBlocks; // a program from FIRST's Blocks editor
     private final boolean late;
+    private final PressedButtons buttons = new PressedButtons();
     private boolean ready, started, begun, looping;
     private double nextScreen;
     private volatile boolean over;
@@ -147,6 +148,7 @@ public final class OwnOpMode {
      */
     public void loop(boolean alone) {
         looksForStart();
+        buttons.look(robot, opMode.gamepad1, opMode.gamepad2);
         if (!started) {
             boolean was = ready;
             ready = robot.loopBeforeStart(robot.drive.placeSaid() != null, alone);

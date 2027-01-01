@@ -5,6 +5,7 @@ import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.hardware.sparkfun.SparkFunOTOS;
+import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
@@ -21,8 +22,10 @@ import io.github.rejatkrishnan.lodestar.control.BatteryModel;
 import io.github.rejatkrishnan.lodestar.control.Clock;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.AnalogEncoder;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.DeviceSearch;
+import io.github.rejatkrishnan.lodestar.hardware.EncoderIO;
 import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.HubEncoder;
 import io.github.rejatkrishnan.lodestar.hardware.HubMotor;
@@ -30,6 +33,7 @@ import io.github.rejatkrishnan.lodestar.hardware.HubServo;
 import io.github.rejatkrishnan.lodestar.hardware.Level;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.OtosIO;
+import io.github.rejatkrishnan.lodestar.hardware.PortEncoder;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import io.github.rejatkrishnan.lodestar.hardware.SensorIO;
 import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
@@ -165,6 +169,14 @@ public final class FtcHardware extends FtcStorage implements RobotHardware {
     }
 
     @Override
+    public EncoderIO encoder(String name) {
+        HardwareDevice device = configuration.findAny(Configuration.ENCODERS, "encoder", name);
+        if (device instanceof DcMotorEx) return new PortEncoder(hubOf(((DcMotorEx) device).getController()), ((DcMotorEx) device).getPortNumber());
+        AnalogInput input = (AnalogInput) device;
+        return new AnalogEncoder(find(input).hub, input::getVoltage, input.getMaxVoltage());
+    }
+
+    @Override
     public SensorIO sensor(String name) {
         HardwareDevice device = configuration.findAny(FtcSensor.KINDS, "sensor", name);
         return new FtcSensor(device, find(device).hub);
@@ -180,6 +192,11 @@ public final class FtcHardware extends FtcStorage implements RobotHardware {
             @Override
             public boolean isOn() {
                 return !(controller instanceof ServoControllerEx) || ((ServoControllerEx) controller).isServoPwmEnabled(port);
+            }
+
+            @Override
+            public void letGo() {
+                if (controller instanceof ServoControllerEx) ((ServoControllerEx) controller).setServoPwmDisable(port);
             }
         });
     }

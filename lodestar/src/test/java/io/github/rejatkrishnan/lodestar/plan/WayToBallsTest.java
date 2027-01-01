@@ -30,7 +30,7 @@ public class WayToBallsTest {
     /** A ball in the intake is no further than so many inches in front of it, and no further inside than the second number. */
     private static final double BEFORE = 0.3, INSIDE = 1.6;
 
-    private double length = LENGTH, width = WIDTH, intake = INTAKE, faces;
+    private double length = LENGTH, width = WIDTH, intake = INTAKE, faces, reaches;
     private final List<SeenBall> wanted = new ArrayList<>(), unwanted = new ArrayList<>();
     private final List<Obstacle> things = new ArrayList<>(FIELD);
 
@@ -54,7 +54,7 @@ public class WayToBallsTest {
 
     private WayToBalls ways() {
         WayFinder finder = new WayFinder(length, width, Game.FIELD_WALL, things, Collections.emptyList());
-        Intake its = new Intake(length, width, intake, faces);
+        Intake its = new Intake(length, width, intake, faces, reaches);
         return new WayToBalls(its, Game.FIELD_WALL, things, finder, way -> 200, DriveModel.untuned(), new Tuning(), 12.5);
     }
 
@@ -281,6 +281,9 @@ public class WayToBallsTest {
         List<SeenBall> others = Arrays.asList(wanted.get(4), wanted.get(5), last);
         assertEquals("it has them already", touches - 0.9, ways.endsBefore(way, has + 1, 100, others, 0), 1);
         assertEquals("and is about to touch the next one", touches - 0.5, ways.endsBefore(way, touches - 0.5, 100, others, 0), 0);
+        reaches = 3;
+        double ends = endsBefore(ways(), way, 0, 4);
+        assertTrue(ends + " in, long flaps would touch the next one after " + (touches - 1.6), ends > has - 1.05 && ends < touches - 1.6 - 0.9);
 
         // Now the last one lies right behind that. It can't stop before it has the fourth one.
         last.starts(more.x + 3, -45, 0.3);
@@ -507,6 +510,9 @@ public class WayToBallsTest {
             assertTrue("it still gets that far", ways().isStillGood(way, 0, wanted, unwanted));
             ball.starts(ball.x + 2.1, -45, 0.3);
             assertEquals(!stops, ways().isStillGood(way, 0, wanted, unwanted));
+            reaches = 2.5;
+            assertTrue("long flaps still touch it", ways().isStillGood(way, 0, wanted, unwanted));
+            reaches = 0;
         }
     }
 
@@ -606,6 +612,119 @@ public class WayToBallsTest {
         near.starts(-5, 53, 0.3);
         assertFalse("the near one has rolled away", ways().isStillGood(all, 0, wanted, unwanted));
         assertTrue("but it has that one already", ways().isStillGood(all, all.at.get(0) + 1, wanted, unwanted));
+    }
+
+    /** How many inches the robot's front edge is past a ball when it has come so far along a way. */
+    private double past(WayToBalls.Found way, double inches, SeenBall ball) {
+        PathSample at = new PathSample();
+        way.path.sample(inches, at);
+        return reach() - (ball.x - at.x) * Math.cos(at.heading + faces()) - (ball.y - at.y) * Math.sin(at.heading + faces());
+    }
+
+    /** A ball may lie a little further away than it seems. So the robot goes 1.5 inches further than its intake needs to get hold of it. */
+    @Test
+    public void goesFarEnoughPastEachBall() {
+        SeenBall ball = pollen(-10, -45);
+        for (double its : new double[] {1.7, 1, 0, -1.5}) {
+            reaches = its;
+            WayToBalls.Found way = over(Pose.of(-40, -45, 0), 4);
+            double at = way.at.get(0), counts = Math.min(0, its); // so many inches ahead of the front edge, the ball counts as in
+            assertEquals("the robot itself always goes that far", 1.5 - counts, past(way, at, ball), 0.1);
+            assertEquals("there is room to stop", at + 4, way.path.length(), 0.1);
+
+            // This one has just got in, as far as the robot knows. So it goes on to where that is certain. An intake that reaches further needs less.
+            List<SeenBall> has = Collections.singletonList(ball);
+            double now = at - past(way, at, ball) - counts, on = its > 0 ? 0.5 : 1.5;
+            assertEquals(now + on, ways().past(way, now, has), 0.1);
+            assertEquals(now + on, ways().past(way, now + 0.4, has), 0.1);
+            assertEquals("it is there", now + 1.8, ways().past(way, now + 1.8, has), 0);
+            assertEquals("it doesn't have that one yet", now, ways().past(way, now, NONE), 0);
+            assertEquals("it got in long before that", now - 5, ways().past(way, now - 5, has), 0);
+        }
+    }
+
+    /** At a wall there is no room for that. The way ends there. */
+    @Test
+    public void goesNoFurtherThanTheWall() {
+        SeenBall ball = pollen(-69, 5);
+        WayToBalls.Found way = over(Pose.of(-45, 5, 180), 4);
+        double end = way.path.length();
+        assertEquals(1, past(way, end, ball), 0.1);
+        assertEquals(end, ways().past(way, end - 1, Collections.singletonList(ball)), 0);
+        assertEquals("it has stopped a little later", end + 0.1, ways().past(way, end + 0.1, Collections.singletonList(ball)), 0);
+    }
+
+    /** This one lies at a wall, right beside a FLOWER. No robot gets there itself, but an intake that reaches out in front of it does. */
+    @Test
+    public void anIntakeThatReachesFurtherGetsMore() {
+        SeenBall ball = pollen(-68.7, -30);
+        assertNull(over(Pose.of(-45, -40, 180), 4));
+        reaches = 1.5;
+        WayToBalls.Found way = over(Pose.of(-45, -40, 180), 4);
+        double past = past(way, way.at.get(0), ball);
+        assertTrue(past + " in past it", past < 0 && past > -1.6);
+        assertTrue("it has to wait there", way.waits > 0);
+        // At the wall alone, the robot itself gets an inch past the ball. That is enough for such an intake, but not quite for one that reaches less.
+        wanted.clear();
+        ball = pollen(-69, 5);
+        double further = over(Pose.of(-45, 5, 180), 4).seconds;
+        reaches = 0;
+        assertTrue(over(Pose.of(-45, 5, 180), 4).seconds > further + 0.1);
+    }
+
+    /** The robot can't get above this one if it aims at it. With one side of its intake it gets there, so it doesn't stop short of it. */
+    @Test
+    public void takesItWithOneSideIfItGetsFurtherThatWay() {
+        SeenBall ball = pollen(-68.1, -33);
+        for (double its : new double[] {0, 1.5}) {
+            reaches = its;
+            WayToBalls.Found way = over(Pose.of(-45, -40, 180), 4);
+            assertEquals("it reaches " + its, 1.5, past(way, way.at.get(0), ball), 0.1);
+            assertTrue(beside(way, way.at.get(0), ball) > 1);
+        }
+    }
+
+    /**
+     * If its intake sits further back, the front edge of the robot goes further. With long flaps, it touches what lies in front of the robot. No ball
+     * may be there that isn't for this robot.
+     */
+    @Test
+    public void otherBallsStayOutOfItsIntake() {
+        SeenBall ball = pollen(-10, -45), other = nectar(-5.6, -45);
+        for (double its : new double[] {-2, 0, 3}) {
+            reaches = its;
+            WayToBalls.Found way = over(Pose.of(-40, -45, 0), 4);
+            assertEquals(1.5 - Math.min(0, its), past(way, way.at.get(0), ball), 0.2);
+            double touches = Math.max(other.kind.thick / 2, its);
+            for (double s = 0; s <= way.path.length(); s++) {
+                boolean isAhead = past(way, s, other) < -touches || past(way, s, other) > LENGTH + other.kind.thick / 2;
+                assertTrue("it is there after " + s + " in", isAhead || beside(way, s, other) > (INTAKE + other.kind.thick) / 2);
+            }
+        }
+    }
+
+    /** From one side, the robot would have to stop right above the ball, because the HIVE stands behind it. So it takes another one. */
+    @Test
+    public void goesWhereItGetsFarEnough() {
+        SeenBall ball = pollen(-11, 13.6);
+        WayToBalls.Found way = over(Pose.of(-29.6, 21.8, 0), 4);
+        assertEquals(1.5, past(way, way.at.get(0), ball), 0.1);
+        assertTrue(way.seconds + " s", way.seconds < 2);
+
+        // There is no such side for this one, right beside the foot of the HIVE. So that costs something, and the robot takes others first.
+        wanted.clear();
+        SeenBall beside = pollen(-21.5, 23.7);
+        way = over(Pose.of(-50, 23.7, 0), 4);
+        assertTrue(past(way, way.at.get(0), beside) < 1);
+    }
+
+    /** Of two that it takes at once, one lies an inch further away. It goes far enough past that one, too. */
+    @Test
+    public void goesFarEnoughPastBothOfThem() {
+        SeenBall one = pollen(-10, -43), other = pollen(-8.8, -47);
+        WayToBalls.Found way = over(Pose.of(-40, -45, 0), 4);
+        assertEquals(2, way.many);
+        for (SeenBall ball : Arrays.asList(one, other)) assertTrue(past(way, way.at.get(way.balls.indexOf(ball)), ball) > 1.4);
     }
 
     /** The robot has got one of them by the way, long before it would come to it. */
@@ -718,6 +837,9 @@ public class WayToBallsTest {
         assertEquals(7.5, left.reach, 0);
         assertEquals(8.5, left.side, 0);
         assertEquals("no wider than the robot", 7.5, behind.half, 0);
+        assertEquals("right below its front edge", 8.5, front.line, 0);
+        assertEquals("behind that", 6, new Intake(17, 15, 9, 90, -1.5).line, 0);
+        assertEquals("nothing counts on more", 7.5, new Intake(17, 15, 9, 90, 1.5).line, 0);
         assertNotNull(behind);
     }
 }

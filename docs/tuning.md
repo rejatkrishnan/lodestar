@@ -8,9 +8,10 @@ robot measures the rest and saves it.
 | Drivetrain and odometry | **Lodestar 1: Auto Tune** | 1 minute | Clear 3 by 2 tiles and press START. With [an OTOS](#with-a-sparkfun-otos), or [without odometry wheels](#without-odometry-wheels), also measure something |
 | Flywheel | **Lodestar 5: Tune Mechanisms** | 20 seconds | Say if it spins the right way |
 | Lift, arm or turret | **Lodestar 5: Tune Mechanisms** | 1 minute | Move it to its ends by hand |
+| The same with servos | **Lodestar 5: Tune Mechanisms** | 1 minute | Move it to its ends with the stick |
 | Claw or other servo | **Lodestar 5: Tune Mechanisms** | 1 minute | Nudge it with the D-pad |
 | Intake or roller | **Lodestar 5: Tune Mechanisms** | 10 seconds | Say if it spins the right way |
-| Camera | Usually none. **Lodestar 4: Calibrate Camera** if the Driver Station asks for it | 20 seconds | Put a tag in view |
+| Camera that looks at tags | **Lodestar 4: Calibrate Camera** | 15 seconds | Put the robot where the camera sees the HIVE |
 
 Results are saved on the robot and stay there when you download new code. **Tune again** after you change wheels, gears,
 motors, odometry wheels or the weight by more than about 5 pounds, and after you plug an encoder into another port.
@@ -156,9 +157,11 @@ The defaults suit almost every robot. These are the only numbers to think about.
    Two motors on one mechanism? List both: `PositionMotor.lift("liftLeft", "liftRight")`. It does not matter if they face
    opposite ways, or if the lift is so heavy that it needs both. If one of them does not help, the screen names it.
 2. Press Run, or [Push](push.md). Put the robot on blocks, or hold it.
-3. Run **Lodestar 5: Tune Mechanisms**. Choose with the D-pad and press **A**.
+3. Run **Lodestar 5: Tune Mechanisms**. Choose with the D-pad and press **A**. If something stops the mechanism on its way, the tuning ends about a
+   second later and says where that was.
 
-The encoder cable must be in the same port as the first motor you list.
+The encoder cable must be in the same port as the first motor you list. Only [an encoder of its own](mechanisms.md#an-encoder-of-its-own) has a port
+for itself.
 
 ### Flywheel
 
@@ -226,6 +229,29 @@ With a REV Through Bore Encoder on the arm's own axle, it is `ticksPerUnit(8192 
 Is it heavy? Then also write the power that just holds it: `.gravity(0.15)` for a lift, and `.armGravity(0.2)` for an arm that is level.
 That makes its first moves more exact.
 
+### With servos
+
+Do servos move the lift, the arm or the turret? [What to write for which servo](mechanisms.md#moved-by-servos)
+
+**Normal servos** go to a place by themselves, so you can't turn them by hand. You move the arm with the left stick instead:
+
+1. When you press **A**, the first servo turns to the middle of its range, as fast as it can. Keep your hands away.
+2. Move the arm to two places that are easy to see: level, and then straight up. For a turret, these are straight ahead and a quarter turn left, and
+   for a lift its lowest and its highest place.
+3. Is there a second servo? Bring the arm to the same two places with that one alone. Then both of them take turns. Push the stick gently until the
+   arm stands still when they change. This way, they won't push against each other later.
+4. Move it to its lowest and its highest place, and then to where it starts.
+5. It goes to each end as fast as it can. Press **A** in the moment when it stops.
+6. It shows how it will move from now on. **A** saves that, and **B** makes it slower.
+
+**Continuous servos** are tuned like a motor: hold the arm at its places by hand, let go, and it does the rest by itself. If its gears are too stiff
+for that, push the left stick gently.
+
+If you have mixed up the two kinds, the screen says what to change.
+
+**No time to tune it?** For normal servos, write [where they go](mechanisms.md#moved-by-servos). Continuous ones need the ticks of their encoder, as
+[above](#turret). An encoder with a voltage has 1024 of them in one turn, so that is `ticksPerUnit(1024 / 360.0)` if it sits on the arm's own axle.
+
 ### Claw and other servos
 
 It moves to each position you named. Nudge it with the D-pad and press **A** when it is right.
@@ -251,8 +277,8 @@ PositionMotor.arm("arm").speed(0.5)                       // half as fast as it 
 
 ## Camera
 
-Measure with a ruler where it sits, and write that in `Robot.java`. The robot learns the rest while it drives. Only a webcam
-whose lens the FTC SDK does not know has to be [calibrated](cameras.md#calibrate) once. The Driver Station says so.
+Write its name in `Robot.java`, and run **Lodestar 4: Calibrate Camera** once. The robot moves a little in front of the HIVE, and
+[finds out where the camera sits and how it points](cameras.md#calibrate). Have you moved the camera? Then run it again.
 
 ## Keep a copy of your tuning
 

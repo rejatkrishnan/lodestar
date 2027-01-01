@@ -28,7 +28,7 @@ again.
 |---|---|
 | What went wrong | The most serious thing first. Click on a time to look at that moment. |
 | Field | Where the robot should have been (light orange) and where it was (blue). **Play** drives it again. |
-| Over time | Every command, the speed, the battery and each mechanism. Move over a chart, and the robot on the field goes to that moment. Drag to look closer. |
+| Over time | Every button that somebody pressed, every command, the speed, the battery, each mechanism and each servo. Move over a chart, and the robot on the field goes to that moment. Drag to look closer. |
 | Rounds | After driver control with [the button that launches](teleport.md): how long each round took, from one launch to the next, and what that time went into. [How to get quicker](teleport.md#get-quicker) |
 | Drives | How long each path took, how far the robot strayed from it, and how far from its end the robot stopped. Click on one to look at it. |
 | Drive wheels | How hard each of the four pushed, compared with their average |
@@ -77,7 +77,8 @@ We broke simulated robots in about 30 ways to test this. After a good run it say
 | `tagsInView`, `tagsUsed`, `sureToInches` | With a camera: the tags it sees, how many readings it has used so far, and how exactly it knows its place |
 | `lift`, `lift goal`, `lift power`, `lift ready` | The same four for each lift, arm, turret and flywheel. `ready` is 1 at the goal |
 | `beam` | The same for each [sensor](mechanisms.md#sensors): 1 while it sees something, otherwise 0 |
-| `event` | START, every command that began or ended, every warning, when and why `findWayTo(...)` took a new way, how far off the robot was when it lay flat against a wall, and when it tried [whether its cables are mixed up](how-it-works.md#when-cables-are-mixed-up) |
+| `servo claw` | What each servo was told, from 0 to 1, under its name in the robot configuration. A servo can't say where it really is |
+| `event` | START, every button that somebody pressed or let go, every command that began or ended, every warning, when and why `findWayTo(...)` took a new way, how far off the robot was when it lay flat against a wall, and when it tried [whether its cables are mixed up](how-it-works.md#when-cables-are-mixed-up) |
 
 The last titles name the version of Lodestar, the OpMode and the size of the robot.
 

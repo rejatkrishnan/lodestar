@@ -10,9 +10,14 @@ import java.util.List;
  *
  * <p>It sits on a REV hub, which lets go of a motor between its pulses. So less power than the turning motor makes by
  * itself does not slow it down: it coasts.
+ *
+ * <p>It also stands for the motor in a continuous servo, see {@link #isServo}.
  */
 public final class SimMotor implements MotorIO, SimHub.Device {
     private static final double STEP = 0.0005;
+
+    /** Seconds from one signal for a servo to the next one. */
+    private static final double FRAME = 0.02;
 
     /** Encoder speed at full power, ticks per second. Most FTC motors are close to 2800. */
     public double freeSpeed = 2800;
@@ -28,6 +33,9 @@ public final class SimMotor implements MotorIO, SimHub.Device {
 
     /** The mechanism cannot move past these. */
     public double lowestTicks = -Double.MAX_VALUE, highestTicks = Double.MAX_VALUE;
+
+    /** So many ticks its ends give way when it pushes against them with all of its force. Real ones do, and so do the gears on the way there. */
+    public double gives;
 
     /** Pull toward lower ticks, such as gravity on a lift, as a fraction of full power. */
     public double pull;
@@ -62,6 +70,18 @@ public final class SimMotor implements MotorIO, SimHub.Device {
     /** True when its encoder counts down while the motor turns up. */
     public boolean countsBackward;
 
+    /**
+     * True for a continuous servo. It hears of a new power 50 times a second. The battery makes no difference to it, because its hub makes 5 volts out
+     * of any other.
+     */
+    public final boolean isServo;
+
+    /** For a servo: from this power on it turns as fast as it can, and with less than {@code nothing} it doesn't turn. */
+    public double fullAt = 0.67, nothing = 0.004;
+
+    /** For a servo: whether it coasts like a motor on a hub. Otherwise its own electronics brake it down to the speed that fits its power. */
+    public boolean coasts = true;
+
     private double ticksPerDegree, degreesAtZero;
     private SimMotor first = this; // on this shaft; its encoder is the one that counts
     private final List<SimMotor> helpers = new ArrayList<>(); // the other motors on this shaft
@@ -76,13 +96,19 @@ public final class SimMotor implements MotorIO, SimHub.Device {
 
     /** @param now the simulator's time */
     SimMotor(double now) {
+        this(now, false);
+    }
+
+    SimMotor(double now, boolean isServo) {
         time = readAt = now;
+        this.isServo = isServo;
+        if (isServo) delay = 0.003;
     }
 
     /** Turns the same shaft as another motor, whose encoder is the one that counts. */
     public void joinShaft(SimMotor other, boolean backward) {
         first = other;
-        other.helpers.add(this);
+        if (!other.helpers.contains(this)) other.helpers.add(this);
         mountedBackward = backward;
     }
 
@@ -104,6 +130,15 @@ public final class SimMotor implements MotorIO, SimHub.Device {
         return position;
     }
 
+    /** Where its shaft is, and where that was 50 ms ago. */
+    double shaft() {
+        return first.position;
+    }
+
+    double shaftBefore() {
+        return first.past[first.pastSteps % past.length];
+    }
+
     /** How fast it really turns, in ticks per second. */
     public double trueSpeed() {
         return speed;
@@ -116,7 +151,7 @@ public final class SimMotor implements MotorIO, SimHub.Device {
         if (p == asked) return;
         asked = p;
         sentPower[newest % 64] = p;
-        sentAt[newest++ % 64] = time;
+        sentAt[newest++ % 64] = isServo ? FRAME * Math.ceil(time / FRAME) : time;
     }
 
     private int sign() {
@@ -136,7 +171,7 @@ public final class SimMotor implements MotorIO, SimHub.Device {
     @Override
     public double ticks() {
         readAt = time;
-        double now = Math.rint(first.position);
+        double now = Math.rint(shaft());
         if (!encoderOff) counted += countsBackward ? countedAt - now : now - countedAt;
         countedAt = now;
         return counted * sign();
@@ -178,7 +213,7 @@ public final class SimMotor implements MotorIO, SimHub.Device {
     @Override
     public double ticksPerSecond() {
         if (encoderOff) return 0;
-        double lately = Math.rint(first.position) - Math.rint(first.past[first.pastSteps % past.length]);
+        double lately = Math.rint(shaft()) - Math.rint(shaftBefore());
         return lately * 20 * (countsBackward ? -sign() : sign());
     }
 
@@ -210,6 +245,7 @@ public final class SimMotor implements MotorIO, SimHub.Device {
                     : pull * Math.cos(Math.toRadians(degreesAtZero + position / ticksPerDegree));
             double rubs = friction + gearLoss * Math.abs(push);
             push -= gravity;
+            if (gives > 0) push -= (position - Math.max(lowestTicks, Math.min(highestTicks, position))) / gives;
             if (Math.abs(speed) < freeSpeed * 0.002 && Math.abs(push) < rubs) {
                 speed = 0;
             } else {
@@ -217,6 +253,7 @@ public final class SimMotor implements MotorIO, SimHub.Device {
                 speed += push * freeSpeed / timeConstant * STEP;
             }
             position += speed * STEP;
+            if (gives > 0) continue;
             if (position < lowestTicks) {
                 position = lowestTicks;
                 speed = Math.max(0, speed);
@@ -233,11 +270,11 @@ public final class SimMotor implements MotorIO, SimHub.Device {
     private double push(double volts, double back) {
         time += STEP;
         while (oldest < newest && time - sentAt[oldest % 64] >= delay) power = sentPower[oldest++ % 64];
-        double given = power * volts / 12;
-        boolean coasts = powerOff || off || (given == 0 ? !brakes : given * back > 0 && Math.abs(given) < Math.abs(back));
-        double pushes = coasts ? 0 : given - back;
-        amps = stalledAmps * Math.abs(measuresPulses ? pushes * power : pushes);
-        first.draws += Math.max(0, power * pushes);
+        double given = isServo ? Math.signum(power) * Math.max(0, Math.min(1, (Math.abs(power) - nothing) / (fullAt - nothing))) : power * volts / 12;
+        boolean letsGo = powerOff || off || (given == 0 ? !brakes && !isServo : coasts && given * back > 0 && Math.abs(given) < Math.abs(back));
+        double pushes = letsGo ? 0 : given - back;
+        amps = isServo ? Double.NaN : stalledAmps * Math.abs(measuresPulses ? pushes * power : pushes);
+        if (!isServo) first.draws += Math.max(0, power * pushes);
         return pushes;
     }
 

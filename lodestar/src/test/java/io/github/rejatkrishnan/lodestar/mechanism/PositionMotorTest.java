@@ -377,6 +377,33 @@ public class PositionMotorTest {
         assertFalse(robot.lift.isBlocked());
     }
 
+    /** Real stops, belts and gears give way a little. So when it pushes with less, it comes back a bit. That is no load that is too heavy. */
+    @Test
+    public void givesUpOnWhatGivesWayALittle() {
+        for (double share : new double[] {0.01, 0.02, 0.05}) {
+            build();
+            lift.highestTicks = 8 * INCH;
+            lift.gives = share * TOP * INCH;
+            turret.highestTicks = 30 * DEGREE;
+            turret.gives = share * 340 * DEGREE;
+            robot.run(robot.lift.to(20));
+            robot.run(robot.turret.to(100));
+            loops(100);
+            assertTrue("with " + power(robot.lift) + " and " + power(robot.turret), power(robot.lift) > 0.9 && power(robot.turret) > 0.9);
+            loops(120);
+            for (int i = 0; i < 300; i++) {
+                loopOnce();
+                assertTrue(share + ": the lift still pushes with " + power(robot.lift), power(robot.lift) < 0.55);
+                assertTrue(share + ": the turret still pushes with " + power(robot.turret), power(robot.turret) < 0.45);
+            }
+            lift.highestTicks = TOP * INCH;
+            turret.highestTicks = 170 * DEGREE;
+            loops(250);
+            assertEquals("once the way is free", 20, height(), 0.2);
+            assertEquals("once the way is free", 100, turret.truePosition() / DEGREE, 1.5);
+        }
+    }
+
     @Test
     public void triesAgainWithANewCommand() {
         lift.highestTicks = 8 * INCH;
@@ -492,6 +519,10 @@ public class PositionMotorTest {
             double here = height();
             loops(100);
             assertEquals(here, height(), 0.3);
+            lift.encoderOff = false;
+            stick[0] = 0.4;
+            loops(50);
+            assertTrue("it counts again, but nobody knows from where on", robot.lift.problem().contains("only the stick moves it"));
         }
     }
 

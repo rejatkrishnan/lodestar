@@ -71,6 +71,8 @@ Add the turret to `Robot.java`, and tune it with "Lodestar 5: Tune Mechanisms":
 public final PositionMotor turret = add(PositionMotor.turret("turret"));   // 0 degrees is straight ahead
 ```
 
+Is it a servo that turns it? Then write `PositionMotor.turret("turret").servo()`. [What a continuous servo needs](mechanisms.md#moved-by-servos)
+
 On its way to the HIVE, the robot already turns it to where it has to point at the launch place. While the robot launches, the turret stays on the
 opening, also if somebody pushes the robot. The robot itself turns to the HIVE, too, so that the turret only has to do the rest. We have also tried to
 leave all of the turning to the turret, but in our simulation that didn't bring one more ball.
@@ -176,6 +178,14 @@ intakeWidth(12);                                            // so many inches wi
 Say a little less for the intake than too much. Is it at the back? Then write `intakeWidth(12, 180)`, and let the webcam look there, too, with
 `.yawLeft(180)`.
 
+**Does the roller of your intake sit further back?** The robot goes on until its front edge is 1.5 inches past a ball. That is enough for a roller
+right behind that edge, and for all that reach further out. Otherwise, tell it where the roller is: switch the robot off, and push a small ball
+straight into the intake until the roller touches it. How many inches is the middle of the ball behind the front edge of the robot now? For 1 inch,
+write `intakeReaches(-1)`. In simulated matches, a robot with such a roller launched 45 balls with this line, and 42 without it.
+
+A number above 0 is for an intake that touches the ball in front of the robot, for example one with long flaps. With `intakeReaches(1.5)`, the robot
+also picks up balls in places where it can't go itself, such as right beside a FLOWER.
+
 **Before a match,** look at the camera's picture on the Driver Station: [each ball that it knows has a green circle](cameras.md#see-what-it-sees).
 
 ### What it doesn't know
@@ -184,18 +194,21 @@ Say a little less for the intake than too much. Is it at the back? Then write `i
   another ball. Your intake may also lose one, and then the robot thinks that it has one more than it really has. Press the button twice, and it gets
   another one. [One sensor](#count-them-with-a-sensor) counts better.
 - **Build your robot so that no more than 4 fit in,** or [count them with a sensor](#count-them-with-a-sensor). Without that, a robot with more room
-  took a fifth one in almost every 4th round of the simulated matches. If that happens again and again, it may count as on purpose. Then G407 costs
+  took a fifth one in about every 6th round of the simulated matches. If that happens again and again, it may count as on purpose. Then G407 costs
   a major foul and a yellow card.
 - **It only sees robots in front of the webcam.** Watch the others, and push a stick when one comes from the side.
 - **Nobody has tried it with a real webcam on a real robot yet.** In simulated matches with the right trigger held for all two minutes, a robot
-  launched 50 balls when it was alone on the field, and 30 among three other robots. Among others it touched the HIVE or a FLOWER in every 10th
-  match, mostly right after somebody had pushed it. How balls roll there, and how well an intake works, are guesses. So count your own.
+  launched 47 balls when it was alone on the field, and 28 among three other robots. How balls roll there, and how well an intake works,
+  are guesses. So count your own.
+- **Among others it touches the HIVE or a FLOWER now and then,** slowly as a rule. In the simulation, that was in every 7th match. Rule G417 gives a
+  warning for it. A major foul and a yellow card are for ramming the HIVE at high speed, several times in a short time, or again after a warning. A
+  robot that bumps the frame by accident while it picks up POLLEN is the rule's own example of what doesn't count as that.
 
 **Try it on your laptop:** in the [simulator](dashboard.md#the-simulator), the button **Balls** puts 28 of them on the field.
 
 ### Count them with a sensor
 
-A webcam loses sight of the balls right in front of the robot, so about 1 of 7 gets in without being counted. A break beam right behind the intake
+A webcam loses sight of the balls right in front of the robot, so about 1 of 8 gets in without being counted. A break beam right behind the intake
 sees each of them. That is one line in `Robot.java`, and the robot stops after the fourth ball, with or without a webcam:
 
 ```java
@@ -206,11 +219,11 @@ We simulated 64 matches each with a robot that has room for 9 balls:
 
 | | More than 4 balls in it | Launched per match |
 |---|---|---|
-| No sensor | in 23% of the rounds | 47 |
-| One at the place of the fourth ball: `.atBall(4)` | in 12% | 52 |
-| The same, and the intake is a `Roller` | in 3% | 52 |
-| One that each ball passes: `.countsBalls()` | in 3% | 56 |
-| The same, and the intake is a `Roller` | in 0.1% | 55 |
+| No sensor | in 18% of the rounds | 46 |
+| One at the place of the fourth ball: `.atBall(4)` | in 11% | 48 |
+| The same, and the intake is a `Roller` | in 0.7% | 48 |
+| One that each ball passes: `.countsBalls()` | in 4% | 48 |
+| The same, and the intake is a `Roller` | in 0.2% | 48 |
 
 The last one is the best, because the robot can turn a `Roller` around by itself. Once it has four, the intake stops, and then it turns around for a
 moment, while the robot is already on its way to the HIVE. So a fifth ball that has got in with the fourth one is out again at once, and one that only

@@ -111,6 +111,23 @@ public abstract class TuningConsole {
         }
     }
 
+    /** For an arm or a turret that can't get to a place whose angle is easy to see. */
+    static final String ANYWHERE = "Then move it to any place where you can tell its angle.";
+    static final String TOO_CLOSE = "Those two places are too close together. Try again with two that are further apart.";
+
+    /** Asks for the angle of an arm or a turret, in degrees. */
+    final double angle(boolean arm) {
+        return number(arm ? "How many degrees above level is it now? Below level, the number is negative."
+                : "How many degrees to the left does it point now? To the right, the number is negative.", 45, 1, 15);
+    }
+
+    /** Asks how far apart the two ends of a lift are. */
+    final double distance(double guess) {
+        double inches = number("How far apart were those two places, in inches?", guess > 0 && guess < 1000 ? guess : 20, 0.1, 1);
+        if (inches <= 0) throw new Problem("The distance must be more than zero.");
+        return inches;
+    }
+
     /** Lets the person choose a number with the D-pad, and press A when it is right. */
     public final double number(String question, double start, double small, double big) {
         double value = start;

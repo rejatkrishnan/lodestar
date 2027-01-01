@@ -153,6 +153,21 @@ public final class MyRobot {
     }
 
     @ExportToBlocks(heading = "call", color = HUE,
+            tooltip = "Only if servos move a lift, an arm or a turret, and not motors: which one. Continuous servos also need the block encoder.",
+            parameterLabels = {"", "lift, arm or turret"}, parameterDefaultValues = {"", "arm"})
+    public static void servos(LinearOpMode opMode, String mechanism) {
+        BlocksProgram.of(opMode).says("servos", mechanism);
+    }
+
+    @ExportToBlocks(heading = "call", color = HUE,
+            tooltip = "Only if a lift, an arm or a turret has an encoder that does not belong to its motor. Plug it into a motor port that is free,"
+                    + " and call it a motor in the robot configuration. Or plug it into an analog port.",
+            parameterLabels = {"", "lift, arm or turret", "encoder"}, parameterDefaultValues = {"", "arm", "armEncoder"})
+    public static void encoder(LinearOpMode opMode, String mechanism, String encoder) {
+        BlocksProgram.of(opMode).says("encoder", mechanism, encoder);
+    }
+
+    @ExportToBlocks(heading = "call", color = HUE,
             tooltip = "Only if the robot tips or lifts its wheels: how hard it may speed up and brake at most. 100 is gentle.",
             parameterLabels = {"", "inches per second, each second"}, parameterDefaultValues = {"", "160"})
     public static void maxAcceleration(LinearOpMode opMode, double most) {

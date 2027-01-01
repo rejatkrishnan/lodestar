@@ -1,6 +1,7 @@
 package io.github.rejatkrishnan.lodestar.mechanism;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -15,6 +16,7 @@ import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.sim.SimMotor;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.DoubleConsumer;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -163,6 +165,80 @@ public class MechanismTuningTest {
             assertEquals(0, lift.trueSpeed(), 1);
         }
         assertEquals(132, robot.lift.doTune(new Person(lift, 0, 2640, 0)).get("ticksPerUnit"), 0.5);
+    }
+
+    /** A lift that moves by itself for the first time may pull its cable off. Its encoder then stands still, and nobody sees where its ends are. */
+    @Test
+    public void stopsPushingOnceItsEncoderIsSilent() {
+        SimMotor lift = hardware.simMotor("lift");
+        for (double at : new double[] {0.5, 1, 1.5, 2, 3, 4, 5, 6}) {
+            String said = whileItIsTuned(0, seconds -> lift.encoderOff = seconds > at);
+            assertTrue("after " + at + " s: " + said, said.contains("although its motor pushed"));
+            assertTrue(said, said.contains("the cable of its encoder."));
+            assertTrue("after " + at + " s, it was pushed against its end for " + pushed + " s", pushed < 3);
+        }
+    }
+
+    @Test
+    public void stopsPushingAgainstWhateverIsInItsWay() {
+        SimMotor lift = hardware.simMotor("lift");
+        String said = whileItIsTuned(0, seconds -> lift.highestTicks = seconds > 0 ? 1320 : 2700);
+        assertTrue(said, said.startsWith("It stopped at 10.0, although its motor pushed. Check that nothing is in its way there,"));
+        assertTrue("for " + pushed + " s", pushed < 1.5);
+        lift.highestTicks = 2700;
+        lift.friction = 0.15; // it doesn't sink by itself
+        said = whileItIsTuned(2640, seconds -> lift.lowestTicks = seconds > 0 ? 1320 : 0);
+        assertTrue(said, said.startsWith("It stopped at 10.0, although its motor pushed. Check that nothing is in its way there,"));
+        assertTrue("for " + pushed + " s", pushed < 1.5);
+    }
+
+    /** If it is up when the tuning begins, it has to go down first. */
+    @Test
+    public void stopsPushingItDownOnceItsEncoderIsSilent() {
+        SimMotor lift = hardware.simMotor("lift");
+        lift.friction = 0.15; // it doesn't sink by itself
+        for (double at : new double[] {0.3, 0.6, 0.9, 1.2}) {
+            String said = whileItIsTuned(2640, seconds -> lift.encoderOff = seconds > at);
+            assertTrue("after " + at + " s: " + said, said.contains("although its motor pushed"));
+            assertTrue("after " + at + " s, it was pushed against its end for " + pushed + " s", pushed < 3);
+        }
+    }
+
+    /** With stiff gears, it needs a lot of volts before it goes down. That takes longer than something in its way may hold it. */
+    @Test
+    public void aStiffLiftMayBeUpWhenItsTuningBegins() {
+        SimMotor lift = hardware.simMotor("lift");
+        lift.friction = 0.5;
+        lift.moveTo(2640);
+        robot.lift.doTune(new Person(lift, 0, 2640, 2640));
+        robot.lift.aim(5);
+        for (int i = 0; i < 400; i++) loopOnce();
+        assertEquals(5, lift.truePosition() / 132, 0.2);
+    }
+
+    private double pushed; // for how many seconds it was pushed hard and did not move, although it had to
+
+    /** Tunes the lift while something goes wrong. That hears for how long the lift has moved up and down by itself. Returns what the tuner says. */
+    private String whileItIsTuned(double begins, DoubleConsumer goesWrong) {
+        SimMotor lift = hardware.simMotor("lift");
+        lift.encoderOff = false;
+        lift.moveTo(begins);
+        for (int i = 0; i < 20; i++) loopOnce();
+        pushed = 0;
+        return assertThrows(TuningConsole.Problem.class, () -> robot.lift.doTune(new Person(lift, 0, 2640, begins) {
+            double began = Double.NaN;
+
+            @Override
+            public Keys loop(String... lines) {
+                double before = hardware.sim.seconds();
+                if (Double.isNaN(began) && (lines[2].startsWith("Measuring") || lines[2].startsWith("Going down"))) began = before;
+                goesWrong.accept(before - began);
+                Keys k = super.loop(lines);
+                boolean stands = Math.abs(lift.trueSpeed()) < 20 && lift.amps() > 0.5 * lift.stalledAmps;
+                if (before >= began && stands) pushed += hardware.sim.seconds() - before;
+                return k;
+            }
+        })).getMessage();
     }
 
     /** Also on a hub that is busy with many other devices. */

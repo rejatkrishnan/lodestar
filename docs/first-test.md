@@ -129,8 +129,8 @@ This number is the robot's own opinion, so the tape matters most. Write both dow
 - [ ] Take away the `//` in front of the mechanisms you have in `Robot.java`, and push.
 - [ ] Run **Lodestar 5: Tune Mechanisms** and pick one. [What it asks](tuning.md#mechanisms).
 - [ ] Put the robot on blocks and run **Lodestar 7: Check Robot**. From now on, it finds [loose cables and broken parts](check.md) before each match.
-- [ ] With a camera, measure where it sits and write that in `Robot.java`. [How](cameras.md#set-it-up). If the Driver Station
-      asks for it, run **Lodestar 4: Calibrate Camera**.
+- [ ] With a camera that looks up at the HIVE, write its name in `Robot.java`, and run **Lodestar 4: Calibrate Camera**. In 15 seconds the robot finds
+      out where the camera sits. [How](cameras.md#calibrate)
 - [ ] With a launcher, on a real field: run **Drive RED** or **Drive BLUE**, and press **X**. The robot drives to its launch place and launches. Press up or down
       on the D-pad of the second gamepad until the balls go in. [How that works](teleport.md)
 - [ ] With a webcam that sees the floor: [look at its picture](cameras.md#see-what-it-sees) first. Then run the same program, put a few balls on the

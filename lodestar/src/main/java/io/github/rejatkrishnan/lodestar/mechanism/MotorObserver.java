@@ -12,6 +12,8 @@ final class MotorObserver {
     private static final double TOO_FAST = 30; // volts for a speed that no mechanism has, not even next to one that runs the other way
     private static final double FASTEST = 12; // volts for the highest speed that a battery can bring
     private static final double LEARNS = 15; // per second, how fast it learns what the model does not know
+    private static final double QUICK = 3, TELLS = 0.85; // see overlooked(): at least so many volts, and at most this share of its speed from rest
+    private static final double SETTLES = 1; // seconds until a mechanism that does not move any more counts from where its encoder says by then
 
     /** The share by which the top speed may be wrong that the type of its motor says, and at least the one that its first push has shown. */
     private static final double TYPE = 0.1, SHOWN = 0.15;
@@ -42,10 +44,23 @@ final class MotorObserver {
     /** Where it would be by now, and how fast, if it had gone on without its encoder since the last tick. And the load then, like {@link #unknown}. */
     double unseen, unseenSpeed, usual;
 
+    /** Only more ticks than these mean that it moves. A loose cable can bring a single one now and then. */
+    double trembles = 1.5;
+
     /** It cannot be anywhere else. */
     double lowest = -Double.MAX_VALUE, highest = Double.MAX_VALUE;
 
-    private double unseenAt, unseenFrom, counted; // up to when it has followed that and from where, and what the encoder said at its last tick
+    private double unseenAt, unseenFrom, unseenFromAt, counted; // up to when it has followed that, from where and when, and what the encoder said then
+
+    /**
+     * Its encoder has to miss more than this before anybody asks whether its cable was off. When the motor turns around, its gears have some play, and
+     * nothing else moves for a moment. If it was on its way already, this is not so, and less is enough.
+     */
+    double matters = Double.MAX_VALUE, mattersOnTheWay = Double.MAX_VALUE;
+
+    private double movedThen; // how fast it was at the last tick
+    private double stoodUntil, resumedAt = Double.NaN, resumedFrom, wouldBe, wouldMove; // when it counts again after it missed as much
+    private double overlooked; // the way that its encoder has surely missed
 
     MotorObserver(MotorModel motor) {
         model = motor;
@@ -170,8 +185,8 @@ final class MotorObserver {
     private void hasCounted(double measured) {
         counted = measured;
         unseen = unseenFrom = model.position;
-        unseenSpeed = model.speed;
-        unseenAt = at;
+        unseenSpeed = movedThen = model.speed;
+        unseenAt = unseenFromAt = at;
     }
 
     /** The moment for which {@link #position} and {@link #speed} are true. */
@@ -193,6 +208,31 @@ final class MotorObserver {
         double place = Math.max(lowest, Math.min(highest, model.position));
         if (place != model.position) model.speed = 0;
         model.position = place;
+    }
+
+    /**
+     * The way that its encoder has missed because its cable was off, or 0. It is only told once.
+     *
+     * <p>What something has held begins to move from rest. So when an encoder counts again, and right away as fast as the mechanism would be by now if
+     * nothing had held it, it has moved all the time.
+     */
+    double overlooked() {
+        double way = overlooked;
+        overlooked = 0;
+        return way;
+    }
+
+    private void seesWhatItMissed(double time, double measured) {
+        double seconds = time - resumedAt;
+        if (!(seconds > 0.004)) return;
+        // Something that gives way pushes it on in the first moment, about as hard as its own motor.
+        double fromRest = 2 * (1 - Math.exp(-(seconds / 2 + resumedAt - stoodUntil) * model.kV / model.kA));
+        if (fromRest < TELLS && (measured - resumedFrom) / seconds / wouldMove > (1 + fromRest) / 2) {
+            overlooked = wouldBe - resumedFrom;
+            isHere(time, measured + overlooked);
+            model.speed = soonSpeed = unseenSpeed = wouldMove;
+        }
+        resumedAt = Double.NaN;
     }
 
     /** How far it should have moved since the last tick. */
@@ -221,7 +261,8 @@ final class MotorObserver {
         unknown = usual;
     }
 
-    private void goOnUnseen(double time) {
+    /** Up to now, its encoder has not counted since its last tick. */
+    void goOnUnseen(double time) {
         double nowAt = at, position = model.position, speed = model.speed, load = unknown;
         believeUnseen();
         follow(time);
@@ -280,8 +321,22 @@ final class MotorObserver {
         double faster = Math.min(QUICKNESS / 2 * share, 1 / dt) * missed; // it has been wrong since the last reading at most
         model.speed += faster;
         if (learns) unknown = Math.max(-most, Math.min(most, unknown + LEARNS * model.kA * faster));
-        if (Math.abs(measured - counted) > 1.5 * tick) hasCounted(measured); // a loose cable can bring a single tick now and then
-        else goOnUnseen(time);
+        boolean counts = Math.abs(measured - counted) > trembles * tick;
+        if (!Double.isNaN(resumedAt)) seesWhatItMissed(time, measured);
+        boolean stood = stoodUntil > unseenFromAt;
+        if (!counts || stood) goOnUnseen(time);
+        if (!counts) {
+            stoodUntil = time;
+            counted += Math.min(1, dt / SETTLES) * (measured - counted); // otherwise noise would count as a movement a while later
+        } else if (overlooked == 0) {
+            if (stood && missing() > (movedThen / unseenSpeed > 0.7 ? mattersOnTheWay : matters) && Math.abs(unseenSpeed) * model.kV > QUICK) {
+                resumedAt = time;
+                resumedFrom = measured;
+                wouldBe = unseen;
+                wouldMove = unseenSpeed;
+            }
+            hasCounted(measured);
+        }
     }
 
     /** The encoder is not where the model said. When it goes on like that, it is the model that is wrong, as long as nobody has measured it. */

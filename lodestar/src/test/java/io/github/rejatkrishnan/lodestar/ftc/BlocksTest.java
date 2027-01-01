@@ -921,6 +921,40 @@ public class BlocksTest {
         assertTrue(world.robot.problems().toString(), world.robot.problems().isEmpty());
     }
 
+    /** The two blocks may come before or after the ones that they are about. */
+    @Test
+    public void servosMayMoveThem() {
+        String says = describes(() -> {
+            wheels();
+            MyRobot.encoder(opMode, "turret", "count");
+            MyRobot.arm(opMode, "wrist");
+            MyRobot.turret(opMode, "left, right");
+            MyRobot.servos(opMode, "wrist");
+            MyRobot.servos(opMode, "Left, Right");
+            MyRobot.save(opMode);
+        });
+        assertTrue(says, says.contains("Then run \"Lodestar 5: Tune Mechanisms\" for wrist and left."));
+        run(2, 20, () -> {
+            DriverControl.getReady(opMode, false);
+            Auto.waitForStart(opMode);
+            Mechanisms.moveTo(opMode, "wrist", 70, true);
+            assertEquals(70, Mechanisms.position(opMode, "arm"), 2);
+            Mechanisms.moveTo(opMode, "turret", -40, true);
+            assertEquals(-40, Mechanisms.position(opMode, "turret"), 2);
+        });
+        assertTrue(world.robot.problems().toString(), world.robot.problems().isEmpty());
+        assertFalse("it goes there by itself", Double.isNaN(hardware.simServo("wrist").signal()));
+        assertTrue("its encoder has counted", Math.abs(hardware.simEncoder("count").ticks()) > 20);
+        says = describes(() -> {
+            wheels();
+            MyRobot.arm(opMode, "wrist");
+            MyRobot.servos(opMode, "claw");
+            MyRobot.save(opMode);
+        });
+        assertEquals("YOUR ROBOT IS NOT SAVED YET\n\nThe block lodestar.MyRobot.servos says something about \"claw\", but this robot has no lift, arm or"
+                + " turret with that name.", says);
+    }
+
     @Test
     public void saysWhichMechanismsThereAre() {
         isDescribed();
@@ -1149,6 +1183,7 @@ public class BlocksTest {
                 "void lodestar.MyRobot.arm(String)",
                 "void lodestar.MyRobot.correctDistance(double, double)",
                 "void lodestar.MyRobot.driveEncoders()",
+                "void lodestar.MyRobot.encoder(String, String)",
                 "void lodestar.MyRobot.launcher(String, double)",
                 "void lodestar.MyRobot.lift(String)",
                 "void lodestar.MyRobot.limelight(String, double, double, double, double, double)",
@@ -1162,6 +1197,7 @@ public class BlocksTest {
                 "void lodestar.MyRobot.pinpoint(String, GoBildaOdometryPods)",
                 "void lodestar.MyRobot.responsiveness(double)",
                 "void lodestar.MyRobot.save()",
+                "void lodestar.MyRobot.servos(String)",
                 "void lodestar.MyRobot.size(double, double)",
                 "void lodestar.MyRobot.threeWheels(String, String, String, GoBildaOdometryPods)",
                 "void lodestar.MyRobot.turret(String)",

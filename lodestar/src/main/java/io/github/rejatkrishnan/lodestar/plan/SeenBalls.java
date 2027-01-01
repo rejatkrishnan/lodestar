@@ -194,16 +194,17 @@ final class SeenBalls {
             double[] now = b.placeAt(time);
             double x = now[0], y = now[1], dx = x - here.x, dy = y - here.y;
             double over = Math.abs(dx * c + dy * s) - length / 2, beside = Math.abs(dy * c - dx * s) - width / 2;
-            double into = into(dx, dy, here.heading);
+            // The robot is open at its intake. So a ball may already be behind the front edge, and not in yet, if the intake sits further back.
+            double into = into(dx, dy, here.heading), behind = into + intake.reach - intake.line;
             if (b.wasSure && (takes || stops) && into > (takes ? INTO : -b.kind.thick / 2 - NEARLY) && into < DEEP) {
                 getsIn(b, time);
                 continue;
             }
-            boolean under = over < -ABOVE && beside < -ABOVE;
+            boolean under = over < -ABOVE && beside < -ABOVE && !(into <= INTO && behind > 0);
             if (under) drivesOver(x, y, time);
             if (under || b.age > (b.lies() && !b.pushed ? FORGETS : FORGETS_ROLLING) || isAtRobot(x, y, robots)) {
                 balls.remove(i);
-            } else if (b.wasSure && !(takes && into > -b.kind.thick)
+            } else if (b.wasSure && !(takes && behind > -b.kind.thick)
                     && Math.hypot(Math.max(0, over), Math.max(0, beside)) < b.kind.thick / 2 - TOUCHES && !isStuck(b, x, y, over, beside, c, s)) {
                 b.rollsAway();
                 search.forget(x, y, ROLLS);
@@ -231,18 +232,19 @@ final class SeenBalls {
     }
 
     /**
-     * How many inches a ball that is so far away from the middle of the robot is inside of the intake. Below 0 in front of it, and far below beside.
+     * A ball is so far away from the middle of the robot. How many inches has it got in from where it counts as in? Below 0 in front of that, and far
+     * below beside.
      */
     private double into(double dx, double dy, double heading) {
         double c = Math.cos(heading + intake.faces), s = Math.sin(heading + intake.faces);
-        return Math.abs(dy * c - dx * s) < intake.half ? intake.reach - dx * c - dy * s : Double.NEGATIVE_INFINITY;
+        return Math.abs(dy * c - dx * s) < intake.half ? intake.line - dx * c - dy * s : Double.NEGATIVE_INFINITY;
     }
 
     /** The robot has stood in front of a wall for a while, to get this ball. If that isn't there, the robot may try it only once more. */
     void stoodBefore(SeenBall b, double time, Pose here) {
         double[] now = b.placeAt(time);
         double x = now[0], y = now[1];
-        if (into(x - here.x, y - here.y, here.heading) > -b.kind.thick / 2 - NEARLY) getsIn(b, time);
+        if (into(x - here.x, y - here.y, here.heading) > -intake.touches(b.kind.thick / 2) - NEARLY) getsIn(b, time);
         else drivesOver(x, y, time);
     }
 

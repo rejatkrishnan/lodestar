@@ -71,6 +71,8 @@ A turret that gets to its end waits there until it can go on from the other side
 
 Too fast for you? `PositionMotor.lift("lift").speed(0.5)` makes it half as fast.
 
+Do servos move it, and not motors? Add `.servo()`. [More about that](#moved-by-servos)
+
 What if something is in its way? `to()` ends when it could not move on for 1.5 seconds, so that your autonomous goes on. Then
 `robot.lift.isBlocked()` is true, and the motor only leans gently on what blocks it. When the way is free, it moves on by itself. The
 next `to()` tries again with all of its power.
@@ -80,6 +82,60 @@ next `to()` tries again with all of its power.
 ```java
 robot.claw.to("closed")
 ```
+
+Do two servos need different numbers for the same place, because they face each other? Then write one for each:
+
+```java
+new Positions("clawLeft", "clawRight").at("open", 0.20, 0.80).at("closed", 0.55, 0.45)
+```
+
+## Moved by servos
+
+Servos can move an arm, a lift or a turret, too. There are two kinds of them:
+
+| | A normal servo | A continuous servo |
+|---|---|---|
+| Your code tells it | where to go. It gets there by itself, and holds it | how fast to turn. By itself, it doesn't know where it is |
+| In the robot configuration | Servo | Continuous Rotation Servo |
+| In `Robot.java` | `.servo()` | `.servo()`, and an [encoder](#an-encoder-of-its-own) |
+
+```java
+public final PositionMotor arm = add(PositionMotor.arm("armLeft", "armRight").servo());                      // two normal ones
+public final PositionMotor turret = add(PositionMotor.turret("turret").servo().encoder("turretEncoder"));    // a continuous one
+```
+
+[Tune it](tuning.md#with-servos) once, which takes about a minute. Then it moves as smoothly as with a motor, and you use it in the same way:
+`to(45)`, `manual(...)`, `follow(...)`, `atGoal()`.
+
+- **Do you know where a normal servo goes?** Then nobody has to tune it. `PositionMotor.arm("wrist").servo(-60, 240)` says that the wrist is at -60
+  degrees when its servo is at 0, and at 240 degrees when it is at 1. Does the second of two servos face the other way? Then add `.opposed(1)`.
+- **Of normal servos, Lodestar only knows what it has told them.** It can't notice when something holds the arm back.
+- **They are limp until their first command,** if the robot has just been switched on. Then they go to where your program begins with the arm, as fast
+  as they can. So put it there before you press INIT.
+- **Does it only need a few places, like a claw or a gate?** Then `Positions` is easier.
+
+We have tried this in simulation only, not on a real servo yet. So keep your hands away at the first tries.
+
+## An encoder of its own
+
+Mostly, the encoder sits in the motor. Does it sit on the axle of the arm instead? Or do continuous servos move the arm? Then say its name:
+
+```java
+public final PositionMotor arm = add(PositionMotor.arm("arm").encoder("armEncoder"));
+```
+
+| The encoder | Plug it into | In the robot configuration |
+|---|---|---|
+| counts ticks, like a REV Through Bore Encoder | the encoder port of a motor port that is free, 0 or 3 if you can | a motor with this name, at that port |
+| says with its voltage how it is turned, like the fourth wire of an Axon servo | an analog port | an Analog Input with this name |
+
+**Take one with a voltage if you can choose,** above all for servos:
+
+- It knows where the arm is as soon as the robot is switched on, wherever somebody has turned it.
+- When its cable comes loose, Lodestar notices that at once. And when it makes contact again, the arm goes on by itself, at the right place.
+- It should turn no more than about 5 times a second. Does it turn more than once on the way from one end of the arm to the other? Then several places
+  look the same to it, and Lodestar takes the one closest to where the arm was last, or to where your programs begin with it. Could it just as well be
+  another one, the Driver Station says so at INIT.
 
 ## Sensors
 
@@ -139,7 +195,8 @@ cable, mostly within a second. The Driver Station and the [page of the run](runs
 | What is wrong | What happens |
 |---|---|
 | The encoder of a flywheel does not count | The wheel goes on at about the right speed. In our simulations it was 6% off on average, so shots go a little too short or too far. |
-| The encoder of a lift, an arm or a turret does not count | It goes on by what it knows about its motor. If it has been tuned, it still stops close to its goals, usually within half an inch or 3 degrees. That gets worse with every move. When it could be a tenth of its range off, only the stick moves it from then on, and your autonomous goes on without it. |
+| The encoder of a lift, an arm or a turret with motors does not count | It goes on by what it knows about its motor. If it has been tuned, it still stops close to its goals, usually within half an inch or 3 degrees. That gets worse with every move. When it could be a tenth of its range off, only the stick moves it from then on, and your autonomous goes on without it. |
+| The encoder of one with continuous servos does not count | It stops within a moment, and only the stick moves it from then on. When the encoder counts again, it goes on by itself, or stays where a driver has left it. If the encoder counts ticks, nobody knows exactly how far it has moved meanwhile. The Driver Station says how far off it may be. |
 | An encoder counts the wrong way | Lodestar turns it around, and everything works as usual. The Driver Station says what to change in `Robot.java`. |
 | The motor itself gets no power | It cannot move, but the commands end after about 2 seconds, and your autonomous goes on. |
 | One of two motors that turn the same mechanism gets no power | The other one goes on alone, only weaker. The Driver Station names the one that does nothing. |

@@ -692,6 +692,7 @@ final class RunCheck {
         Arrays.sort(found, 0, n);
         usualGrip = found[n / 2];
         if (usualGrip > SLIPPERY || twist() != 0) return; // the light wheels of a twisted frame slip first on any floor
+        if (lowestVolts() < WEAK) return; // with so little power it takes off slowly on any floor, and the battery gets its own word
         add(Kind.LOOK, start, last, say("This floor is slippery. It has only %.0f%% of the grip of the floor where the robot was"
                 + " tuned", 100 * usualGrip), "Lodestar noticed and drives slower on it. If it is the same floor, clean the rollers of"
                 + " the wheels and the tiles. If you compete on this one, run Auto Tune here.");
@@ -1103,7 +1104,7 @@ final class RunCheck {
         RunReport.Span left = null;
         for (RunReport.Span s : run.spans) {
             if (s == plan || s.to < last - 1 || !(s.how.equals("stopped") || s.how.equals("running"))) continue;
-            if (s.lane.equals("steps") || s.what.equals("hold position")) continue;
+            if (s.lane.equals("steps") || s.what.equals("hold position") || RunReport.isGamepad(s.lane)) continue;
             if (left == null || s.lane.equals("drive") || s.lane.isEmpty() && !left.lane.equals("drive")) left = s;
         }
         if (left == null && plan == null) return;
@@ -1199,17 +1200,34 @@ final class RunCheck {
         return who[most];
     }
 
-    private void battery() {
+    /** The row where the battery was weakest, as the average with the four rows before it. One reading alone may be wrong. */
+    private int weakest() {
         float[] volts = table.column("volts");
-        double full = 0, sum = 0, lowest = Double.MAX_VALUE;
+        double sum = 0, lowest = Double.MAX_VALUE;
         int at = start;
         for (int i = 0; i <= last; i++) {
-            if (i <= Math.min(last, start + 5)) full = Math.max(full, volts[i]);
             sum += volts[i] - (i >= 5 ? volts[i - 5] : 0);
             if (i < start + 5 || sum / 5 >= lowest) continue;
             lowest = sum / 5;
             at = i;
         }
+        return at;
+    }
+
+    private double lowestVolts() {
+        float[] volts = table.column("volts");
+        int at = weakest();
+        if (at < start + 5) return Double.MAX_VALUE; // the run is too short for that
+        double sum = 0;
+        for (int i = at - 4; i <= at; i++) sum += volts[i];
+        return sum / 5;
+    }
+
+    private void battery() {
+        float[] volts = table.column("volts");
+        double full = 0, lowest = lowestVolts();
+        int at = weakest();
+        for (int i = 0; i <= Math.min(last, start + 5); i++) full = Math.max(full, volts[i]);
         double ohms = table.column("batteryOhms", 0)[last];
         if (ohms > WORN) {
             add(Kind.LOOK, at, at, say("The battery fell from %.1f to %.1f V, further than a good one", full, lowest), say("It and its wires"

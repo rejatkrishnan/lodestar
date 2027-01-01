@@ -101,6 +101,7 @@ Does something not move, or not as it should? Put the robot on blocks and run **
 | stops for robots that are not there | [Look at the picture of its camera](cameras.md#see-what-it-sees) between INIT and START. It shows what the robot takes for another one: a shadow, a reflection, or a wall because the camera points higher than `Robot.java` says. |
 | only runs its intake while you hold the button that collects | It needs [a webcam that sees the floor](teleport.md#picking-up-balls) and sends pictures, it has to know [where it is](teleport.md#it-has-to-know-where-it-is), and nobody may push a stick meanwhile. Let go of the sticks, and press the button again. |
 | drives past balls, or beside them | [Look at the picture of its camera](cameras.md#see-what-it-sees) in your driver control, between INIT and START. Each ball that it knows has a green circle that fits it. If the circles are too large or too small, measure the camera again. If they fit, check `intakeWidth(...)` in `Robot.java`. |
+| turns away before a ball is in, or thinks that it has more balls than it really has | The roller of its intake may sit too far back. [Measure where it touches a ball](teleport.md#picking-up-balls), and write that into `Robot.java`: `intakeReaches(-1)`. |
 | launches each ball as soon as it picks it up, in a program of your own | The same roller picks up the balls and pushes them into the launcher, and that still turns. [Stop it first](mechanisms.md#one-roller-for-both). |
 | stops collecting before it is full, or goes on although it is full | It only counts the balls that it has driven over, and [some get in or out without that](teleport.md#what-it-doesnt-know). Press the button twice, and it gets one more. [One sensor](teleport.md#count-them-with-a-sensor) counts better. |
 | turns its intake around for a moment after it has picked up balls, or pushes one out again | That's on purpose. [A sensor counts its balls](teleport.md#count-them-with-a-sensor), rule G407 allows only 4, and a fifth one may be half way in. If the robot pushes one out although it had only 4, the sensor counts a ball twice. Its beam may shine through the holes of the balls: move it a little. |
@@ -143,11 +144,20 @@ Does something not move, or not as it should? Put the robot on blocks and run **
 | NOT SET UP | Run **Lodestar 5: Tune Mechanisms**. It will not move until then. |
 | The encoder did not count | The encoder cable must be in the port of the first motor you list. |
 | lift's encoder does not count | Check its thin cable at both ends. Until then the lift goes by what it knows about its motor. [What that means](mechanisms.md#when-a-cable-comes-off) |
+| arm's encoder does not count. Check its cable, and the one of its servo | One of these two cables is off, so only the stick moves the arm. When you have fixed it, the arm goes on by itself. |
+| arm's encoder did not count for a moment | It works again, but its cable is loose. Check it before the next match. |
+| arm has not moved yet, although its servo pushes, or its motor | Something holds it, or one of its cables is off. |
+| arm seems to be at 150.0, but it can only go from -20.0 to 100.0 | Its [encoder knows how it is turned](mechanisms.md#an-encoder-of-its-own), and somebody has put it back on in another way. Run **Lodestar 5: Tune Mechanisms** again. |
+| turret seems to be at 50.2, but it may as well be at -70.0 | Its [encoder turns more than once](mechanisms.md#an-encoder-of-its-own) on the way from one end to the other, and says the same at both places. Turn the turret closer to where your programs begin with it, then press INIT again. |
+| arm's place may be off by up to 20, because its encoder did not count for a moment | Its cable is loose. Until you have fixed that, the arm moves slowly near its ends. Then put it where it belongs, and press INIT again. |
 | lift's motor gets no power, or got no power for a moment | Check its power cable, the thick one, at both ends. If several motors turn the lift, the message names the one that does nothing. The others go on without it, only weaker. |
 | lift's place may be off by up to 2.5, because its hub had no power for a moment | Nobody has counted how far it moved in that time. Do what the message says, mostly send it to 0 once, and the message is gone. Then check [the cables of that hub](mechanisms.md#when-a-hub-fails). |
 | lift's encoder counts down when its motor pushes up | Lodestar has turned it around, so the lift works. Do what the message says, and the sentence is gone. |
 | lift seems to be at 17.8, but this program begins with it at 0.0 | It is still up from the last run. Put it where it starts, then press INIT again. |
 | lift moves a little and gives up | Something blocks it. When nothing does, its motor is too weak for what it carries. |
+| Motor "lift" did not move it | Its power cable is off, or that name belongs to another motor. If the lift did move, the cable of its encoder is off. |
+| It stopped at 12.3, although its motor pushed | The tuning ends there, so that nothing breaks. Something is in its way, or it is too heavy, or the cable of its encoder came off on the way. |
+| The encoder "armEncoder" suddenly said something else | Its cable came off for a moment while the arm tuned itself. Push it in at both ends, then tune the arm again. |
 | The measurements did not agree with each other | A loose belt, chain or set screw. |
 | A lift is off after someone moved it by hand before INIT | Start it with `lift.homeAgainstStop(-0.3, 0)`. |
 | It shakes | Run **Lodestar 5: Tune Mechanisms**. If it still shakes, lower **Stiffness** on the dashboard. |
@@ -157,9 +167,10 @@ Does something not move, or not as it should? Put the robot on blocks and run **
 | You see | Do this |
 |---|---|
 | Position: not known until the camera sees tags | Normal in driver control when no autonomous ran before it. Turn the robot toward a HIVE. [Why](cameras.md#in-driver-control) |
+| Nobody has measured where "Webcam 1" sits | Run [**Lodestar 4: Calibrate Camera**](cameras.md#calibrate) once. |
 | "Webcam 1" sends no pictures | Check its cable, and press INIT again. [More](cameras.md#if-it-says-that-something-is-wrong) |
 | Tags in view is always 0 | Check focus and light, and tilt the camera up. |
-| Tags in view, but none used | The start position or the camera's numbers in `Robot.java` are far off. |
+| Tags in view, but none used | The start position or the camera's place is far off. Did somebody move the camera? Then [calibrate](cameras.md#calibrate) it again. |
 | The camera is set up as ..., but the tags say ... | Type what the tags say into `Robot.java`. |
 | Any other message about a camera | [What it means](cameras.md#if-it-says-that-something-is-wrong) |
 

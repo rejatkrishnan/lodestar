@@ -241,6 +241,7 @@ public class SimBallsTest {
             balls.inside.clear();
             balls.add(Biobuzz.POLLEN, 50, 50); // without any, nothing moves
             Takes intake = new Takes(3);
+            intake.reaches = 1.7;
             goOn(0.5);
             intake.runs = false;
             goOn(time == 0 ? 0.05 : 0.3);
@@ -294,10 +295,32 @@ public class SimBallsTest {
         assertTrue(balls.inside.isEmpty());
     }
 
+    /** Most rollers get hold of a ball only once the robot is right above its middle. Until then, nothing moves that. */
+    @Test
+    public void theIntakeMayReachFurtherOrLess() {
+        for (double reaches : new double[] {2.5, 1.7, 0.8, 0, -1, -4}) {
+            balls.all.clear();
+            world.place(Pose.of(-50, -50, 0));
+            SimBalls.Ball b = rolls(-34, -50, 0, 0);
+            Takes intake = new Takes(1);
+            intake.reaches = reaches;
+            world.sim.setPowers(0.2, 0.2, 0.2, 0.2);
+            for (int i = 0; i < 300 && intake.has.isEmpty(); i++) {
+                assertEquals("it hasn't moved", -34, b.x, 1e-9);
+                goOn(0.010);
+            }
+            assertEquals(1, intake.has.size());
+            assertEquals(reaches, -34 - world.truePose().x - 8, 0.2);
+            world.sim.setPowers(0, 0, 0, 0);
+            goOn(1);
+        }
+    }
+
     /** It has stopped with one ball in it. The next one has to wait until it has moved that one out of the way. */
     @Test
     public void theIntakeTakesOneAfterTheOther() {
         Takes intake = new Takes(2);
+        intake.reaches = 1.7;
         for (int side : new int[] {-1, 1}) rolls(-38, -50 + 1.45 * side, -40, 0);
         while (balls.inside.isEmpty() && world.sim.seconds() < 5) goOn(0.010);
         intake.runs = false;
@@ -347,10 +370,18 @@ public class SimBallsTest {
     public void lieAsInTheMiddleOfAMatch() {
         for (int day = 0; day < 10; day++) {
             balls.all.clear();
-            TestRobot robot = new TestRobot(false, false) {{ game(new Biobuzz()); }};
+            TestRobot robot = new TestRobot(false, false) {{
+                game(new Biobuzz());
+                size(17, 15);
+                intakeWidth(11, 180);
+                intakeReaches(-0.5);
+            }};
             robot.connect(world);
             world.furnish(robot);
             world.scatter(robot);
+            assertEquals("its intake works as the robot says", 11, balls.intake.width, 0);
+            assertEquals(180, balls.intake.faces, 1e-9);
+            assertEquals(-0.5, balls.intake.reaches, 0);
             int[] kinds = new int[3];
             for (SimBalls.Ball b : balls.all) kinds[new Biobuzz().balls().indexOf(b.kind)]++;
             assertEquals("POLLEN", 22, kinds[0]);

@@ -47,10 +47,14 @@ public class Robot extends LodestarRobot {
         // Right and behind are minus.
         // odometryWheelsAt(3.0, -6.5);
 
-        // STEP 3 (optional): cameras. Inches in front of the robot's center, left of it, and above the floor.
-        // webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));     // sees which opening of the HIVE is up
-        // limelight("limelight", CameraMount.at(7, 0, 9).pitchUp(40)); // the same
-        // webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));    // sees other robots, and balls on the floor
+        // STEP 3 (optional): a camera on the front, tilted up by about 40 degrees. It sees where the robot is, and which opening of the HIVE
+        // is up. Nobody has to measure where it sits: "Lodestar 4: Calibrate Camera" finds that out.
+        // webcam("Webcam 1");
+        // limelight("limelight");
+        //
+        // A second one that sees other robots, and balls on the floor. Here you have to measure: inches in front of the robot's center, left of
+        // it, and above the floor.
+        // webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));
 
         game(new Biobuzz());
         size(18, 18); // length and width in inches, with everything that sticks out. The robot goes by it when it finds its own way

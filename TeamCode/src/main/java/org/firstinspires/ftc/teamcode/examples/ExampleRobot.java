@@ -5,7 +5,6 @@ import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
 import io.github.rejatkrishnan.lodestar.dashboard.Live;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
-import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
@@ -36,7 +35,7 @@ public class ExampleRobot extends LodestarRobot {
     public ExampleRobot() {
         motors("frontLeft", "frontRight", "backLeft", "backRight");
         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
-        webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));
+        webcam("Webcam 1"); // run "Lodestar 4: Calibrate Camera" once, and the robot knows where it sits
         game(new Biobuzz());
         size(17, 17);
     }

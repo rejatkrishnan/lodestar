@@ -39,7 +39,7 @@ Your project must use FTC SDK 12.0 or newer.
 
    dependencies {
        // ...the lines that are already there...
-       implementation 'io.github.rejatkrishnan:lodestar:0.37.0'                              // and this
+       implementation 'io.github.rejatkrishnan:lodestar:0.38.0'                              // and this
    }
    ```
 
@@ -89,7 +89,7 @@ public class Robot extends LodestarRobot {
     public Robot() {
         motors("frontLeft", "frontRight", "backLeft", "backRight");
         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
-        webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));
+        webcam("Webcam 1");
         game(new Biobuzz());
         size(17, 17);
     }
@@ -105,10 +105,12 @@ public class Robot extends LodestarRobot {
 | `threeWheels(left, right, strafe, wheel)` | Three odometry wheels in motor encoder ports. The Control Hub's gyro keeps the heading right, and helps out if the left or the right wheel fails. |
 | `driveEncoders()` | No odometry wheels. The robot counts how far its drive motors turn. See [below](#no-odometry-wheels). |
 | `odometryWheelsAt(left, inFront)`, or `otosAt(inFront, left)` | Only if the drive wheels are not centered in the frame. See [below](#if-the-drive-wheels-are-not-centered-in-the-frame). |
-| `webcam(name, mount)`, `limelight(name, mount)` | A camera. You can have several. See [Cameras](cameras.md). |
+| `webcam(name)`, `limelight(name)` | A camera that looks at the HIVE's tags. [**Lodestar 4: Calibrate Camera**](cameras.md#calibrate) finds out where it sits. You can have several. |
+| `webcam(name, mount)`, `limelight(name, mount)` | The same with [numbers that you have measured](cameras.md#if-you-would-rather-write-the-numbers-yourself). A camera that looks at the floor needs them. |
 | `game(new Biobuzz())` | This season's AprilTags, and what stands on the field. `new Biobuzz().launchesFrom(44, -12.75, 180)` also says [where your robot launches from](teleport.md#where-it-launches-from). |
 | `size(length, width)` | Inches, measured to the outside, with everything that sticks out. The robot goes by it [between obstacles](paths.md#let-the-robot-find-its-own-way) and [at walls](paths.md#take-the-exact-place-from-a-wall). `size(length, width, height)` is only for a robot that is taller than 29 inches, more than FIRST allows. |
 | `intakeWidth(inches)` | Only for a robot that [picks up balls by itself](teleport.md#picking-up-balls): how wide the opening is that they go into. `intakeWidth(12, 180)` if that is at the back. |
+| `intakeReaches(inches)` | The same, and only if the roller of the intake [sits further back](teleport.md#picking-up-balls) than the front edge of the robot, or reaches out in front of it. |
 | `add(...)` | A mechanism. See [Mechanisms](mechanisms.md). |
 | `implements BiobuzzRobot`, in the first line of the class | Only if your robot collects or launches in [a way of its own](smart-auto.md#if-your-robot-works-differently). |
 | `noDashboard()` | Turns the dashboard and the other web pages off for good. For a competition, [Lodestar 6 on the Driver Station](dashboard.md#open-the-dashboard) does that without a change in the code. |

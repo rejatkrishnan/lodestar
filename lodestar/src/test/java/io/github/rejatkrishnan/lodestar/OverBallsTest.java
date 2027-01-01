@@ -2,6 +2,7 @@ package io.github.rejatkrishnan.lodestar;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.command.Command;
@@ -10,8 +11,10 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.mechanism.Sensor;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.plan.BallKind;
+import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import io.github.rejatkrishnan.lodestar.sim.SimBalls;
@@ -46,6 +49,11 @@ public class OverBallsTest {
         }
 
         Run(Pose from, double faces, boolean saysItsSize, SimRobot... others) {
+            this(from, faces, saysItsSize, 0, false, others);
+        }
+
+        /** @param reaches where its intake gets hold of a ball, and {@code hasBeam} whether a sensor sees each one that gets in */
+        Run(Pose from, double faces, boolean saysItsSize, double reaches, boolean hasBeam, SimRobot... others) {
             TestRobot.restartApp();
             hardware.saveCalibration(TestRobot.tunedOnce());
             hardware.sim.walls(Game.FIELD_WALL, LENGTH, WIDTH);
@@ -56,6 +64,8 @@ public class OverBallsTest {
             robot = new TestRobot(false, camera) {{
                 if (saysItsSize) size(LENGTH, WIDTH);
                 intakeWidth(INTAKE, faces);
+                intakeReaches(reaches);
+                if (hasBeam) add(new Sensor("beam")).countsBalls();
             }};
             robot.connect(hardware);
             hardware.furnish(robot);
@@ -72,6 +82,8 @@ public class OverBallsTest {
                 }
             };
             hardware.loose.intake.width = INTAKE;
+            hardware.loose.intake.reaches = reaches;
+            if (hasBeam) hardware.loose.isSeenBy(hardware.simSensor("beam"), 0);
             hardware.loose.intake.faces = faces;
             hardware.loose.intake.loses = 0;
             hardware.loose.intake.tooFast = 1000;
@@ -152,9 +164,11 @@ public class OverBallsTest {
                 if (hardware.sim.seconds() > began + 1) thinks = thinksLater;
                 loop();
             } while (command.isRunning() && hardware.sim.seconds() < began + most);
+            double seconds = hardware.sim.seconds() - began;
             assertFalse("it still drives after " + most + " s", command.isRunning());
+            loops(0.4); // until it stands
             assertEquals("it has driven into something", "[]", hardware.newHits(0).toString());
-            return hardware.sim.seconds() - began;
+            return seconds;
         }
     }
 
@@ -171,6 +185,106 @@ public class OverBallsTest {
             assertEquals("it knows that, intake at " + faces, 3, it.robot.ballsInside().size());
             assertTrue("intake at " + faces + ": it took " + seconds + " s", seconds < 5);
         }
+    }
+
+    /** With flaps, an intake reaches out in front of the robot. Another one sits further back, and gets hold of a ball only behind the front edge. */
+    @Test
+    public void anIntakeMayReachFurtherOrLess() {
+        for (double reaches : new double[] {1.7, 1, 0, -1, -2}) {
+            // Without a word about it, the robot takes it to be right below its front edge. That is also good enough for all that reach further.
+            for (double says : reaches > 0 ? new double[] {0, reaches} : new double[] {reaches}) {
+                // Three in a row, and then two where the robot has to turn sharply right after the first one.
+                for (double[] balls : new double[][] {{28, 0, 38, 4, 50, -3}, {45, 8, 45, -12}, {40, 3, 33, -13}}) {
+                    Run it = new Run(OPEN, 0, true, says, false);
+                    it.hardware.loose.intake.reaches = reaches;
+                    it.pollen(balls);
+                    double seconds = it.takes(balls.length / 2, 8);
+                    String what = "it reaches " + reaches + " in, the robot says " + says + ", and the last ball lies at " + balls[balls.length - 1];
+                    assertEquals(what, balls.length / 2, it.taken);
+                    assertEquals(what, balls.length / 2, it.robot.ballsInside().size());
+                    assertTrue(what + ": it took " + seconds + " s", seconds < 3);
+                }
+            }
+        }
+    }
+
+    /** Nobody knows exactly where a ball lies, and it may get in a little later. So the robot doesn't turn off before it is past that. */
+    @Test
+    public void staysOnItsWayUntilTheBallIsSurelyIn() {
+        int balls = 0;
+        for (int seed = 0; seed < 6; seed++) {
+            Random random = new Random(seed);
+            double[] places = new double[16];
+            for (int i = 0; i < places.length; i += 2) {
+                places[i] = 26 + 34 * random.nextDouble();
+                places[i + 1] = 0.8 * places[i] * (random.nextDouble() - 0.5);
+            }
+            Run it = new Run(OPEN, 0).pollen(places);
+            Command command = it.robot.drive.overBalls(b -> true, 4);
+            it.robot.run(command);
+            Path on = null;
+            Pose had = null;
+            for (int k = 0; k < 800 && command.isRunning(); k++) {
+                int before = it.robot.ballsInside().size();
+                Path was = it.robot.drive.follower().path();
+                it.loop();
+                Pose is = it.hardware.truePose();
+                if (it.robot.ballsInside().size() > before) {
+                    on = was;
+                    had = is;
+                    balls++;
+                }
+                if (on == null || !command.isRunning()) continue;
+                if (had.distanceTo(is) > 1) on = null;
+                else assertSame("scene " + seed + ", ball " + balls, on, it.robot.drive.follower().path());
+            }
+        }
+        assertTrue(balls + " balls", balls > 18);
+    }
+
+    /** Two balls lie at a wall. The robot leans on that, so that its intake gets as close to them as it can. */
+    @Test
+    public void leansOnTheWall() {
+        Run it = new Run(Pose.of(-40, 40, 90), 0);
+        it.pollen(29.2, 2, 29.2, -2);
+        double seconds = it.takes(2, 5);
+        assertEquals(2, it.taken);
+        assertEquals("it is at the wall", 0, Game.FIELD_WALL - LENGTH / 2 - it.hardware.truePose().y, 0.1);
+        assertTrue("it took " + seconds + " s", seconds < 3);
+    }
+
+    /** A wall gives way to nobody. Other things may fall over, so it stops right in front of them, but as close as it can get to a ball there. */
+    @Test
+    public void stopsShortOfWhateverStandsBehindABall() {
+        // This one touches the frame of the HIVE, which begins 24.8 in from the middle of the field.
+        Run it = new Run(Pose.of(0, -52, 90), 0).pollen(25.8, 0);
+        it.takes(1, 5);
+        it.loops(0.5);
+        assertEquals("[]", it.hardware.newHits(0).toString());
+        double front = it.hardware.truePose().y + LENGTH / 2;
+        assertTrue("its front is at " + front, front < -25.1);
+        // The team has told the robot where this one stands.
+        it = new Run(OPEN, 0);
+        it.robot.drive.avoid(Obstacle.box("bench", OPEN.x + 28, OPEN.y - 15, OPEN.x + 32, OPEN.y + 15));
+        it.pollen(26.6, 0);
+        it.takes(1, 5);
+        it.loops(0.5);
+        front = it.hardware.truePose().x - OPEN.x + LENGTH / 2;
+        assertTrue("its front is at " + front, front > 26.8 && front < 27.7);
+    }
+
+    /** Behind the last one, it goes on for a moment, to be sure. If a sensor has seen that one, it doesn't have to. */
+    @Test
+    public void stopsSoonerIfASensorKnowsThatItHasThem() {
+        double[] stands = new double[2];
+        for (int beam = 0; beam < 2; beam++) {
+            Run it = new Run(OPEN, 0, true, 0, beam == 1).pollen(28, 0, 38, 0);
+            it.hardware.loose.intake.reaches = 1.7;
+            it.takes(2, 5);
+            assertEquals(2, it.taken);
+            stands[beam] = it.hardware.truePose().x;
+        }
+        assertTrue("it stands at " + stands[1] + " instead of " + stands[0], stands[1] < stands[0] - 0.5);
     }
 
     /** A hub needs a while to work out a way, and the robot drives on meanwhile. Its new way begins there, and not where it was. */
@@ -228,8 +342,8 @@ public class OverBallsTest {
     /** Another robot stands right behind the closest ball. So it takes the other ones first. */
     @Test
     public void takesOthersFirstIfSomebodyIsInTheWay() {
-        SimRobot parked = SimRobot.parked(-10, 45);
-        Run it = new Run(OPEN, 0, parked).pollen(28, 0, 30, -25, 40, -32);
+        SimRobot parked = SimRobot.parked(-38, 20);
+        Run it = new Run(Pose.of(-45, 60, -90), 0, parked).pollen(28, 7, 32, -11, 46, -15);
         double seconds = it.takes(2, 8);
         assertEquals(2, it.taken);
         assertTrue("it took " + seconds + " s", seconds < 6);
@@ -432,7 +546,7 @@ public class OverBallsTest {
             SimBalls.Ball last = it.hardware.loose.all.get(3);
             Command command = it.robot.drive.overBalls(b -> true, 4);
             it.robot.run(command);
-            while (it.taken == 0) it.loop();
+            while (it.hardware.truePose().x + LENGTH / 2 < OPEN.x + first - 1.7) it.loop();
             it.hardware.loose.add(Biobuzz.POLLEN, OPEN.x + more, OPEN.y);
             while (command.isRunning()) it.loop();
             it.loops(0.5);

@@ -4,6 +4,7 @@ import io.github.rejatkrishnan.lodestar.hardware.Hub;
 import io.github.rejatkrishnan.lodestar.hardware.HubEncoder;
 import io.github.rejatkrishnan.lodestar.hardware.HubMotor;
 import io.github.rejatkrishnan.lodestar.hardware.HubServo;
+import io.github.rejatkrishnan.lodestar.hardware.PortEncoder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -167,7 +168,7 @@ public final class SimHub implements Hub.Link {
     // ---- What a program sees ------------------------------------------------------------------------------
 
     /** The hub, without anything that an earlier program has done with it. */
-    private Hub hub() {
+    Hub hub() {
         if (hub == null || inUse) hub = new Hub(this, true, world.sim);
         inUse = false;
         return hub;
@@ -216,6 +217,11 @@ public final class SimHub implements Hub.Link {
      */
     HubEncoder encoder(String name, DoubleSupplier encoder, DoubleSupplier rate, double ticks) {
         return new HubEncoder(hub(), port(name, encoder, rate), ticks);
+    }
+
+    /** An encoder that belongs to no motor. */
+    PortEncoder encoder(String name, DoubleSupplier encoder, DoubleSupplier rate) {
+        return new PortEncoder(hub(), port(name, encoder, rate));
     }
 
     private int port(String name, DoubleSupplier encoder, DoubleSupplier rate) {

@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.ftc;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.sparkfun.SparkFunOTOS;
+import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareDevice;
@@ -14,6 +15,7 @@ import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -29,6 +31,9 @@ import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
  * has only one Pinpoint, OTOS, webcam or Limelight, that one is meant, whatever its name is.
  */
 final class Configuration {
+    /** What an encoder of its own may be in the robot configuration: a motor in a port without a motor, or something at an analog port. */
+    static final List<Class<? extends HardwareDevice>> ENCODERS = Arrays.asList(AnalogInput.class, DcMotorEx.class);
+
     private final HardwareMap map;
 
     /** Under which name somebody has asked for the webcams and the other sensors, by their name in the robot configuration. */
@@ -51,19 +56,27 @@ final class Configuration {
 
     /** The same for something that may be a device of several types. If it is of more than one, the first one counts. */
     HardwareDevice findAny(List<Class<? extends HardwareDevice>> types, String kind, String name) {
-        Collection<String> all = new TreeSet<>();
-        for (Class<? extends HardwareDevice> type : types) all.addAll(map.getAllNames(type));
-        String its = nameIn(all, kind, name);
+        String its = nameOf(types, kind, name);
         for (Class<? extends HardwareDevice> type : types) {
             HardwareDevice device = map.getAllNames(type).contains(its) ? map.tryGet(type, its) : null;
             if (device != null) return device;
         }
-        throw missing(all, kind, name);
+        throw missing(namesOf(types), kind, name);
     }
 
     /** What the robot configuration calls a device that Robot.java calls {@code name}. */
     private String nameOf(Class<? extends HardwareDevice> type, String kind, String name) {
         return nameIn(map.getAllNames(type), kind, name);
+    }
+
+    private String nameOf(List<Class<? extends HardwareDevice>> types, String kind, String name) {
+        return nameIn(namesOf(types), kind, name);
+    }
+
+    private Collection<String> namesOf(List<Class<? extends HardwareDevice>> types) {
+        Collection<String> all = new TreeSet<>();
+        for (Class<? extends HardwareDevice> type : types) all.addAll(map.getAllNames(type));
+        return all;
     }
 
     private String nameIn(Collection<String> all, String kind, String name) {
@@ -149,6 +162,9 @@ final class Configuration {
                 return;
             case "servo":
                 lookUp(Servo.class, "servo", args, search);
+                return;
+            case "encoder":
+                search.find(() -> nameOf(ENCODERS, "encoder", (String) args[0]));
                 return;
             case "crServo":
                 lookUp(CRServo.class, "continuous servo", args, search);

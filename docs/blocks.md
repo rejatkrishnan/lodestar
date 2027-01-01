@@ -54,8 +54,8 @@ Open **Robot Setup**.
 
   [How to connect each one](setup.md#odometry-wheels). Are the wheels not from goBILDA? Then add `otherWheels`, too.
 - **size** is the length and the width of the robot, with everything that sticks out.
-- **A launcher, a lift, an arm, a turret or a camera?** Add its block. An intake, a claw and other servos don't belong here. For them, use
-  FIRST's own blocks under **Actuators**, as always.
+- **A launcher, a lift, an arm, a turret or a camera?** Add its block. If servos move the lift, the arm or the turret, add the block **servos** for
+  it, too. An intake, a claw and other servos don't belong here. For them, use FIRST's own blocks under **Actuators**, as always.
 - **save** comes last.
 
 Click **Save OpMode**. On the Driver Station, choose **Robot Setup** in the TeleOp list and press **INIT**. It says **YOUR ROBOT IS SAVED**, or
@@ -182,6 +182,8 @@ Every place, path and heading is written as red sees the field.
 | `webcam`, `limelight` | A [camera](cameras.md), and where its lens is. You can have several |
 | `launcher` | A flywheel. 28 ticks is right for a goBILDA motor without a gearbox |
 | `lift`, `arm`, `turret` | A mechanism that holds a place. Several motors? Write all names with commas in between |
+| `servos` | Only if [servos move one of these three](mechanisms.md#moved-by-servos), and not motors: which one. Since 0.38.0 |
+| `encoder` | Only if one of them has [an encoder of its own](mechanisms.md#an-encoder-of-its-own). Continuous servos need one. Since 0.38.0 |
 | `maxAcceleration` | Only if the robot tips, or lifts its wheels |
 | `responsiveness` | Only if the robot shakes |
 | `noCableCheck` | Only if the robot stops and [pushes back and forth](troubleshooting.md#it-drives-but-not-well) without a reason |

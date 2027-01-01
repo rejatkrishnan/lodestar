@@ -1,23 +1,17 @@
 package io.github.rejatkrishnan.lodestar.hardware;
 
-/** A motor on a REV hub, and its encoder. After the hub was without power for a moment, the encoder counts on from where it was. */
+/** A motor on a REV hub, and its encoder. */
 public final class HubMotor implements MotorIO {
     private final Hub hub;
-    private final int port;
     private final Hub.Motor motor;
+    private final PortEncoder encoder;
     private final Told told;
     private Boolean brakes; // or null if nobody has said that
-    private double counted, before; // by the encoder, and that much of it before the hub was without power
-    private double readAt;
-    private int restarts;
 
     public HubMotor(Hub hub, int port, Hub.Motor motor) {
         this.hub = hub;
-        this.port = port;
         this.motor = motor;
-        hub.uses(port);
-        restarts = hub.restarts();
-        readAt = hub.readAt();
+        encoder = new PortEncoder(hub, port, motor::countsDown);
         told = new Told(hub, motor, 0.005) {
             @Override
             void tellAgain() {
@@ -58,41 +52,27 @@ public final class HubMotor implements MotorIO {
 
     @Override
     public double ticks() {
-        synchronized (hub) {
-            if (hub.read()) {
-                if (restarts != hub.restarts()) before = counted;
-                restarts = hub.restarts();
-                counted = before + hub.count(port);
-                readAt = hub.readAt();
-            }
-            return motor.countsDown() ? -counted : counted;
-        }
+        return encoder.ticks();
     }
 
     @Override
     public double hubTicks() {
-        synchronized (hub) {
-            double all = ticks();
-            return motor.countsDown() ? all + before : all - before;
-        }
+        return encoder.hubTicks();
     }
 
     @Override
     public double readAt() {
-        return readAt;
+        return encoder.readAt();
     }
 
     @Override
     public boolean readOnTime() {
-        return hub.onTime();
+        return encoder.readOnTime();
     }
 
     @Override
     public double ticksPerSecond() {
-        synchronized (hub) {
-            if (!hub.read()) return 0;
-            return motor.countsDown() ? -hub.speed(port) : hub.speed(port);
-        }
+        return encoder.ticksPerSecond();
     }
 
     @Override
@@ -106,17 +86,17 @@ public final class HubMotor implements MotorIO {
 
     @Override
     public boolean answers() {
-        return !hub.isSilent();
+        return encoder.answers();
     }
 
     @Override
     public int restarts() {
-        return hub.restarts();
+        return encoder.restarts();
     }
 
     @Override
     public double lostAt() {
-        return hub.lostAt();
+        return encoder.lostAt();
     }
 
     @Override

@@ -8,20 +8,26 @@ import java.util.Map;
  * out the directions, gravity, friction, speed and stiffness by itself, and tests the result.
  */
 final class PositionMotorTuner {
+    private static final double STANDS = 1; // seconds that it may be pushed without moving. Then something is in its way, or its encoder's cable is off
+
     private final PositionMotor m;
     private final TuningConsole c;
-    private final MotorFit fit = new MotorFit(0.08, true);
+    private final MotorFit fit;
     private final String title;
     private double low, high, range;
     private double lifted; // volts that just moved it in the last recording
+    private double needs; // volts that have lifted it
+    private double stood, stoodAt; // when it last moved, and where that was
 
     PositionMotorTuner(PositionMotor motor, TuningConsole console) {
         m = motor;
         c = console;
         title = motor.name().toUpperCase(Locale.US);
+        fit = new MotorFit(0.08, true, motor.hasServos());
     }
 
     Map<String, Double> run() {
+        int jumps = m.jumps();
         try {
             m.beginTuning();
             showItTheEnds();
@@ -36,25 +42,40 @@ final class PositionMotorTuner {
             return best;
         } catch (RuntimeException e) {
             m.endTuning();
-            throw e;
+            if (!(e instanceof TuningConsole.Problem) || m.jumps() == jumps) throw e;
+            throw new TuningConsole.Problem("The encoder \"" + m.encoderName() + "\" suddenly said something else. Check its cable, and tune it again. If"
+                    + " that is fine, the encoder turns too quickly, so it should sit where the gears are slower.");
         }
     }
 
     // ---- Part 1: by hand -----------------------------------------------------------------------------------
 
     private double mark(int step, int of, String instruction) {
+        return mark(step, of, instruction, "A: it is there now");
+    }
+
+    /** @return what its encoder says when A was pressed, or NaN for B if there is such a button */
+    private double mark(int step, int of, String instruction, String buttons) {
         while (true) {
             double now = m.ticks();
             TuningConsole.Keys k = c.loop(String.format(Locale.US, "%s, part 1: show it (%d of %d)", title, step, of), "",
-                    instruction, "", "A: it is there now",
+                    instruction, "", buttons,
                     "Too stiff to move by hand? Push the left stick gently.",
                     String.format(Locale.US, "Encoder: %.0f", now));
             m.testVolts(4 * k.stick);
-            if (k.yes) {
-                m.testVolts(0);
-                return m.ticks();
-            }
+            if (!k.yes && !(k.no && buttons.contains("B:"))) continue;
+            m.testVolts(0);
+            return k.yes ? m.ticks() : Double.NaN;
         }
+    }
+
+    /** One of two places whose angles are easy to see. If it can't get there, any other one will do, and the person says its angle. */
+    private double show(int which, double[] angles, boolean arm, String instruction) {
+        double there = mark(which + 1, 5, instruction, "A: it is there now    B: it can't get there");
+        if (!Double.isNaN(there)) return there;
+        there = mark(which + 1, 5, TuningConsole.ANYWHERE);
+        angles[which] = c.angle(arm);
+        return there;
     }
 
     private void showItTheEnds() {
@@ -63,10 +84,7 @@ final class PositionMotorTuner {
             a = mark(1, 3, "Move it to the lowest place it goes.");
             b = mark(2, 3, "Move it to the highest place it should ever go.");
             checkEncoder(a, b);
-            double guess = m.highest() - m.lowest();
-            double distance = c.number("How far apart were those two places, in inches?",
-                    guess > 0 && guess < 1000 ? guess : 20, 0.1, 1);
-            if (distance <= 0) throw new TuningConsole.Problem("The distance must be more than zero.");
+            double distance = c.distance(m.highest() - m.lowest());
             unit = (b - a) / distance;
             zero = a;
             low = 0;
@@ -75,11 +93,13 @@ final class PositionMotorTuner {
             m.useGeometry(unit, zero, low, high, (start - zero) / unit);
         } else {
             boolean arm = m.shape().equals("arm");
-            a = mark(1, 5, arm ? "Hold it level with the floor, reaching outward." : "Point it straight ahead.");
-            b = mark(2, 5, arm ? "Point it straight up." : "Turn it a quarter turn to the left.");
+            double[] angles = {0, 90};
+            a = show(0, angles, arm, arm ? "Hold it level with the floor, reaching outward." : "Point it straight ahead.");
+            b = show(1, angles, arm, arm ? "Point it straight up." : "Turn it a quarter turn to the left.");
+            if (Math.abs(angles[1] - angles[0]) < 10) throw new TuningConsole.Problem(TuningConsole.TOO_CLOSE);
             checkEncoder(a, b);
-            unit = (b - a) / 90;
-            zero = a;
+            unit = (b - a) / (angles[1] - angles[0]);
+            zero = a - angles[0] * unit;
             double one = mark(3, 5, arm ? "Move it to the lowest place it should ever go."
                     : "Turn it as far right as it should ever go.");
             double two = mark(4, 5, arm ? "Move it to the highest place it should ever go."
@@ -95,8 +115,9 @@ final class PositionMotorTuner {
 
     private void checkEncoder(double a, double b) {
         if (Math.abs(b - a) < 10) {
-            throw new TuningConsole.Problem("The encoder of \"" + m.name() + "\" did not count. Check that its encoder "
-                    + "cable is plugged into the same port as the motor.");
+            throw new TuningConsole.Problem(m.encoderName() != null ? "The encoder \"" + m.encoderName() + "\" did not count. Check its cable, and"
+                    + " that the robot configuration has it at the right port."
+                    : "The encoder of \"" + m.name() + "\" did not count. Check that its encoder cable is plugged into the same port as the motor.");
         }
     }
 
@@ -120,8 +141,9 @@ final class PositionMotorTuner {
         }
         m.testOnly(-1);
         if (weak >= 0 && !pushTogether()) {
-            throw new TuningConsole.Problem("Motor \"" + m.motorName(weak) + "\" did not move it. Check its power cable, "
-                    + "and that nothing is stuck.");
+            throw new TuningConsole.Problem((m.hasServos() ? "Servo \"" : "Motor \"") + m.motorName(weak) + "\" did not move it. Check its "
+                    + (m.hasServos() ? "cable, that it is a continuous servo, " : "power cable, ") + "that nothing is stuck, and that it is not too heavy."
+                    + " If it did move, check the cable of its encoder.");
         }
     }
 
@@ -190,21 +212,54 @@ final class PositionMotorTuner {
         return (m.position() - low) / range;
     }
 
-    /** Runs the motor until the mechanism has crossed most of its range, and records it. */
     private void record(int way, double startVolts, double voltsPerSecond, String doing) {
+        record(way, startVolts, voltsPerSecond, 0, doing);
+    }
+
+    /**
+     * Runs the motor until the mechanism has crossed most of its range, and records it.
+     *
+     * @param less volts, for a moment after that. With 0 volts every servo brakes, but when they are told to go slower, some brake, and some let it roll
+     */
+    private void record(int way, double startVolts, double voltsPerSecond, double less, String doing) {
         double began = c.seconds(), from = m.position(); // or the farthest it sank back
         double end = way > 0 ? 0.68 : 0.32;
         lifted = 0;
         fit.newRun();
+        stands(true);
         while ((way > 0 ? fraction() < end : fraction() > end) && c.seconds() - began < 6) {
-            m.testVolts(way * Math.min(11, startVolts + voltsPerSecond * (c.seconds() - began)));
+            double most = m.hasServos() ? 12 : 11, volts = startVolts + voltsPerSecond * (c.seconds() - began);
+            m.testVolts(way * Math.min(most, volts));
             write(doing);
             if (way * (m.position() - from) < 0) from = m.position();
             if (lifted == 0 && way * (m.position() - from) > 0.01 * range) lifted = m.testedVolts();
+            if (stands(voltsPerSecond > 0 && volts < most && (lifted == 0 || volts < needs))) {
+                if (volts >= Math.min(most, needs + 3)) throw stopped();
+                break; // it is heavier than the first numbers say, and the next push is harder
+            }
+        }
+        double slower = c.seconds() + (m.hasServos() && less > 0 && (way > 0 || m.shape().equals("turret")) ? 0.12 : 0);
+        while (c.seconds() < slower && (way > 0 ? fraction() < 0.9 : fraction() > 0.1)) {
+            m.testVolts(way * (startVolts - less));
+            write(doing);
         }
         m.testVolts(0);
         double until = c.seconds() + 0.25; // how it brakes says how quickly the motor reacts
         while (c.seconds() < until) write(doing);
+    }
+
+    /** Whether it has not moved for so long that nobody should push it any more. Without its encoder's cable that would be against its end. */
+    private boolean stands(boolean itMay) {
+        if (itMay || Math.abs(m.position() - stoodAt) > Math.max(0.002 * range, 6 * m.oneTick())) {
+            stood = c.seconds();
+            stoodAt = m.position();
+        }
+        return c.seconds() - stood > STANDS;
+    }
+
+    private TuningConsole.Problem stopped() {
+        return new TuningConsole.Problem(String.format(Locale.US, "It stopped at %.1f, although its %s pushed. Check that nothing is in its way there,"
+                + " that it is not too heavy, and the cable of its encoder.", stoodAt, m.hasServos() ? "servo" : "motor") + orIsNormal());
     }
 
     /** One loop: reads the encoder, then sends the volts, and writes both down. */
@@ -217,13 +272,15 @@ final class PositionMotorTuner {
 
     /** Brings it down from the top before anything is known about it. It is braked when it gets fast. */
     private void letDown() {
-        double began = c.seconds(), last = began, volts = 0;
+        double began = c.seconds(), last = began, volts = 0, top = m.position();
+        stands(true);
         while (fraction() > 0.25 && c.seconds() - began < 8) {
             boolean fast = m.speed() < -0.25 * range;
             if (!fast) volts = Math.min(11, volts + 3 * (c.seconds() - last));
             last = c.seconds();
             m.testVolts(fast ? 0 : -volts);
             status("Going down first");
+            if (stands(volts < 11 && m.position() > top - 0.01 * range)) throw stopped(); // until it moves, it may need more
         }
     }
 
@@ -235,25 +292,34 @@ final class PositionMotorTuner {
         else if (first < 0) record(-1, 0, 3, doing);
         double level = m.gravityShape(m.position());
         record(1, 0, 3, doing);
+        needs = lifted;
         // Let a load down slowly, starting from the volts that hold it. It would only drop with less than none.
         double held = gravity ? lifted * Math.max(-1, Math.min(1, m.gravityShape(m.position()) / Math.max(0.2, level))) : 0;
         if (first > 0 || gravity) record(-1, -held, 3, doing);
         if (!fit.solve(0.02 * range, m.oneTick())) {
-            throw new TuningConsole.Problem("It hardly moved. Check that it can move freely between its two ends.");
+            throw new TuningConsole.Problem("It hardly moved. Check that it can move freely between its two ends, and that it is not too heavy for its "
+                    + (m.hasServos() ? "servo." : "motor.") + orIsNormal());
         }
         m.useModel(fit);
-        for (double push : new double[] {4, 7}) {
+        for (double push : m.hasServos() ? new double[] {4, 7, 12} : new double[] {4, 7}) {
             for (int way : new int[] {first, -first}) {
                 goGently(way > 0 ? 0.15 : 0.85);
                 double hold = Math.abs(fit.kS + way * m.gravityVolts());
-                record(way, hold + push, 0, "Measuring how fast it speeds up");
+                record(way, hold + push, 0, 0.7 * push, "Measuring how fast it speeds up");
             }
         }
-        if (!fit.solve(0.03 * range, m.oneTick()) || fit.error > 0.1) {
+        if (!fit.solve(0.03 * range, m.oneTick(), m.hasServos()) || fit.error > 0.1) {
             throw new TuningConsole.Problem("The measurements did not agree with each other. Check for a loose belt, chain "
-                    + "or set screw, charge the battery, and try again.");
+                    + "or set screw, charge the battery, and try again." + orIsNormal());
         }
+        if (m.hasServos()) m.useFull(fit.full / 12);
         m.useModel(fit);
+    }
+
+    /** A normal servo that is a continuous one in the robot configuration goes somewhere and stops there, whatever it is told. */
+    private String orIsNormal() {
+        return !m.hasServos() ? "" : " If its servo always stops by itself after a part of a turn, it is no continuous one. Then leave out"
+                + " .encoder(...), and make it a Servo in the robot configuration.";
     }
 
     /** Drives slowly to a place in its range, before the final numbers are known. */
@@ -263,8 +329,9 @@ final class PositionMotorTuner {
         m.useStiffness(Math.min(8, 0.3 / (0.03 + fit.delay)));
         m.aim(low + toFraction * range);
         double began = c.seconds();
-        while (c.seconds() - began < 6 && (Math.abs(fraction() - toFraction) > 0.03 || c.seconds() - began < 0.3)) {
-            status("Going back");
+        stands(true);
+        while (c.seconds() - began < 6 && (Math.abs(fraction() - toFraction) > 0.03 || c.seconds() - began < 0.3) && !stands(false)) {
+            status("Going back"); // if it can't get there, the next recording shows why
         }
     }
 
@@ -272,6 +339,10 @@ final class PositionMotorTuner {
     private void chooseSpeeds() {
         double most = m.fastest();
         double speed = 0.95 * most, best = seconds(speed, 0.6), share = 0.1;
+        if (!(most > 0) || best > 30) {
+            throw new TuningConsole.Problem("It takes nearly everything that its " + (m.hasServos() ? "servo" : "motor") + " can give just to move it."
+                    + " Check that nothing rubs, and that its gears fit its load.");
+        }
         while (seconds(speed, share) > 1.04 * best) share += 0.05;
         best = seconds(speed, share);
         while (seconds(0.9 * speed, share) < 1.02 * best) speed *= 0.9;
@@ -308,7 +379,7 @@ final class PositionMotorTuner {
                     overshoot = Math.max(overshoot, way * (m.position() - goal));
                     if (Math.abs(m.position() - goal) > m.closeEnough()) arrived = -1;
                     else if (arrived < 0) arrived = c.seconds();
-                    if (arrived >= 0 && m.speed() * lastSpeed < 0 && Math.abs(m.speed()) > 0.03 * range) turns++;
+                    if (arrived >= 0 && m.speed() * lastSpeed < 0 && Math.abs(m.speed()) > Math.max(0.03 * range, m.trembles())) turns++;
                     if (m.speed() != 0) lastSpeed = m.speed();
                     if (arrived >= 0 && c.seconds() - arrived > 0.4) break;
                 }
@@ -327,7 +398,7 @@ final class PositionMotorTuner {
                 String.format(Locale.US, "Longest test move took %.2f seconds", time),
                 String.format(Locale.US, "It went past the goal by %.2f and stopped within %.2f", overshoot, off),
                 String.format(Locale.US, "Range: %.1f to %.1f. Top speed: %.0f per second", low, high, m.topSpeed()),
-                off > 0.05 * range ? "That is not good. Check for slack or a weak motor, and tune it again." : "",
+                off > 0.05 * range ? "That is not good. Check for slack, a weak motor or a loose cable, and tune it again." : "",
                 "A: save it");
         return result;
     }

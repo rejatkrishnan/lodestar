@@ -4,7 +4,7 @@ import io.github.rejatkrishnan.lodestar.control.Clock;
 import java.util.Collections;
 import java.util.List;
 
-/** Finds motors and servos by their name in the robot configuration. */
+/** Finds motors, servos and sensors by their name in the robot configuration. */
 public interface Devices {
     MotorIO motor(String name);
 
@@ -15,6 +15,11 @@ public interface Devices {
     /** Something that sees what is right in front of it: a beam, a switch, or a color or distance sensor. */
     default SensorIO sensor(String name) {
         throw new UnsupportedOperationException("This hardware has no sensors.");
+    }
+
+    /** An encoder that does not belong to a motor. It is plugged into a motor port that is free, or into an analog port. */
+    default EncoderIO encoder(String name) {
+        throw new UnsupportedOperationException("This hardware has no encoders without a motor.");
     }
 
     /** Battery voltage. */

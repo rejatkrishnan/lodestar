@@ -11,6 +11,7 @@ public class Robot extends LodestarRobot {
     public final PositionMotor lift = add(PositionMotor.lift("liftLeft", "liftRight"));             // inches
     public final PositionMotor arm = add(PositionMotor.arm("arm"));                                 // degrees, 0 is level
     public final PositionMotor turret = add(PositionMotor.turret("turret"));                        // degrees, 0 is ahead
+    public final PositionMotor wrist = add(PositionMotor.arm("wrist").servo());                     // continuous servos also need .encoder("name")
     public final Positions claw = add(new Positions("claw").at("open", 0.20).at("closed", 0.55));
     public final Sensor beam = add(new Sensor("beam").countsBalls());                               // each ball passes it. Or atBall(4)
     public final Sensor bottom = add(new Sensor("bottom"));                                         // near(3), reversed()
@@ -18,8 +19,8 @@ public class Robot extends LodestarRobot {
     public Robot() {
         motors("frontLeft", "frontRight", "backLeft", "backRight");  // with odometry wheels in any order
         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);             // or otos, twoWheels, threeWheels, driveEncoders
-        webcam("Webcam 1", CameraMount.at(7, 0, 9).pitchUp(40));     // in front of the middle, left of it, above the floor
-        webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));    // looks a little down, and sees other robots and balls
+        webcam("Webcam 1");                                          // looks up at the HIVE. Program 4 finds out where it sits
+        webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));    // looks a little down at robots and balls: in front, left, above the floor
         game(new Biobuzz());
         size(17, 17);                                                // length and width in inches, to the outside
         intakeWidth(12);                                             // the opening that balls go into, for a robot that collects by itself
@@ -32,7 +33,7 @@ public class Robot extends LodestarRobot {
 ```
 
 Then run these on the Driver Station, in this order: **1: Auto Tune**, **2: Test Drive**, **3: Test Path**, **5: Tune Mechanisms**.
-Run **4: Calibrate Camera** only if the screen asks for it.
+With a camera that looks up at the HIVE, also **4: Calibrate Camera**.
 
 ## [Autonomous](biobuzz.md)
 

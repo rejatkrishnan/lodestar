@@ -13,6 +13,7 @@ final class EncoderWatch {
     private static final double HARD = 5, GENTLE = 2; // volts more than it takes to hold the mechanism
     private static final double LONG = 0.15; // seconds of hard pushes each way, after which anything has moved by a few ticks
     private static final double NEVER = 0.4; // the same for pushes one way only, when it has never moved at all
+    private static final double PROVES = 0.1; // the same after it has jumped
     private static final double LATE = 0.05; // seconds after which a new push shows in the speed
     private static final double FASTER = 1; // a speed, in the volts that the motor makes by itself then
 
@@ -29,7 +30,9 @@ final class EncoderWatch {
     private final MotorIO[] motors;
     private final Push hard = new Push(), any = new Push();
     private double ticks, up, down; // how long it has been pushed hard each way since it was here
+    private double trembles, slow; // by so many volts the speed may be wrong, and so many seconds more all of this takes because of that
     private double inVain; // how long it has been pushed to where there is room, before it has counted at all
+    private double proves; // so many seconds of hard pushes have to show that it counts, because it has jumped. Or 0
     private boolean silent, backward, sure;
 
     private double asksAt, patience = SOON; // when to ask next for the current, and how long to wait after that
@@ -51,18 +54,22 @@ final class EncoderWatch {
         private double lasts, speedThen;
         private boolean fromRest;
 
-        /** 1 when this push makes it move, -1 when it moves against the push and gets faster, and 0 as long as nobody can tell. */
-        int brings(int newWay, double speed, double seconds) {
+        /**
+         * 1 when this push makes it move, -1 when it moves against the push and gets faster, and 0 as long as nobody can tell.
+         *
+         * @param least a speed that surely is one, like the speed itself in volts
+         */
+        int brings(int newWay, double speed, double least, double seconds) {
             if (newWay != way) {
                 way = newWay;
                 lasts = 0;
-                fromRest = Math.abs(speed) < FASTER / 4;
+                fromRest = Math.abs(speed) < least / 4;
             } else {
                 lasts += seconds;
             }
             if (lasts == 0 || lasts < LATE && !fromRest) speedThen = speed; // it still goes on from the push before
             double now = way * speed, faster = now - way * speedThen;
-            return Math.min(now, faster) > FASTER ? 1 : Math.max(now, faster) < -FASTER ? -1 : 0;
+            return Math.min(now, faster) > least ? 1 : Math.max(now, faster) < -least ? -1 : 0;
         }
     }
 
@@ -78,27 +85,31 @@ final class EncoderWatch {
     void see(double speed, double push, double hold, boolean hasRoom, double seconds) {
         double now = motor.ticks();
         hadNone |= noPower;
-        if (Math.abs(now - ticks) > 1.5) { // a loose cable can bring a single tick now and then
+        if (Math.abs(now - ticks) > (trembles > 0 ? MISSING : 1.5)) { // a loose cable can bring a single tick now and then
             ticks = now;
             up = down = blocked = 0;
             inVain = Double.NaN;
+            proves = 0;
         }
         double more = Math.abs(push) - Math.abs(hold);
         int way = (int) Math.signum(push);
         if (more > HARD) {
             if (way > 0) up += seconds;
             else down += seconds;
-            if (hasRoom) inVain += seconds;
+            if (hasRoom || proves > 0) inVain += seconds;
         }
         if (way != blocked) blocked = 0;
         if (noPower || blocked != 0) { // that says nothing about the encoder
             up = down = 0;
             if (inVain > 0) inVain = 0;
         }
-        silent = up > LONG && down > LONG || inVain > NEVER;
+        // If nobody can tell the current, something may hold it. Only when it doesn't move the other way either, that is clear.
+        silent = up > LONG + slow && down > LONG + slow || proves > 0 && inVain > proves + slow
+                || inVain > NEVER + slow && (silent || !Double.isNaN(PowerCheck.amps(motors)));
         // Nothing gets faster against a hard push. Later in a match a heavy robot may hang on it, but by then this is settled.
-        if (any.brings(more > GENTLE ? way : 0, speed, seconds) > 0) sure = true;
-        if (hard.brings(more > HARD ? way : 0, speed, seconds) >= 0 || sure || noPower) return;
+        double least = FASTER + 2 * trembles;
+        if (any.brings(more > GENTLE ? way : 0, speed, least, seconds) > 0) sure = true;
+        if (hard.brings(more > HARD ? way : 0, speed, least, seconds) >= 0 || sure || noPower) return;
         noPower = PowerCheck.amps(motors) < 0.1; // it falls, and the motor cannot help it
         backward = !noPower;
     }
@@ -127,6 +138,11 @@ final class EncoderWatch {
         boolean tells = share > 0.3 && own * given >= 0 && (clear ? turning > 0.3 * most : own / given > 0.3 || noPower);
         if (time < asksAt || !tells) return clear;
         double amps = PowerCheck.amps(motors);
+        if (Double.isNaN(amps)) { // nobody can tell
+            patience = Math.min(LATER, 1.5 * patience);
+            asksAt = time + patience;
+            return clear && !noPower;
+        }
         nothing = turning > 0.5 && amps < 0.2 * turning ? nothing + 1 : 0;
         something = nothing == 0 && amps >= 0.2 ? something + 1 : 0;
         noPower = nothing > 1 || noPower && something < 2;
@@ -148,9 +164,36 @@ final class EncoderWatch {
         last = Double.MAX_VALUE;
     }
 
+    /**
+     * An encoder of its own tells small angles apart less well, and an analog one always trembles a little.
+     *
+     * @param volts by which its speed may be wrong at a standstill, the ones for 60 ticks per second
+     */
+    void trembles(double volts) {
+        trembles = volts;
+        slow = volts / 30; // so it has gone 12 ticks, even if it is only half as fast as it could be
+    }
+
+    /** So many seconds more than others it takes until it surely has counted after a push. */
+    double slow() {
+        return slow;
+    }
+
+    /** What it says has jumped. So hard pushes have to show soon that it still counts. */
+    void hasJumped() {
+        goesOn();
+        inVain = 0;
+        proves = PROVES;
+    }
+
     /** It was pushed hard, and has not counted. */
     boolean isSilent() {
         return silent;
+    }
+
+    /** It was pushed one way for a while, and has never counted since the program began. */
+    boolean hasNeverCounted() {
+        return inVain > LONG + slow;
     }
 
     /** It counts down when the motor pushes up. */

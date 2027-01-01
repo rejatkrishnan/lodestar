@@ -9,8 +9,10 @@ import static org.junit.Assert.assertTrue;
 import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.dashboard.LastRun;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
+import io.github.rejatkrishnan.lodestar.hardware.ServoIO;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
@@ -27,6 +29,23 @@ import org.junit.Before;
 import org.junit.Test;
 
 public class RunLogTest {
+    /** A mechanism that a team has written itself, and that shows no number on the dashboard. */
+    private static final class Feeder extends Mechanism {
+        ServoIO pusher, stop;
+        CrServoIO wheel;
+
+        Feeder() {
+            super("feeder");
+        }
+
+        @Override
+        protected void connect(Devices devices) {
+            pusher = devices.servo("pusher");
+            wheel = devices.crServo("feed, wheel");
+            stop = devices.servo("stop");
+        }
+    }
+
     private static final class Robot extends LodestarRobot {
         final Flywheel wheel = add(new Flywheel("launcher"));
         final Positions gate = add(new Positions("gate").at("down", 0.6).at("up", 0.9));
@@ -81,6 +100,10 @@ public class RunLogTest {
     /** Ends the run and reads its log. */
     private void end() {
         robot.close();
+        read();
+    }
+
+    private void read() {
         String name = hardware.logs.names().get(0);
         assertTrue(name, name.matches("\\d{4}(-\\d\\d){5}-RED-far-side-run"));
         String[] lines = hardware.logs.read(name).split("\n");
@@ -147,6 +170,82 @@ public class RunLogTest {
         int failed = 0;
         for (int i = 0; i < rows.size(); i++) if (number(i, "odometryRead") == 0) failed++;
         assertEquals(1, failed);
+    }
+
+    /** If a servo does not move, somebody wants to know whether it was ever told to. */
+    @Test
+    public void saysWhatEachServoIsTold() {
+        LodestarRobot its = new LodestarRobot() {
+            {
+                motors("fl", "fr", "bl", "br");
+                pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
+                add(new Positions("claw left", "claw right").at("open", 0.2, 0.8));
+                hideDashboard();
+            }
+        };
+        Feeder feeder = its.add(new Feeder());
+        its.connect(hardware);
+        its.started(false);
+        for (int i = 0; i < 200; i++) {
+            if (i == 50) feeder.pusher.setPosition(0.45);
+            if (i == 80) feeder.wheel.setPower(-0.5);
+            if (i == 120) feeder.pusher.setPosition(Double.NaN); // the servo stays where it is
+            if (i == 150) feeder.pusher.setPosition(0.02);
+            if (i == 180) feeder.pusher.letGo();
+            its.loop();
+            hardware.advance(0.010);
+        }
+        its.close();
+        read();
+        String all = String.join(",", titles);
+        assertTrue(all, all.contains(",claw left,servo claw left,servo claw right,servo pusher,servo feed  wheel,servo stop,event,"));
+        assertTrue(all, all.endsWith(",claw left: servo; servo claw left: servo; servo claw right: servo; servo pusher: servo;"
+                + " servo feed  wheel: servo; servo stop: servo"));
+        String[] pusher = {"", "0.450", "0.450", "0.020", ""}, wheel = {"", "", "-0.500", "-0.500", "-0.500"};
+        int[] at = {49, 50, 149, 150, 180};
+        for (int i = 0; i < at.length; i++) {
+            assertEquals("pusher in row " + at[i], pusher[i], rows.get(at[i])[column("servo pusher")]);
+            assertEquals("wheel in row " + at[i], wheel[i], rows.get(at[i])[column("servo feed  wheel")]);
+            assertEquals("nobody has told it anything", "", rows.get(at[i])[column("servo stop")]);
+        }
+    }
+
+    /** Also when it was pressed for only a moment, or still is when the program ends. */
+    @Test
+    public void saysWhichButtonsArePressed() {
+        robot.started(false);
+        loops(50);
+        robot.pressed("gamepad1", "right bumper", true);
+        loops(50);
+        robot.pressed("gamepad1", "right bumper", false);
+        robot.pressed("gamepad2", "A", true);
+        loops(1);
+        robot.pressed("gamepad2", "A", false);
+        loops(50);
+        robot.pressed("gamepad1", "X", true);
+        loops(50);
+        end();
+        assertEquals("[position set, START, begin [gamepad1] right bumper, done [gamepad1] right bumper, begin [gamepad2] A, done [gamepad2] A,"
+                + " begin [gamepad1] X]", events().toString());
+        assertEquals("begin [gamepad1] right bumper", rows.get(50)[column("event")]);
+    }
+
+    /** The button of a broken gamepad must not push everything else out of the log. */
+    @Test
+    public void aBrokenButtonDoesNotFillTheLog() {
+        robot.started(false);
+        for (int i = 0; i < 3000; i++) {
+            robot.pressed("gamepad1", "B", i % 2 == 0);
+            loops(1);
+        }
+        robot.pressed("gamepad1", "B", true);
+        loops(1);
+        end();
+        long begins = events().stream().filter(e -> e.equals("begin [gamepad1] B")).count(), ends = events().stream()
+                .filter(e -> e.equals("done [gamepad1] B")).count();
+        assertTrue("" + begins, begins > 100 && begins < 400);
+        assertTrue(begins + " and " + ends, Math.abs(begins - ends) < 2);
+        assertTrue(events().contains("START"));
     }
 
     /** The drivers see it for as long as it is wrong, and the log has it once. */
