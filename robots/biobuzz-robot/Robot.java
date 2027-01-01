@@ -75,7 +75,7 @@ public class Robot extends LodestarRobot implements BiobuzzRobot {
      * and the robot remembers that, also for the autonomous. 36 inches is about as far as fits on both sides of the HIVE: 39 and more touches
      * the FLOWER on the other side.
      */
-    public static final double LAUNCH_FROM = 36, LAUNCH_RPM = 3400;
+    public static final double LAUNCH_FROM = 36, LAUNCH_RPM = 3150;
     /** A motor without a gearbox turns 6000 RPM at 12 volts. This leaves room for a lower battery and for each shot. */
     public static final double MOST_RPM = 5000;
 
