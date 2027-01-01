@@ -48,6 +48,12 @@ By itself:
 - Three short buzzes: the flywheel is stuck or too slow. Four buzzes: time to park.
 - It counts on 4 balls. It has no sensor that tells how many are in.
 
+## Simple Drive RED and Simple Drive BLUE
+
+Driver control without the stop and the pusher, for when balls get caught on them. It never moves these two servos, and they may be missing.
+**Hold the left trigger for the intake and the right trigger for the flywheel**, each on its own or both together. The sticks, the left bumper, D-pad down
+and BACK on the first gamepad and D-pad up and down on the second do the same as above. There is no button that drives or launches by itself.
+
 ## Autonomous programs, each for RED and BLUE
 
 | Program | Start | What it does |
@@ -80,7 +86,7 @@ FLOWER.
 on, Run and Push in Android Studio take the programs in this folder, and not the ones in `TeamCode`. To try all of the autonomous programs on a
 computer, without a robot, use the terminal: `./gradlew simulator:autos -Probot=biobuzz-robot`.
 
-**In another project,** copy `Robot.java`, `DriverControl.java`, `Tuning.java`, `HiveWatch.java` and `TwoPlaceServo.java` into
+**In another project,** copy `Robot.java`, `DriverControl.java`, `SimpleDrive.java`, `Tuning.java`, `HiveWatch.java` and `TwoPlaceServo.java` into
 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`, and the others into `autos/` there. They replace the files with the same names.
 
 ## What is proven
