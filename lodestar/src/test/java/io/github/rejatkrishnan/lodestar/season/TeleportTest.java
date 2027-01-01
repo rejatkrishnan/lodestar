@@ -301,6 +301,23 @@ public class TeleportTest {
         assertEquals("balls launched", 2, game.launched);
     }
 
+    /** A partner has tipped the HIVE, and the robot only finds that out when it stands in front of it. Nothing has to count balls for that. */
+    @Test
+    public void goesOnToTheOtherOpeningIfThisOneTurnsOutToBeDown() {
+        Collector robot = new Collector(false);
+        start(robot, Alliance.RED, null, RIGHT);
+        world.simMotor("launcher").timeConstant = 3; // so it takes a while until the first ball can go
+        pressB();
+        drive(0.3);
+        assertTrue("is going to launch there", isBusy() && !robot.pushes());
+        pressLeft();
+        until(12, robot::pushes);
+        assertInFront(LEFT);
+        double pushes = 0;
+        for (; isBusy(); loop()) if (robot.pushes()) pushes += 0.010;
+        assertEquals("seconds for all four", 1.4, pushes, 0.15);
+    }
+
     @Test
     public void aStickTakesOver() {
         start(Alliance.RED, FROM);

@@ -31,6 +31,7 @@ public class LauncherTest {
     private SimHardware world;
     private Robot robot;
     private SimMotor motor;
+    private SlowHub hub;
     private double loopTime = 0.008, ticksPerTurn = 28;
     private boolean onExpansionHub;
     private int day = 1;
@@ -54,7 +55,7 @@ public class LauncherTest {
             world.advance(8);
         }
         world.saveCalibration(TestRobot.tunedOnce());
-        SlowHub hub = new SlowHub(world, 10 + day);
+        hub = new SlowHub(world, 10 + day);
         hub.readEncodersSlowly();
         robot = new Robot(ticksPerTurn);
         robot.connect(hub.hardware);
@@ -229,6 +230,25 @@ public class LauncherTest {
     private boolean says(String words) {
         for (String problem : robot.problems()) if (problem.contains(words)) return true;
         return false;
+    }
+
+    /** An Expansion Hub needs over 3 ms to read the encoder or to pass a new power on. In that time, the robot could do something better. */
+    @Test
+    public void asksLittleOfItsHubWhileItHoldsItsSpeed() {
+        for (double slowness : new double[] {0.25, 0.6, 1.3}) {
+            build(slowness);
+            robot.launcher.set(3000);
+            runFor(2 + 2 * slowness);
+            int before = hub.commands();
+            holds(3000, 20);
+            assertEquals("slowness " + slowness, 0, (hub.commands() - before) / 20.0, 65);
+            // A ball gets all of its attention, as if it had never been calm.
+            motor.disturb(0.1);
+            assertEquals("slowness " + slowness, 0, secondsUntil(2940), 0.15 + 0.07 * slowness);
+            before = hub.commands();
+            runFor(0.5);
+            assertTrue("slowness " + slowness, hub.commands() - before > 35);
+        }
     }
 
     /** The second ball must not go before the first one has been made up for. */

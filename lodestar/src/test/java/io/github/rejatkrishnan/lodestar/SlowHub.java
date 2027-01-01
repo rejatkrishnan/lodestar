@@ -29,6 +29,7 @@ public final class SlowHub {
     private final List<SlowMotor> motors = new ArrayList<>();
     private boolean slowEncoders, encodersRead, onTime, slowMotors;
     private double readAt, hangs;
+    private int commands;
 
     public SlowHub(SimHardware world) {
         this(world, 11);
@@ -81,6 +82,11 @@ public final class SlowHub {
         slowMotors = true;
     }
 
+    /** How often it has read the encoders, or passed a new power on to one of the motors that are not for driving. */
+    public int commands() {
+        return commands;
+    }
+
     /** The next time that the robot tells its motors something, the whole app hangs for so many seconds before they hear it. */
     void hangBeforePowers(double seconds) {
         hangs = seconds;
@@ -117,6 +123,7 @@ public final class SlowHub {
     private void readEncoders() {
         if (encodersRead) return;
         encodersRead = true;
+        commands++;
         double began = world.clock().seconds();
         double before = 0.001 + 0.0005 * random.nextDouble(), after = 0.001 + 0.0005 * random.nextDouble();
         if (random.nextInt(20) == 0) { // Android was busy, before it asked the hub or before it took the answer
@@ -133,7 +140,7 @@ public final class SlowHub {
 
     private final class SlowMotor implements MotorIO {
         private final MotorIO real;
-        private double ticks, speed;
+        private double ticks, speed, power;
 
         SlowMotor(MotorIO real) {
             this.real = real;
@@ -147,8 +154,10 @@ public final class SlowHub {
         }
 
         @Override
-        public void setPower(double power) {
-            real.setPower(power);
+        public void setPower(double newPower) {
+            if (newPower != power) commands++;
+            power = newPower;
+            real.setPower(newPower);
         }
 
         @Override

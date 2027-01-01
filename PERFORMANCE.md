@@ -86,7 +86,7 @@ about 12 times slower. That is still little next to the 5 to 15 milliseconds in 
 
 ### How it is tested
 
-- **1626 automatic tests** run after every change, and every autonomous drives in the simulator. The badge at the top of the
+- **1634 automatic tests** run after every change, and every autonomous drives in the simulator. The badge at the top of the
   [front page](README.md) shows the last result.
 - **On the Android of a Control Hub:** the tests also pass on the Java machine of Android 7.1, which behaves differently from a laptop's.
 - **With FIRST's own software:** complete programs run with FIRST's code for hubs and motors, and in FIRST's Robot Controller app on an emulated hub.
@@ -169,6 +169,7 @@ A Control Hub is enough. With an Expansion Hub, plug the drive motors and the od
 | … drives, with its flywheel running | 41 to 68 |
 
 The flywheel of that robot is plugged into the Expansion Hub. Each command to that one took about 3 milliseconds, and to the Control Hub about 1.
+Since 0.39.0, a flywheel that holds its speed needs fewer of them. In simulation, such a robot drives with 66 instead of 56 loops per second.
 
 ## What nobody has tried on a real robot yet
 

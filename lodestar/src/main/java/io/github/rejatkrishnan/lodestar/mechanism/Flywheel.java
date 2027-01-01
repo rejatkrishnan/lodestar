@@ -48,8 +48,17 @@ public final class Flywheel extends Mechanism {
     /** Seconds that it has to stay close to its target before it is ready. */
     private static final double SETTLES = 0.03;
 
-    /** Seconds between two readings of the encoder, close to its target and otherwise. */
+    /** Seconds between two readings of the encoder: soon after something has slowed it down or while it brakes, and otherwise. */
     private static final double OFTEN = 0.01, SELDOM = 0.02;
+
+    /** It is calm once it was never further off than this share of its target for so many seconds. A ball takes several times as much. */
+    private static final double CLOSE = 0.02, CALMS = 1;
+
+    /** The smallest change of its power that is worth telling its hub. */
+    private static final double SMALLEST = 0.005;
+
+    /** While it is calm, its hub hears of a new power only every so many seconds, unless its speed would be off by this share until then. */
+    private static final double WAITS = 0.05, SHOWS = 0.003;
 
     /** Seconds without a single tick after which nobody can say that it turns. */
     private static final double STANDS = 0.1;
@@ -124,6 +133,8 @@ public final class Flywheel extends Mechanism {
     private boolean ready, slowing;
     private boolean stops; // somebody wants it to stand still soon, and not only to coast
     private double closeSince = -1; // when it came close enough to its target
+    private double offAt; // when it was further from its target last than it is while it is calm
+    private double toldAt; // when its motors got another power last
     private final boolean[] powerFlipped;
 
     private boolean tuningNow;
@@ -480,7 +491,7 @@ public final class Flywheel extends Mechanism {
             send(testVolts / battery);
             return;
         }
-        if (Math.abs(target - lastTarget) > tolerance) pushedSince = time; // another try
+        if (Math.abs(target - lastTarget) > tolerance) pushedSince = offAt = time; // another try
         lastTarget = target;
         if (!motors[0].answers()) {
             isAway();
@@ -521,7 +532,25 @@ public final class Flywheel extends Mechanism {
         double sure = all > 0 && all < Double.MAX_VALUE ? wrong * wrong / all : 1;
         double volts = motor.kS + wheel.load + motor.kV * target + (calm + (quick - calm) * sure) * wrong;
         if (isBlocked()) volts = Math.min(volts, LEANS);
-        send(Math.max(1e-3, volts / battery));
+        double wants = Math.max(1e-3, volts / battery), change = Math.abs(wants - power);
+        send(change < SMALLEST || change * battery < waits(settling) ? power : wants);
+    }
+
+    /**
+     * An Expansion Hub needs over 3 ms to pass a new power on, or to read the encoder. While the wheel is calm, that would be most of what a loop
+     * does, for changes that its speed hardly shows. So they wait a little, and rather for a loop that doesn't read the encoder.
+     *
+     * @param settling seconds that the wheel needs for two thirds of any change of its speed
+     * @return a change of its volts may wait if it is smaller than that
+     */
+    private double waits(double settling) {
+        boolean reads = readAt >= time; // in this loop
+        if (!isCalm() || time - toldAt >= (reads ? 2 : 1) * WAITS) return 0;
+        return SHOWS * target * motor.kV / (1 - Math.exp(-WAITS / settling));
+    }
+
+    private boolean isCalm() {
+        return time - offAt > CALMS;
     }
 
     /**
@@ -571,6 +600,7 @@ public final class Flywheel extends Mechanism {
     private void judge() {
         rpm = silent || readAt - countedAt < STANDS ? wheel.speedAt(time) : 0;
         double off = Math.abs(target - rpm);
+        if (off > CLOSE * target) offAt = time;
         boolean settled = time - wheel.changed > 0.05 || wheel.doubt() < tolerance / 2;
         if (target <= 0 || !settled || off > tolerance + (ready ? 2 * wheel.doubt() : 0)) {
             ready = false;
@@ -589,11 +619,15 @@ public final class Flywheel extends Mechanism {
         return true;
     }
 
-    /** Reading an encoder can take a quarter of a loop, and the model is good enough for a few loops. */
+    /** Reading an encoder can take a quarter of a loop, and the model is good enough for a few loops: for so many seconds. */
+    private double often() {
+        if (target <= 0) return rpm < 60 ? STANDS : stops ? OFTEN : SELDOM;
+        return Math.abs(target - rpm) < 0.1 * target && !isCalm() ? OFTEN : SELDOM;
+    }
+
     private void measure() {
-        double often = target <= 0 && rpm < 60 ? STANDS : Math.abs(target - rpm) < 0.1 * target ? OFTEN : SELDOM;
         double before = lastTicks, then = readAt;
-        if (time - readAt < often || !read()) return;
+        if (time - readAt < often() || !read()) return;
         double from = motor.position;
         wheel.follow(readAt);
         // No game piece takes more than half of the speed at once. If the encoder says so, its cable came off on the way, or the wheel jams.
@@ -700,6 +734,7 @@ public final class Flywheel extends Mechanism {
         double before = power;
         power = Double.isNaN(newPower) ? 0 : Math.max(-1, Math.min(1, newPower));
         if (Math.abs(power - before) > 0.1) steadySince = time;
+        if (power != before) toldAt = time;
         wheel.sent(time, power * battery);
         for (int i = 0; i < motors.length; i++) {
             boolean on = !tuningNow || testMotor < 0 || testMotor == i;

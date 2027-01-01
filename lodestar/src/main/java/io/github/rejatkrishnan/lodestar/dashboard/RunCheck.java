@@ -70,6 +70,15 @@ final class RunCheck {
     /** A mechanism shakes if its motor changes its power by so much, so many times in a row. */
     private static final double SWINGS_POWER = 0.5, SWINGS = 8;
 
+    /** A ball that leaves a wheel which is off its speed by more than this share lands too short or too far, by about twice that share. */
+    private static final double WRONG_SPEED = 0.03;
+
+    /** So many balls say something about a launcher. The robot did its part if they left within this share of its speed, and it stood so still. */
+    private static final double MANY_BALLS = 4, SAME_SPEED = 0.01, SAME_PLACE = 0.5, SAME_HEADING = 1;
+
+    /** It stands while it is slower than this, in inches and in degrees per second. */
+    private static final double STANDS = 2, STANDS_STRAIGHT = 10;
+
     /** A floor with less than this share of the grip that the robot was tuned with is worth a word. */
     private static final double SLIPPERY = 0.6;
 
@@ -104,6 +113,9 @@ final class RunCheck {
 
     /** How hard each wheel pushed, where 1 is the average. Null if the robot did not drive enough to say. */
     double[] pushes;
+
+    /** The balls that it has launched. */
+    RunLaunches launches;
 
     /** True if one of them pushed much less than the others. */
     private boolean lame;
@@ -178,6 +190,7 @@ final class RunCheck {
         walls();
         waiting();
         mechanisms();
+        launches();
         unfinished();
         warnings();
         tries();
@@ -1095,6 +1108,45 @@ final class RunCheck {
         add(Kind.LOOK, from, to, say("%s did not get to %s in %.1f s. The closest was %s", p.name, plain(goal) + unit(p),
                 time[to] - time[from], plain(p.value[closest])), power > 0.9 ? "Its motor already gave all it has. The goal is too far"
                 + " for it, or the battery is low." : "Run \"Lodestar 5: Tune Mechanisms\" for it.");
+    }
+
+    /** Whether the robot did its part, so that all balls can fly the same way. */
+    private void launches() {
+        launches = new RunLaunches(table, start, last, outages);
+        RunTable.Part wheel = launches.wheel;
+        List<RunLaunches.Ball> balls = launches.balls();
+        int n = balls.size();
+        if (n == 0) return;
+        List<int[]> wrong = new ArrayList<>();
+        RunLaunches.Ball worst = null;
+        float[] turning = table.column("turnSpeed", 0);
+        double most = 0, moved = 0, turned = 0;
+        boolean same = true;
+        for (RunLaunches.Ball b : balls) {
+            double off = Math.abs(b.rpm - b.goal);
+            same &= off < SAME_SPEED * b.goal && Math.hypot(vx[b.row], vy[b.row]) < STANDS && Math.abs(turning[b.row]) < STANDS_STRAIGHT;
+            most = Math.max(most, off);
+            if (off < WRONG_SPEED * b.goal || wheel.ready != null && wheel.ready[b.row] == 1) continue;
+            wrong.add(new int[] {b.row, b.to});
+            if (worst == null || off > Math.abs(worst.rpm - worst.goal)) worst = b;
+        }
+        for (List<RunLaunches.Ball> set : launches.sets) {
+            int first = set.get(0).row;
+            for (RunLaunches.Ball b : set) {
+                moved = Math.max(moved, Math.hypot(x[b.row] - x[first], y[b.row] - y[first]));
+                turned = Math.max(turned, Math.abs(RunReport.turn(heading[b.row] - heading[first])));
+            }
+        }
+        if (!wrong.isEmpty()) {
+            String which = n == 1 ? "The ball" : wrong.size() == n ? "All " + n + " balls" : wrong.size() + " of " + n + " balls";
+            add(Kind.LOOK, wrong, which + say(" left while %s was not at its speed. The furthest off was %.0f RPM instead of %.0f", wheel.name,
+                    worst.rpm, worst.goal), "Such a ball lands too short or too far. " + Words.code("Let each one wait for `launcher.ready()`",
+                    "Let each one wait until the block `lodestar.Mechanisms.isReady` says true") + ", or feed them more slowly.");
+        } else if (n >= MANY_BALLS && same && moved < SAME_PLACE && turned < SAME_HEADING) {
+            add(Kind.NOTE, balls.get(0).row, balls.get(n - 1).to, say("All %d balls left with %s within %.0f RPM of its speed, and the robot stood"
+                    + " still", n, wheel.name, Math.ceil(most)), "If they don't all fly the same way, the reason is somewhere else: the balls"
+                    + " themselves, how firmly the launcher squeezes them, or a wheel that is dirty or slips on its shaft.");
+        }
     }
 
     private void unfinished() {

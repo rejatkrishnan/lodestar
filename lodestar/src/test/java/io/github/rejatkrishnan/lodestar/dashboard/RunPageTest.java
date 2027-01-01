@@ -109,8 +109,54 @@ public class RunPageTest {
         assertTrue(row(all, "findings", 0, "places", 0, 0) > row(command, "to"));
         assertEquals(row(all, "last"), row(all, "findings", 0, "places", 0, 1));
 
+        // The launcher got to its speed, but no ball came.
+        assertEquals("", get(all, "launcher"));
+        assertEquals(0, RunPageTest.<List<Object>>get(all, "launches").size());
+
         // It also works where nobody knows the game.
         assertNull(get(ReadJson.read(RunPage.look(log, null)), "game"));
+    }
+
+    @Test
+    public void tellsThePageAboutEachLaunchedBall() throws Server.Refused {
+        SimHardware hardware = new SimHardware(new SimConfig(), 1);
+        MemoryLogs logs = new MemoryLogs(5);
+        hardware.logs = logs;
+        hardware.saveCalibration(TestRobot.tunedOnce());
+        Robot robot = new Robot();
+        robot.connect(hardware);
+        hardware.place(START);
+        hardware.simMotor("launcher").timeConstant = 0.7;
+        for (int i = 0; i < 900 && !robot.loopBeforeStart(true); i++) hardware.advance(0.01);
+        robot.started(true);
+        robot.run(robot.launcher.spin(3000));
+        for (int i = 0; i < 500; i++) {
+            if (i == 300 || i == 360) hardware.simMotor("launcher").disturb(0.08);
+            robot.loop();
+            hardware.advance(0.01);
+        }
+        robot.close();
+
+        String log = RunPage.read(logs, RunPage.names(logs).get(0));
+        Object all = ReadJson.read(RunPage.look(log, null));
+        assertEquals("launcher", get(all, "launcher"));
+        assertEquals("One place", 1, RunPageTest.<List<Object>>get(all, "launches").size());
+        assertEquals("Two balls", 2, RunPageTest.<List<Object>>get(all, "launches", 0).size());
+        String[] lines = log.split("\n");
+        for (int i = 0; i < 2; i++) {
+            Object ball = get(all, "launches", 0, i);
+            assertEquals(3 + 0.6 * i, secondsIn(lines, row(ball, "row")) - secondsIn(lines, row(all, "start")), 0.05);
+            assertTrue(row(ball, "to") > row(ball, "row"));
+            assertEquals(3000, RunPageTest.<Double>get(ball, "goal"), 1);
+            assertEquals(3000, RunPageTest.<Double>get(ball, "rpm"), 30);
+            assertEquals(240, RunPageTest.<Double>get(ball, "lost"), 80);
+            assertEquals(0.1, RunPageTest.<Double>get(ball, "back"), 0.1);
+        }
+    }
+
+    /** When the robot wrote down this row. */
+    private static double secondsIn(String[] lines, int row) {
+        return Double.parseDouble(lines[1 + row].split(",")[0]);
     }
 
     /** Collects by hand, and lets the robot drive to its launch place and launch. */

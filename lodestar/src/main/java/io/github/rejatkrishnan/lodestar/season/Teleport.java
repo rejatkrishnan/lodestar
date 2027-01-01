@@ -120,6 +120,9 @@ public final class Teleport {
     /** Whoever stops a launch after this share of its time has mostly seen the last ball fly. */
     private static final double NEARLY_ALL = 0.7;
 
+    /** Before it has pushed for this share of the time that one ball takes, none has gone. */
+    private static final double NONE_YET = 0.5;
+
     /** A driver who presses the button again within so many seconds knows better how many balls there are. */
     private static final double ASKS_AGAIN = 3;
 
@@ -1106,10 +1109,13 @@ public final class Teleport {
 
         private void launches() {
             if (hives.audienceIsOpen(alliance) != audienceSide) {
-                // It has tipped. Balls may only go into the opening that is up (rule G417), so whatever is left goes to the other side.
+                // It has tipped, or a camera sees from here that it did that before. Balls may only go into the opening that is up (rule G417), so
+                // whatever is left goes to the other side. Without a sensor, nobody knows how many that are, unless not even one has gone.
+                boolean noneYet = launching == null || pushed < NONE_YET * each;
                 next = null;
                 if (launching != null) stopsLaunching(true);
-                if (surely() > 0) setsOut();
+                int left = surely();
+                if (left > 0 || left < 0 && noneYet) setsOut();
                 else ends();
                 return;
             }

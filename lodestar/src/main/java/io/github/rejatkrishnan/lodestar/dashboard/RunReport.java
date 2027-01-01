@@ -75,6 +75,7 @@ final class RunReport {
     final List<Span> spans = new ArrayList<>();
     final List<Drive> drives = new ArrayList<>();
     final List<Round> rounds = new ArrayList<>();
+    final RunLaunches launches;
 
     /**
      * The rows in which a robot that finds its own way set out on another one, and why: "far off" its old one, "pushed away" from its goal,
@@ -111,6 +112,7 @@ final class RunReport {
         RunCheck check = new RunCheck(this);
         findings = check.findings();
         pushes = check.pushes;
+        launches = check.launches;
     }
 
     /** Seconds since START. */

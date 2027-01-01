@@ -53,6 +53,9 @@ How fast the wheel can turn at most, it finds out by itself while it speeds up f
 It notices a launch within a tenth of a second after the ball has left. So when you launch one ball at a time, wait 0.1
 seconds after each before you ask `ready()` again.
 
+**Don't all balls fly the same way?** The [page of the run](runs.md#if-your-balls-dont-all-fly-the-same-way) lists them all, and how fast the wheel
+was when each one left.
+
 What if something jams the wheel, or the battery is too weak for that speed? `spinUp` ends when the wheel has not come closer to
 its speed for 2 seconds, so that your autonomous goes on. A jammed wheel gets all of the power for 3 seconds. After that
 `robot.launcher.isBlocked()` is true, and the motor only pushes gently, so that it does not burn out.
@@ -356,8 +359,8 @@ not mind.
 
 ## Loop speed
 
-Lodestar reads each hub once per loop and only writes to a motor when its power has changed. Cameras work on
-their own threads. To keep it fast:
+Lodestar reads each hub once per loop and only writes to a motor when its power has changed. A flywheel that holds its speed does even that only now
+and then. Cameras work on their own threads. To keep it fast:
 
 - Read color, distance and other I2C sensors only when you need them. Each read costs 2 to 7 ms. A [`Sensor`](#sensors) in `Robot.java` sees to that
   by itself.

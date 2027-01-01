@@ -1015,6 +1015,48 @@ public class RunCheckTest {
 
     // ---- Mechanisms --------------------------------------------------------------------------------------
 
+    /** Stands still and launches. So many seconds lie between its balls, and each of them takes this share of the wheel's speed. */
+    private static class Launches extends Run {
+        private final double apart, share;
+        private final int balls;
+
+        Launches(int balls, double apart, double share) {
+            this.balls = balls;
+            this.apart = apart;
+            this.share = share;
+        }
+
+        @Override
+        Command program() {
+            return sequence(robot.launcher.spinUp(3000), waitSeconds(5));
+        }
+
+        @Override
+        void inEachLoop() {
+            for (int i = 0; i < balls; i++) if (isTime(3 + apart * i)) hardware.simMotor("launcher").disturb(share);
+        }
+    }
+
+    @Test
+    public void saysThatBallsLeftBeforeTheWheelHadItsSpeedBack() {
+        says(new Launches(4, 0.1, 0.15), "LOOK 3.1 3 of 4 balls left while launcher was not at its speed. The furthest off was 2... RPM instead of"
+                + " 3000. Such a ball lands too short or too far. Let each one wait for `launcher.ready()`, or feed them more slowly.");
+    }
+
+    /** Then the robot did its part, and nobody has to look for the reason in its programs. */
+    @Test
+    public void saysThatAllBallsLeftTheSameWay() {
+        says(new Launches(4, 0.5, 0.06), "NOTE 3 All 4 balls left with launcher within ... RPM of its speed, and the robot stood still. If they"
+                + " don't all fly the same way, the reason is somewhere else: the balls themselves");
+        says(new Launches(3, 0.5, 0.06)); // too few to say that
+        says(new Launches(4, 0.5, 0.06) {
+            @Override
+            Command program() {
+                return together(super.program(), sequence(waitSeconds(2.9), robot.drive.follow(Path.from(START).lineTo(48, -10).build())));
+            }
+        });
+    }
+
     @Test
     public void namesAMechanismThatDoesNotGetThere() {
         says(new Run() {

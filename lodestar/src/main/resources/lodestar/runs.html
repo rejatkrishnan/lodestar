@@ -121,6 +121,10 @@ td button:hover:enabled { text-decoration: underline; }
 td small { color: var(--soft); font: 12px system-ui, sans-serif; }
 #rounds .all td { font-weight: 600; }
 #rounds td:last-child { font-weight: 600; }
+#launches td:first-child { min-width: 84px; white-space: nowrap; }
+#launches .each { white-space: normal; min-width: 152px; }
+#launches .speeds { min-width: 184px; }
+.note + .scroll { margin-top: 10px; }
 
 #robot { display: grid; grid-template-columns: repeat(2, minmax(0, 170px)); gap: 10px; margin-top: 10px; }
 #robot div { border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px 9px; }
@@ -181,6 +185,11 @@ body.over::after { content: "Drop the file of a run here"; position: fixed; inse
       <div class="scroll"><table>
       <thead><tr><th>Click one to look at it</th><th>began</th><th>picking up<br>balls</th><th>driving to the<br>launch place</th><th>launching</th><th>the whole<br>round</th></tr></thead>
       <tbody id="rounds"></tbody></table></div></section>
+    <section id="launchesbox"><h2>Launches</h2>
+      <p class="note" id="launcher"></p>
+      <div class="scroll"><table>
+      <thead><tr><th>Click one to<br>look at it</th><th>began</th><th>speed before<br>each ball, in RPM</th><th>should have<br>been, in RPM</th><th>each ball slowed it<br>by about, in RPM</th><th>back at speed<br>after at most</th><th>the robot moved<br>meanwhile</th></tr></thead>
+      <tbody id="launches"></tbody></table></div></section>
     <section id="drivesbox"><h2>Drives</h2><div class="scroll"><table>
       <thead><tr><th>Click one to look at it</th><th>began</th><th>length</th><th>took</th><th>planned</th><th>furthest<br>from the path</th><th>stopped<br>off by</th></tr></thead>
       <tbody id="drives"></tbody></table></div></section>
@@ -375,7 +384,7 @@ function show(name, log, report) {
   $('slide').max = run.t[run.last];
   $('keys').replaceChildren(...[['plan', 'planned', report.drives.length], ['', 'where the robot thought it was', true], ['true', 'where it really was', run.truth]].filter(k => k[2]).map(k => make('span', {}, make('i', { className: k[0] }), k[1])));
   $('believed').textContent = run.truth ? 'Only the simulator knows where the robot really was.' : 'If its wheels slip or its gyro drifts, a robot does not notice. Then it really was somewhere else than the blue line says.';
-  showFindings(); showStats(); showRounds(); showDrives(); showWheels(); buildCharts();
+  showFindings(); showStats(); showRounds(); showLaunches(); showDrives(); showWheels(); buildCharts();
   redraw();
 }
 /** Text with `code` and **names** in it. */
@@ -427,6 +436,20 @@ function showRounds() {
   const each = list.map((x, i) => row({}, make('button', { textContent: 'Round ' + (i + 1), onclick: () => { playing = false; moveTo(x.from); lookAt(x.t0 - .3, x.t1 + .3); } }), cell(x.t0), x));
   if (list.length > 1) each.push(row({ className: 'all' }, 'On average', make('td'), Object.fromEntries(['picks', 'drives', 'launches', 'all'].map(k => [k, mean(list, k)]))));
   $('rounds').replaceChildren(...each);
+}
+/** How fast the launcher's wheel turned when each ball came, and whether the robot stood still. Each line has the balls that it launched from one place. */
+function showLaunches() {
+  const sets = run.report.launches, r = run; let before = 0; $('launchesbox').hidden = !sets.length;
+  $('launcher').textContent = 'Each ball takes some speed from the wheel of ' + r.report.launcher + '. That shows when it went, and how fast the wheel was. Was that the same for all of them, and the robot stood still? Then balls that fly differently have another reason.';
+  $('launches').replaceChildren(...sets.map(set => {
+    const first = set[0].row, end = set[set.length - 1].to, from = before + 1, to = before += set.length, far = Math.max(...set.map(b => Math.hypot(r.x[b.row] - r.x[first], r.y[b.row] - r.y[first]))), turned = Math.max(...set.map(b => Math.abs(turn(r.heading[b.row] - r.heading[first]))));
+    const cell = (unit, ...inside) => make('td', {}, ...inside, make('small', { textContent: unit })), each = (kind, ...inside) => make('td', { className: 'each ' + kind }, ...inside);
+    const goals = set.map(b => b.goal), low = Math.min(...goals), high = Math.max(...goals), goal = high - low < .01 * high ? num(mean(set, 'goal'), 0) : num(low, 0) + ' to ' + num(high, 0), late = set.slice(0, -1).some(b => b.back === null), slowest = Math.max(...set.map(b => b.back));
+    // Three hundredths off is what RunCheck.java calls a wrong speed.
+    const speeds = set.flatMap((b, i) => [i ? ', ' : '', Math.abs(b.rpm - b.goal) > .03 * b.goal ? make('b', { textContent: num(b.rpm, 0), title: 'Not at its speed' }) : num(b.rpm, 0)]);
+    const name = make('button', { textContent: from === to ? 'Ball ' + from : 'Balls ' + from + ' to ' + to, onclick: () => { playing = false; moveTo(first); lookAt(r.t[first] - .3, r.t[end] + .3); } });
+    return make('tr', {}, make('td', {}, name), cell(' s', num(r.t[first])), each('speeds', ...speeds), make('td', {}, goal), each('', set.map(b => num(b.lost, 0)).join(', ')), late ? make('td', {}, make('small', { textContent: 'not in time' })) : cell(' s', num(slowest || NaN, 2)), cell('\u00b0', num(far), make('small', { textContent: ' in, ' }), num(turned)));
+  }));
 }
 function showDrives() {
   const list = run.report.drives; $('drivesbox').hidden = !list.length;

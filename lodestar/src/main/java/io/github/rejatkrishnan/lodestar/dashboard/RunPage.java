@@ -62,6 +62,15 @@ final class RunPage {
         for (RunReport.Round r : run.rounds) {
             j.open().key("from").number(r.from).key("setsOut").number(r.setsOut).key("to").number(r.to).key("drives").number(r.drives).close();
         }
+        j.closeList().key("launcher").text(run.launches.wheel == null ? "" : run.launches.wheel.name).key("launches").openList();
+        for (List<RunLaunches.Ball> set : run.launches.sets) {
+            j.openList();
+            for (RunLaunches.Ball b : set) {
+                j.open().key("row").number(b.row).key("to").number(b.to).key("rpm").number(b.rpm).key("goal").number(b.goal);
+                j.key("lost").number(b.lost).key("back").number(b.back).close();
+            }
+            j.closeList();
+        }
         j.closeList().key("findings").openList();
         for (RunCheck.Finding f : run.findings) {
             j.open().key("kind").text(f.kind.name().toLowerCase(Locale.US)).key("what").text(f.what).key("advice").text(f.advice);

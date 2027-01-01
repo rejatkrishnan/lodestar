@@ -61,7 +61,7 @@ drives the paths you write.
 
 ![The Lodestar dashboard: the field with the robot, its planned and its driven path, balls and other robots that its webcam has seen, mechanisms that move, and numbers to change](docs/images/dashboard.png)
 
-> **Status: 0.38.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
+> **Status: 0.39.0, new.** Everything here has been tested in simulation, on the Android version of a Control Hub, too. The first real robot
 > drives complete autonomous programs with 0.37.0, and [stops 0.08 inches from its goal on average](PERFORMANCE.md#on-a-real-robot), by its own
 > odometry. Much of the rest has [only been simulated so far](PERFORMANCE.md#what-nobody-has-tried-on-a-real-robot-yet). Start with
 > [your first robot test](docs/first-test.md). [What is new](CHANGELOG.md) lists the changes.

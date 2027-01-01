@@ -145,8 +145,12 @@ You may use the intake until the robot arrives. It only takes the mechanisms of 
 - **Without one, you tell it** with the D-pad when a HIVE tips, as you see it from where you stand. A match begins with the opening at your right hand
   up, for red and for blue. The robot also remembers what the autonomous knew.
 
-Does the HIVE tip while the robot is on its way? Then it turns to the other side. Does it tip while the robot launches? Then it stops launching
-at once, because balls may only go into the opening that is up (rule G417).
+Balls may only go into the opening that is up (rule G417):
+
+- **Does the HIVE tip while the robot is on its way?** Then it turns to the other side.
+- **Does it tip while the robot launches?** Then it stops at once. If you have [a sensor that counts your balls](#count-them-with-a-sensor), it takes
+  the rest to the other opening. Without one, press the button again if some are left.
+- **Does the camera see only at the launch place that this opening is down?** Then the robot goes on to the other one by itself.
 
 The Driver Station always shows what the robot believes.
 

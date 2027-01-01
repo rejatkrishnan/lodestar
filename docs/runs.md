@@ -30,6 +30,7 @@ again.
 | Field | Where the robot should have been (light orange) and where it was (blue). **Play** drives it again. |
 | Over time | Every button that somebody pressed, every command, the speed, the battery, each mechanism and each servo. Move over a chart, and the robot on the field goes to that moment. Drag to look closer. |
 | Rounds | After driver control with [the button that launches](teleport.md): how long each round took, from one launch to the next, and what that time went into. [How to get quicker](teleport.md#get-quicker) |
+| Launches | Every ball that left the launcher: how fast its wheel turned right before, how much the ball slowed it down, and whether the robot moved meanwhile. [If your balls don't all fly the same way](#if-your-balls-dont-all-fly-the-same-way) |
 | Drives | How long each path took, how far the robot strayed from it, and how far from its end the robot stopped. Click on one to look at it. |
 | Drive wheels | How hard each of the four pushed, compared with their average |
 
@@ -43,11 +44,30 @@ somewhere else. So also look at the robot itself. In the simulator, a gray line 
 | A hub failed | It had no power for a moment, or it did not answer. The page says how often, for how long, and which cable to check |
 | It lost track of where it is | A plug of the odometry is loose, an odometry wheel jammed or counts backward, encoder cables are mixed up, somebody touched the robot while its gyro calibrated, or a wall showed that it was a few inches off |
 | It did not drive as it should | Another robot hit it, a wall was in its way, `findWayTo(...)` ran into something and went around it, a path began somewhere else than where the robot was, the floor is slippery, a drive motor did nothing, the cables of the drive motors are mixed up, one drive wheel pushes less than the others, two of them carry too little weight, the motors react later than in Auto Tune, or the robot shakes |
-| A mechanism did not do its job | The launcher never got to its speed, the arm is blocked, an encoder does not count, or a lift shakes |
+| A mechanism did not do its job | The launcher never got to its speed, balls left it while it was too slow, the arm is blocked, an encoder does not count, or a lift shakes |
 | The program was held up | A wait ended only because its time was up, the 30 seconds were over too early, or some code of yours takes so long that no command can begin or end meanwhile |
 | The battery is weak | It dropped below 9 volts, or much further than a good one would. The page says how many ohms the battery and its wires have inside, so you can compare your batteries: the fewer, the better |
 
 We broke simulated robots in about 30 ways to test this. After a good run it says "Nothing went wrong".
+
+## If your balls don't all fly the same way
+
+Look at **Launches** first. It tells you whether the reason is in your program or on the robot. Nothing on the robot sees a ball leave, but each one
+slows the launcher's wheel down for a moment, and that shows in its speed.
+
+1. **Was the wheel at its speed before each ball?** Numbers that are too far off are bold. Then let each ball wait for `launcher.ready()`, or feed them
+   more slowly. Is the first one right, and each one after it slower? Then the wheel needs more time between two balls. The column "back at speed"
+   says how much.
+2. **Did the robot stand still?** The last column should say less than half an inch and one degree. If it says more, wait until the robot has
+   arrived before you open the gate.
+3. **Was both the same for all balls?** Then your program did its part, and the page says so. What is left is on the robot: worn balls, how firmly the
+   launcher squeezes a ball, a wheel that is dirty or slips on its shaft, or a hood or turret that gives way a little. Launch the same ball five
+   times, and then five different ones. If only the different ones scatter, it's the balls. Otherwise it's the launcher.
+
+How much a ball slowed the wheel down is only about right, because the log has one number per loop, and the motor pushes again at once. So a
+difference of a third says nothing.
+
+The list needs a launcher that is a [`Flywheel`](mechanisms.md) with an encoder. Balls that hardly slow it down don't show.
 
 ## The table behind it
 

@@ -4,6 +4,27 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.39.0, December 31, 2026
+
+More loops while the launcher runs, and help for launchers whose balls scatter. You don't have to tune again. What is new here has only run in
+simulation so far.
+
+**[Why don't all balls fly the same way?](docs/runs.md#if-your-balls-dont-all-fly-the-same-way)** The page after a run lists every ball that left the
+launcher: how fast the wheel turned right before, how much the ball slowed it down, and whether the robot moved meanwhile. If balls left before the
+wheel had its speed back, it says so in words. And if the wheel and the robot did the same each time, it says that, too: then the reason is not in your
+program, but on the robot. We made this after an evening with a real launcher that scattered, and it finds the balls in the logs of that evening.
+
+**More loops per second while a flywheel turns.** As long as it holds its speed, it talks to its hub less often. In simulation, a robot with its
+flywheel on the Expansion Hub drives with 66 instead of 56 loops per second. The wheel holds its speed as well as before, to within 20 RPM, and after
+a ball it is back just as soon.
+
+**The launch button goes on to the other opening** by itself when the robot finds out only at the launch place that this one is down. Until now, a
+robot without a sensor for its balls stopped there, and the driver had to press again.
+
+**[The programs of a real robot](robots/biobuzz-robot/README.md)** are in the new folder `robots`, to look at and to take ideas from: a driver who picks
+up 4 balls and presses one button, and an autonomous for every side. Do you have [more than one robot](docs/setup.md#more-than-one-robot)? Give each of
+them such a folder, and one line says which of them is built.
+
 ## 0.38.0, December 31, 2026
 
 Nobody has to measure where a camera sits any more, and servos may move an arm, a lift or a turret. You don't have to tune again.
