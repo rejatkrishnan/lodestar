@@ -80,6 +80,11 @@ public class TwoPlaceServo extends Mechanism {
         return this;
     }
 
+    /** For a program that never moves the gate: from now on this one moves without waiting for it, and the gate isn't moved at all, whoever asks. */
+    public void leavesGateAlone() {
+        gate = null;
+    }
+
     @Override
     protected void update(double dt) {
         if (led) return;

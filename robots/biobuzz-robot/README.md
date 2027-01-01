@@ -54,6 +54,9 @@ Driver control without the stop and the pusher, for when balls get caught on the
 **Hold the left trigger for the intake and the right trigger for the flywheel**, each on its own or both together. The sticks, the left bumper, D-pad down
 and BACK on the first gamepad and D-pad up and down on the second do the same as above. There is no button that drives or launches by itself.
 
+**Simple Drive PUSHER RED and BLUE** do the same and also move the pusher: up while D-pad up on the first gamepad is held, and down after letting go. At
+START it goes down. They never move the stop. The two can hit each other, so put the stop out of the pusher's way, or take it off.
+
 ## Autonomous programs, each for RED and BLUE
 
 | Program | Start | What it does |
