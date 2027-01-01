@@ -30,6 +30,7 @@ import io.github.rejatkrishnan.lodestar.sim.SimHardware;
 import io.github.rejatkrishnan.lodestar.sim.SimRobot;
 import io.github.rejatkrishnan.lodestar.sim.SimSensor;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
 import java.util.function.BooleanSupplier;
@@ -116,6 +117,15 @@ public class TeleportTest {
     }
 
     private void start(LodestarRobot robot, Alliance alliance, BiobuzzRobot mechanisms, Pose from) {
+        pressInit(robot, alliance, mechanisms, from);
+        if (from != null) robot.drive.setPose(from);
+        driving.startPressed();
+        began = world.sim.seconds();
+        drive(0.1);
+    }
+
+    /** It stands there now, but nobody has told it that. */
+    private void pressInit(LodestarRobot robot, Alliance alliance, BiobuzzRobot mechanisms, Pose from) {
         this.robot = robot;
         driving = new Driving(robot, alliance, mechanisms);
         driving.finishes = finishes;
@@ -128,10 +138,6 @@ public class TeleportTest {
             driving.tickBeforeStart();
             world.advance(0.010);
         }
-        if (from != null) robot.drive.setPose(from);
-        driving.startPressed();
-        began = world.sim.seconds();
-        drive(0.1);
     }
 
     private void loop() {
@@ -1110,10 +1116,53 @@ public class TeleportTest {
         drive(0.3);
         assertFalse(isBusy());
         assertTrue(driving.teleport.status(), driving.teleport.status().contains("corner"));
+        holdsBackInTheCorner();
+        pressB();
+        trip(12);
+        assertInFront(RIGHT);
+    }
+
+    private static final String CORNER = "put it into the corner at your left hand, its back against your wall, and hold BACK for a second.";
+
+    private void holdsBackInTheCorner() {
         world.place(Pose.of(-70.67 + WIDTH / 2, -70.67 + LENGTH / 2, 90));
         pad.back = true;
         drive(1.2);
         pad.back = false;
+    }
+
+    /** A driver has to know before START that the buttons won't do anything yet. */
+    @Test
+    public void remindsOfAPlaceThatNobodyKnows() {
+        for (boolean camera : new boolean[] {false, true}) {
+            freshApp();
+            pressInit(new Robot(camera, new Biobuzz()), Alliance.RED, null, Pose.of(-60, -58, -90)); // it looks at the wall
+            String says = "THE ROBOT DOESN'T KNOW WHERE IT IS, so it can't drive by itself. "
+                    + (camera ? "Let its camera see the HIVE, or " : "Run an autonomous first, or ") + CORNER;
+            assertEquals("READY. Press START.\n" + says, robot.status());
+            driving.startPressed();
+            drive(0.1);
+            assertTrue(driving.teleport.status(), driving.teleport.status().startsWith(says + "\nThe opening on your "));
+            holdsBackInTheCorner();
+            assertTrue(driving.teleport.status(), driving.teleport.status().startsWith("The opening on your "));
+        }
+    }
+
+    /** Somebody has carried it off the field since the autonomous. There is no way from there, and that is not because something is in the way. */
+    @Test
+    public void outsideOfTheFieldItSaysSo() {
+        start(new Robot(false, new Biobuzz()), Alliance.RED, new SimBiobuzz(world, Alliance.RED, LENGTH, WIDTH, 1), null);
+        robot.drive.setPose(Pose.of(106, 1, 93));
+        for (Runnable press : Arrays.<Runnable>asList(this::pressX, this::pressB, this::pressLeftTrigger)) {
+            felt.clear();
+            press.run();
+            drive(0.3);
+            assertFalse(isBusy());
+            assertEquals("[1]", felt.toString());
+            assertTrue(driving.teleport.status(), driving.teleport.status().startsWith("THE ROBOT THINKS THAT IT IS OUTSIDE OF THE FIELD, so it can't"
+                    + " drive by itself. Run an autonomous first, or " + CORNER));
+        }
+        holdsBackInTheCorner();
         pressB();
         trip(12);
         assertInFront(RIGHT);

@@ -60,8 +60,14 @@ public final class Flywheel extends Mechanism {
     /** While it is calm, its hub hears of a new power only every so many seconds, unless its speed would be off by this share until then. */
     private static final double WAITS = 0.05, SHOWS = 0.003;
 
-    /** Seconds without a single tick after which nobody can say that it turns. */
-    private static final double STANDS = 0.1;
+    /** Seconds without a single tick after which nobody can say that it turns, and after which it stands for sure if its motor doesn't push. */
+    private static final double STANDS = 0.1, SURELY = 0.5;
+
+    /** When something else than its motor sets it in motion, its speed may be off by this share of it. */
+    private static final double PUSHED = 0.3;
+
+    /** A speed that is counted over a tenth of a second or less is off by about so many ticks per second. */
+    private static final double SMALL = 40;
 
     /** So many ticks, and so much of a turn, are no accident any more. */
     private static final double TICKS = 8, TURN = 0.25;
@@ -133,6 +139,7 @@ public final class Flywheel extends Mechanism {
     private boolean ready, slowing;
     private boolean stops; // somebody wants it to stand still soon, and not only to coast
     private double closeSince = -1; // when it came close enough to its target
+    private boolean rests; // it stood still, and its motor has not pushed since then
     private double offAt; // when it was further from its target last than it is while it is calm
     private double toldAt; // when its motors got another power last
     private final boolean[] powerFlipped;
@@ -252,6 +259,7 @@ public final class Flywheel extends Mechanism {
 
     private void startsCounting() {
         countsFromHere();
+        rests = true;
         wheel.begin(readAt, turns() * 60, modelled ? 0 : maxWritten || isMotorsOwn() ? KNOWN : UNKNOWN);
         if (motors[0].ticksPerSecond() != 0) comesBack(); // it turns already
     }
@@ -280,7 +288,8 @@ public final class Flywheel extends Mechanism {
         boolean isNew = restarts != motors[0].restarts();
         countsFromHere();
         double speed = Math.max(0, motors[0].ticksPerSecond() / ticksPerTurn * 60);
-        wheel.goesOn(readAt, turns() * 60, speed, isNew ? 6 / motor.kV : 0.1 * speed + 40 * oneTick(), oneTick());
+        wheel.goesOn(readAt, turns() * 60, speed, isNew ? 6 / motor.kV : 0.1 * speed + SMALL * oneTick(), oneTick());
+        rests = speed == 0;
         if (speed > 0) countedAt = readAt;
     }
 
@@ -602,7 +611,7 @@ public final class Flywheel extends Mechanism {
         double off = Math.abs(target - rpm);
         if (off > CLOSE * target) offAt = time;
         boolean settled = time - wheel.changed > 0.05 || wheel.doubt() < tolerance / 2;
-        if (target <= 0 || !settled || off > tolerance + (ready ? 2 * wheel.doubt() : 0)) {
+        if (target <= 0 || !settled || off > tolerance + (ready ? Math.min(tolerance, 2 * wheel.doubt()) : 0)) {
             ready = false;
             closeSince = -1;
         } else if (!ready) {
@@ -652,11 +661,23 @@ public final class Flywheel extends Mechanism {
             ticksPerTurn = -ticksPerTurn;
             silent = true; // until now
         }
-        if (silent) wheel.isAt(readAt, turns() * 60, oneTick());
+        if (rests) isPushed(Math.max(readAt - then, Math.min(readAt - countedAt, STANDS)));
+        else if (silent) wheel.isAt(readAt, turns() * 60, oneTick());
         else wheel.read(readAt, turns() * 60, oneTick());
         silent = hasDrawn = false;
         countedTicks = lastTicks;
         countedAt = pushedSince = readAt;
+    }
+
+    /**
+     * It stood still, and now it turns although its motor does nothing. Somebody has pushed it, or the robot has turned quickly. That says nothing
+     * about the wheel: if it did, the wheel would seem to get faster all by itself from then on.
+     *
+     * @param seconds since the last reading that is left to compare with
+     */
+    private void isPushed(double seconds) {
+        double speed = Math.max(0, (lastTicks - countedTicks) * Math.signum(ticksPerTurn) * oneTick() / seconds);
+        wheel.goesOn(readAt, turns() * 60, speed, PUSHED * speed + SMALL * oneTick(), oneTick());
     }
 
     /** Ticks that show for sure that it turns. */
@@ -674,7 +695,8 @@ public final class Flywheel extends Mechanism {
         double given = power * battery, back = motor.kV * motor.speed;
         if (given < 2) { // that may be too little to turn it, but a fast wheel does not stop at once either
             pushedSince = readAt;
-            if (readAt - countedAt > STANDS && (missing < 1.5 || missing > enough() && back < 1)) stands();
+            double since = readAt - countedAt;
+            if (since > SURELY || since > STANDS && (missing < 1.5 || missing > enough() && back < 1)) stands();
             return;
         }
         if (given - back > HARD && time - hardSince > motor.delay + 0.015 && missing > TICKS && !hasDrawn && !isBlocked()) {
@@ -702,6 +724,7 @@ public final class Flywheel extends Mechanism {
     }
 
     private void stands() {
+        rests = true;
         restTicks = countedTicks = lastTicks;
         hasTurned = false;
         wheel.standsAt(readAt, turns() * 60);
@@ -735,6 +758,7 @@ public final class Flywheel extends Mechanism {
         power = Double.isNaN(newPower) ? 0 : Math.max(-1, Math.min(1, newPower));
         if (Math.abs(power - before) > 0.1) steadySince = time;
         if (power != before) toldAt = time;
+        if (power > 0) rests = false;
         wheel.sent(time, power * battery);
         for (int i = 0; i < motors.length; i++) {
             boolean on = !tuningNow || testMotor < 0 || testMotor == i;

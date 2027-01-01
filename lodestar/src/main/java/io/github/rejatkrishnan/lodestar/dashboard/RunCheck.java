@@ -3,6 +3,7 @@ package io.github.rejatkrishnan.lodestar.dashboard;
 import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.season.Game;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -120,6 +121,9 @@ final class RunCheck {
     /** True if one of them pushed much less than the others. */
     private boolean lame;
 
+    /** In this row, something held one of its corners back. Or -1. */
+    private int cornerHeld = -1;
+
     /** The rows in which a drive motor was dead. Before that, the robot may have driven for a moment without noticing it. */
     private final boolean[] three;
 
@@ -187,6 +191,7 @@ final class RunCheck {
         beginnings();
         offThePath();
         driving();
+        refusals();
         walls();
         waiting();
         mechanisms();
@@ -594,6 +599,40 @@ final class RunCheck {
         }
     }
 
+    /** In less than so many seconds, nobody presses a button twice. Otherwise, the same one has started both commands. */
+    private static final double PRESSES = 0.1;
+
+    /** Buttons of driver control that were to drive the robot, and only made the gamepad buzz, because it didn't know where it was. */
+    private void refusals() {
+        float[] sure = table.column("sureToInches", 0);
+        List<int[]> unknown = new ArrayList<>(), outside = new ArrayList<>();
+        int before = -1;
+        for (RunReport.Span s : run.spans) {
+            if (!s.what.startsWith("teleport, ")) continue;
+            boolean isOutside = Math.max(Math.abs(x[s.from]), Math.abs(y[s.from])) > Game.FIELD_WALL && sure[s.from] < NO_IDEA;
+            if (!s.how.equals("nowhere to go") && !(isOutside && s.how.equals("no way"))) continue;
+            if (before < 0 || time[s.from] - time[before] > PRESSES) (isOutside ? outside : unknown).add(new int[] {s.from, s.to});
+            before = s.from;
+        }
+        String corner = "put it into the corner at the driver's left hand, its back against the driver's wall, and hold BACK for a second.";
+        if (!unknown.isEmpty()) {
+            add(Kind.BAD, unknown, "The robot was to drive by itself" + times(unknown) + ", but it did not know where it was", "Run an autonomous"
+                    + " before that, or " + corner + " With a calibrated camera, it is enough that it sees the HIVE.");
+        }
+        if (!outside.isEmpty()) {
+            int first = outside.get(0)[0];
+            add(Kind.BAD, outside, "The robot was to drive by itself" + times(outside) + say(", but it thought that it was outside of the field, at"
+                    + " x = %.0f, y = %.0f", x[first], y[first]), "Somebody must have carried it since the last program. Then " + corner);
+        }
+    }
+
+    /** A robot whose place may be off by more inches than that only guesses. */
+    private static final double NO_IDEA = 100;
+
+    private static String times(List<int[]> places) {
+        return places.size() == 1 ? "" : " " + places.size() + " times";
+    }
+
     private static boolean turns(RunReport.Span command) {
         return command.what.startsWith("turn to ") || command.what.startsWith("face ");
     }
@@ -720,7 +759,9 @@ final class RunCheck {
         float[] twist = table.column("twist");
         // Auto Tune measures it more exactly than one run can, and a run on a slippery floor is less sure than others.
         double enough = (usualGrip > SLIPPERY ? 1.5 : 2) * DriveModel.TWISTED;
-        return twist == null || lost || Math.abs(twist[last]) < enough ? 0 : twist[last];
+        if (twist == null || lost || Math.abs(twist[last]) < enough) return 0;
+        // Something that holds a corner of the robot back makes it believe the same.
+        return cornerHeld >= 0 && Math.abs(twist[cornerHeld]) < enough ? 0 : twist[last];
     }
 
     private void frame() {
@@ -961,19 +1002,36 @@ final class RunCheck {
         for (RunReport.Span s : run.spans) if (RunReport.squaresUp(s)) Arrays.fill(free, s.from, Math.min(last, s.to) + 1, false);
         WheelCheck.Strengths found = WheelCheck.strengths(table, start, last, free);
         if (found == null) return;
+        int weakest = found.weakest();
+        double share = found.share(weakest);
+        // In a twisted frame, one of the two light wheels may be the weakest. Then nothing is wrong with it.
+        boolean isLight = share > 0.35 && (weakest == 0 || weakest == 3 ? twist() > 0 : twist() < 0);
+        lame = found.isWeak(weakest) && !isLight; // else it can be chance
+        WheelCheck.Strengths rest = lame ? found.withoutWhatHeld(weakest) : null;
+        if (rest != null) {
+            isHeld(rest.heldAt, weakest);
+            found = rest;
+            lame = false;
+        }
         pushes = found.of.clone();
         for (int k = 0; k < 4; k++) pushes[k] *= 1 - without[k];
-        int weakest = 0;
-        for (int k = 1; k < 4; k++) if (found.of[k] < found.of[weakest]) weakest = k;
-        double share = found.of[weakest] / ((4 - found.of[weakest]) / 3);
-        lame = share + 3 * found.unsure[weakest] < 0.75; // else it can be chance
-        // In a twisted frame, one of the two light wheels may be the weakest. Then nothing is wrong with it.
-        if (share > 0.35 && (weakest == 0 || weakest == 3 ? twist() > 0 : twist() < 0)) lame = false;
         if (!lame || without[weakest] > 0) return; // the robot has noticed that itself
         String wheel = "The " + WHEELS[weakest] + " wheel ";
         String pushed = share < 0.2 ? "did not push" : say("pushed only %.0f%% as hard as the others", 100 * share);
         add(share < 0.35 ? Kind.BAD : Kind.LOOK, start, last, wheel + pushed, "Its motor was told to. Check both ends of its cable,"
                 + " the set screws of the wheel and the gears, and whether enough of the robot's weight is on it.");
+    }
+
+    /** At this time, something held the robot back at one of its corners. The fit would take that for a weak wheel there. */
+    private void isHeld(double when, int wheel) {
+        int row = rowAt(when);
+        double ahead = (Double.isNaN(table.length) ? 16 : table.length) / (wheel < 2 ? 2 : -2);
+        double left = (Double.isNaN(table.width) ? 15 : table.width) / (wheel % 2 == 0 ? 2 : -2);
+        double c = Math.cos(Math.toRadians(heading[row])), s = Math.sin(Math.toRadians(heading[row]));
+        cornerHeld = row;
+        add(run.byHand ? Kind.NOTE : Kind.LOOK, row, row, say("Something held the robot back at its %s corner, near x = %.0f, y = %.0f", WHEELS[wheel],
+                x[row] + ahead * c - left * s, y[row] + ahead * s + left * c), "It pushed something along there, or scraped past it. If nothing was"
+                + " there, look at that wheel: its set screws and gears, and what it may have driven over.");
     }
 
     /** Waits that ended only because of their time limit. */
@@ -1078,9 +1136,9 @@ final class RunCheck {
     /** Checks one time that a mechanism had to go somewhere and stay there. */
     private void arrives(RunTable.Part p, int from, int to, double range) {
         double goal = p.goal[from];
-        if (goal == 0 && p.power[to] == 0 || isNear(outages, from, to, 0)) return; // switched off, or its hub may be to blame
-        int closest = from, moved = from;
         boolean wheel = p.kind.equals("wheel");
+        if (goal == 0 && (wheel || p.power[to] == 0) || isNear(outages, from, to, 0)) return; // switched off, or its hub may be to blame
+        int closest = from, moved = from;
         for (int i = from; i <= to; i++) {
             if (Math.abs(p.value[i] - goal) < Math.abs(p.value[closest] - goal)) closest = i;
             boolean moves = wheel ? Math.abs(p.value[i]) > 0.2 * Math.abs(goal)

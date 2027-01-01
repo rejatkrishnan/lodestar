@@ -4,6 +4,22 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.40.1, January 1, 2027
+
+A day of driver control with a real robot has shown these mistakes. **Update if your robot has a flywheel.** You don't have to tune again.
+
+- **A flywheel that did not start:** while it is off, a quick turn of the robot can move it by a few ticks. Lodestar could take that for a wheel that
+  gets faster and faster on its own, up to 18,000 RPM. Then it tried to slow it down instead of starting it, until somebody pressed INIT again. In
+  simulation, we shook 480 wheels that were off. All of them start now, as quickly as others.
+- **Buttons that did nothing:** those that drive by themselves only work once the robot knows
+  [where it is](docs/teleport.md#it-has-to-know-where-it-is). The Driver Station now says so in its first line, already before START, and the page
+  after a run says so, too. If somebody has carried the robot and it thinks that it is outside of the field, both of them say that instead of
+  "something is in the way".
+- **The page after a run** took a wheel for weak when the corner of the robot above it had pushed something along. Now it says where that was. It also
+  no longer expects that a flywheel that is off gets to 0 RPM.
+- **New, a reminder of your own before START:** `robot.remind(() -> robot.beam.sees() ? null : "There is no ball in the robot.")` shows a line below
+  "READY" for as long as there is something to say.
+
 ## 0.40.0, December 31, 2026
 
 **[Bring your paths along from Pedro Pathing.](docs/switching.md#bring-your-paths-along)** The path maker opens the `.pp` files of its visualizer: press

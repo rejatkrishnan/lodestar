@@ -307,10 +307,12 @@ takes the longest:
 ## It has to know where it is
 
 After an autonomous it does. Driver control goes on from there. Before a practice without one, **put the robot into the corner at your left hand,
-its back against your wall and its left side against the other one, and hold BACK for a second.** With a camera, it is enough that the robot sees
-the HIVE once.
+its back against your wall and its left side against the other one, and hold BACK for a second.** With a [calibrated](cameras.md#calibrate) camera, it
+is enough that the robot sees the HIVE once.
 
-If the robot does not know its place, it stays where it is, and the Driver Station says so.
+As long as the robot doesn't know its place, it only follows the sticks. The other buttons make the gamepad buzz once, and nothing else happens. The
+first line on the Driver Station says so, already before START: **THE ROBOT DOESN'T KNOW WHERE IT IS**. Has somebody carried the robot since the last
+program? Then it may think that it is outside of the field, and says that instead. Either way, put it into the corner and hold BACK.
 
 After a hard match, a [wall](paths.md#take-the-exact-place-from-a-wall) or a [camera](cameras.md) makes the place exact again.
 

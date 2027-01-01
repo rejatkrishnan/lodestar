@@ -93,7 +93,7 @@ Does something not move, or not as it should? Put the robot on blocks and run **
 | was good last week | Tune again. A new battery, wheel or 5 more pounds changes the numbers. |
 | starts an autonomous by driving the wrong way | The robot is not where `startPose()` says. |
 | drives sideways when the driver pushes the stick forward | Press BACK with the robot facing away from your wall. |
-| does not drive to a spot, and the gamepad buzzes once | It does not know yet where it is. Let its camera see a HIVE, run an autonomous first, or [put it into the corner and hold BACK](teleport.md#it-has-to-know-where-it-is). |
+| does not drive to a spot, and the gamepad buzzes once | It does not know yet where it is, or somebody has carried it off the field since the last program. The first line on the Driver Station says so. Let its [calibrated](cameras.md#calibrate) camera see a HIVE, run an autonomous first, or [put it into the corner and hold BACK](teleport.md#it-has-to-know-where-it-is). |
 | launches into the opening that is down | It has not seen that the HIVE has tipped. Without a camera, [tell it with the D-pad](teleport.md#which-opening-is-up). |
 | launches too short or too far | Press up or down on the D-pad of the second gamepad until the balls go in. [How that works](teleport.md#how-fast-the-launcher-turns) |
 | launches some balls too short and others too far, from the same place | The page of the run [says whether your program or the launcher is the reason](runs.md#if-your-balls-dont-all-fly-the-same-way). |

@@ -56,6 +56,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -136,6 +137,7 @@ public abstract class LodestarRobot {
     private final List<Object> liveOwners = new ArrayList<>();
     private final List<String> warnings = new CopyOnWriteArrayList<>();
     private final Map<String, String> said = new HashMap<>(); // each problem, and how the drivers were told
+    private final List<Supplier<String>> reminders = new ArrayList<>(); // for the time before START
     private String saidOfCables; // the last thing that they heard about cables that are mixed up
     private boolean saidOfDrive; // that a number for it was none
     private List<Hub> hubs = Collections.emptyList();
@@ -598,10 +600,10 @@ public abstract class LodestarRobot {
     public final String status() {
         if (notReady != null) return notReady;
         if (!started) {
-            return ready ? "READY. Press START." : rests ? "WAIT a moment. The robot has just been switched on, and its app is still loading."
-                    : "WAIT. Hands off the robot, so that its gyro can calibrate.";
+            return ready ? "READY. Press START." + reminders() : rests ? "WAIT a moment. The robot has just been switched on, and its app is still"
+                    + " loading." : "WAIT. Hands off the robot, so that its gyro can calibrate.";
         }
-        if (drive.isLost()) return "The robot does not know where it is" + (drive.cameras().isEmpty() ? "." : " until its camera sees tags.");
+        if (drive.isLost()) return "The robot does not know where it is" + (drive.canSeeItsPlace() ? " until its camera sees tags." : ".");
         double now = clock.seconds();
         if (now - statusAt > 0.1) { // putting a line together takes a hub a while, and nobody reads more of them
             Pose p = pose();
@@ -609,6 +611,26 @@ public abstract class LodestarRobot {
             statusAt = now;
         }
         return statusLine;
+    }
+
+    /**
+     * Something that people should know before they press START. It stands right below "READY" for as long as there is something to say.
+     *
+     * <pre>{@code robot.remind(() -> robot.beam.sees() ? null : "There is no ball in the robot.");}</pre>
+     *
+     * @param what says it in words, or null
+     */
+    public final void remind(Supplier<String> what) {
+        reminders.add(what);
+    }
+
+    private String reminders() {
+        StringBuilder all = new StringBuilder();
+        for (Supplier<String> each : reminders) {
+            String line = each.get();
+            if (line != null) all.append('\n').append(line);
+        }
+        return all.toString();
     }
 
     /**

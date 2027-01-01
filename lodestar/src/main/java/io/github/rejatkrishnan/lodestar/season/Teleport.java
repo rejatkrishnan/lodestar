@@ -202,6 +202,7 @@ public final class Teleport {
         Command getsOut = Commands.waitSeconds(Balls.EACH).then(Commands.run(() -> robot.traffic().spatOut(1)));
         robot.scheduler().when(givesBack).whileHeld(getsOut.repeatedly().named("teleport, balls get out"));
         if (clears) robot.scheduler().when(this::isLeftToClear).onPress(new Clearing());
+        robot.remind(this::whyItOnlyFollowsSticks);
     }
 
     /** It drives to the launch place and gets the launcher ready, but the driver launches with another button. */
@@ -493,7 +494,25 @@ public final class Teleport {
     }
 
     private boolean isPlaceKnown() {
-        return !robot.drive.localization().isGuess() && !robot.drive.isLost();
+        return !isUnknown() && !isOutside();
+    }
+
+    private boolean isUnknown() {
+        return robot.drive.localization().isGuess() || robot.drive.isLost();
+    }
+
+    /** Somebody has carried it since the last program, or it stands beside the field for practice. Either way, there is no way from there. */
+    private boolean isOutside() {
+        Pose here = robot.pose();
+        return Math.max(Math.abs(here.x), Math.abs(here.y)) > Biobuzz.WALL;
+    }
+
+    /** What is missing until the robot can drive by itself, and what to do, or null. */
+    private String whyItOnlyFollowsSticks() {
+        if (isPlaceKnown()) return null;
+        return "THE ROBOT " + (isUnknown() ? "DOESN'T KNOW WHERE IT IS" : "THINKS THAT IT IS OUTSIDE OF THE FIELD") + ", so it can't drive by itself. "
+                + (robot.drive.canSeeItsPlace() ? "Let its camera see the HIVE, or " : "Run an autonomous first, or ")
+                + "put it into the corner at your left hand, its back against your wall, and hold BACK for a second.";
     }
 
     /** How many balls are in the robot. Without a sensor for that, it only knows of those that its webcam has seen before it drove over them. */
@@ -538,9 +557,9 @@ public final class Teleport {
         double seconds = hives.secondsSinceSeen(alliance);
         String who = seconds < 2 ? "The camera sees it."
                 : seconds < 600 ? "The camera saw it " + Math.round(seconds) + " s ago." : "No camera has seen it.";
-        String problem = places.problem();
-        return "The opening on your " + (right ? "RIGHT" : "LEFT") + " is up. " + who + speeds() + counts() + (says.isEmpty() ? "" : "\n" + says)
-                + (problem == null ? "" : "\n" + problem);
+        String problem = places.problem(), first = whyItOnlyFollowsSticks();
+        return (first == null ? "" : first + "\n") + "The opening on your " + (right ? "RIGHT" : "LEFT") + " is up. " + who + speeds() + counts()
+                + (says.isEmpty() ? "" : "\n" + says) + (problem == null ? "" : "\n" + problem);
     }
 
     /** How many balls are in the robot, and how many it knows of on the floor. Nothing if neither a sensor nor a camera looks for them. */
@@ -606,8 +625,7 @@ public final class Teleport {
 
     private boolean knowsPlace() {
         if (isPlaceKnown()) return true;
-        refuses("The robot doesn't know where it is. Run an autonomous first, or put it into the corner at your left hand,"
-                + " its back against your wall, and hold BACK for a second.");
+        refuses(""); // the first line on the Driver Station says why
         return false;
     }
 
@@ -897,6 +915,7 @@ public final class Teleport {
         private double lookedAt;
         private int tried;
         private boolean done;
+        private String failure;
 
         Parking() {
             named("teleport, park");
@@ -910,6 +929,7 @@ public final class Teleport {
             driving = null;
             tried = 0;
             done = !knowsPlace();
+            failure = done ? "nowhere to go" : null;
             if (!done) goesTo(parkingPlace(robot.pose()));
         }
 
@@ -948,6 +968,11 @@ public final class Teleport {
         @Override
         protected void end(boolean interrupted) {
             if (driving != null) endChild(driving, interrupted);
+        }
+
+        @Override
+        protected String failure() {
+            return failure;
         }
     }
 

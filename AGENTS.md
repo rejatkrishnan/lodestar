@@ -147,6 +147,9 @@ public abstract class MyAuto extends LodestarAuto {
 - `protected void show(Telemetry telemetry)`: lines of your own after START.
 - `protected void everyLoop()`: code for every loop after START. It has to return right away.
 
+`robot.remind(() -> robot.arm.atGoal() ? null : "The arm is not up.");` in INIT shows that line below "READY. Press START." for as long as it isn't
+null.
+
 ## Driver control
 
 ```java

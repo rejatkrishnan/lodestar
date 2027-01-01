@@ -450,6 +450,45 @@ public class LauncherTest {
         assertTrue(robot.problems().toString(), robot.problems().isEmpty());
     }
 
+    /** When the robot turns quickly, a wheel that is off moves by a few ticks. After that it still has to start, however long it stands. */
+    @Test
+    public void startsAfterTheRobotHasShakenIt() {
+        for (boolean there : new boolean[] {false, true}) {
+            onExpansionHub = there;
+            build(0.6);
+            double usual = secondsFor(robot.launcher.spinUp(3000));
+            stop();
+            runFor(60);
+            for (int ticks : new int[] {1, 5, 9, 11, 13}) {
+                for (double seconds : new double[] {0.01, 0.04, 0.15}) {
+                    String about = ticks + " ticks within " + seconds + " s";
+                    shake(ticks, seconds);
+                    runFor(5);
+                    assertEquals(about, 0, robot.launcher.rpm(), 0);
+                    assertEquals(about, usual, secondsFor(robot.launcher.spinUp(3000)), 0.1);
+                    assertEquals(about, 3000, rpm(), 75);
+                    stop();
+                    runFor(10);
+                }
+            }
+            assertTrue(robot.problems().toString(), robot.problems().isEmpty());
+        }
+    }
+
+    private void shake(int ticks, double seconds) {
+        double from = motor.truePosition(), began = world.sim.seconds(), gone = 0;
+        while (gone < 1) {
+            gone = Math.min(1, (world.sim.seconds() + loopTime - began) / seconds);
+            motor.moveTo(from + ticks * gone);
+            loopOnce();
+        }
+    }
+
+    private void stop() {
+        robot.launcher.set(0);
+        for (int i = 0; i < 5000 && motor.trueSpeed() > 0; i++) loopOnce();
+    }
+
     /** The autonomous goes on, the encoder is not to blame, and the motor does not burn. */
     @Test
     public void givesUpAJam() {

@@ -37,6 +37,15 @@ final class WheelCheck {
     /** Inches from the middle of the robot to where the wheels push it around. It does not have to be exact. */
     private static final double ARM = 13;
 
+    /** A wheel is weak if it surely pushes less than so much of what the other three do. */
+    private static final double WEAK = 0.75;
+
+    /** A robot pushes something along for so many seconds or less before it gets past it, or its way ends there. */
+    private static final double HELD = 1.5;
+
+    /** In a long run, so many looks at what is left without a part of it are enough. */
+    private static final int LOOKS = 40;
+
     /** How hard the wheels pushed. */
     static final class Strengths {
         /** Of each wheel, where 1 is the average of the four. */
@@ -44,11 +53,76 @@ final class WheelCheck {
 
         /** How far off each of these numbers is as a rule. After a short drive that can be a lot. */
         final double[] unsure = new double[4];
+
+        /** When something held the robot back the most, in seconds, if these numbers leave that out. Otherwise NaN. */
+        double heldAt = Double.NaN;
+
+        private final double[][] does = new double[3][]; // what a push, its gears and its rollers do along each axis
+        private WheelCheck check;
+        private List<Moment> moments;
+
+        int weakest() {
+            int weakest = 0;
+            for (int k = 1; k < 4; k++) if (of[k] < of[weakest]) weakest = k;
+            return weakest;
+        }
+
+        /** How hard a wheel pushed compared with the other three, where 1 is as hard as they did. */
+        double share(int wheel) {
+            return of[wheel] / ((4 - of[wheel]) / 3);
+        }
+
+        /** True if it was weaker than the others, and not by chance. */
+        boolean isWeak(int wheel) {
+            return share(wheel) + 3 * unsure[wheel] < WEAK;
+        }
+
+        /**
+         * When a corner of the robot pushes something along for a second, the wheel there seems to be weak. But without that second, it is as strong
+         * as the others. Returns how hard all of them pushed the rest of the time, or null if this wheel is weak then, too.
+         */
+        Strengths withoutWhatHeld(int wheel) {
+            double first = check.time[check.from], length = check.time[check.to] - first, step = Math.max(HELD / 3, length / LOOKS);
+            double least = 1, began = 0;
+            Strengths best = null;
+            for (double out = first - HELD + step; out < first + length; out += step) {
+                List<Moment> rest = new ArrayList<>();
+                for (Moment m : moments) if (m.to <= out || m.from >= out + HELD) rest.add(m);
+                if (rest.size() == moments.size() || rest.size() < FEWEST / 2) continue;
+                Strengths without = new Strengths();
+                double unexplained = check.fit(rest, without);
+                if (unexplained >= least || without.share(wheel) + without.unsure[wheel] < WEAK) continue;
+                least = unexplained;
+                began = out;
+                best = without;
+            }
+            if (best == null) return null;
+            double most = 0;
+            for (Moment m : moments) {
+                double off = m.to <= began || m.from >= began + HELD ? 0 : best.off(m);
+                if (off <= most) continue;
+                most = off;
+                best.heldAt = (m.from + m.to) / 2;
+            }
+            return best;
+        }
+
+        /** How much of what happened then they don't explain. */
+        private double off(Moment m) {
+            double sum = 0;
+            for (int axis = 0; axis < 3; axis++) {
+                double off = m.change[axis] - does[axis][1] * m.gears[axis] - does[axis][2] * m.rollers[axis];
+                for (int k = 0; k < 4; k++) off -= does[axis][0] * SIGNS[axis][k] * of[k] * m.push[k];
+                sum += off * off;
+            }
+            return sum;
+        }
     }
 
     /** One moment: how the speeds changed, the push of each wheel, and the friction in the gears and under the wheels. */
     private static final class Moment {
         final double[] change = new double[3], push = new double[4], gears = new double[3], rollers = new double[3];
+        double from, to, counts; // seconds: when it was, and how long it is until the next one
     }
 
     private final float[] time, volts, answered;
@@ -58,7 +132,6 @@ final class WheelCheck {
     private final double[][] wheel, rubbed; // of each wheel: its speed, and its friction, added up
     private final double[][] rolled; // the friction of the rollers of the front wheels and of the back wheels, added up
     private final int from, to;
-    private double seconds; // all moments together
 
     private WheelCheck(RunTable table, int from, int to, boolean[] free) {
         this.from = from;
@@ -114,6 +187,8 @@ final class WheelCheck {
                 if (unexplained >= least) continue;
                 least = unexplained;
                 best = strengths;
+                best.check = check;
+                best.moments = all;
             }
         }
         return best;
@@ -135,7 +210,6 @@ final class WheelCheck {
             }
         }
         List<Moment> all = new ArrayList<>();
-        seconds = 0;
         int step = 1 + (to - from) / MOST;
         for (int a = from; a <= to; a += step) {
             int b = Arrays.binarySearch(time, a, to + 1, (float) (time[a] + SPAN));
@@ -156,8 +230,10 @@ final class WheelCheck {
             }
             m.rollers[1] = (rolled[0][b] - rolled[0][a] + rolled[1][b] - rolled[1][a]) / span;
             m.rollers[2] = (rolled[0][b] - rolled[0][a] - rolled[1][b] + rolled[1][a]) / span;
+            m.from = time[a];
+            m.to = time[b];
+            m.counts = time[Math.min(to, a + step)] - time[a];
             all.add(m);
-            seconds += time[Math.min(to, a + step)] - time[a];
         }
         return all;
     }
@@ -169,8 +245,9 @@ final class WheelCheck {
      * @return the share of what happened that they do not explain
      */
     private double fit(List<Moment> all, Strengths strengths) {
-        double[][] does = new double[3][];
-        double left = 0, happened = 0;
+        double[][] does = strengths.does;
+        double left = 0, happened = 0, seconds = 0;
+        for (Moment m : all) seconds += m.counts;
         for (int round = 0; round < 8; round++) {
             left = happened = 0;
             for (int axis = 0; axis < 3; axis++) {

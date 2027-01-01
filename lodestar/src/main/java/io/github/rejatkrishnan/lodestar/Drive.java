@@ -361,6 +361,12 @@ public final class Drive {
         return estimator.isGuess() && (nowhere || useCameras && !cameras.isEmpty());
     }
 
+    /** Whether a camera can find out where the robot is, as soon as it sees a tag. One that nobody has measured can't. */
+    public boolean canSeeItsPlace() {
+        for (int i = 0; useCameras && i < cameras.size(); i++) if (!needsCalibration(cameras.get(i))) return true;
+        return false;
+    }
+
     /** False if the robot would drive to the wrong place: its tuning does not fit, or nobody knows where it is. */
     private boolean canFindPlaces() {
         if (trusted && !isLost()) return true;

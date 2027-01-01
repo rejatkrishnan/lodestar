@@ -10,12 +10,15 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import io.github.rejatkrishnan.lodestar.Alliance;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.TestRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.geometry.Twist;
+import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
@@ -26,6 +29,7 @@ import io.github.rejatkrishnan.lodestar.mechanism.Roller;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
+import io.github.rejatkrishnan.lodestar.season.Teleport;
 import io.github.rejatkrishnan.lodestar.sim.MemoryLogs;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
 import io.github.rejatkrishnan.lodestar.sim.SimHardware;
@@ -75,6 +79,9 @@ public class RunCheckTest {
         SimHardware hardware;
         Robot robot;
         Random random;
+
+        /** Where somebody says that the robot is. Null if nobody does. */
+        Pose said = START;
 
         /** True if Robot.java says how large the robot is. */
         boolean measured = true, checksCables = true, odometryWheels = true, camera;
@@ -143,13 +150,13 @@ public class RunCheckTest {
             hardware.matchMechanisms(robot);
             robot.arm.guessNumbers();
             hardware.place(START);
-            robot.drive.setPose(START);
+            if (said != null) robot.drive.setPose(said);
             atInit();
             Command plan = sequence(program()).named("plan");
             boolean ready = false;
             for (int i = 0; i < 900 && !(ready && i > 300); i++) {
                 boolean now = robot.loopBeforeStart(true);
-                if (now && !ready) robot.drive.setPose(START);
+                if (now && !ready && said != null) robot.drive.setPose(said);
                 ready = now;
                 step();
             }
@@ -285,6 +292,28 @@ public class RunCheckTest {
         assertEquals(Arrays.asList("find way to (48.00, 12.00, 180.0 deg): done", "find way to (12.00, 24.00, 180.0 deg): no way"), ends);
         assertEquals(1, report.drives.size());
         assertEquals(60, report.drives.get(0).inches, 3);
+    }
+
+    /** A driver presses two buttons that do nothing but make the gamepad buzz. */
+    private static class Presses extends Run {
+        Presses(Pose said) {
+            this.said = said;
+        }
+
+        @Override
+        Command program() {
+            Teleport teleport = new Teleport(robot, Alliance.RED);
+            return sequence(teleport.safe(), waitSeconds(1), teleport.finish(), waitSeconds(1));
+        }
+    }
+
+    @Test
+    public void saysWhyAButtonDidNothing() {
+        String corner = "put it into the corner at the driver's left hand, its back against the driver's wall, and hold BACK for a second.";
+        says(new Presses(null), "BAD 0 The robot was to drive by itself 2 times, but it did not know where it was. Run an autonomous before that, or "
+                + corner + " With a calibrated camera, it is enough that it sees the HIVE.");
+        says(new Presses(Pose.of(106, 1, 93)), "BAD 0 The robot was to drive by itself 2 times, but it thought that it was outside of the field, at"
+                + " x = 106, y = 1. Somebody must have carried it since the last program. Then " + corner);
     }
 
     /** The robot finds its own way, and something is in between. */
@@ -703,6 +732,32 @@ public class RunCheckTest {
         }
     }
 
+    /** Something heavy lies in its way for a moment, and one of its corners pushes that along. The wheel there isn't to blame. */
+    @Test
+    public void namesTheCornerThatPushedSomethingAlong() {
+        for (int day : new int[] {3, 8}) {
+            Run run = new Run() {
+                @Override
+                void inEachLoop() {
+                    if (seconds < 0.5 || seconds > 1.4) return;
+                    Pose p = hardware.truePose();
+                    Vec2 corner = new Vec2(8, -7.5).rotate(p.heading); // the one in front on the right
+                    Twist v = hardware.sim.trueVelocity().rotate(p.heading);
+                    Vec2 moves = new Vec2(v.vx - v.omega * corner.y, v.vy + v.omega * corner.x);
+                    if (moves.norm() < 5) return;
+                    Vec2 slower = moves.times(-2 / moves.norm()); // in/s in one loop
+                    hardware.sim.bump(slower.x, slower.y, (corner.x * slower.y - corner.y * slower.x) / 40);
+                }
+            };
+            RunReport report = new RunReport(new RunTable(run.log(day)), GAME);
+            String all = String.join("\n", findings(report));
+            assertTrue(all, all.contains("Something held the robot back at its front right corner, near x = "));
+            assertFalse(all, all.contains("wheel pushed"));
+            assertFalse(all, all.contains("carry less"));
+            assertTrue(Arrays.toString(report.pushes), report.pushes[1] > 0.75);
+        }
+    }
+
     /** One short drive shows little of each wheel, and a robot that rocks shows even less. That must not look like a weak wheel. */
     @Test
     public void blamesNoHealthyWheelAfterAShortDrive() {
@@ -721,7 +776,9 @@ public class RunCheckTest {
             };
             run.rocks();
             run.tuned = first.tuned;
-            for (String said : findings(new RunReport(new RunTable(run.log(i)), GAME))) assertFalse(said, said.contains("as hard as"));
+            for (String said : findings(new RunReport(new RunTable(run.log(i)), GAME))) {
+                assertFalse(said, said.contains("as hard as") || said.contains("held the robot back"));
+            }
         }
     }
 
@@ -1079,6 +1136,22 @@ public class RunCheckTest {
         }, "BAD 4.4 arm pushed with ...% of its power and did not move, at 29.9 of 70.0 degrees. Something blocks it",
                 "LOOK * \"wait until\" ended after 1.0 s only because its time was up. What it waited for did not happen in time."
                 + " arm was at 29.9 then, and its goal was 70.0 degrees.");
+    }
+
+    /** A heavy wheel may take long to stop, and nobody waits for that. */
+    @Test
+    public void aWheelThatIsOffHasNoGoal() {
+        says(new Run() {
+            @Override
+            void atInit() {
+                hardware.simMotor("launcher").timeConstant = 14;
+            }
+
+            @Override
+            Command program() {
+                return sequence(robot.launcher.spinUp(1500).timeout(7), robot.launcher.brake().timeout(2.3));
+            }
+        });
     }
 
     /** When somebody tuned it, it was much heavier. */
