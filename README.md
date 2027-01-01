@@ -170,6 +170,11 @@ it opens there by itself and says [what went wrong](docs/runs.md).
 | [Lodestar, Pedro Pathing and Road Runner compared](docs/comparison.md) | The benchmark, its charts, and where the other two are as good or better |
 | [Race it against Pedro Pathing on your robot](docs/race.md) | Two programs that check the comparison on a real robot in ten minutes |
 
+## A whole robot as an example
+
+[`robots/biobuzz-robot`](robots/biobuzz-robot/README.md) holds the programs of a real BIOBUZZ robot: a driver who picks up 4 balls and presses one
+button, and autonomous programs for every side. They aren't part of the library, and their numbers only fit that robot.
+
 ## How good is it?
 
 | In simulation, on a normal match day | Lodestar | Pedro Pathing 3.0.2 | Road Runner 1.0.1 |
