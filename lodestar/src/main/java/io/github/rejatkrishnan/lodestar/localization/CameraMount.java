@@ -27,19 +27,27 @@ public final class CameraMount {
      */
     public final double stretch;
 
-    /** False if nobody knows where the camera sits. Then the robot cannot use it before "Lodestar 4: Calibrate Camera" has found out. */
+    /** False if nobody knows where the camera sits. Then the robot cannot use it before it has found that out by itself. */
     public final boolean measured;
+
+    /**
+     * If the robot has found out by itself where the camera sits, while somebody drove: to how many inches and degrees that is right. Both are 0 if
+     * somebody or "Lodestar 4: Calibrate Camera" has measured it.
+     */
+    public final double inchesWithin, degreesWithin;
 
     private final double[] r = new double[9];
 
     public CameraMount(double forward, double left, double up, double yaw, double pitch, double roll) {
-        this(forward, left, up, yaw, pitch, roll, 0, 0, 0, true);
+        this(forward, left, up, yaw, pitch, roll, 0, 0, 0, true, 0, 0);
     }
 
     private CameraMount(
             double forward, double left, double up, double yaw, double pitch, double roll,
-            double exposureMillis, double gain, double stretch, boolean measured) {
+            double exposureMillis, double gain, double stretch, boolean measured, double inchesWithin, double degreesWithin) {
         this.measured = measured;
+        this.inchesWithin = inchesWithin;
+        this.degreesWithin = degreesWithin;
         this.exposureMillis = exposureMillis;
         this.gain = gain;
         this.stretch = stretch;
@@ -69,26 +77,32 @@ public final class CameraMount {
     }
 
     /**
-     * A camera that nobody has measured. The robot finds out where it sits and where it points with "Lodestar 4: Calibrate Camera", and does not
-     * use it before that. Everything else can still be said, such as {@code CameraMount.unmeasured().exposure(6, 0.8)}.
+     * A camera that nobody has measured. The robot finds out where it sits and where it points while it drives around with tags in view, or with
+     * "Lodestar 4: Calibrate Camera", and does not use it before that. Everything else can still be said, such as {@code
+     * CameraMount.unmeasured().exposure(6, 0.8)}.
      */
     public static CameraMount unmeasured() {
-        return new CameraMount(7, 0, 9, 0, 40, 0, 0, 0, 0, false); // where most of them are
+        return new CameraMount(7, 0, 9, 0, 40, 0, 0, 0, 0, false, 0, 0); // where most of them are
+    }
+
+    /** The same camera settings, but nobody knows any more where it sits. */
+    CameraMount forgotten() {
+        return unmeasured().exposure(exposureMillis, gain);
     }
 
     /** Tilts the camera up by this many degrees. */
     public CameraMount pitchUp(double degrees) {
-        return new CameraMount(forward, left, up, yaw, degrees, roll, exposureMillis, gain, stretch, measured);
+        return new CameraMount(forward, left, up, yaw, degrees, roll, exposureMillis, gain, stretch, measured, inchesWithin, degreesWithin);
     }
 
     /** Turns the camera left by this many degrees. Use 180 for a camera that faces backward. */
     public CameraMount yawLeft(double degrees) {
-        return new CameraMount(forward, left, up, degrees, pitch, roll, exposureMillis, gain, stretch, measured);
+        return new CameraMount(forward, left, up, degrees, pitch, roll, exposureMillis, gain, stretch, measured, inchesWithin, degreesWithin);
     }
 
     /** Leans the camera clockwise by this many degrees. Use 180 for a camera mounted upside down. */
     public CameraMount rollClockwise(double degrees) {
-        return new CameraMount(forward, left, up, yaw, pitch, degrees, exposureMillis, gain, stretch, measured);
+        return new CameraMount(forward, left, up, yaw, pitch, degrees, exposureMillis, gain, stretch, measured, inchesWithin, degreesWithin);
     }
 
     /**
@@ -99,18 +113,24 @@ public final class CameraMount {
      * @param cameraGain brightness from 0 to 1
      */
     public CameraMount exposure(double milliseconds, double cameraGain) {
-        return new CameraMount(forward, left, up, yaw, pitch, roll, milliseconds, cameraGain, stretch, measured);
+        return new CameraMount(
+                forward, left, up, yaw, pitch, roll, milliseconds, cameraGain, stretch, measured, inchesWithin, degreesWithin);
     }
 
     /** The same camera settings at a measured position. */
     public CameraMount measuredAs(CameraMount measured) {
         return new CameraMount(measured.forward, measured.left, measured.up, measured.yaw, measured.pitch,
-                measured.roll, exposureMillis, gain, measured.stretch, true);
+                measured.roll, exposureMillis, gain, measured.stretch, true, measured.inchesWithin, measured.degreesWithin);
+    }
+
+    /** The same, found out by the robot itself, and right to so many inches and degrees. */
+    public CameraMount within(double inches, double degrees) {
+        return new CameraMount(forward, left, up, yaw, pitch, roll, exposureMillis, gain, stretch, true, inches, degrees);
     }
 
     /** The same camera, with its lens put right. See {@link #stretch}. */
     public CameraMount stretched(double share) {
-        return new CameraMount(forward, left, up, yaw, pitch, roll, exposureMillis, gain, share, measured);
+        return new CameraMount(forward, left, up, yaw, pitch, roll, exposureMillis, gain, share, measured, inchesWithin, degreesWithin);
     }
 
     /** True if the other camera sits and points the same way. */
@@ -121,13 +141,13 @@ public final class CameraMount {
 
     /** The same camera, with its lens this many inches above the floor. */
     public CameraMount atHeight(double inches) {
-        return new CameraMount(forward, left, inches, yaw, pitch, roll, exposureMillis, gain, stretch, measured);
+        return new CameraMount(forward, left, inches, yaw, pitch, roll, exposureMillis, gain, stretch, measured, inchesWithin, degreesWithin);
     }
 
     /** The same camera, this many inches further forward and left. */
     public CameraMount movedBy(double inchesForward, double inchesLeft) {
-        return new CameraMount(
-                forward + inchesForward, left + inchesLeft, up, yaw, pitch, roll, exposureMillis, gain, stretch, measured);
+        return new CameraMount(forward + inchesForward, left + inchesLeft, up, yaw, pitch, roll, exposureMillis, gain, stretch, measured,
+                inchesWithin, degreesWithin);
     }
 
     /**

@@ -38,6 +38,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
     /** Says which robot this OpMode drives: {@code private final Robot robot = use(new Robot());} */
     protected final <R extends LodestarRobot> R use(R newRobot) {
         robot = newRobot;
+        newRobot.findsCameras();
         return newRobot;
     }
 
@@ -264,7 +265,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
         Pose p = r.pose();
         PoseEstimator e = r.drive.localization();
         String how = r.odometryProblem() == null ? "" : r.drive.isBlind() ? ", not measured any more" : ", by the drive wheels";
-        if (r.drive.isLost()) telemetry.addData("Position", "not known" + (r.drive.canSeeItsPlace() ? " until the camera sees tags" : ""));
+        if (r.drive.isLost()) telemetry.addData("Position", "not known" + r.drive.untilItKnows());
         else telemetry.addData("Position" + (e.isGuess() ? ", counted from INIT" : "") + how, "x %.1f  y %.1f  heading %.1f", p.x, p.y,
                     p.headingDegrees());
         if (!r.drive.cameras().isEmpty()) {
@@ -273,6 +274,7 @@ public abstract class LodestarOpMode extends LinearOpMode {
             else telemetry.addData("Camera", "%s, %d used, %d ignored, sure to %.1f in", tags, e.accepted(), e.rejected(),
                         e.positionUncertainty());
             if (r.cameraProblem() != null) telemetry.addLine(r.cameraProblem());
+            if (r.cameraFound() != null) telemetry.addLine(r.cameraFound());
         }
         int changed = Dashboard.changedValues();
         if (changed > 0) telemetry.addData("Dashboard", "%d numbers differ from the code", changed);

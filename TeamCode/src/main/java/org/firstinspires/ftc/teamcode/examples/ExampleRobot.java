@@ -35,7 +35,7 @@ public class ExampleRobot extends LodestarRobot {
     public ExampleRobot() {
         motors("frontLeft", "frontRight", "backLeft", "backRight");
         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
-        webcam("Webcam 1"); // run "Lodestar 4: Calibrate Camera" once, and the robot knows where it sits
+        webcam("Webcam 1"); // drive around in front of the HIVE once, and the robot knows where it sits
         game(new Biobuzz());
         size(17, 17);
     }

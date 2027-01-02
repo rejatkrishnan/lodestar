@@ -11,6 +11,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -180,15 +181,25 @@ public final class RobotCalibration {
     }
 
     /**
-     * @param mount where the camera was found to be
+     * @param mount where the camera was found to be, or null to forget it
      * @param inCode what Robot.java says about it. When that changes, somebody has moved the camera.
      */
     public RobotCalibration withCamera(String name, CameraMount mount, CameraMount inCode) {
         Map<String, CameraMount> all = new LinkedHashMap<>(cameras), said = new LinkedHashMap<>(camerasInCode);
-        all.put(name, mount);
-        said.put(name, inCode);
+        all.remove(name);
+        said.remove(name);
+        if (mount != null) {
+            all.put(name, mount);
+            said.put(name, inCode);
+        }
         return new RobotCalibration(motorReversed, currentUnknown, pods, model, all, said, mechanisms, tuned, headingScale, hardestPush,
                 odometry, outdated, motors);
+    }
+
+    /** The same without its cameras. The robot finds out more about those while it drives, and that changes nothing about its wheels. */
+    RobotCalibration withoutCameras() {
+        return new RobotCalibration(motorReversed, currentUnknown, pods, model, Collections.emptyMap(), Collections.emptyMap(), mechanisms, tuned,
+                headingScale, hardestPush, odometry, outdated, motors);
     }
 
     /** @param numbers what the mechanism's tuning returned, or null to forget it */
@@ -212,6 +223,9 @@ public final class RobotCalibration {
 
     /** The ends of the lines for a drive motor's names, see {@link #motors}. */
     private static final String IN_CODE = ".code.name", AT_WHEEL = ".name";
+
+    /** To how many inches and degrees a camera's numbers are right. Only the robot itself says that, see {@link CameraMount#inchesWithin}. */
+    private static final String INCHES = "within.inches", DEGREES = "within.degrees";
 
     /** How the robot's weight stands on its wheels, see {@link DriveModel#twist}. A robot tuned before 0.6.0 has none of these. */
     private static final String[] WEIGHT = {"drive.weight.twist", "drive.weight.forward", "drive.weight.left"};
@@ -279,6 +293,10 @@ public final class RobotCalibration {
             String k = "camera." + i++ + ".";
             p.setProperty(k + "name", e.getKey());
             put(p, k, e.getValue());
+            if (e.getValue().inchesWithin > 0) {
+                put(p, k + INCHES, e.getValue().inchesWithin);
+                put(p, k + DEGREES, e.getValue().degreesWithin);
+            }
             if (camerasInCode.containsKey(e.getKey())) put(p, k + "code.", camerasInCode.get(e.getKey()));
         }
         i = 0;
@@ -334,7 +352,8 @@ public final class RobotCalibration {
         Map<String, CameraMount> cameras = new LinkedHashMap<>(), camerasInCode = new LinkedHashMap<>();
         for (int i = 0; p.getProperty("camera." + i + ".name") != null; i++) {
             String k = "camera." + i + ".", name = p.getProperty(k + "name");
-            cameras.put(name, mount(p, k));
+            CameraMount mount = mount(p, k);
+            cameras.put(name, p.getProperty(k + INCHES) == null ? mount : mount.within(number(p, k + INCHES), number(p, k + DEGREES)));
             if (p.getProperty(k + "code.up") != null) camerasInCode.put(name, mount(p, k + "code."));
         }
         Map<String, Map<String, Double>> mechanisms = new LinkedHashMap<>();

@@ -176,6 +176,16 @@ public final class SimHardware implements RobotHardware {
     }
 
     /**
+     * Somebody lifts the robot and carries it a little further. Its wheels hang in the air, so they don't see that, but its gyro sees each turn. Call this
+     * once in each loop, until the robot is down again.
+     */
+    public void carry(Pose pose) {
+        sim.place(pose);
+        pods.carried();
+        otos.carried();
+    }
+
+    /**
      * The same robot for several threads. Every call waits until the others are done with theirs. Whoever moves the world meanwhile, or looks
      * at it, has to hold this one: {@code synchronized (hardware) { hardware.advance(0.010); }}.
      */

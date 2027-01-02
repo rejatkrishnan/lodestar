@@ -153,8 +153,8 @@ public class CameraCalibratorTest {
         assertEquals(0, robot.drive.localization().accepted());
         assertTrue(robot.drive.tagsInView() > 0);
         assertFalse("a guess can't tell which side of the HIVE is up", Hives.of(robot).hasSeen(Alliance.RED));
-        assertEquals("Nobody has measured where \"Webcam 1\" sits, so the robot cannot use this camera yet. Run \"Lodestar 4: Calibrate Camera\""
-                + " once.", robot.cameraProblem());
+        assertEquals("The robot doesn't know yet where \"Webcam 1\" sits. It finds that out by itself while it drives around and turns a little with"
+                + " AprilTags in view, or with \"Lodestar 4: Calibrate Camera\".", robot.cameraProblem());
         assertTrue(robot.pose().distanceTo(CROSSING) < 0.3);
 
         robot.drive.useCameras(false);
@@ -262,7 +262,19 @@ public class CameraCalibratorTest {
     public void saysItInWords() {
         assertEquals("Its lens is 7.2 in in front of the robot's middle, 0.4 in right of it and 8.8 in above the floor. It points 38 degrees up.",
                 CameraCalibrator.describe(CameraMount.at(7.2, -0.4, 8.8).pitchUp(38.2).yawLeft(0.4)));
-        assertEquals("Its lens is 5.0 in behind the robot's middle, 1.0 in left of it and 12.0 in above the floor. It points 10 degrees down and 178"
-                + " to the right.", CameraCalibrator.describe(CameraMount.at(-5, 1, 12).pitchUp(-10).yawLeft(-178)));
+        String back = "Its lens is 5.0 in behind the robot's middle, 1.0 in left of it and 12.0 in above the floor. It looks to the back, ";
+        assertEquals(back + "2 degrees toward the right, and points 10 degrees down.",
+                CameraCalibrator.describe(CameraMount.at(-5, 1, 12).pitchUp(-10).yawLeft(-178)));
+        assertEquals(back + "9 degrees toward the left, and points 30 degrees up. It hangs upside down.",
+                CameraCalibrator.describe(CameraMount.at(-5, 1, 12).pitchUp(30).yawLeft(171).rollClockwise(-179)));
+        String beside = "Its lens is 0.0 in in front of the robot's middle, 7.0 in left of it and 8.0 in above the floor. It ";
+        assertEquals(beside + "looks to the left, and points 0 degrees up.",
+                CameraCalibrator.describe(CameraMount.at(0, 7, 8).yawLeft(90.4)));
+        assertEquals(beside + "looks to the left, 20 degrees toward the front, and points 5 degrees up. It lies on its side.",
+                CameraCalibrator.describe(CameraMount.at(0, 7, 8).pitchUp(5).yawLeft(70).rollClockwise(92)));
+        assertEquals(beside + "looks to the right, 15 degrees toward the front, and points 5 degrees up.",
+                CameraCalibrator.describe(CameraMount.at(0, 7, 8).pitchUp(5).yawLeft(-75).rollClockwise(3)));
+        assertEquals(beside + "points 5 degrees up and 12 to the right.",
+                CameraCalibrator.describe(CameraMount.at(0, 7, 8).pitchUp(5).yawLeft(348)));
     }
 }

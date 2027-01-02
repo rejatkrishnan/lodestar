@@ -33,7 +33,8 @@ public class Robot extends LodestarRobot {
 ```
 
 Then run these on the Driver Station, in this order: **1: Auto Tune**, **2: Test Drive**, **3: Test Path**, **5: Tune Mechanisms**.
-With a camera that looks up at the HIVE, also **4: Calibrate Camera**.
+A camera that looks up at the HIVE needs no program of its own: while you drive around, the robot
+[finds out by itself](cameras.md#it-finds-its-camera-by-itself) where it sits.
 
 ## [Autonomous](biobuzz.md)
 

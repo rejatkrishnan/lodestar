@@ -10,6 +10,8 @@ import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.hardware.Csv;
 import io.github.rejatkrishnan.lodestar.hardware.Logs;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.Positions;
 import io.github.rejatkrishnan.lodestar.season.Game;
@@ -32,6 +34,9 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
             + "odometryRead,gyroError,motorDead,motorAsked,amps,sensorsMs,commandsMs,mechanismsMs,motorsMs";
     private static final String CAMERAS = ",tagsInView,tagsUsed,sureToInches";
     private static final String TRUTH = ",realX,realY,realHeading";
+
+    /** The only one of these columns that holds text. It comes after all numbers. */
+    private static final String SEEN = ",tagsSeen";
 
     /** So many events at most. */
     private static final int NOTES = 4000;
@@ -56,6 +61,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     private final String header;
     private final int columns;
     private final boolean cameras, simulated;
+    private final SeenTags seen; // null without a camera
     private final float[] data;
     private final int most; // rows that there is room for
     private int rows;
@@ -110,7 +116,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
             if (view.kind.equals("text")) continue;
             mechanisms.add(m);
             kinds.add(view.kind);
-            String name = simple(m.name()).replace(',', ' ');
+            String name = cell(m.name());
             sorts.append(sorts.length() == 0 ? "," : "; ").append(name).append(": ").append(view.kind);
             if (!view.kind.equals("roller")) names.append(',').append(name);
             if (moves(view.kind)) names.append(',').append(name).append(" goal");
@@ -120,18 +126,21 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         for (WatchedServo s : robot.servos) {
             if (isShown(s, robot.servos)) continue;
             servos.add(s);
-            String name = "servo " + simple(s.name).replace(',', ' ');
+            String name = "servo " + cell(s.name);
             sorts.append(sorts.length() == 0 ? "," : "; ").append(name).append(": servo");
             names.append(',').append(name);
         }
         columns = names.toString().split(",").length;
+        if (cameras) names.append(SEEN);
         // What happened comes last. The columns after that are empty: their titles say what wrote this.
         String size = String.format(Locale.US, robot.height() > 0 ? ",%.2f x %.2f x %.2f in" : ",%.2f x %.2f in", robot.length(), robot.width(),
                 robot.height());
-        header = names.append(",event,Lodestar ").append(Lodestar.VERSION).append(',').append(simple(opMode).replace(',', ' ')).append(size)
+        header = names.append(",event,Lodestar ").append(Lodestar.VERSION).append(',').append(cell(opMode)).append(size)
                 .append(sorts).append('\n').toString();
         most = hardware.logs().rows();
         data = new float[columns * most];
+        seen = cameras ? new SeenTags(drive.cameras(), most) : null;
+        for (TagCamera each : drive.cameras()) camera("camera", each.name(), each.mount());
     }
 
     /** With only one servo, a claw or a gate has the same number in its own column. */
@@ -153,6 +162,11 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
     /** Without the signs that hold the table and its events together. */
     private static String simple(String text) {
         return text.replaceAll("[\\r\\n]+", " ").replace('"', '\'').replace('|', '/').replace('[', '(').replace(']', ')');
+    }
+
+    /** The same for a cell of the table, which can't have a comma in it. */
+    static String cell(String text) {
+        return simple(text).replace(',', ' ');
     }
 
     private void look(Mechanism m) {
@@ -179,6 +193,15 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
 
     void note(String verb, String lane, String what) {
         add(new Note(rows, verb, lane, what));
+    }
+
+    /** Writes down where a camera sits, as far as the robot knows that by now. */
+    void camera(String verb, String name, CameraMount mount) {
+        StringBuilder text = new StringBuilder("\"").append(name).append("\" ").append(mount);
+        if (mount.stretch != 0) text.append(String.format(Locale.US, ", its lens %.3f", 1 + mount.stretch));
+        if (!mount.measured) text.append(", a guess");
+        else if (mount.inchesWithin > 0) text.append(String.format(Locale.US, ", to %.1f in and %.1f degrees", mount.inchesWithin, mount.degreesWithin));
+        note(verb, text.toString());
     }
 
     private void add(Note note) {
@@ -389,6 +412,7 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
             if (moves(kind)) data[i++] = view.ready ? 1 : 0;
         }
         for (int k = 0; k < servos.size(); k++) data[i++] = (float) servos.get(k).told;
+        if (seen != null) seen.add(rows - 1, seconds, drive.newSightings(), drive.seenUpTo());
     }
 
     int rows() {
@@ -405,11 +429,16 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
         while (!left.isEmpty() && left.peekFirst().row < first) follow(begun, left.removeFirst());
         out.append(header);
         StringBuilder line = new StringBuilder(8 * columns + 200), events = new StringBuilder();
+        int next = seen == null ? 0 : seen.first();
         for (int r = first; r < rows; r++) {
             line.setLength(0);
             int i = r % most * columns;
             for (int c = 0; c < columns; c++) {
                 Csv.number(line, data[i + c]);
+                line.append(',');
+            }
+            if (seen != null) {
+                next = seen.write(line, r, next);
                 line.append(',');
             }
             events.setLength(0);

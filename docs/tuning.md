@@ -11,7 +11,7 @@ robot measures the rest and saves it.
 | The same with servos | **Lodestar 5: Tune Mechanisms** | 1 minute | Move it to its ends with the stick |
 | Claw or other servo | **Lodestar 5: Tune Mechanisms** | 1 minute | Nudge it with the D-pad |
 | Intake or roller | **Lodestar 5: Tune Mechanisms** | 10 seconds | Say if it spins the right way |
-| Camera that looks at tags | **Lodestar 4: Calibrate Camera** | 15 seconds | Put the robot where the camera sees the HIVE |
+| Camera that looks at tags | None. Any program in which somebody drives will do | 10 to 30 seconds | Drive around in front of the HIVE, and turn a little |
 
 Results are saved on the robot and stay there when you download new code. **Tune again** after you change wheels, gears,
 motors, odometry wheels or the weight by more than about 5 pounds, and after you plug an encoder into another port.
@@ -277,8 +277,10 @@ PositionMotor.arm("arm").speed(0.5)                       // half as fast as it 
 
 ## Camera
 
-Write its name in `Robot.java`, and run **Lodestar 4: Calibrate Camera** once. The robot moves a little in front of the HIVE, and
-[finds out where the camera sits and how it points](cameras.md#calibrate). Have you moved the camera? Then run it again.
+Write its name in `Robot.java`, and drive around in front of the HIVE. The robot
+[finds out by itself where the camera sits and how it points](cameras.md#it-finds-its-camera-by-itself), and keeps that for all of your programs. If
+somebody moves the camera later, it notices that, too. Is there no room to drive around? [**Lodestar 4: Calibrate Camera**](cameras.md#calibrate) does
+the same in one place.
 
 ## Keep a copy of your tuning
 

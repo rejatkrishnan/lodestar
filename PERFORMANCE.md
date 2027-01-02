@@ -86,7 +86,7 @@ about 12 times slower. That is still little next to the 5 to 15 milliseconds in 
 
 ### How it is tested
 
-- **1649 automatic tests** run after every change, and every autonomous drives in the simulator. The badge at the top of the
+- **1734 automatic tests** run after every change, and every autonomous drives in the simulator. The badge at the top of the
   [front page](README.md) shows the last result.
 - **On the Android of a Control Hub:** the tests also pass on the Java machine of Android 7.1, which behaves differently from a laptop's.
 - **With FIRST's own software:** complete programs run with FIRST's code for hubs and motors, and in FIRST's Robot Controller app on an emulated hub.
@@ -173,10 +173,10 @@ Since 0.39.0, a flywheel that holds its speed needs fewer of them. In simulation
 
 ## What nobody has tried on a real robot yet
 
-Calibrate Camera, and a camera that corrects the robot's place. Teleport, picking up balls, and the smart autonomous. Everything that a robot does when a
-part of its drivetrain or its odometry fails. Tuned launchers, lifts, arms, turrets and servos, and OnBot Java and FTC Blocks. If you try one of these, please
-[tell us how it went](https://github.com/rejatkrishnan/lodestar/issues), and attach the file of the run. Start with
-[your first robot test](docs/first-test.md).
+A robot that finds out by itself where its camera sits, Calibrate Camera, and a camera that corrects the robot's place. Teleport, picking up balls,
+and the smart autonomous. Everything that a robot does when a part of its drivetrain or its odometry fails. Tuned launchers, lifts, arms, turrets and
+servos, and OnBot Java and FTC Blocks. If you try one of these, please [tell us how it went](https://github.com/rejatkrishnan/lodestar/issues), and
+attach the file of the run. Start with [your first robot test](docs/first-test.md).
 
 ## Repeat it
 

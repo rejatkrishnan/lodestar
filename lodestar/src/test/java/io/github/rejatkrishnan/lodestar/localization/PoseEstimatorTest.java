@@ -176,6 +176,114 @@ public class PoseEstimatorTest {
         }
     }
 
+    /**
+     * If the camera doesn't sit where the robot believes, the tags that it has seen don't lie to each other as they do on the map. A robot that doesn't know
+     * where it is then goes on not knowing it.
+     */
+    @Test
+    public void aLostRobotOnlyBelievesTagsThatFitEachOther() {
+        TagMap map = new TagMap().tag(1, 6.5, 70, 15, 12).tag(2, 6.5, 70, -15, 12);
+        Pose at = Pose.of(10, -4, 5);
+        for (double closer : new double[] {0, 1, 3}) { // so many inches closer to each other than on the map
+            estimator.reset(Pose.ZERO, Pose.ZERO, 0);
+            estimator.guess();
+            for (int i = 1; i <= 100; i++) {
+                double time = i * 0.02;
+                estimator.odometry(time, Pose.ZERO);
+                for (TagMap.Landmark l : map.tags()) {
+                    double[] p = l.places.get(0);
+                    Pose seen = new Pose(p[0], p[1] - Math.signum(p[1]) * closer / 2, 0).relativeTo(at);
+                    estimator.see(new TagSighting(time - 0.020, l, seen.x - 7, seen.y, 3, CAMERA, 600));
+                }
+            }
+            assertEquals(closer + " in closer", closer > 1, estimator.isGuess());
+            if (closer <= 1) assertEquals(0, estimator.pose().distanceTo(at), 1);
+        }
+    }
+
+    // ---- Wrong pictures --------------------------------------------------------------------------
+
+    /** Now and then a single picture shows a tag inches from where it is. Whatever is news only counts once the next picture shows it, too. */
+    @Test
+    public void newsNeedsASecondPicture() {
+        for (double[] by : new double[][] {{6, 0}, {-6, 0}, {0, 4.5}, {0, -4.5}, {4, 3}}) {
+            startAtTheMiddle();
+            TagSighting right = from(Pose.ZERO, 0);
+            estimator.odometry(0.04, Pose.ZERO);
+            assertFalse(estimator.see(sighting(0.04, right.ahead + by[0], right.left + by[1], right.up)));
+            assertEquals(0, estimator.pose().distanceTo(Pose.ZERO), 0);
+            assertEquals(0, estimator.pose().heading, 0);
+            estimator.odometry(0.08, Pose.ZERO);
+            assertFalse("wrong in another way", estimator.see(sighting(0.08, right.ahead - by[0], right.left - by[1], right.up)));
+            assertEquals(0, estimator.pose().distanceTo(Pose.ZERO), 0);
+            estimator.odometry(0.12, Pose.ZERO);
+            assertTrue("this one is no news", estimator.see(from(Pose.ZERO, 0.12)));
+
+            startAtTheMiddle();
+            for (int i = 1; i <= 2; i++) {
+                estimator.odometry(0.04 * i, Pose.ZERO);
+                assertEquals(i > 1, estimator.see(sighting(0.04 * i, right.ahead + by[0], right.left + by[1], right.up)));
+            }
+        }
+    }
+
+    /** How far away a tag seems is off in the same way for a while, most for one that is far away. So a handful of such pictures says little. */
+    @Test
+    public void aHandfulOfPicturesOfAFarTagHardlyMovesIt() {
+        double time = 0;
+        for (int i = 0; i < 1000; i++) { // it drives up and down in front of the tag, and learns what its camera is like
+            time += 0.02;
+            Pose at = Pose.of(10 - 20 * Math.cos(time), 0, 0);
+            estimator.odometry(time, at);
+            if (i % 2 == 0) estimator.see(from(at, time - 0.020));
+        }
+        Pose last = Pose.of(10 - 20 * Math.cos(time), 0, 0), far = Pose.of(-45, 0, 0);
+        for (int i = 1; i <= 100; i++) {
+            time += 0.02;
+            estimator.odometry(time, new Pose(last.x + (far.x - last.x) * i / 100, 0, 0));
+        }
+        assertEquals(0, estimator.pose().distanceTo(far), 0.5);
+        for (int i = 0; i < 10; i++) {
+            time += 0.04;
+            estimator.odometry(time, far);
+            estimator.see(from(Pose.of(-53, 0, 0), time - 0.020));
+        }
+        assertEquals(0, estimator.recoveries());
+        assertEquals(estimator.pose() + "", 0, estimator.pose().distanceTo(far), 2);
+    }
+
+    /** From when on did the tags say that the robot is elsewhere, before it has believed them? */
+    @Test
+    public void knowsSinceWhenTheTagsHaveDisagreed() {
+        double time = 0;
+        for (int i = 0; i < 50; i++) {
+            time += 0.04;
+            estimator.odometry(time, Pose.ZERO);
+            estimator.see(from(Pose.ZERO, time));
+        }
+        double moved = time;
+        while (estimator.recoveries() == 0 && time < moved + 2) {
+            time += 0.04;
+            estimator.odometry(time, Pose.ZERO);
+            estimator.see(from(Pose.of(0, -25, 0), time));
+        }
+        assertEquals(1, estimator.recoveries());
+        assertEquals(moved + 0.04, estimator.strangeSince(), 1e-9);
+
+        // A robot that is lost has gone by nothing before the moment when they have shown it where it is.
+        TagMap map = new TagMap().tag(1, 6.5, 70, 15, 12).tag(2, 6.5, 70, -15, 12);
+        estimator.reset(Pose.ZERO, Pose.ZERO, time);
+        estimator.guess();
+        double lost = time;
+        while (estimator.isGuess() && time < lost + 2) {
+            time += 0.04;
+            estimator.odometry(time, Pose.ZERO);
+            lookAround(map, Pose.of(10, -4, 5), time);
+        }
+        assertTrue("found after " + (time - lost) + " s", time > lost + 0.3 && time < lost + 1);
+        assertEquals(time - 0.020, estimator.strangeSince(), 1e-9);
+    }
+
     // ---- How a camera is tilted --------------------------------------------------------------------------
 
     /** Lets a camera that is tilted by {@code real} degrees more than the code says look at a tag from so many inches away. */
@@ -297,5 +405,170 @@ public class PoseEstimatorTest {
         Pose from = estimator.pose();
         for (int i = 1; i <= 50; i++) estimator.odometry(1.5 + 0.01 * i, Pose.of(-2, 24 + 0.1 * i, 92.5));
         assertEquals(5, estimator.pose().distanceTo(from), 1e-6);
+    }
+
+    // ---- A camera that somebody has moved --------------------------------------------------------
+
+    private Pose truth = Pose.of(-20, 5, 0), counted = Pose.of(3, 4, 90);
+    private double time;
+
+    /** Somebody puts the robot there and says so. */
+    private void putDown() {
+        estimator.reset(truth, counted, time);
+    }
+
+    /** The robot drives this far, and its odometry notices all of it. But its camera says that it is 12 in further to the right. */
+    private void goesAstray(double ahead, double left, double turn) {
+        for (int i = 0; i < 100; i++) {
+            Pose step = new Pose(ahead / 100, left / 100, turn / 100);
+            truth = truth.plusLocal(step);
+            counted = counted.plusLocal(step);
+            time += 0.02;
+            estimator.odometry(time, counted);
+            estimator.see(from(new Pose(truth.x, truth.y - 12, truth.heading), time));
+        }
+        assertTrue("it believes the camera", estimator.pose().distanceTo(truth) > 6);
+    }
+
+    /** Without what the camera has said, the robot is right where it really is, because its odometry has never been wrong. */
+    private void assertKnowsItWithoutTheCamera() {
+        estimator.forgetCameras(counted, time);
+        assertEquals(estimator.pose() + " instead of " + truth, 0, estimator.pose().distanceTo(truth), 1e-6);
+        assertEquals(estimator.pose() + " instead of " + truth, 0, estimator.pose().headingErrorDegrees(truth), 1e-6);
+        assertFalse(estimator.isGuess());
+        assertNull("it also forgets what it has learned about the camera", estimator.report(CAMERA));
+    }
+
+    @Test
+    public void withoutTheCameraItIsWhereTheOdometryHasIt() {
+        putDown();
+        goesAstray(10, 3, 0.1);
+        assertKnowsItWithoutTheCamera();
+        assertTrue("it isn't as sure as somebody who puts it down", estimator.positionUncertainty() > 1);
+        goesAstray(-8, 2, -0.1);
+        assertKnowsItWithoutTheCamera();
+    }
+
+    /** The tags had it right until somebody moved the camera. So it goes on from where it was then, although its odometry has slipped since it was put down. */
+    @Test
+    public void goesOnFromWhereItWasLastKnownToBe() {
+        putDown();
+        goesAstray(10, 3, 0.1);
+        truth = truth.plusLocal(new Pose(2, -1, 0.05));
+        estimator.trusts(truth, counted, time);
+        goesAstray(-8, 2, -0.1);
+        assertKnowsItWithoutTheCamera();
+    }
+
+    /** The odometry has failed for a moment and begins anew, somewhere else. */
+    @Test
+    public void thatStaysSoWhenTheOdometryBeginsAnew() {
+        putDown();
+        goesAstray(10, 3, 0.1);
+        Pose moved = new Pose(2, 1, 0.05);
+        truth = truth.plusLocal(moved);
+        counted = Pose.of(-7, 30, 200);
+        estimator.goOn(moved, counted, time);
+        goesAstray(-5, 2, 0);
+        assertKnowsItWithoutTheCamera();
+    }
+
+    /** A wall says more about its own direction than the odometry. */
+    @Test
+    public void thatStaysSoAfterAWall() {
+        putDown();
+        goesAstray(10, 3, 0.1);
+        truth = new Pose(truth.x - 1.5, truth.y, truth.heading + 0.02); // this is how far the odometry was off
+        estimator.liesAgainstWall(true, truth.x, truth.heading, 8);
+        goesAstray(-5, 2, 0);
+        assertKnowsItWithoutTheCamera();
+    }
+
+    /** Its wheels have spun at something, so it has never left its place. */
+    @Test
+    public void thatStaysSoAfterItsWheelsHaveSpun() {
+        for (int putLate = 0; putLate < 3; putLate++) {
+            putDown();
+            goesAstray(10, 3, 0.1);
+            double then = time;
+            for (int i = 0; i < 50; i++) {
+                if (i == 20 && putLate == 1) estimator.reset(truth, counted, time);
+                if (i == 20 && putLate == 2) estimator.trusts(truth, counted, time);
+                time += 0.01;
+                counted = counted.plusLocal(new Pose(0.2, 0.05, 0));
+                estimator.odometry(time, counted);
+            }
+            estimator.stoodSince(then);
+            goesAstray(-5, 2, 0);
+            assertKnowsItWithoutTheCamera();
+        }
+    }
+
+    /** The driver says which way is ahead, or that the robot is further on. That has nothing to do with the camera, so it stays. */
+    @Test
+    public void whatSomebodyHasSaidStays() {
+        putDown();
+        goesAstray(10, 3, 0);
+        Pose said = estimator.pose().plusLocal(new Pose(4, 1, 0.3));
+        estimator.reset(said, counted, time, 12, 0.1);
+        truth = truth.plusLocal(new Pose(4, 1, 0.3));
+        assertKnowsItWithoutTheCamera();
+    }
+
+    /** If nobody but the camera has ever said where the robot is, nobody knows that any more. */
+    @Test
+    public void withoutAnybodyElseItIsAGuess() {
+        putDown();
+        estimator.guess();
+        for (int i = 0; i < 50; i++) {
+            time += 0.02;
+            estimator.odometry(time, counted);
+            estimator.see(from(truth, time));
+        }
+        Pose before = estimator.pose();
+        estimator.forgetCameras(counted, time);
+        assertTrue(estimator.isGuess());
+        assertEquals("but nothing better is known", 0, estimator.pose().distanceTo(before), 1e-9);
+
+        // until the robot has found out by itself where its camera sits
+        estimator.found(truth, counted, time, 1, 0.02);
+        assertFalse(estimator.isGuess());
+        goesAstray(5, 0, 0);
+        assertKnowsItWithoutTheCamera();
+    }
+
+    /** The robot has found out by itself where its camera sits, and says how well. If it isn't sure, tags elsewhere are more likely the camera's fault. */
+    @Test
+    public void aCameraThatItHasFoundItselfMayBeFurtherOff() {
+        double[] moved = new double[2];
+        for (int i = 0; i < 2; i++) {
+            CameraMount found = CAMERA.within(i == 0 ? 0.3 : 3, i == 0 ? 0.3 : 4);
+            estimator = new PoseEstimator();
+            estimator.reset(Pose.ZERO, Pose.ZERO, 0, 2, Math.toRadians(2));
+            for (int k = 1; k <= 100; k++) {
+                estimator.odometry(0.02 * k, Pose.ZERO);
+                TagSighting t = from(Pose.of(0, -5, 0), 0.02 * k);
+                estimator.see(new TagSighting(t.time, tag, t.ahead, t.left, t.up, found, 600));
+            }
+            moved[i] = estimator.pose().distanceTo(Pose.ZERO);
+        }
+        assertTrue(moved[0] + " and " + moved[1] + " in", moved[0] > 0.3 && moved[1] < 0.5 * moved[0]);
+    }
+
+    /** What the robot has found out by itself is in no file that somebody could correct, so it says something else if the tags don't fit. */
+    @Test
+    public void saysThatSomebodyHasMovedACameraThatItHasFoundItself() {
+        String moved = "The camera sees tags 6 in from where they should be. Has somebody moved it? The robot finds out by itself where it sits now,"
+            + " while it drives around and turns a little with tags in view.";
+        CameraMount itself = CAMERA.within(0.5, 0.5);
+        assertEquals(moved, off(itself, 6, 0).problem());
+        assertEquals(moved, off(itself, 0, -6).problem());
+        assertNull(off(itself, 3.5, 3.5).problem());
+        assertEquals("The camera sees all tags 6 in too low. Check its height and pitchUp in Robot.java.", off(CAMERA, 0, -6).problem());
+    }
+
+    /** What the tags say about a camera that sees them so many inches from where they should be. */
+    private static CameraReport off(CameraMount mount, double tooFar, double tooHigh) {
+        return new CameraReport(mount, mount.pitchUp(20).yawLeft(20), 1, 1, 1, 1, tooFar, false, false, tooHigh);
     }
 }

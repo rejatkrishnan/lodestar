@@ -139,7 +139,7 @@ public final class BlocksRobot extends LodestarRobot {
     }
 
     private static CameraMount mount(String[] b) {
-        return CameraMount.at(number(b, 2), number(b, 3), number(b, 4)).yawLeft(number(b, 5)).pitchUp(number(b, 6));
+        return b.length == 2 ? CameraMount.unmeasured() : CameraMount.at(number(b, 2), number(b, 3), number(b, 4)).yawLeft(number(b, 5)).pitchUp(number(b, 6));
     }
 
     private static double number(String[] block, int i) {

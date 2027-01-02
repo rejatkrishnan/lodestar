@@ -4,6 +4,7 @@ import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -83,6 +84,13 @@ public final class CameraTilt {
         return next;
     }
 
+    /** Somebody has moved the camera, so what the walls have shown about it until now is no longer right. */
+    public synchronized void forget() {
+        for (double[] row : votes) Arrays.fill(row, 0);
+        pictures = pitch = roll = 0;
+        known = sure = false;
+    }
+
     /** Whether it is about a camera that the team has set up like this. */
     public boolean isFor(CameraMount mount) {
         return said.isLike(mount);
@@ -98,9 +106,9 @@ public final class CameraTilt {
         return known ? mount.pitchUp(said.pitch + pitch).rollClockwise(said.roll + roll) : mount;
     }
 
-    /** What the team has set up too far off, in words, or null. */
+    /** What the team has set up too far off, in words, or null. What the robot has found out by itself is not theirs to change. */
     public String problem() {
-        if (!known || !sure) return null;
+        if (!known || !sure || !said.measured || said.inchesWithin > 0) return null;
         if (Math.abs(pitch) >= TILTED) {
             String code = Words.code("pitchUp(%.0f)", "%.0f degrees tilted up");
             return "The camera is set up as " + String.format(Locale.US, code, said.pitch) + ", but the walls say "

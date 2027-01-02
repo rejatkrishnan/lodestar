@@ -59,7 +59,7 @@ public class Robot extends LodestarRobot {
     public Robot() {
         motors("frontLeft", "frontRight", "backLeft", "backRight");      // with odometry wheels, any order works: Auto Tune sorts them out
         pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);                  // exactly one kind of odometry, see below
-        webcam("Webcam 1");                                              // optional. "Lodestar 4: Calibrate Camera" finds out where it sits
+        webcam("Webcam 1");                                              // optional. The robot finds out by itself where it sits
         game(new Biobuzz());
         size(17, 17);                                                    // length and width in inches, with everything that sticks out
     }

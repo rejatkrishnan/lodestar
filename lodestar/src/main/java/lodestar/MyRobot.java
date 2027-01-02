@@ -103,7 +103,22 @@ public final class MyRobot {
     }
 
     @ExportToBlocks(heading = "call", color = HUE,
-            tooltip = "A webcam that looks for AprilTags. Measure where its lens is, from the middle of the robot and from the floor.",
+            tooltip = "A webcam that looks at the AprilTags of the HIVE. The robot finds out by itself where it sits, while it drives around and sees them.",
+            parameterLabels = {"", "name"}, parameterDefaultValues = {"", "Webcam 1"})
+    public static void webcam(LinearOpMode opMode, String name) {
+        BlocksProgram.of(opMode).says("webcam", name);
+    }
+
+    @ExportToBlocks(heading = "call", color = HUE,
+            tooltip = "A Limelight 3A that looks at the AprilTags of the HIVE. The robot finds out by itself where it sits, while it drives around and"
+                    + " sees them.",
+            parameterLabels = {"", "name"}, parameterDefaultValues = {"", "limelight"})
+    public static void limelight(LinearOpMode opMode, String name) {
+        BlocksProgram.of(opMode).says("limelight", name);
+    }
+
+    @ExportToBlocks(heading = "call", color = HUE,
+            tooltip = "A webcam, if somebody has measured where its lens is, from the middle of the robot and from the floor.",
             parameterLabels = {"", "name", "inches in front of the middle", "inches left of the middle", "inches above the floor",
                 "degrees turned to the left", "degrees tilted up"},
             parameterDefaultValues = {"", "Webcam 1", "7", "0", "9", "0", "20"})
@@ -112,7 +127,7 @@ public final class MyRobot {
     }
 
     @ExportToBlocks(heading = "call", color = HUE,
-            tooltip = "A Limelight 3A that looks for AprilTags. Measure where its lens is, from the middle of the robot and from the floor.",
+            tooltip = "A Limelight 3A, if somebody has measured where its lens is, from the middle of the robot and from the floor.",
             parameterLabels = {"", "name", "inches in front of the middle", "inches left of the middle", "inches above the floor",
                 "degrees turned to the left", "degrees tilted up"},
             parameterDefaultValues = {"", "limelight", "7", "0", "9", "0", "20"})

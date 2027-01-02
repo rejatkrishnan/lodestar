@@ -4,6 +4,26 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.41.0, January 2, 2027
+
+**The robot finds its camera by itself.** Until now, somebody had to run "Lodestar 4: Calibrate Camera" before a robot used its camera. Now you name the
+camera in `Robot.java` and drive around. After some seconds in front of the HIVE, the robot knows where its camera sits and how it points, says so on the
+Driver Station, and remembers it for all of your programs. You don't have to tune again. What is new here has only run in simulation so far.
+[How to use it](docs/cameras.md#it-finds-its-camera-by-itself), and [how it works](docs/how-it-works.md#where-am-i)
+
+- **From then on it also knows where it stands.** So the [launch button](docs/teleport.md) works without an autonomous before it, and nobody has to put
+  the robot into the corner and hold BACK.
+- **It notices when somebody has moved the camera,** also when another robot bumps into it in the middle of a match. It says so, goes on from where it
+  was before that, and finds the camera again while it drives.
+- **How exact is that?** In 320 simulated minutes of driver control, it always found a webcam at the front, half of them within 11 seconds. At the end
+  of the minute, 9 of 10 were right to within 0.8 inches and half a degree.
+- **The page after a run** says where the robot has found its camera, and whether somebody has moved it. The log keeps every tag that a camera has seen,
+  in the new column `tagsSeen`.
+- **FTC Blocks:** there are two more blocks, `webcam` and `limelight` with only a name.
+- **Have you written down the camera's numbers,** or run Calibrate Camera before? Then you have nothing to do. But two things are better for you, too:
+  a single picture that shows a tag in a wrong place no longer moves the robot, because the next one has to show it there, too. And a robot that
+  doesn't know where it is only believes tags that lie to each other as they do on the field.
+
 ## 0.40.1, January 1, 2027
 
 A day of driver control with a real robot has shown these mistakes. **Update if your robot has a flywheel.** You don't have to tune again.

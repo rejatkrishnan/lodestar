@@ -284,13 +284,22 @@ public final class CameraCalibrator {
         return fit.mount(height());
     }
 
+    /** The sides of a robot, each a quarter turn to the left of the one before. */
+    private static final String[] SIDES = {"front", "left", "back", "right"};
+
     /** The same in words that somebody can check by looking at the robot. */
     public static String describe(CameraMount mount) {
-        String aside = Math.abs(mount.yaw) < 1 ? "" : String.format(Locale.US, " and %.0f to the %s", Math.abs(mount.yaw),
-                mount.yaw < 0 ? "right" : "left");
-        return String.format(Locale.US, "Its lens is %.1f in %s the robot's middle, %.1f in %s of it and %.1f in above the floor. It points"
-                + " %.0f degrees %s%s.", Math.abs(mount.forward), mount.forward < 0 ? "behind" : "in front of", Math.abs(mount.left),
-                mount.left < 0 ? "right" : "left", mount.up, Math.abs(mount.pitch), mount.pitch < 0 ? "down" : "up", aside);
+        int side = (int) Math.round(mount.yaw / 90) & 3;
+        double aside = Math.IEEEremainder(mount.yaw - 90 * side, 360), leans = Math.abs(Math.IEEEremainder(mount.roll, 360));
+        String to = SIDES[side + (aside < 0 ? 3 : 1) & 3];
+        boolean isStraight = Math.abs(aside) < 1;
+        String up = String.format(Locale.US, "%.0f degrees %s", Math.abs(mount.pitch), mount.pitch < 0 ? "down" : "up");
+        String points = side == 0 ? "It points " + up + (isStraight ? "" : String.format(Locale.US, " and %.0f to the %s", Math.abs(aside), to))
+                : "It looks to the " + SIDES[side] + (isStraight ? "" : String.format(Locale.US, ", %.0f degrees toward the %s", Math.abs(aside), to))
+                + ", and points " + up;
+        return String.format(Locale.US, "Its lens is %.1f in %s the robot's middle, %.1f in %s of it and %.1f in above the floor. %s.%s",
+                Math.abs(mount.forward), mount.forward < 0 ? "behind" : "in front of", Math.abs(mount.left), mount.left < 0 ? "right" : "left",
+                mount.up, points, leans > 135 ? " It hangs upside down." : leans > 45 ? " It lies on its side." : "");
     }
 
     /** How high the lens sits. A HIVE's tags hang at one of two heights, so this looks for the one that fits to all of them. */

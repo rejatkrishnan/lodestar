@@ -306,9 +306,9 @@ takes the longest:
 
 ## It has to know where it is
 
-After an autonomous it does. Driver control goes on from there. Before a practice without one, **put the robot into the corner at your left hand,
-its back against your wall and its left side against the other one, and hold BACK for a second.** With a [calibrated](cameras.md#calibrate) camera, it
-is enough that the robot sees the HIVE once.
+After an autonomous it does. Driver control goes on from there. Before a practice without one, **put the robot into the corner at your left hand, its
+back against your wall and its left side against the other one, and hold BACK for a second.** With a camera that looks up at the HIVE, it is enough
+that it sees the HIVE once. Only a new camera needs [a few seconds of driving around](cameras.md#it-finds-its-camera-by-itself) first.
 
 As long as the robot doesn't know its place, it only follows the sticks. The other buttons make the gamepad buzz once, and nothing else happens. The
 first line on the Driver Station says so, already before START: **THE ROBOT DOESN'T KNOW WHERE IT IS**. Has somebody carried the robot since the last

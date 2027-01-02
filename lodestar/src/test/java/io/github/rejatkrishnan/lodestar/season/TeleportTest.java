@@ -1148,6 +1148,61 @@ public class TeleportTest {
         }
     }
 
+    /** Somebody who sees the robot steers it there. The sticks go by where the robot believes that its front points. */
+    private void steerTo(Pose place) {
+        for (double end = world.sim.seconds() + 8; world.sim.seconds() < end; loop()) {
+            Pose p = world.truePose();
+            double away = p.distanceTo(place), off = Angles.wrap(place.heading - p.heading), v = Math.min(0.6, away / 20);
+            if (away < 4 && Math.abs(off) < 0.15) break;
+            double to = Math.atan2(place.y - p.y, place.x - p.x) - p.heading + robot.pose().heading - Math.toRadians(driving.alliance.driverFacing());
+            pad.left_stick_y = (float) (-v * Math.cos(to));
+            pad.left_stick_x = (float) (-v * Math.sin(to));
+            pad.right_stick_x = (float) -Math.max(-0.5, Math.min(0.5, 0.6 * off));
+        }
+        pad.left_stick_y = pad.left_stick_x = pad.right_stick_x = 0;
+    }
+
+    /** Nobody has measured where its camera sits, no autonomous ran before, and nobody puts it into the corner. */
+    @Test
+    public void theButtonWorksOnceItsCameraHasSeenTheHiveForAWhile() {
+        class WithCamera extends Robot {
+            WithCamera() {
+                super(false, new Biobuzz());
+                webcam("camera");
+            }
+        }
+        for (Alliance alliance : Alliance.values()) {
+            freshApp();
+            world.cameraAt = CameraMount.at(6.3, -0.7, 9.6).yawLeft(2).pitchUp(37);
+            game = new SimBiobuzz(world, alliance, LENGTH, WIDTH, 1);
+            pressInit(new WithCamera(), alliance, game, alliance.pose(Pose.of(50, -58, 120)));
+            String says = "THE ROBOT DOESN'T KNOW WHERE IT IS, so it can't drive by itself. Drive around and turn a little while its camera sees the HIVE, or "
+                    + CORNER;
+            assertEquals("READY. Press START.\n" + says, robot.status());
+            driving.startPressed();
+            began = world.sim.seconds();
+            pressB();
+            drive(0.3);
+            assertFalse(isBusy());
+            assertEquals("[1]", felt.toString());
+            assertTrue(driving.teleport.status(), driving.teleport.status().startsWith(says));
+
+            for (double[] to : new double[][] {{54, -36, 155}, {46, -10, 178}, {56, 24, 218}, {48, 44, 215}, {57, 8, 185}}) {
+                steerTo(alliance.pose(Pose.of(to[0], to[1], to[2])));
+            }
+            assertEquals(0, robot.pose().distanceTo(world.truePose()), 1.5);
+            assertTrue(driving.teleport.status(), driving.teleport.status().startsWith("The opening on your "));
+            felt.clear();
+            pressB();
+            double seconds = trip(12);
+            assertTrue("it took " + seconds + " s", seconds < 6);
+            assertInFront(alliance.pose(RIGHT));
+            assertEquals("balls launched", 4, game.launched);
+            assertEquals("into the opening that is down", 0, game.wrongSide);
+            assertEquals("[long]", felt.toString());
+        }
+    }
+
     /** Somebody has carried it off the field since the autonomous. There is no way from there, and that is not because something is in the way. */
     @Test
     public void outsideOfTheFieldItSaysSo() {

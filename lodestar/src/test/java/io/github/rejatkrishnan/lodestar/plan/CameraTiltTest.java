@@ -22,6 +22,7 @@ public class CameraTiltTest {
     private final Biobuzz game = new Biobuzz();
     private final Traffic traffic = new Traffic(game.obstacles(14), game.solids(), WALL);
     private Random random = new Random(1);
+    private CameraMount said = SAID;
     private CameraTilt tilt = new CameraTilt(SAID);
     private FloorScan view = new FloorScan(160, 120, SAID, 160);
     private boolean walls = true; // whether the field has any that the camera can see
@@ -44,7 +45,7 @@ public class CameraTiltTest {
             if (walls) things.addAll(game.solids());
             for (int k = 0; k < others; k++) things.add(Solid.box("robot", somewhere(), 16, 16).between(0, 14));
             if (intake) things.add(Solid.box("intake", here.plusLocal(new Pose(14, 0, 0)), 4, 10).between(0, 5.5));
-            CameraMount now = tilt.of(SAID);
+            CameraMount now = tilt.of(said);
             if (!view.fits(now)) view = view.at(now);
             Pose thinks = new Pose(here.x + off.x + 0.7 * random.nextGaussian(), here.y + off.y + 0.7 * random.nextGaussian(),
                     here.heading + off.heading + 0.01 * random.nextGaussian());
@@ -208,6 +209,31 @@ public class CameraTiltTest {
 
         assertTrue(tilt.isFor(CameraMount.at(7, 0, 9).pitchUp(-10)));
         assertFalse("somebody has changed the number in Robot.java", tilt.isFor(SAID.pitchUp(-8)));
+    }
+
+    /** What the walls have shown about a camera is wrong once somebody has moved that. */
+    @Test
+    public void somebodyHasMovedIt() {
+        sees(60, SAID.pitchUp(-14), Pose.ZERO);
+        assertEquals(-14, tilt.of(SAID).pitch, 0.6);
+        tilt.forget();
+        assertFalse(tilt.isKnown());
+        assertSame(SAID, tilt.of(SAID));
+        assertNull(tilt.problem());
+        sees(25, SAID.pitchUp(-6), Pose.ZERO);
+        assertEquals("nothing of what it saw before is left", -6, tilt.of(SAID).pitch, 0.6);
+    }
+
+    /** A team can't correct a number that the robot has found out by itself, and that is no guess of theirs. It copes with both by itself. */
+    @Test
+    public void onlyWhatTheTeamHasWrittenCanBeWrong() {
+        for (CameraMount mount : new CameraMount[] {SAID.within(0.5, 0.5), CameraMount.unmeasured().pitchUp(-10)}) {
+            said = mount;
+            tilt = new CameraTilt(said);
+            sees(60, said.pitchUp(-14), Pose.ZERO);
+            assertEquals(-14, tilt.of(mount).pitch, 0.6);
+            assertNull(tilt.problem());
+        }
     }
 
     @Test

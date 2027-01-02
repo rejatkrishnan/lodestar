@@ -95,10 +95,11 @@ The list needs a launcher that is a [`Flywheel`](mechanisms.md) with an encoder.
 | `motorAsked`, `amps` | The drive motor whose current the robot looked at in this loop, numbered the same way, and what it drew. [Why it looks](how-it-works.md#what-must-each-wheel-do) |
 | `sensorsMs`, `commandsMs`, `mechanismsMs`, `motorsMs` | What took the time in each loop |
 | `tagsInView`, `tagsUsed`, `sureToInches` | With a camera: the tags it sees, how many readings it has used so far, and how exactly it knows its place |
+| `tagsSeen` | With a camera: each tag in a new picture. Its name, how many inches it was ahead of the lens, to the left of it and above it, and how many milliseconds old the picture was |
 | `lift`, `lift goal`, `lift power`, `lift ready` | The same four for each lift, arm, turret and flywheel. `ready` is 1 at the goal |
 | `beam` | The same for each [sensor](mechanisms.md#sensors): 1 while it sees something, otherwise 0 |
 | `servo claw` | What each servo was told, from 0 to 1, under its name in the robot configuration. A servo can't say where it really is |
-| `event` | START, every button that somebody pressed or let go, every command that began or ended, every warning, when and why `findWayTo(...)` took a new way, how far off the robot was when it lay flat against a wall, and when it tried [whether its cables are mixed up](how-it-works.md#when-cables-are-mixed-up) |
+| `event` | START, every button that somebody pressed or let go, every command that began or ended, every warning, when and why `findWayTo(...)` took a new way, how far off the robot was when it lay flat against a wall, when it tried [whether its cables are mixed up](how-it-works.md#when-cables-are-mixed-up), where each camera sits, and when the robot [has found one](cameras.md#it-finds-its-camera-by-itself) or has noticed that somebody has moved it |
 
 The last titles name the version of Lodestar, the OpMode and the size of the robot.
 

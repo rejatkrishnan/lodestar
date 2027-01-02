@@ -97,6 +97,7 @@ public final class OwnOpMode {
         try {
             robot.showLive(opMode);
             Dashboard.showOpMode(world.title() != null ? world.title() : LodestarOpMode.title(opMode));
+            robot.findsCameras();
             robot.connect(world.hardware());
             world.connected(robot);
             robot.scheduler().pauseButtons(true);

@@ -53,8 +53,8 @@ public class Robot extends LodestarRobot implements BiobuzzRobot {
         // The front came off the floor when it braked harder than this.
         tuning().maxAcceleration = 160;
 
-        // Without any numbers: "Lodestar 4: Calibrate Camera" measures where it is. Until then, only CORNER, OTHER SIDE, PARTNER and ANYWHERE
-        // use it, and only to see whether the HIVE has tipped.
+        // Without any numbers: the robot finds out by itself where it sits, while somebody drives around in front of the HIVE. Until then, only
+        // CORNER, OTHER SIDE, PARTNER and ANYWHERE use it, and only to see whether the HIVE has tipped.
         if (USE_CAMERA) webcam("Webcam 1");
         if (SEES_ROBOTS) webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));
 

@@ -456,7 +456,7 @@ public class CameraTest {
             setLens(nearer);
             stand(1);
             assertEquals(0, robot.drive.localization().accepted());
-            assertTrue(robot.cameraProblem(), robot.cameraProblem().contains("does not know the lens of \"camera\""));
+            assertTrue(robot.cameraProblem(), robot.cameraProblem().startsWith("The robot doesn't know yet what the lens of \"camera\" is like."));
 
             CameraCalibrator calibrator = calibrate();
             CameraMount found = calibrator.solve();
