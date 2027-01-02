@@ -21,6 +21,9 @@ import java.util.function.DoubleSupplier;
  * while a robot that drives hardly ever goes quite straight. So as long as neither its gyro nor the other odometry wheel shows that it
  * moves, it takes much more evidence.
  *
+ * <p>With plain wheels, no drive wheel shows whether the robot slides to the side. But it hardly ever does that, so whenever it turns, the
+ * strafe wheel has to roll. One that stands quite still meanwhile gets the blame.
+ *
  * <p>Asking the hub for four encoders takes time. So this only looks at them once the robot moves in another way than it should.
  */
 final class RollCheck {
@@ -62,6 +65,20 @@ final class RollCheck {
     private static final double TURNS = Math.toRadians(0.1), MOVES = 0.05, QUIET = 0.1, QUIETLY = 0.2;
 
     /**
+     * A robot with plain wheels that gets stuck on something still turns a little until it stands, and then its wheels spin. So it only
+     * moves if it has turned by more than so many radians since its forward odometry wheel rolls too little.
+     */
+    private static final double TURNS_ON = Math.toRadians(0.2);
+
+    /**
+     * With plain wheels, a strafe wheel stands still as long as it stays within so many inches, and this share of how far it should roll.
+     * That counts after so many seconds, and it is only half of the evidence. On a slippery floor, the wheels may lose their hold in a
+     * turn. Then the robot turns around its weight instead, and a healthy strafe wheel that sits near there hardly rolls. But it never
+     * stands quite still for long.
+     */
+    private static final double STILL = 0.01, CREEPS = 0.01, STANDS_FOR = 0.05, HALF = 0.5;
+
+    /**
      * It rolls again once it was right to within this share on so many parts of the way in a row, each so many inches long. Whenever it
      * stops once more after that, it has to be right for twice as long.
      */
@@ -79,6 +96,8 @@ final class RollCheck {
         final Range range = new Range();
         double missedX, missedY; // how far the robot has moved since it may have stopped
         double unseenX, unseenY; // how far it has moved without this wheel since somebody looks at the drive wheels
+        double standsSince; // with plain wheels, and only the strafe wheel: since when it has stood still
+        private double moved, shouldMove; // how far it has rolled since then, and how far it should have
         double rolled, should; // on this part of the way
         int right, needed = PARTS;
 
@@ -92,6 +111,21 @@ final class RollCheck {
         /** If it has stopped, then only now. */
         void hasRolled() {
             missedX = missedY = 0;
+        }
+
+        /**
+         * A robot with plain wheels hardly ever slides to the side. So its strafe wheel misses all that looks like a slide, and nobody has to look
+         * at the drive wheels to know how much that is. This counts it from the moment on in which the wheel has begun to stand still.
+         */
+        void stands(double rolls, double wanted, double slides, double x, double y, double time) {
+            missedX -= slides * x;
+            missedY -= slides * y;
+            moved += rolls;
+            shouldMove += wanted;
+            if (Math.abs(moved) < STILL + CREEPS * Math.abs(shouldMove)) return;
+            moved = shouldMove = 0;
+            standsSince = time;
+            hasRolled();
         }
 
         void placed() {
@@ -140,6 +174,7 @@ final class RollCheck {
     private final Pod forward = new Pod(), sideways = new Pod();
     private final Range headings = new Range();
     private final double forwardArm, sidewaysArm; // how far they are from the point the robot turns around
+    private final boolean plain; // the drive wheels never roll when the robot slides to the side
 
     private final FreeRobot free;
     private final DoubleSupplier[] encoders;
@@ -161,6 +196,8 @@ final class RollCheck {
     private final double[] turns = new double[4], turned = new double[4], should = new double[4];
     private final double[] fast = new double[4], off = new double[4], odd = new double[4];
     private boolean fresh; // these averages begin with the next reading
+    private double slides; // how fast the odometry says that the robot slides to the left, on average
+    private double sinceSlow, leastSince, mostSince; // how far it has turned either way since its forward odometry wheel rolls too little
     private double points, fewest;
 
     // How much faster than they got the wheels should have made the robot lately, ahead and to the left, and the averages of that. And how
@@ -183,6 +220,7 @@ final class RollCheck {
         this.clock = clock;
         forwardArm = drive.forwardLeft - pods.forwardLeft;
         sidewaysArm = pods.strafeForward - drive.strafeForward;
+        plain = drive.driveWheels.sideways == 0;
     }
 
     /** Begins anew. Whatever was before has nothing to do with what comes now. */
@@ -205,7 +243,7 @@ final class RollCheck {
 
     private void haveRolled() {
         forward.hasRolled();
-        sideways.hasRolled();
+        if (!plain) sideways.hasRolled();
     }
 
     /** True while the drive wheels take the place of an odometry wheel. */
@@ -284,12 +322,13 @@ final class RollCheck {
             velocity = new Twist(speedAhead + drive.forwardLeft * speed.omega, speedLeft - drive.strafeForward * speed.omega,
                     speed.omega);
         }
+        if (plain) sideways.stands(sidewaysRolls, sidewaysArm * turn, left, -s, c, time);
         boolean strange = isStrange(free.ahead(), ahead / dt) || isStrange(free.left(), left / dt);
         if (strange) strangeAt = time;
         if (looked) {
             if (judges) compare(from, time, ahead, left, turn, strange);
             forward.misses(wheelsAhead - ahead, c, s);
-            sideways.misses(wheelsLeft - left, -s, c);
+            if (!plain) sideways.misses(wheelsLeft - left, -s, c);
         }
         if (!judges) return;
         if (looked) {
@@ -303,7 +342,7 @@ final class RollCheck {
         } else if (strange && wheels == null) {
             startLooking(time);
             forward.misses(free.ahead() * dt - ahead, c, s);
-            sideways.misses(free.left() * dt - left, -s, c);
+            if (!plain) sideways.misses(free.left() * dt - left, -s, c);
         }
         if (!isNeeded() && time - strangeAt > LOOKS_ON) stopLooking();
     }
@@ -328,7 +367,8 @@ final class RollCheck {
     private void stopLooking() {
         wheels = null;
         points = fewest = 0;
-        placed();
+        forward.placed();
+        if (!plain) sideways.placed();
     }
 
     /** Reads the encoders. False if that says nothing about the last step. */
@@ -376,10 +416,22 @@ final class RollCheck {
             double e = odd[i] / (RIGHT + RIGHT_SHARE * fast[i]);
             lost += Math.min(MOST_LOST, e * e / 2);
         }
+        slides += share * (left / dt - slides);
         double gets = 0;
         boolean turned = headings.size() > TURNS;
-        if (forward.isSlow(offAhead())) gets = worth(together(1, 1), turned || sideways.range.size() > MOVES);
-        if (sideways.isSlow(offLeft())) gets = Math.max(gets, worth(together(-1, 1), turned || forward.range.size() > MOVES));
+        boolean slow = forward.isSlow(offAhead());
+        sinceSlow = slow ? sinceSlow + turn : 0;
+        leastSince = slow ? Math.min(leastSince, sinceSlow) : 0;
+        mostSince = slow ? Math.max(mostSince, sinceSlow) : 0;
+        boolean moves = plain ? mostSince - leastSince > TURNS_ON : turned || sideways.range.size() > MOVES;
+        // A robot with plain wheels that drives ahead doesn't roll its strafe wheel. If that one rolls and the other one doesn't, they have
+        // each other's cables, and somebody else finds that out.
+        boolean swapped = plain && Math.abs(slides) > exactly();
+        if (slow && !swapped) gets = worth(together(1, 1), moves);
+        if (sideways.isSlow(offLeft())) {
+            if (!plain) gets = Math.max(gets, worth(together(-1, 1), turned || forward.range.size() > MOVES));
+            else if (turned && time - sideways.standsSince > STANDS_FOR) gets = Math.max(gets, HALF * worth(offLeft(), true));
+        }
         if (turned && Math.abs(forward.speed) < STANDS && Math.abs(sideways.speed) < STANDS) gets = Math.max(gets, anyWay());
         // The front wheels may stand still while the back wheels spin. So one wheel says nothing about another one here.
         if (!wheels.allCount()) gets = 0;
@@ -429,7 +481,7 @@ final class RollCheck {
     }
 
     private double offLeft() {
-        return (off[1] + off[2] - off[0] - off[3]) / 4 * sidewaysShare();
+        return plain ? -slides : (off[1] + off[2] - off[0] - off[3]) / 4 * sidewaysShare();
     }
 
     /** How exactly it is known how fast the wheels turn. */
@@ -439,7 +491,7 @@ final class RollCheck {
 
     private boolean agree() {
         double most = Math.max(Math.max(Math.abs(off[0]), Math.abs(off[1])), Math.max(Math.abs(off[2]), Math.abs(off[3])));
-        return most < exactly();
+        return most < exactly() && (!plain || Math.abs(slides) < exactly());
     }
 
     /** Finds out whether the wheels push harder than it takes to get as fast as they do. */
@@ -454,7 +506,7 @@ final class RollCheck {
         free.gains(from, time, turned, turns, left, turning, gains);
         double keeps = Math.exp(-dt / LATELY), share = 1 - Math.exp(-dt / AVERAGE);
         hardAhead = (hardAhead + gains[0] + turning * left * dt - moreAhead) * keeps;
-        hardLeft = (hardLeft + gains[1] - turning * ahead * dt - moreLeft) * keeps;
+        hardLeft = plain ? 0 : (hardLeft + gains[1] - turning * ahead * dt - moreLeft) * keeps;
         tooHardAhead += share * (hardAhead - tooHardAhead);
         tooHardLeft += share * (hardLeft - tooHardLeft);
         double sure = exactly();
@@ -471,10 +523,13 @@ final class RollCheck {
         return now < -2 * TOO_HARD || now > TOO_HARD || lately > Math.min(TOO_HARD, LIKE_SPINNING * spun);
     }
 
-    /** Where the robot is if these odometry wheels have not rolled for as long as somebody has looked at the drive wheels. */
+    /**
+     * Where the robot is if these odometry wheels have not rolled for as long as somebody has looked at the drive wheels. With plain wheels, the
+     * strafe wheel then hasn't rolled for as long as it has stood still.
+     */
     Pose without(boolean one, boolean other, Pose now) {
-        double x = (one ? forward.unseenX : 0) + (other ? sideways.unseenX : 0);
-        double y = (one ? forward.unseenY : 0) + (other ? sideways.unseenY : 0);
+        double x = (one ? forward.unseenX : 0) + (!other ? 0 : plain ? sideways.missedX : sideways.unseenX);
+        double y = (one ? forward.unseenY : 0) + (!other ? 0 : plain ? sideways.missedY : sideways.unseenY);
         return new Pose(now.x + x, now.y + y, now.heading);
     }
 
@@ -493,7 +548,8 @@ final class RollCheck {
         double x = offAhead(), y = offLeft();
         boolean one = Math.abs(x) > exactly() && forward.isSlow(x), other = Math.abs(y) > exactly() && sideways.isSlow(y);
         // Both at once hardly ever stop, but robots get stuck in corners all the time. So it takes twice the evidence.
-        if (!one && !other || one && other && points < 2 * ENOUGH || pushTooHard()) return;
+        // How hard they push ahead says nothing about a strafe wheel that stands still while the robot turns on its plain wheels.
+        if (!one && !other || one && other && points < 2 * ENOUGH || (one || !plain) && pushTooHard()) return;
         if (!corrects) {
             pose = now;
             velocity = speed;

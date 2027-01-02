@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.plan;
 
+import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.path.PathSample;
@@ -46,11 +47,15 @@ public final class Lookout implements Caution {
      * Cameras are off by an inch or two, so its goal may look so much too close to somebody. From where it has less than its usual room there, it
      * goes no faster than so many in/s.
      */
-    private static final double AT_GOAL = -1.5;
+    private static final double AT_GOAL = -1.5, ROOMY = 1;
     public static final double GENTLY = 5;
 
-    /** Another robot that is close already may stay as close at first. For each inch from there, it has to have so much more room. */
-    private static final double AWAY = 0.3;
+    /**
+     * Another robot that is close already may stay as close at first. For each inch from there, it has to have so much more room. One with
+     * plain wheels can't go to the side to get away from it. So that only begins after its own length, and until then the other one may even
+     * get closer by the second number, in inches.
+     */
+    private static final double AWAY = 0.3, HARDLY = 0.4;
 
     /** Nobody knows what a moving robot does later than so many seconds from now. Until then, it may stray by this share of its way. */
     private static final double SOON = 1.5, STRAYS = 0.15;
@@ -83,6 +88,12 @@ public final class Lookout implements Caution {
      */
     private static final double MAY_BE_GONE = 0.5, NEAR_THE_WAY = 32;
 
+    /**
+     * While a robot with plain wheels turns on the spot, its corners swing past the others. They stay so many inches away, or as close as they were
+     * before. Once it turns, it only stops if they would really touch. It looks each so many radians, and such a turn takes about so many seconds.
+     */
+    private static final double SWINGS = 1.2, WOULD_TOUCH = -0.5, TURNS_BY = Math.toRadians(5), TURNS_FOR = 0.4;
+
     /** It can turn to one of so many headings to look. */
     private static final int HEADINGS = 48;
 
@@ -99,7 +110,10 @@ public final class Lookout implements Caution {
     private int rows;
     private final double[] rowAt = new double[ROWS], pointX = new double[ROWS * POINTS], pointY = new double[ROWS * POINTS];
     private final double[] unseenFor = new double[ROWS * POINTS]; // in seconds
+    private final boolean[] backward = new boolean[ROWS];
     private double slowly;
+    private boolean plain;
+    private double pivot; // the point that it turns around is so many inches in front of its middle
 
     /** Tells when a robot will be where on its way, see {@code PathFollower.comes}. */
     public interface Timetable {
@@ -119,6 +133,18 @@ public final class Lookout implements Caution {
         this.length = length;
         this.width = width;
         this.floor = floor;
+    }
+
+    /**
+     * This robot has plain wheels, so it can't turn to look somewhere while it drives somewhere else. But its front already points where it
+     * drives, and in a bend it sees more with each inch. So it only gets slower for what is close.
+     *
+     * @param pivot how many inches in front of its middle the point is that it turns around, negative if it is behind it
+     */
+    public Lookout onPlainWheels(double pivot) {
+        plain = true;
+        this.pivot = pivot;
+        return this;
     }
 
     /** How fast the robot may go from the place on that {@link #seen} has found, in in/s. */
@@ -144,6 +170,7 @@ public final class Lookout implements Caution {
             double side = (across * length + along * width) / 2 + Traffic.RADIUS + GRAZES;
             if (beyond > front) break;
             rowAt[rows] = Math.max(0, on - front);
+            backward[rows] = at.tx * Math.cos(at.heading) + at.ty * Math.sin(at.heading) < 0;
             for (int i = 0; i < POINTS; i++) {
                 double to = side * (2.0 * i / (POINTS - 1) - 1);
                 double x = at.x + beyond * at.tx - to * at.ty, y = at.y + beyond * at.ty + to * at.tx;
@@ -156,10 +183,32 @@ public final class Lookout implements Caution {
             }
             rows++;
         }
+        if (plain) return seenOnPlainWheels(from);
         slowly = !floor.sees() ? SLOWLY : isBlind() ? CREEPS : SIDES;
         if (mayGo(from, old, PROBABLY_FREE) >= mayGo(from, unknown, slowly)) return unknown;
         slowly = PROBABLY_FREE;
         return old;
+    }
+
+    /** Each place has its own speed, and the one for which the robot has to be slowest now counts. */
+    private double seenOnPlainWheels(double from) {
+        double unknown = Double.MAX_VALUE, least = Double.MAX_VALUE;
+        slowly = SLOWLY;
+        for (int row = 0; row < rows; row++) {
+            for (int i = 0; i < POINTS; i++) {
+                int point = row * POINTS + i;
+                double speed;
+                if (isUnknown(point)) speed = !floor.sees() || isInTheMiddle(i) && backward[row] ? SLOWLY : isInTheMiddle(i) ? CREEPS : SIDES;
+                else if (unseenFor[point] > SeenFloor.SURELY && isInTheMiddle(i)) speed = PROBABLY_FREE;
+                else continue;
+                double may = mayGo(from, from + rowAt[row], speed);
+                if (may >= least) continue;
+                least = may;
+                unknown = from + rowAt[row];
+                slowly = speed;
+            }
+        }
+        return unknown;
     }
 
     /** How fast it may go here if it has to be slower from another place on. */
@@ -286,9 +335,9 @@ public final class Lookout implements Caution {
      * How many inches along its path the robot can go until it comes too close to another robot. When that is the whole way or more, nobody is
      * in the way.
      *
-     * @param from how many inches along the path the robot is now
+     * @param from how many inches along the path the robot is now, and {@code here} where that is
      */
-    public double free(Path path, double from, Timetable when, List<Traffic.Other> others, double now) {
+    public double free(Path path, double from, Pose here, Timetable when, List<Traffic.Other> others, double now) {
         inTheWay = null;
         tight = Double.MAX_VALUE;
         if (others.isEmpty()) return Double.MAX_VALUE;
@@ -305,15 +354,69 @@ public final class Lookout implements Caution {
                 double strays = STRAYS * Math.hypot(o.vx, o.vy) * seconds[i], least = room(o, now, seconds[i]) - o.radius() - strays;
                 double needs = Math.min(ROOM, AT_GOAL + AWAY * Math.max(0, path.length() - from - i * STEP));
                 if (i == 0) close = least;
-                if (least >= Math.min(needs, close + AWAY * i * STEP) - 1e-6) {
+                // A robot with plain wheels can't get away to the side. So it first drives straight on until it is past them.
+                double atLeast = plain ? close - HARDLY + AWAY * Math.max(0, i * STEP - length) : close + AWAY * i * STEP;
+                if (least >= Math.min(needs, atLeast) - 1e-6) {
                     if (needs < ROOM && least < ROOM) tight = Math.min(tight, from + Math.max(0, i - 1) * STEP);
                     continue;
                 }
                 first = from + Math.max(0, i - 1) * STEP;
                 inTheWay = o;
             }
+            double turns = plain && path.rolls() ? untilItTurns(path, from, here, o, now, first) : first;
+            if (turns == first) continue;
+            first = turns;
+            inTheWay = o;
         }
         return inTheWay == null ? first : Math.max(from, first - STOPS);
+    }
+
+    /** How many inches along its path the robot with plain wheels can go until it has to turn on the spot where somebody is too close for that. */
+    private double untilItTurns(Path path, double from, Pose here, Traffic.Other o, double now, double first) {
+        List<Path> legs = path.legs();
+        double on = 0;
+        for (int k = 0; k <= legs.size() && on < first; k++) {
+            boolean turnsNow = Math.abs(on - from) < 0.1;
+            if (on > from || turnsNow) {
+                Pose before = turnsNow ? here : k == 0 ? path.start() : legs.get(k - 1).end();
+                double to = k == legs.size() ? path.end().heading : legs.get(k).start().heading;
+                double later = seconds[Math.max(0, Math.min(seconds.length - 1, (int) ((on - from) / STEP)))];
+                if (!turnsPast(o, before, Angles.wrap(to - before.heading), now, later, turnsNow ? WOULD_TOUCH : SWINGS)) return on;
+            }
+            if (k < legs.size()) on += legs.get(k).length();
+        }
+        return first;
+    }
+
+    /** Whether the robot with plain wheels can turn so far from where it is now, and its corners don't touch anybody. */
+    public boolean canTurn(Pose here, double turn, List<Traffic.Other> others, double now) {
+        for (Traffic.Other o : others) if (!turnsPast(o, here, turn, now, 0, WOULD_TOUCH)) return false;
+        return true;
+    }
+
+    /** The same for one of the others, if the robot turns there so many seconds from now. */
+    private boolean turnsPast(Traffic.Other o, Pose from, double turn, double now, double later, double least) {
+        if (!o.still() && later > SOON) return true;
+        double x = from.x + pivot * Math.cos(from.heading), y = from.y + pivot * Math.sin(from.heading), strays = STRAYS * Math.hypot(o.vx, o.vy);
+        int steps = (int) Math.ceil(Math.abs(turn) / TURNS_BY);
+        double before = swings(o, x, y, from.heading, now, later) - strays * later;
+        double after = swings(o, x, y, from.heading + turn, now, later + TURNS_FOR);
+        double needs = Math.min(least, Math.min(before, after)) - 1e-6;
+        for (int i = 1; i < steps; i++) {
+            double t = later + TURNS_FOR * i / steps;
+            if (swings(o, x, y, from.heading + turn * i / steps, now, t) - strays * t < needs) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** How many inches are left to somebody once the robot has turned around this point to a heading. */
+    private double swings(Traffic.Other o, double x, double y, double heading, double now, double later) {
+        at.x = x - pivot * Math.cos(heading);
+        at.y = y - pivot * Math.sin(heading);
+        at.heading = heading;
+        return room(o, now, later) - o.radius();
     }
 
     /**
@@ -383,6 +486,14 @@ public final class Lookout implements Caution {
     /** Whether nobody is so close to a place that this robot could not turn to it. */
     public boolean isFree(Pose place, List<Traffic.Other> others) {
         return isFree(place, others, ROOM);
+    }
+
+    /**
+     * Whether nobody is so close to a place that a robot with plain wheels might touch them when it turns there, even if they stand an inch
+     * nearer.
+     */
+    public boolean isRoomyGoal(Pose place, List<Traffic.Other> others) {
+        return isFree(place, others, ROOMY);
     }
 
     /** Whether nobody is so close to a place that this robot could not stand there. */

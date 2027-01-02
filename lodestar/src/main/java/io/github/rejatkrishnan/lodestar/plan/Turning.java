@@ -8,7 +8,8 @@ import java.util.Arrays;
  *
  * <p>A mecanum robot is fastest when it drives exactly ahead, back or to a side. A few degrees off, its rollers have to turn as well, and it
  * loses a tenth of its speed. Halfway between two of these directions, it loses almost a third. So on a long straight stretch it is worth
- * turning a little first. It also gets closer around a corner when one of its sides looks there, and not one of its own corners.
+ * turning a little first. It also gets closer around a corner when one of its sides looks there, and not one of its own corners. A robot with
+ * plain wheels always faces its way, see {@link Net}.
  *
  * <p>So the way is cut into stages. At the end of each, the robot can face one of many headings. For each of them, this remembers how soon
  * the robot can be there facing that way, and which heading before leads to it. At the goal, that gives the quickest of all.

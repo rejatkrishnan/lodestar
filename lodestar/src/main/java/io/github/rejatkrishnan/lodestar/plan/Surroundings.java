@@ -44,6 +44,9 @@ final class Surroundings {
         return room;
     }
 
+    /** Nobody knows where something is any better than to so many inches. */
+    private static final double HARDLY = 0.1;
+
     private double toWall(double x, double y, double c, double s) {
         double ac = Math.abs(c), as = Math.abs(s);
         return wall - Math.max(Math.abs(x) + reach * ac + side * as, Math.abs(y) + reach * as + side * ac);
@@ -69,6 +72,7 @@ final class Surroundings {
     final class Limits implements Turning.Room {
         private final double most, atWall, away, length;
         private final double[] start, goal;
+        private final boolean touches; // whether it may touch something that is no wall when it misses a limit
 
         /**
          * @param most so many inches from everything, and {@code atWall} from the walls
@@ -77,6 +81,12 @@ final class Surroundings {
          * @param length how long the way is
          */
         Limits(double most, double atWall, double away, double[] start, double[] goal, double length) {
+            this(most, atWall, away, start, goal, length, true);
+        }
+
+        /** @param touches false if it must not touch anything but a wall, unless it does so at the start or at the goal anyway */
+        Limits(double most, double atWall, double away, double[] start, double[] goal, double length, boolean touches) {
+            this.touches = touches;
             this.most = most;
             this.atWall = atWall;
             this.away = away;
@@ -109,6 +119,7 @@ final class Surroundings {
                 double dx = o.x - x, dy = o.y - y, far = most - misses + o.farthest + corner;
                 if (far <= 0 || dx * dx + dy * dy >= far * far) continue;
                 double least = needs(i, most, on) - misses, has = o.clearance(x, y, c, s, reach, side);
+                if (!touches && least < 0) least = Math.max(least, Math.min(0, goal == null ? start[i] : Math.min(start[i], goal[i])) - HARDLY);
                 if (has < least && (has <= 0 || inches(o, x, y, c, s) < least)) return false;
             }
             return true;

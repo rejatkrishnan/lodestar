@@ -362,24 +362,28 @@ public final class BlocksProgram implements OpModeManagerNotifier.Notifications 
     public void squareUp(String sides, boolean inCorner, boolean wait) {
         String block = inCorner ? "lodestar.Auto.squareUpInCorner" : "lodestar.Auto.squareUp";
         if (!isReady(block)) return;
-        double[] flat = sides(sides, block);
+        double[] flat = sides(sides, block, robot.hasPlainWheels());
         drives(inCorner ? robot.drive.squareUpInCorner(flat) : robot.drive.squareUp(flat), null, wait);
     }
 
     private static final List<String> SIDES = Arrays.asList("front", "left", "back", "right");
 
-    private static double[] sides(String words, String block) {
+    /** @param plain wheels can't push to the side. Then only the front and the back count */
+    private static double[] sides(String words, String block, boolean plain) {
         String[] each = BlocksRobot.names(words.toLowerCase(Locale.US));
         double[] all = new double[each.length];
-        for (int i = 0; i < each.length; i++) {
-            int quarter = SIDES.indexOf(each[i]);
+        int count = 0;
+        for (String side : each) {
+            int quarter = SIDES.indexOf(side);
             if (quarter < 0) {
                 throw new IllegalArgumentException("\"" + words + "\" does not say which sides of the robot are flat. Write some of these into "
                         + block + ": front, back, left, right");
             }
-            all[i] = quarter == 3 ? -90 : 90 * quarter;
+            if (!plain || quarter % 2 == 0) all[count++] = quarter == 3 ? -90 : 90 * quarter;
         }
-        return all;
+        if (count > 0) return Arrays.copyOf(all, count);
+        throw new IllegalArgumentException("With plain wheels, a robot can only push against a wall with its front or its back. Write one of them into "
+                + block + ", or both if both are flat: front, back");
     }
 
     public void stop() {

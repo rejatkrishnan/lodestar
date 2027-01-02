@@ -5,6 +5,7 @@ import io.github.rejatkrishnan.lodestar.Drive;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
 import io.github.rejatkrishnan.lodestar.command.Commands;
+import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
 import io.github.rejatkrishnan.lodestar.mechanism.Flywheel;
@@ -132,9 +133,19 @@ public final class Teleport {
     /** Two robots fit into the LOADING ZONE side by side. Each of them is so many inches away from its middle. */
     private static final double BESIDE = 10.5;
 
+    /** A robot with plain wheels that is no further away from there than so many inches goes on to park where it was going to. */
+    private static final double STILL_THERE = 12;
+
     /** If somebody stands right in the middle of it, there is still room at its ends. It is enough if so many inches of the robot are inside. */
     private static final double[] INSIDE = {4, 2};
 
+    /**
+     * With plain wheels, the robot turns about so many radians in a second. Where its camera doesn't look, each so many inches take a
+     * second more.
+     */
+    private static final double TURNS = 4, BLIND = 43;
+
+    /** As long and as wide as the rules allow, in inches. It counts on that if Robot.java doesn't say how large the robot is. */
     private static final double LARGEST = 18;
 
     private final LodestarRobot robot;
@@ -155,9 +166,11 @@ public final class Teleport {
     private boolean isClearing; // it takes care of that now
     private double feedsSince = Double.NaN;
     private boolean isLaunching; // a trip does, and counts the balls that are gone
+    private Pose launchesAt; // the place that a trip has chosen, or null
     private double each = Balls.EACH, settles = SETTLES; // it needs so many seconds to launch one ball, and before the first one
     private double wasFull = Double.NEGATIVE_INFINITY; // when it last said that it has enough balls
     private Pose cameFrom; // where the last trip began, or null
+    private Pose parks; // where it has last parked, or wanted to, or null
     private boolean wasAggressive;
     private double endedAt = Double.NEGATIVE_INFINITY, askedAt = Double.NEGATIVE_INFINITY;
     private int asksFor; // one of the three ways: home, to the launch place, and home from there. Each of them takes so many seconds
@@ -185,7 +198,7 @@ public final class Teleport {
         places = new LaunchPlaces(robot, alliance, balls.launchFrom());
         length = robot.length() > 0 ? robot.length() : LARGEST;
         width = robot.width() > 0 ? robot.width() : LARGEST;
-        slower = robot.robotWatchers().isEmpty() ? CARELESS : CAREFUL;
+        slower = robot.robotWatchers().isEmpty() || robot.hasPlainWheels() ? CARELESS : CAREFUL; // those don't stop to look around
         launches = !(balls instanceof Balls.OnlyDrives);
         launchers = Balls.launchers(balls);
         feeders = Balls.feeders(balls);
@@ -252,7 +265,7 @@ public final class Teleport {
         Command once = new Collecting(clears, launches).then(whileItClears(trip).onlyIf(() -> !isOver && held() != 0)), all = once;
         if (launches) {
             Command rounds = once.repeatedly().until(() -> blind || isOver);
-            all = goesByTheClock(rounds.then(finishes(whileItClears(new Trip(false, true))).onlyIf(() -> isOver)));
+            all = goesByTheClock(rounds.then(finishes(() -> whileItClears(new Trip(false, true))).onlyIf(() -> isOver)));
         }
         return Commands.either(this::canCycle, all, Commands.nothing()).named("teleport, cycles");
     }
@@ -271,12 +284,22 @@ public final class Teleport {
      */
     public Command finish() {
         finishes = true;
-        return goesByTheClock(finishes(new Trip(false, true))).named("teleport, finish");
+        return goesByTheClock(finishes(() -> new Trip(false, true))).named("teleport, finish");
+    }
+
+    /** One more ball may get in just as the robot sets out for home. If there is time for that, it still launches that one. */
+    private Command finishes(Supplier<Command> trip) {
+        return launchesInTime(trip.get()).then(park().until(this::hasOneMore), launchesInTime(trip.get()).then(park()).onlyIf(this::hasOneMore));
     }
 
     /** On its way to the launch place, it turns around once it is too late for that. But what it has begun to launch, it launches. */
-    private Command finishes(Command trip) {
-        return trip.until(this::isTooLate).onlyIf(() -> canStillLaunch(0) || isTooLateToPark()).then(park());
+    private Command launchesInTime(Command trip) {
+        return trip.until(this::isTooLate).onlyIf(() -> canStillLaunch(0) || isTooLateToPark());
+    }
+
+    /** Whether the robot, on its way home, has a ball after all, and time to launch it with something to spare. */
+    private boolean hasOneMore() {
+        return mayHold() > 0 && !isParked() && canStillLaunch(-SPARE);
     }
 
     /** Whether the robot, on its way to its launch place, had better go home instead. Then the match is over but for that. */
@@ -424,9 +447,10 @@ public final class Teleport {
         return endsSoon() && secondsLeft() < spare + (canStillLaunch(0) ? toLaunch() + toHome() : home());
     }
 
-    /** Whether the robot has no balls, and no time to get one more and launch that. */
+    /** Whether the robot has no balls, and no time to get one more and launch that. Or it is parked, and has no time to launch those that it has. */
     private boolean isTooLateForMore() {
-        return mayHold() == 0 && endsSoon() && secondsLeft() < SPARE + ONE_MORE + toTheNextBall() / FETCHES + settles + each * times(1) + toHome();
+        if (mayHold() > 0) return isParked() && !canStillLaunch(0);
+        return endsSoon() && secondsLeft() < SPARE + ONE_MORE + toTheNextBall() / FETCHES + settles + each * times(1) + toHome();
     }
 
     /** About how many inches it is from here to its launch place, if the robot gets the ball on the way that is least out of its way. */
@@ -447,10 +471,11 @@ public final class Teleport {
         boolean first = now < askedAt || now - askedAt > WAYS * ASKS + 1;
         if (!first && now - askedAt < ASKS) return true;
         askedAt = now;
+        Pose launch = launchesAt != null ? launchesAt : launchPlace();
         for (int i = first ? WAYS : 1; i > 0; i--) {
             asksFor = (asksFor + 1) % WAYS;
-            Pose here = asksFor == 2 ? launchPlace() : robot.pose();
-            takes[asksFor] = seconds(here, asksFor == 1 ? launchPlace() : parkingPlace(here));
+            Pose here = asksFor == 2 ? launch : robot.pose();
+            takes[asksFor] = seconds(here, asksFor == 1 ? launch : parkingPlace(here));
         }
         return true;
     }
@@ -570,22 +595,54 @@ public final class Teleport {
      * neither is, then where there is the most room.
      */
     private Pose parkingPlace(Pose from) {
+        return parkingPlace(from, Collections.emptyList());
+    }
+
+    /**
+     * @param taken where it couldn't get in just now. So somebody stands there, also if nobody has seen that, and the closest of the other
+     *     places is the best one then. It is null if there is none any more.
+     */
+    private Pose parkingPlace(Pose from, List<Pose> taken) {
+        // Whoever presses the button again right there wants the robot to go on.
+        if (robot.hasPlainWheels() && parks != null && parks.distanceTo(from) < STILL_THERE && isFree(parks) && !isOneOf(taken, parks)) return parks;
         Pose here = alliance.pose(from), best = null;
-        double heading = Math.PI / 2 * Math.round(here.heading / (Math.PI / 2)), most = 0;
+        double heading = robot.hasPlainWheels() ? getsHome(here) : Math.PI / 2 * Math.round(here.heading / (Math.PI / 2)), most = 0;
         boolean across = Math.abs(Math.sin(heading)) > 0.5;
-        double deep = across ? length : width, wide = across ? width : length, near = here.x < ZONE ? -1 : 1;
+        double deep = across ? length : width, wide = across ? width : length, near = here.x < ZONE ? -1 : 1, closest = Double.MAX_VALUE;
+        Pose free = null;
         for (int i = -1; i < INSIDE.length; i++) {
-            double away = i < 0 ? BESIDE : HALF_ZONE + wide / 2 - INSIDE[i];
+            double beside = i < 0 ? BESIDE : HALF_ZONE + wide / 2 - INSIDE[i];
             for (int side = 1; side >= -1; side -= 2) {
-                Pose place = alliance.pose(new Pose(ZONE + side * near * away, ZONE_ENDS + deep / 2 - INTO, heading));
-                double room = room(place);
-                if (room >= ROOM) return place;
+                Pose place = alliance.pose(new Pose(ZONE + side * near * beside, ZONE_ENDS + deep / 2 - INTO, heading));
+                if (isOneOf(taken, place)) continue;
+                double room = room(place), away = taken.isEmpty() ? 0 : place.distanceTo(from);
+                if (room >= ROOM && away < closest) {
+                    free = place;
+                    closest = away;
+                }
                 if (best != null && room <= most) continue;
                 best = place;
                 most = room;
             }
         }
-        return best;
+        return free != null ? free : best;
+    }
+
+    private static boolean isOneOf(List<Pose> places, Pose place) {
+        for (int i = 0; i < places.size(); i++) if (places.get(i).distanceTo(place) < 1) return true;
+        return false;
+    }
+
+    /**
+     * A robot with plain wheels would have to turn on the spot when it is there, and next to the wall there is hardly room for that. So it parks the
+     * way it gets there, with its front or its back to the wall. If its camera should look out for others, it likes to go ahead.
+     */
+    private double getsHome(Pose here) {
+        double dx = ZONE - here.x, dy = ZONE_ENDS - here.y, far = Math.sqrt(dx * dx + dy * dy);
+        if (-dy < length / 2) return Math.PI / 2 * Math.round(here.heading / (Math.PI / 2)); // it is beside it already
+        double turn = Math.abs(Angles.wrap(Math.atan2(dy, dx) - here.heading));
+        double looksOut = robot.robotWatchers().isEmpty() || wasAggressive ? 0 : far / BLIND;
+        return turn / TURNS < (Math.PI - turn) / TURNS + looksOut ? -Math.PI / 2 : Math.PI / 2;
     }
 
     /** Whether no other robot stands there, as far as this one knows. */
@@ -892,6 +949,7 @@ public final class Teleport {
 
     /** Drives to a free place in the LOADING ZONE. If that turns out to be taken, it drives to another one. */
     private final class Parking extends Command {
+        private final List<Pose> taken = new ArrayList<>(); // places that it couldn't get into
         private Command driving; // or null once it is there
         private Pose goal;
         private double lookedAt;
@@ -909,12 +967,13 @@ public final class Teleport {
         protected void start() {
             driving = null;
             tried = 0;
+            taken.clear();
             done = !knowsPlace();
             if (!done) goesTo(parkingPlace(robot.pose()));
         }
 
         private void goesTo(Pose place) {
-            goal = place;
+            goal = parks = place;
             lookedAt = elapsed();
             driving = drives(() -> place);
             startChild(driving);
@@ -935,8 +994,9 @@ public final class Teleport {
             endChild(driving, false);
             driving = null;
             // Without a camera, it only knows now that somebody stands there. There may be room beside that one.
-            Pose other = isParked() || tried++ == ELSEWHERE ? goal : parkingPlace(robot.pose());
-            done = other.distanceTo(goal) < 1;
+            taken.add(goal);
+            Pose other = isParked() || tried++ == ELSEWHERE ? null : parkingPlace(robot.pose(), taken);
+            done = other == null;
             if (!done) goesTo(other);
         }
 
@@ -958,7 +1018,8 @@ public final class Teleport {
         private final boolean isLast; // it parks after that, and nobody has to say how it drives
         private boolean aggressive;
         private Drive.FindWay way; // it drives to its launch place, or null
-        private Command helping, launching; // each of them runs, or is null
+        private Command helping, launching, aims; // each of them runs, or is null
+        private Pose stands; // where it launches from
         private Command next; // it launches with this once nobody else uses the mechanisms any more
         private boolean helps, audienceSide, done;
         private double inches, degrees; // from the launch place to the opening, and how far that is to the left of its front there
@@ -1027,6 +1088,7 @@ public final class Teleport {
         /** Goes to the one of these places that it reaches soonest. The last time, it is the one from which it is home soonest. */
         private void goesTo(List<LaunchPlaces.Place> all) {
             if (way != null) endChild(way, true);
+            launchesAt = null;
             LaunchPlaces.Place usual = all.get(0);
             Vec2 opening = Biobuzz.hive(alliance, audienceSide);
             inches = usual.pose.distanceTo(opening);
@@ -1076,6 +1138,7 @@ public final class Teleport {
                 return;
             }
             boolean arrives = stepChild(way);
+            launchesAt = way.goal();
             if (Double.isNaN(thought) && way.goal() != null) thought = seconds(robot.pose(), way.goal());
             if (!arrives) return;
             endChild(way, false); // it holds its place until something else moves it
@@ -1089,6 +1152,7 @@ public final class Teleport {
                 return;
             }
             asked = 0;
+            stands = there;
             thereAt = elapsed();
             if (thought > 1) slower += LEARNS * (Math.max(1, Math.min(MUCH_LONGER, (thereAt - setOutAt) / thought)) - slower);
             isThere();
@@ -1137,6 +1201,7 @@ public final class Teleport {
                 startChild(launching);
             }
             if (launching != null) {
+                aimsAgain();
                 boolean finished = stepChild(launching);
                 watch();
                 if (!finished) return;
@@ -1148,6 +1213,18 @@ public final class Teleport {
                 stopsLaunching(false);
             }
             ends();
+        }
+
+        /** Something may push the robot away while it launches. */
+        private void aimsAgain() {
+            if (aims != null) {
+                if (!stepChild(aims)) return;
+                endChild(aims, false);
+                aims = null;
+                return;
+            }
+            aims = Balls.aimsAgain(robot, balls, stands, Biobuzz.hive(alliance, audienceSide));
+            if (aims != null) startChild(aims);
         }
 
         /** For how long balls have gone into the launcher by now. Each of them slows that down for a moment, but it goes on. */
@@ -1162,6 +1239,8 @@ public final class Teleport {
 
         /** If somebody stops it half way, the rest counts for the next time. */
         private void stopsLaunching(boolean interrupted) {
+            if (aims != null) endChild(aims, true);
+            aims = null;
             endChild(launching, interrupted);
             launching = null;
             isLaunching = false;
@@ -1191,6 +1270,7 @@ public final class Teleport {
             if (launching != null) stopsLaunching(interrupted);
             if (helping != null) endChild(helping, interrupted);
             way = null;
+            launchesAt = null;
             launching = helping = next = null;
             keepsIntake = false;
             endedAt = robot.secondsSinceStart();

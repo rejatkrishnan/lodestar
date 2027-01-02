@@ -117,6 +117,10 @@ final class RunLog implements Scheduler.Watcher, Logs.Table {
             if (hasMotor(view.kind)) names.append(',').append(name).append(" power");
             if (moves(view.kind)) names.append(',').append(name).append(" ready");
         }
+        if (robot.hasPlainWheels()) {
+            String[] motor = robot.motorNamesInCode();
+            sorts.append(sorts.length() == 0 ? "," : "; ").append("drive wheels: plain").append(motor[0].equals(motor[2]) ? " with 2 motors" : "");
+        }
         for (WatchedServo s : robot.servos) {
             if (isShown(s, robot.servos)) continue;
             servos.add(s);

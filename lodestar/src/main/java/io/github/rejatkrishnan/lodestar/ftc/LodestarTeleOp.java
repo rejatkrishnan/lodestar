@@ -31,7 +31,8 @@ public abstract class LodestarTeleOp extends LodestarOpMode {
      * Drives with a gamepad: left stick moves, right stick turns. It goes back to the driver whenever no
      * other drive command is running. Moving a stick also cancels a drive command the driver started.
      *
-     * <p>Up on the stick is away from the red driver, unless you change it with {@code driverFacing}.
+     * <p>Up on the stick is away from the red driver, unless you change it with {@code driverFacing}. With plain wheels, up is always
+     * where the front of the robot points.
      */
     protected final Drive.StickDrive driveWith(Gamepad gamepad) {
         return robot().driveWith(gamepad);

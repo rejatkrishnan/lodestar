@@ -14,7 +14,7 @@ final class WiringTest {
      * Then come ahead, to the left, around, and the first two of these once more, but gently.
      */
     private static final double[][] PUSHES = {{1, 1, -1, -1}, {1, 1, 1, 1}, {-1, 1, 1, -1}, {-1, 1, -1, 1}, {1, 1, 1, 1}, {-1, 1, 1, -1}};
-    private static final int AROUND = 3, GENTLE = 4;
+    private static final int AHEAD = 1, AROUND = 3, GENTLE = 4;
 
     /** A push goes one way for so many seconds, and then the other way just as long. The gentle ones take longer. */
     private static final double LASTS = 0.12, LASTS_GENTLY = 0.25;
@@ -27,6 +27,13 @@ final class WiringTest {
 
     /** A gentle push has so many volts more than it takes to move at all. The rollers hold the robot back then, but only sideways. */
     private static final double MORE = 0.5;
+
+    /**
+     * When a robot with plain wheels turns around, its wheels also have to keep their place. On a slippery floor, they slide to the side
+     * then, and that looks as if its strafe odometry wheel were wrong. So it only turns with this share of any other push, but for longer.
+     * If the floor seems to have less grip than usual, it is that much less.
+     */
+    private static final double TURNS_GENTLY = 0.3;
 
     /** An explanation may be wrong by so many inches, by this share of the way that it foretells, and by less than that sideways. */
     private static final double INCHES = 0.12, SHARE = 0.2, SHARE_BESIDE = 0.07;
@@ -48,20 +55,25 @@ final class WiringTest {
 
     private final Explanation.Workshop shop;
     private final List<Explanation> all;
-    private final boolean gyro;
+    private final boolean gyro, gently;
     private double[][][] foretold; // for each push and each explanation, where it takes the robot
     private final double[] powers = new double[4], ports = new double[4], beside = new double[4];
     private final int[] used = new int[PUSHES.length];
     private int push;
+    private double floor = 1;
 
     // What the last score() has found
     private double points, misses, held;
 
-    /** @param gyro whether somebody will ask the hub's gyro how the robot turns */
-    WiringTest(Explanation.Workshop shop, List<Explanation> all, boolean gyro) {
+    /**
+     * @param gyro whether somebody will ask the hub's gyro how the robot turns
+     * @param wheels false if the robot goes by the encoders of its drive motors, which don't count how it slides to the side
+     */
+    WiringTest(Explanation.Workshop shop, List<Explanation> all, boolean gyro, boolean wheels) {
         this.shop = shop;
         this.all = all;
         this.gyro = gyro;
+        gently = shop.model.plain && wheels;
     }
 
     /** How many different pushes there are. */
@@ -69,10 +81,17 @@ final class WiringTest {
         return PUSHES.length;
     }
 
-    void begin() {
+    /** @param floor how much grip the floor seems to have, compared with the one where the robot was tuned */
+    void begin(double floor) {
+        this.floor = floor;
         foretold = new double[PUSHES.length][all.size()][4];
         Arrays.fill(used, 0);
-        push = 0;
+        push = shop.twoMotors ? AROUND : 0;
+    }
+
+    /** Two motors can only push the robot ahead and around. */
+    private boolean canDo(int push) {
+        return !shop.twoMotors || push == AHEAD || push == AROUND || push == GENTLE;
     }
 
     /** From now on it is this push. */
@@ -95,8 +114,12 @@ final class WiringTest {
         return lasts(push);
     }
 
-    private static double lasts(int push) {
-        return push >= GENTLE ? LASTS_GENTLY : LASTS;
+    private double lasts(int push) {
+        return push >= GENTLE || turnsGently(push) ? LASTS_GENTLY : LASTS;
+    }
+
+    private boolean turnsGently(int push) {
+        return push == AROUND && gently;
     }
 
     /**
@@ -111,8 +134,9 @@ final class WiringTest {
 
     private double[] powers(int push, int way, double volts, double hardest) {
         DriveModel m = shop.model;
+        double harder = Math.min(GRIP * m.maxAccelX, HARDEST * hardest) * (turnsGently(push) ? TURNS_GENTLY * floor : 1);
         double gives = push >= GENTLE ? m.kSx + m.rollers + MORE
-                : (push == AROUND ? m.kSw : m.kSx + ROLLERS * m.rollers) + m.kAx * Math.min(GRIP * m.maxAccelX, HARDEST * hardest);
+                : (push == AROUND ? m.kSw : m.kSx + ROLLERS * m.rollers) + m.kAx * harder;
         double power = way * Math.min(1, gives / Math.max(8, volts));
         for (int i = 0; i < 4; i++) powers[i] = power * PUSHES[push][i];
         return powers;
@@ -188,6 +212,7 @@ final class WiringTest {
         int next = -1;
         double most = 0;
         for (int i = 0; i < PUSHES.length; i++) {
+            if (!canDo(i)) continue;
             double tells = tells(i, best, now), quickly = tells / (lasts(i) + BETWEEN) / (1 + AGAIN * used[i]);
             if (tells < WORTH && !anyway || quickly <= most) continue;
             most = quickly;

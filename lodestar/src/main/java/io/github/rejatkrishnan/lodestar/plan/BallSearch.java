@@ -33,6 +33,9 @@ final class BallSearch {
     /** To look takes so many seconds, to turn there so many more for each radian, and to drive there one for each so many inches. */
     private static final double LOOKS = 0.35, TURNS = 0.25, DRIVES = 32;
 
+    /** A robot with plain wheels turns on the spot, and that takes so many seconds more. It doesn't for less than so many radians. */
+    private static final double STOPS = 0.2, NO_TURN = 0.1;
+
     /** It suggests so many places at most. */
     private static final int MOST = 6;
 
@@ -114,8 +117,9 @@ final class BallSearch {
      *
      * @param balls where on the field a ball could be
      * @param stands where the robot can stand and turn
+     * @param plain whether it has plain wheels: then it can't turn while it drives there
      */
-    Supplier<List<Pose>> next(double now, Pose here, List<Camera> cameras, Traffic.Where balls, Traffic.Where stands) {
+    Supplier<List<Pose>> next(double now, Pose here, List<Camera> cameras, Traffic.Where balls, Traffic.Where stands, boolean plain) {
         double[] worth = worth(now, balls), fromX = hiddenX.clone(), fromY = hiddenY.clone();
         for (int i = 0; i < fromX.length; i++) if (now - hiddenAt[i] > HIDDEN) fromX[i] = Double.NaN;
         List<int[]> places = new ArrayList<>();
@@ -123,7 +127,7 @@ final class BallSearch {
             for (int col = EVERY / 2; col < squares; col += EVERY) if (stands.isIt(middle(col), middle(row))) places.add(new int[] {col, row});
         }
         boolean canStay = stands.isIt(here.x, here.y);
-        return () -> best(here, cameras, worth, fromX, fromY, places, canStay);
+        return () -> best(here, cameras, worth, fromX, fromY, places, canStay, plain);
     }
 
     /** A place to look from, and how much floor the robot sees there in each second that this takes. */
@@ -143,7 +147,7 @@ final class BallSearch {
     }
 
     private List<Pose> best(
-            Pose here, List<Camera> cameras, double[] worth, double[] fromX, double[] fromY, List<int[]> places, boolean canStay) {
+            Pose here, List<Camera> cameras, double[] worth, double[] fromX, double[] fromY, List<int[]> places, boolean canStay, boolean plain) {
         List<View> views = new ArrayList<>();
         double[] sees = new double[HEADINGS];
         if (canStay) {
@@ -151,7 +155,7 @@ final class BallSearch {
                 if (worth[i] == 0 || isHidden(fromX[i], fromY[i], here.x, here.y)) continue;
                 adds(cameras, middle(i % squares) - here.x, middle(i / squares) - here.y, here.heading, worth[i], sees);
             }
-            views.add(view(here, here, sees));
+            views.add(view(here, here, sees, plain));
         }
         // From one of the places in the grid, the squares always lie in the same directions. So it has to ask the cameras only once.
         int far = (int) (FAR / SQUARE), across = 2 * far + 1;
@@ -172,7 +176,7 @@ final class BallSearch {
                     for (int k = 0; k < HEADINGS; k++) sees[k] += its * share[k];
                 }
             }
-            views.add(view(here, new Pose(x, y, here.heading), sees));
+            views.add(view(here, new Pose(x, y, here.heading), sees, plain));
         }
         views.sort((a, b) -> Double.compare(b.worth, a.worth));
         List<Pose> best = new ArrayList<>();
@@ -199,14 +203,26 @@ final class BallSearch {
     }
 
     /** The best heading at a place. */
-    private static View view(Pose here, Pose there, double[] sees) {
-        double inches = here.distanceTo(there), most = 0, best = 0;
+    private static View view(Pose here, Pose there, double[] sees, boolean plain) {
+        double inches = here.distanceTo(there), most = 0, best = 0, way = Math.atan2(there.y - here.y, there.x - here.x) - here.heading;
         for (int k = 0; k < HEADINGS; k++) {
-            double seconds = LOOKS + Math.max(TURNS * Math.abs(turn(k)), inches / DRIVES), worth = sees[k] < WORTH_IT ? 0 : sees[k] / seconds;
+            double takes = plain ? rolls(inches, way, turn(k)) : Math.max(TURNS * Math.abs(turn(k)), inches / DRIVES);
+            double seconds = LOOKS + takes, worth = sees[k] < WORTH_IT ? 0 : sees[k] / seconds;
             if (worth <= most) continue;
             most = worth;
             best = turn(k);
         }
         return new View(new Pose(there.x, there.y, here.heading + best), most);
+    }
+
+    /** Seconds for a robot with plain wheels: it turns to where it drives, drives there ahead or back, and turns again. */
+    private static double rolls(double inches, double way, double turn) {
+        if (inches == 0) return turns(turn);
+        return inches / DRIVES + Math.min(turns(way) + turns(turn - way), turns(way + Math.PI) + turns(turn - way - Math.PI));
+    }
+
+    private static double turns(double angle) {
+        double far = Math.abs(Angles.wrap(angle));
+        return far < NO_TURN ? 0 : STOPS + TURNS * far;
     }
 }

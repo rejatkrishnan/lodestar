@@ -60,8 +60,8 @@ final class SeenBalls {
     private static final double TOUCHES = 0.4, ROLLS = 14;
 
     /**
-     * But it can't get away if it is no more than so many inches away from a wall, and a side of the robot that is about parallel to that wall touches
-     * it. The second number is the cosine of the angle between them at most.
+     * But it can't get away if it is no more than so many inches away from a wall, and a side of the robot that is about parallel to that
+     * wall touches it. The second number is the cosine of the angle between them at most.
      */
     private static final double AT_WALL = 1, PARALLEL = 0.9;
 
@@ -262,8 +262,9 @@ final class SeenBalls {
      * The places from where the robot should look for balls next, the best one first, see {@link BallSearch#next}.
      *
      * @param stands where the robot can stand and turn
+     * @param plain whether it has plain wheels
      */
-    Supplier<List<Pose>> looksNext(double now, Pose here, Traffic.Where stands) {
+    Supplier<List<Pose>> looksNext(double now, Pose here, Traffic.Where stands, boolean plain) {
         List<BallSearch.Camera> cameras = new ArrayList<>();
         List<BallPicture> last = new ArrayList<>(); // of each camera
         for (int i = before.size() - 1; i >= 0; i--) {
@@ -274,7 +275,7 @@ final class SeenBalls {
             last.add(its);
             cameras.add((ahead, left) -> its.contains(kind, ahead, left));
         }
-        return search.next(now, here, cameras, (x, y) -> !isInSomething(x, y, kind.thick / 2), stands);
+        return search.next(now, here, cameras, (x, y) -> !isInSomething(x, y, kind.thick / 2), stands, plain);
     }
 
     /** The balls in the robot. */

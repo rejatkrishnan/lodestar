@@ -68,7 +68,7 @@ public final class DriveWheelOdometry implements Odometry {
     private Pose since = new Pose(0, 0, 0);
     private double skippedAhead, skippedLeft; // another order must not move the robot
     private final Speedometer difference = new Speedometer();
-    private double frontRolls;
+    private double frontRolls, diagonalRolls;
 
     /** @param encoders of the front left, front right, back left and back right motor, in ticks */
     public DriveWheelOdometry(DoubleSupplier[] encoders, DoubleSupplier gyro, PodCalibration calibration, Clock clock) {
@@ -149,6 +149,14 @@ public final class DriveWheelOdometry implements Odometry {
      */
     public double frontRolls() {
         return frontRolls;
+    }
+
+    /**
+     * The same for the front right and the back left wheel, and how much faster they roll than the other two. That only says something about
+     * plain wheels. Mecanum wheels do it whenever the robot goes sideways.
+     */
+    public double diagonalRolls() {
+        return diagonalRolls;
     }
 
     @Override
@@ -248,7 +256,10 @@ public final class DriveWheelOdometry implements Odometry {
                 alongX[port[i]] += rolls * cos;
                 alongY[port[i]] += rolls * sin;
             }
-            frontRolls = difference.moved(readAt, (rolled[0] + rolled[1] - rolled[2] - rolled[3]) / 4, 0, 0).vx;
+            double front = (rolled[0] + rolled[1] - rolled[2] - rolled[3]) / 4, diagonal = (rolled[1] + rolled[2] - rolled[0] - rolled[3]) / 4;
+            Twist more = difference.moved(readAt, front, diagonal, 0);
+            frontRolls = more.vx;
+            diagonalRolls = more.vy;
         }
         believedAt = readAt;
         for (int i = 0; i < 4; i++) {
@@ -276,7 +287,8 @@ public final class DriveWheelOdometry implements Odometry {
         }
         headingWas = raw.heading = heading;
         raw.forward = wheels.leftSide(all);
-        raw.strafe = wheels.left(all);
+        // Whoever looks at these two wants to know whether the robot moves. With plain wheels it may turn around one that stands still.
+        raw.strafe = wheels.sideways == 0 ? wheels.rightSide(all) : wheels.left(all);
     }
 
     /**

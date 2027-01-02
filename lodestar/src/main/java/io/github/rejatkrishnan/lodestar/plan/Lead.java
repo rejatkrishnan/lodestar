@@ -5,6 +5,8 @@ import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.path.PathSample;
+import io.github.rejatkrishnan.lodestar.path.PlainWheels;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -78,6 +80,62 @@ public final class Lead {
         return null;
     }
 
+    /** The same until it stops there, or until this part of its way is over. */
+    public static Lead stopping(Path leg, double from, double to, Pose is) {
+        to = Math.min(to, leg.length() - AWAY);
+        return to - from < SHORTEST ? null : new Lead(leg, from, to, is, 0);
+    }
+
+    /**
+     * What is left of a way for plain wheels from so many inches on, until the robot has gone so many, and a stop there. Null if that is
+     * hardly anything.
+     *
+     * @param is where the robot really is
+     */
+    public static Path until(Path way, double from, double to, Pose is) {
+        List<Path> legs = way.legs();
+        Path all = null;
+        double end = way.length();
+        for (int i = legs.size() - 1; i >= 0; i--) {
+            Path leg = legs.get(i);
+            double begins = end - leg.length(), on = Math.max(0, from - begins);
+            end = begins;
+            if (to <= begins || from >= begins + leg.length()) continue;
+            Lead its = stopping(leg, on, to - begins, on > 0 ? is : leg.start());
+            if (its != null) all = all == null ? its.stops() : its.stopThen(all);
+        }
+        return all;
+    }
+
+    /** The way back along a part of its way until where that began, but at most so many inches, and a stop there. Null if that is hardly anything. */
+    public static Lead back(Path leg, double from, double inches) {
+        int n = (int) Math.round(Math.min(from, inches) / STEP);
+        if (n * STEP < SHORTEST) return null;
+        double[] px = new double[n + 1], py = new double[n + 1], headings = new double[n + 1];
+        PathSample at = new PathSample();
+        for (int i = 0; i <= n; i++) {
+            leg.sample(from - i * STEP, at);
+            px[i] = at.x;
+            py[i] = at.y;
+            headings[i] = at.heading;
+        }
+        Path way = Path.along(px, py, headings);
+        return new Lead(way, 0, way.length(), way.start(), 0);
+    }
+
+    /** So many inches straight ahead, or straight back if that is negative, and a stop there. */
+    public static Lead straight(Pose from, double inches) {
+        int n = Math.max(1, (int) Math.round(Math.abs(inches) / STEP)) + 1;
+        double[] px = new double[n], py = new double[n], headings = new double[n];
+        for (int i = 0; i < n; i++) {
+            px[i] = from.x + inches * i / (n - 1) * Math.cos(from.heading);
+            py[i] = from.y + inches * i / (n - 1) * Math.sin(from.heading);
+            headings[i] = from.heading;
+        }
+        Path way = Path.along(px, py, headings);
+        return new Lead(way, 0, way.length(), from, 0);
+    }
+
     private static double limit(Path way, double on) {
         return way.speedLimitAt(Math.max(0, Math.min(way.size() - 1, (int) Math.round(on / way.step()))));
     }
@@ -87,6 +145,39 @@ public final class Lead {
         PathSample at = new PathSample();
         way.sample(0, at);
         return end.distanceTo(way.start()) < AWAY && at.tx * wayX + at.ty * wayY > ONWARD && Math.abs(Angles.wrap(at.heading - end.heading)) < turn;
+    }
+
+    /** This piece with a stop at its end, and then a way for plain wheels that begins there. */
+    public Path stopThen(Path way) {
+        return PlainWheels.before(piece(), way);
+    }
+
+    /** Only this piece with a stop at its end, for plain wheels. */
+    public Path stops() {
+        return PlainWheels.only(piece());
+    }
+
+    /** The same, and then a turn on the spot until the robot is there. */
+    public Path stopThenTurn(Pose end) {
+        Path its = piece();
+        return PlainWheels.only(its, its.start(), end);
+    }
+
+    /** A turn on the spot from there, and then this piece with a stop at its end. */
+    public Path turnBefore(Pose start) {
+        Path its = piece();
+        return PlainWheels.only(its, start, its.end());
+    }
+
+    private Path piece() {
+        int n = x.length;
+        double[] px = Arrays.copyOf(x, n + 1), py = Arrays.copyOf(y, n + 1);
+        double[] headings = Arrays.copyOf(heading, n + 1), most = Arrays.copyOf(fastest, n + 1);
+        px[n] = end.x;
+        py[n] = end.y;
+        headings[n] = heading[n - 1] + Angles.wrap(end.heading - heading[n - 1]);
+        most[n] = fastest[n - 1];
+        return Path.along(px, py, headings, most);
     }
 
     /** This piece, and then a way that {@link #goesOnTo} says yes to. */
@@ -113,6 +204,7 @@ public final class Lead {
             most[n + i] = first.speedLimitAt(i);
         }
         Path both = Path.along(px, py, headings, most);
+        if (way.rolls()) return PlainWheels.behind(both, way);
         for (int i = 1; i < legs.size(); i++) both = both.then(legs.get(i));
         return both;
     }

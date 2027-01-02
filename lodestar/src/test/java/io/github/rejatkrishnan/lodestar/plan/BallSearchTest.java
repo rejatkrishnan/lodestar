@@ -21,7 +21,7 @@ public class BallSearchTest {
     private final BallSearch search = new BallSearch(WALL);
 
     private List<Pose> next(double now, Pose here, Traffic.Where stands) {
-        return search.next(now, here, Collections.singletonList(CAMERA), (x, y) -> true, stands).get();
+        return search.next(now, here, Collections.singletonList(CAMERA), (x, y) -> true, stands, false).get();
     }
 
     private void looks(double time, Traffic.Where seen) {

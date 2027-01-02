@@ -71,8 +71,10 @@ public final class AutoTuner {
     private static final double TEST_FROM_X = -18, TEST_FROM_Y = -8; // where the test path begins
     private static final double TAPE = 16; // inches in front of the start, and behind it, where a distance to measure begins and ends
     private static final double LOOK = 9; // inches ahead, or to the left. After that an OTOS knows which way that is
+    private static final double BLIND = 0.8; // seconds after which every robot is on its way, if its motors push gently. It is a foot away then
     static final int TURNS = 5; // after so many turns the gyro of an OTOS is off by enough to see it
     private static final double SUSPICIOUS = 0.06; // by so much more or less than an inch no inch of an OTOS should be
+    private static final double CLOSE = 1, SLID = 1.5; // inches: nobody can see on which side that is, and somebody has really slid the robot
     private static final double MOST_OFF = 0.08; // by this share of them at most, which are 144 degrees
     private static final double BESIDE_TAPE = 5; // inches in front of the tape where the robot turns, so that its wheels do not touch it
     private static final double WORST_FIT = 2.5; // volts
@@ -80,7 +82,10 @@ public final class AutoTuner {
     private static final double MIRRORED = 0.3; // see Recording. At most 0.24 with the right motor names, and at least 0.36 with others
     // How far the robot leans, in degrees. With all its wheels on the floor it is less than 3.
     private static final double LIFTED = 3, DOWN = 1.5, TIPPED = 45;
+    private static final double CATCHES = 1.5, LETS_DOWN = 0.7; // so many times the push that is allowed from then on catches it, and lets it down
     private static final double SPARE = 1.15; // the test runs push this much harder than Lodestar will later
+    private static final double ENOUGH = 0.85, MOST_FIRMER = 1.8; // a run that reaches less than this share of its push is repeated
+    private static final double SETS_IN = 0.06, LASTS = 0.03; // seconds until a push has set in, and how long it goes on once the motors stop
     private static final double SLOW = 0.4; // the power of the slowest runs is less than this
     private static final double ARRIVED = 0.06, LAUNCHES = 0.25; // from when to when in a run all motors push hard, in seconds
 
@@ -90,6 +95,7 @@ public final class AutoTuner {
      */
     private static final double CREEPS = 10, MORE_POWER = 0.15;
 
+    private static final double SURELY = 120; // those of a robot with plain wheels that can't see them slip don't push harder than this
     private static final double HOLDS = 150; // the wheels of nearly every robot hold a push of so many in/s^2 on clean tiles
     private static final double BRAKES = 1.8; // wheels that brake usually hold so many times better than wheels that speed up
     private static final String[] WHEELS = {"front left", "front right", "back left", "back right"};
@@ -100,6 +106,12 @@ public final class AutoTuner {
     /** From the middle of a robot to its drive wheels, along the way they roll when it turns, as a share of its length and width. */
     private static final double ARM = 0.37;
 
+    /** By this share at most, its quick turns may seem to take more or fewer volts than its gentle ones. Otherwise its wheels have slipped. */
+    private static final double ALIKE = 0.25;
+
+    /** A plain wheel rolls about this share of the robot's width while the robot turns by one radian. */
+    private static final double PLAIN_ARM = 0.43;
+
     /** How far mecanum wheels usually slide to the side, compared with how far they drive ahead. */
     private static final double SLIDES = 0.87;
 
@@ -109,7 +121,27 @@ public final class AutoTuner {
      */
     private static final double FIGHTS_AHEAD = 1.7, FIGHTS_ASIDE = 2.1;
 
+    /** About how many volts the motors of a robot with plain wheels need for each radian per second. */
+    private static final double TURNS_WITH = 1.3;
+
+    /** When a robot takes more volts than this only to drag its wheels around, other wheels would help it. */
+    private static final double SCRUBS = 4;
+
+    /**
+     * To turn around, a robot with plain wheels at both ends takes at least this share of what makes them slip when it drives ahead. And
+     * when it brakes with less than so many in/s^2, its motors only hold the wheels at one end.
+     */
+    private static final double DRAGS = 0.15, ONE_END = 230;
+
+    /** Otherwise it has omni wheels at one end, and only this share of its weight stands on the wheels that hold it in a bend. */
+    private static final double ONE_END_HOLDS = 0.42;
+
+    /** While plain wheels need less than this share of their hold, they certainly don't slip. */
+    private static final double DOESNT_SLIP = 0.55;
+
     private final LodestarRobot robot;
+    private final boolean plain, twoMotors; // it has plain wheels, and one motor turns both on a side
+    private DriveModel typical; // what goes until the robot has been measured
     private final RobotHardware hardware;
     private final List<Hub> hubs;
     private final Odometry odometry;
@@ -150,6 +182,7 @@ public final class AutoTuner {
     private RobotCalibration result;
     private double fitError, testError, testEnd;
     private double hardestPush; // the hardest push a test run may make, in in/s^2
+    private final Gentle[] gentleRuns = {new Gentle(), new Gentle(), new Gentle(), new Gentle()}; // ahead, back, left and right
     private int lifts; // how often the wheels left the floor
     private boolean held; // that limit kept a test run from going all out
     private final List<String> notes = new ArrayList<>();
@@ -190,6 +223,15 @@ public final class AutoTuner {
             heading = raw.heading - crept;
             ticks = raw.ticks == null ? null : raw.ticks.clone();
         }
+
+        /** The same with other ticks. */
+        Reading(Reading same, double[] ticks) {
+            time = same.time;
+            forward = same.forward;
+            strafe = same.strafe;
+            heading = same.heading;
+            this.ticks = ticks;
+        }
     }
 
     /** @param robot a robot that has been connected, so its hardware is ready */
@@ -208,6 +250,9 @@ public final class AutoTuner {
         if (odometry.raw().ticks != null) driveWheels = DriveWheels.untuned();
         otos = odometry.raw().optical ? new OtosFit() : null;
         names = robot.motorNames();
+        plain = robot.hasPlainWheels();
+        twoMotors = names[0].equals(names[2]) && names[1].equals(names[3]);
+        typical = plain ? DriveModel.untuned().withPlainWheels() : DriveModel.untuned();
         encoders = driveWheels == null ? hardware.driveTicks(names) : null;
         clock = hardware.clock();
         wheels = hardware.drivetrain(names, new boolean[4]);
@@ -221,7 +266,7 @@ public final class AutoTuner {
         edge = driveWheels == null ? 23 : 20;
 
         steps.add(new Rest("Checking the gyro", 0.6, this::checkStill));
-        for (int i = 0; i < 4; i++) steps.add(new Pulse(i));
+        for (int i = 0; i < (twoMotors ? 2 : 4); i++) steps.add(new Pulse(i));
         firstDrive = steps.size();
         planDrives();
     }
@@ -229,6 +274,10 @@ public final class AutoTuner {
     /** Everything after the wheels have turned one by one. */
     private void planDrives() {
         double[] levels = driveWheels == null ? new double[] {0.30, 0.55, 1.0} : new double[] {0.30, 0.8};
+        if (plain) {
+            planPlainDrives(levels);
+            return;
+        }
         if (driveWheels != null) {
             steps.add(new Rest("Checking the encoders", 0, this::checkEncoders));
             steps.add(new Spin());
@@ -265,6 +314,48 @@ public final class AutoTuner {
         steps.add(new Rest("Working out the numbers", 0.1, this::solve));
         steps.add(new GoTo(TEST_FROM_X, TEST_FROM_Y, 0));
         steps.add(new TestPath());
+    }
+
+    /** The same for a robot with plain wheels. It never slides to the side, but somebody has to say which end is its front. */
+    private void planPlainDrives(double[] levels) {
+        if (driveWheels != null) steps.add(new Rest("Checking the encoders", 0, this::checkEncoders));
+        steps.add(new WhichWay());
+        if (driveWheels != null) {
+            steps.add(new Spin());
+            steps.add(new GoTo(-TAPE, 0, 0));
+            steps.add(new MeasureWheels(true));
+        } else if (otos != null) {
+            steps.add(new Look(true));
+            steps.add(new Spin(1)); // it can't steer before it knows where the sensor is
+            steps.add(new GoTo(-TAPE, 0, 0));
+            steps.add(new MeasureOtos());
+            steps.add(new GoTo(BESIDE_TAPE - TAPE, 0, 0));
+            steps.add(new Spin());
+            steps.add(new GoTo(-TAPE, 0, 0));
+            steps.add(new LineUp());
+        } else {
+            steps.add(new Direction(true));
+            steps.add(new Spin());
+            steps.add(new WhereIsTheWheel());
+        }
+        steps.add(new GoTo(BACK_UP - edge, 0, 0));
+        for (double level : levels) {
+            for (int way = 1; way >= -1; way -= 2) steps.add(new Run(0, level * way, false));
+        }
+        steps.add(new GoTo(0, 0, 0));
+        steps.add(new Rest("Getting ready to turn", 0, () -> planTurns(levels)));
+        steps.add(new Rest("Working out the numbers", 0.1, this::solve));
+        steps.add(new GoTo(TEST_FROM_X, TEST_FROM_Y, 0));
+        steps.add(new TestPath());
+    }
+
+    /** Some robots with plain wheels only begin to turn with more than half of their power. So it starts at what this one takes. */
+    private void planTurns(double[] levels) {
+        double first = Math.max(0, Math.min(0.8, (typical.kSw - DriveModel.untuned().kSw) / volts));
+        int at = index + 1;
+        for (double level : levels) {
+            for (int way = 1; way >= -1; way -= 2) steps.add(at++, new Run(2, way * (first + (1 - first) * level), false));
+        }
     }
 
     /** Runs one loop. Returns true when tuning has finished or failed. */
@@ -355,7 +446,7 @@ public final class AutoTuner {
 
     /** Works out how the encoders of the drive motors count, now that it is known where the odometry wheels are. */
     private void understandEncoders() {
-        EncoderFit fit = new EncoderFit();
+        EncoderFit fit = new EncoderFit(plain);
         for (double[] drive : steadyDrives) {
             double ahead = ahead(drive[0], drive[1]) + forwardLeft * drive[2];
             double left = left(drive[0], drive[1]) - strafeForward * drive[2];
@@ -433,10 +524,20 @@ public final class AutoTuner {
         startTracking();
     }
 
+    /** From now on it tracks the point that is so many inches to the right of this one. */
+    private void middleIs(double right) {
+        forwardLeft += right;
+        rightLeft += right;
+        tracker.calibrate(tracked());
+    }
+
+    private PodCalibration tracked() {
+        return new PodCalibration(forwardLeft, 0, strafeForward, false, false, false);
+    }
+
     /** Works out where the robot is now, from all the readings since tuning began. */
     private void startTracking() {
-        tracker = WheelOdometry.twoWheels(() -> f, () -> l, () -> h,
-                new PodCalibration(forwardLeft, 0, strafeForward, false, false, false), () -> trackTime);
+        tracker = WheelOdometry.twoWheels(() -> f, () -> l, () -> h, tracked(), () -> trackTime);
         for (Reading past : history) {
             understand(past);
             tracker.update();
@@ -469,8 +570,8 @@ public final class AutoTuner {
 
     /** The wheels left the floor. From now on every test run is gentler. */
     private void wheelsLifted(double push) {
-        lifts++;
-        hardestPush = Math.max(50, Math.min(0.65 * push, 0.8 * hardestPush));
+        // The first time, nobody knows by how much that was too hard. After that it gets closer step by step.
+        hardestPush = Math.max(50, Math.min(lifts++ == 0 ? 0.65 * push : Double.MAX_VALUE, 0.8 * hardestPush));
         if (lifts > 6) {
             fail("The robot lifts its wheels even when it is pushed gently. Move its heavy parts lower, or put weight on"
                     + " the side that lifts, and tune again.");
@@ -479,10 +580,20 @@ public final class AutoTuner {
 
     /** The hardest push that keeps all the wheels down, with some to spare. Infinite if they never lifted. */
     private double staysDownUpTo() {
-        return lifts == 0 ? Double.POSITIVE_INFINITY : hardestPush / SPARE;
+        if (lifts == 0) return Double.POSITIVE_INFINITY;
+        double most = hardestPush;
+        for (Gentle each : gentleRuns) most = Math.min(most, each.tried);
+        return most / SPARE;
     }
 
     // ---- Steps ---------------------------------------------------------------------------------------
+
+    /** What is known about the gentle runs one way. Braking shifts the weight onto other wheels, so each way is different. */
+    private static final class Gentle {
+        final double[] firmer = {1, 1}; // so many times as hard as it thinks, such a run has to push: taking off and braking
+        double tried = Double.POSITIVE_INFINITY; // how hard the last one really braked with all its wheels on the floor
+        int repeats; // because one pushed less hard than it should
+    }
 
     private abstract class Step {
         final String label;
@@ -502,6 +613,14 @@ public final class AutoTuner {
 
         double elapsed() {
             return now - stepStarted;
+        }
+
+        /**
+         * Whether the robot has driven for a while, but its odometry has hardly seen anything of that. Then it has to stop, because it doesn't
+         * know how far it has gone.
+         */
+        boolean isBlind(double moved) {
+            return elapsed() > BLIND && moved < 0.3;
         }
     }
 
@@ -548,7 +667,7 @@ public final class AutoTuner {
         double[] startTicks;
 
         Pulse(int wheel) {
-            super("Turning the " + WHEELS[wheel] + " wheel");
+            super("Turning the " + motor(wheel) + (twoMotors ? " wheels" : " wheel"));
             this.wheel = wheel;
         }
 
@@ -576,13 +695,17 @@ public final class AutoTuner {
                     return false;
                 }
                 if (Math.abs(turned) < Math.toRadians(1.5)) {
-                    fail("The " + WHEELS[wheel] + " motor (\"" + names[wheel]
+                    fail("The " + motor(wheel) + " motor (\"" + names[wheel]
                             + "\") did not move the robot. Check its cable and its name in the configuration.");
                     return true;
                 }
                 turnedBy[wheel] = turned;
-                lookAtDirections();
                 if (ticks != null) counted[wheel] = difference(ticks, startTicks);
+                if (twoMotors) { // the same one turns the wheel behind it, too
+                    turnedBy[wheel + 2] = turned;
+                    counted[wheel + 2] = counted[wheel];
+                }
+                lookAtDirections();
                 order.turned(wheel, f - startForward, l - startStrafe, turned);
                 way = Math.signum(turned);
                 backSince = now;
@@ -602,13 +725,14 @@ public final class AutoTuner {
             if (Double.isNaN(quietAt) && !motors.works(wheel, drew, cameBack)) return failBecauseOfMotor(wheel);
             stillSince(0.25);
             if (!quiet()) return false;
-            if (wheel == 3 && driveWheels == null && otos == null) sortNames();
+            if (wheel == 3 && (plain || driveWheels == null && otos == null)) sortNames();
             return true;
         }
 
         private void push(double power) {
             double[] p = new double[4];
             p[wheel] = power;
+            if (twoMotors) p[wheel + 2] = power;
             wheels.setPowers(p[0], p[1], p[2], p[3]);
         }
 
@@ -620,9 +744,9 @@ public final class AutoTuner {
 
     /** Each drive wheel has turned alone now. If that doesn't fit the names of the motors, the robot goes on with other ones. */
     private void sortNames() {
-        int[] found = order.find();
+        int[] found = plain ? order.findSides(driveWheels == null ? null : counted) : order.find();
         if (found == null) return;
-        asksForWay = true;
+        asksForWay = !plain; // with plain wheels it asks anyway
         rename(found);
     }
 
@@ -640,6 +764,19 @@ public final class AutoTuner {
         motors = new MotorCheck(wheels, motors, order);
         encoders = hardware.driveTicks(names);
         lookAtDirections();
+        if (driveWheels == null) return;
+        double[][] counts = counted.clone();
+        for (int i = 0; i < 4; i++) {
+            counted[i] = new double[4];
+            for (int k = 0; k < 4; k++) counted[i][k] = counts[order[i]][order[k]];
+        }
+        int[] ports = new int[4];
+        for (int i = 0; i < 4; i++) while (!robot.motorNames()[ports[i]].equals(names[i])) ports[i]++;
+        robot.tryEncodersAt(ports);
+        history = new ArrayList<>(); // those before have the encoders in the other order
+        double[] t = latest.ticks;
+        latest = new Reading(latest, new double[] {t[order[0]], t[order[1]], t[order[2]], t[order[3]]});
+        understand(latest);
     }
 
     /** A left wheel that drives forward turns the robot clockwise, and a right one the other way. */
@@ -684,7 +821,7 @@ public final class AutoTuner {
             double most = 0;
             for (int turning = 0; turning < 4; turning++) most = Math.max(most, Math.abs(counted[turning][i]));
             if (most < FEW_TICKS) {
-                fail("The encoder of the " + WHEELS[i] + " motor (\"" + names[i] + "\") does not count. Check its thin"
+                fail("The encoder of the " + motor(i) + " motor (\"" + names[i] + "\") does not count. Check its thin"
                         + " cable. It has to be in the encoder port with the same number as the motor.");
                 return;
             }
@@ -692,8 +829,13 @@ public final class AutoTuner {
         for (int i = 0; i < 4; i++) {
             int its = i;
             for (int k = 0; k < 4; k++) if (Math.abs(counted[i][k]) > Math.abs(counted[i][its])) its = k;
+            if (plain && its % 2 == i % 2) { // plain wheels on one side roll together, above all with a belt
+                int other = Math.abs(counted[i][1 - i % 2]) > Math.abs(counted[i][3 - i % 2]) ? 1 - i % 2 : 3 - i % 2; // across from them
+                double counts = Math.abs(counted[i][other]);
+                its = counts > Math.abs(counted[i][i]) && counts > 0.75 * Math.abs(counted[i][its]) ? other : i;
+            }
             if (its != i) {
-                fail("When the " + WHEELS[i] + " wheel turned, the encoder of the " + WHEELS[its] + " motor counted. Swap the thin"
+                fail("When the " + motor(i) + " wheel turned, the encoder of the " + motor(its) + " motor counted. Swap the thin"
                         + " encoder cables of those two motors, and tune again.");
                 return;
             }
@@ -701,6 +843,7 @@ public final class AutoTuner {
             reversed[i] = counted[i][i] > 0 == motorReversed[i];
         }
         driveWheels = new DriveWheels(reversed, driveWheels.ahead, driveWheels.sideways, driveWheels.turning);
+        understand(latest);
     }
 
     /** The power of a robot that took off so many seconds ago, so that it does not jerk. */
@@ -708,10 +851,25 @@ public final class AutoTuner {
         return Math.min(0.5, 0.25 + 0.3 * since);
     }
 
+    /** What to call one of the drive motors. */
+    private String motor(int i) {
+        return twoMotors ? i % 2 == 0 ? "left" : "right" : WHEELS[i];
+    }
+
+    private void failBecauseOfPods() {
+        fail("The two kinds of odometry wheels are mixed up. " + (robot.odometryKind().equals("Pinpoint")
+                ? "The one that rolls when the robot drives ahead belongs into the Pinpoint's X port, and the other one into its Y port. Swap their"
+                        + " plugs, and tune again."
+                : "Swap the names of the forward and the strafe wheel in " + Words.robot() + ", or their plugs, and tune again."));
+    }
+
     private void failBecauseItSpun(boolean ahead) {
-        fail("The robot spun instead of driving " + (ahead ? "forward" : "left") + ". " + (otos != null ? "Two drive motors have each other's"
-                + " names. Check" : "Seen from above, the rollers of its four wheels have to form an X. If they do, check") + " the four motor"
-                + " names in " + Words.robot() + ".");
+        fail("The robot spun instead of driving " + (ahead ? "forward" : "left") + ". " + (otos != null || plain ? "Two drive motors have each other's"
+                + " names. Check" : "Seen from above, the rollers of its four wheels have to form an X. If they do, check") + motorNames());
+    }
+
+    private String motorNames() {
+        return " the " + (twoMotors ? "two" : "four") + " motor names in " + Words.robot() + ".";
     }
 
     private double quietAt = Double.NaN;
@@ -767,7 +925,7 @@ public final class AutoTuner {
                 return quiet();
             }
             double moved = Math.abs(forward ? df : dl);
-            if (elapsed() < 1.5 && moved < (asksForWay ? 6 : 3)) { // further if somebody has to see it
+            if (elapsed() < 1.5 && moved < (asksForWay ? 6 : 3) && !isBlind(moved)) { // further if somebody has to see it
                 push(gently(elapsed()));
                 return false;
             }
@@ -821,10 +979,7 @@ public final class AutoTuner {
             answered();
             backSince = now + 0.2;
             if (forward && way != Question.Way.AHEAD && way != Question.Way.BACK) {
-                fail("The two kinds of odometry wheels are mixed up. " + (robot.odometryKind().equals("Pinpoint")
-                        ? "The one that rolls when the robot drives ahead belongs into the Pinpoint's X port, and the other one into its Y"
-                                + " port. Swap their plugs, and tune again."
-                        : "Swap the names of the forward and the strafe wheel in " + Words.robot() + ", or their plugs, and tune again."));
+                failBecauseOfPods();
             } else if (way == Question.Way.BACK) {
                 rename(1, 0, 3, 2);
                 forwardReversed ^= true;
@@ -840,6 +995,147 @@ public final class AutoTuner {
 
         private void push(double power) {
             drive(forward ? power : 0, forward ? 0 : power, within(0.25, 1.2 * (headingGoal - h)));
+        }
+    }
+
+    /**
+     * Drives a little way ahead and back. When the left and the right motor have each other's names, a robot with plain wheels turns as it
+     * should, but drives back instead. Nothing on the robot can tell, so somebody has to say which way it has gone.
+     */
+    private final class WhichWay extends Step {
+        Reading from, far;
+        double before, backSince = Double.NaN, way = -1;
+        boolean stopped;
+        Pose trulyFrom; // in the simulator
+
+        WhichWay() {
+            super("Driving a little");
+        }
+
+        @Override
+        void begin() {
+            from = latest;
+            before = f;
+            headingGoal = h;
+            trulyFrom = hardware.truePose();
+        }
+
+        /** How far it is from there. Nobody knows yet which way the odometry wheels count, nor whether each of them is where it should be. */
+        private double moved() {
+            if (driveWheels != null) return Math.abs(f - before);
+            return otos != null ? Math.hypot(rolled(), aside()) : Math.max(rolled(), aside());
+        }
+
+        private double rolled() {
+            return Math.abs(latest.forward - from.forward);
+        }
+
+        private double aside() {
+            return Math.abs(latest.strafe - from.strafe);
+        }
+
+        @Override
+        boolean run() {
+            if (question != null) {
+                hear();
+                return false;
+            }
+            if (far == null) {
+                if (!stopped && elapsed() < 2 && moved() < 6 && !isBlind(moved())) {
+                    push(gently(elapsed()));
+                    return false;
+                }
+                stopped = true;
+                wheels.setPowers(0, 0, 0, 0);
+                stillSince(0.25);
+                if (!quiet()) return false;
+                if (Math.abs(h - headingGoal) > Math.toRadians(22)) {
+                    failBecauseItSpun(true);
+                } else if (moved() < 1.5) {
+                    String names = (driveWheels != null ? " If nothing was in its way, two" : " If the robot did not move, two") + " drive motors have each"
+                            + " other's names. Check" + motorNames();
+                    fail((driveWheels != null ? "The robot hardly moved when it had to drive forward." : otos != null ? "The OTOS did not see the robot"
+                            + " drive forward. Check that it sits 10 mm above the tiles and that its lens is clean." : "The forward odometry wheel did"
+                            + " not turn when the robot drove forward. Check that it touches the floor, that its cable is in, and that the forward and"
+                            + " strafe wheels are not swapped.") + names);
+                } else if (driveWheels == null && otos == null && aside() > rolled()) {
+                    failBecauseOfPods(); // such a robot never goes to the side
+                }
+                far = latest;
+                if (problem == null) ask(Question.frontOrBack());
+                return false;
+            }
+            if (Double.isNaN(quietAt) && moved() > 1.5 && now - backSince < 2) {
+                push(way * gently(now - backSince));
+                return false;
+            }
+            wheels.setPowers(0, 0, 0, 0);
+            stillSince(0.25);
+            return quiet();
+        }
+
+        private void hear() {
+            Pose truly = hardware.truePose();
+            if (truly != null) question.answer(truly.relativeTo(trulyFrom).x > 0 ? Question.Way.AHEAD : Question.Way.BACK);
+            if (!question.isAnswered()) return;
+            boolean back = question.way() == Question.Way.BACK;
+            answered();
+            backSince = now;
+            if (!back) return;
+            way = 1; // what was ahead for it until now is back
+            rename(1, 0, 3, 2);
+            if (driveWheels == null) return;
+            checkEncoders();
+            before = f + 6;
+        }
+
+        private void push(double power) {
+            drive(power, 0, within(0.25, 1.2 * (headingGoal - h)));
+        }
+    }
+
+    /**
+     * When it turns around, the side-to-side odometry wheel rolls as far as it is away from the middle of that turn. But it may be in front
+     * of that and count one way, or behind it and count the other way. Mecanum wheels can slide the robot to the side to see that, and
+     * plain ones can't.
+     */
+    private final class WhereIsTheWheel extends Step {
+        Question asked;
+        boolean slides;
+        double from;
+
+        WhereIsTheWheel() {
+            super("Looking for the side-to-side wheel");
+        }
+
+        @Override
+        void begin() {
+            slides = Math.abs(strafeForward) < CLOSE && hardware.truePose() == null;
+            from = l;
+            ask(asked = slides ? Question.slideIt(false) : Question.whereIsTheWheel(Math.abs(strafeForward)));
+        }
+
+        @Override
+        boolean run() {
+            if (!slides && hardware.truePose() != null) {
+                boolean inFront = hardware.countsToTheLeft() > 0 == strafeForward > 0;
+                asked.answer(inFront ? Question.Way.AHEAD : Question.Way.BACK);
+            }
+            if (!asked.isAnswered()) return false;
+            if (slides && Math.abs(l - from) < SLID) {
+                ask(asked = Question.slideIt(true));
+                return false;
+            }
+            boolean backward = slides ? l < from : asked.way() == Question.Way.AHEAD != strafeForward > 0;
+            question = null;
+            strafeReversed ^= backward;
+            if (backward) strafeForward = -strafeForward;
+            understand(latest);
+            // Somebody may have moved the robot, so it takes this place for the one where it began.
+            history = slides ? new ArrayList<>() : history;
+            startTracking();
+            history = null;
+            return true;
         }
     }
 
@@ -868,7 +1164,7 @@ public final class AutoTuner {
         boolean run() {
             double moved = Math.hypot(latest.forward - from.forward, latest.strafe - from.strafe);
             if (far == null) {
-                if (!stopped && elapsed() < 2 && moved < LOOK) {
+                if (!stopped && elapsed() < 2 && moved < LOOK && !isBlind(moved)) {
                     push(gently(elapsed()));
                     return false;
                 }
@@ -899,7 +1195,7 @@ public final class AutoTuner {
             // Both ways count.
             double a = 2 * far.forward - from.forward - latest.forward, b = 2 * far.strafe - from.strafe - latest.strafe;
             otos.moved(ahead, a, b, 2 * far.heading - from.heading - latest.heading);
-            if (ahead) return true;
+            if (ahead && !plain) return true;
             understandOtos();
             if (!otos.leftIsLeft()) failBecauseOfWheels("The robot did not slide to its left.");
             return true;
@@ -923,30 +1219,59 @@ public final class AutoTuner {
     /** Spins one way and back. How far each odometry wheel rolls says how far it is from the center. */
     private final class Spin extends Step {
         double h0, turnTo, before, rate, push;
+        double beforeF, rolls, hold; // how fast a robot with plain wheels drives ahead while it turns, and the power that holds it back
+        double wheelLeft = Double.NaN; // about where its forward wheel is, after a little turn
         int stage;
         // Sums for fitting inches rolled against radians turned, and for the drive wheels what they counted.
         double lastF, lastR, lastL, lastH, lastT;
         double hh, hf, hr, hl, ht;
+        double pushed, steadyFor; // the volts that only friction took while it turned at a steady speed, and for how long it did
         Reading marked;
+        final int turns;
+        final double fast; // it turns this fast, in radians per second. Plain wheels must not slip when nothing but them counts.
 
         Spin() {
+            this(0);
+        }
+
+        /** @param turns how often it turns around one way and back, or 0 for as often as it takes */
+        Spin(int turns) {
             super(driveWheels != null ? "Spinning to see how its wheels count"
                     : otos != null ? "Spinning to find the OTOS" : "Spinning to find the odometry wheels");
+            this.turns = turns;
+            fast = plain && (driveWheels != null || turns > 0) ? 1.6 : 2.8;
         }
 
         /** To see how much the gyro of an OTOS counts too much, it has to turn far, and not back again. */
         private boolean goesOn() {
-            return otos != null && !keepsScales;
+            return otos != null && !keepsScales && turns == 0;
+        }
+
+        /**
+         * The weight of a robot with omni wheels in front is in front of the point that it turns around, and pulls it ahead. If nothing
+         * held it back, it would drive in circles. Only its odometry wheels tell how fast it does, and only once it knows where they are.
+         * So it turns a little first.
+         */
+        private boolean turnsALittle() {
+            return plain && driveWheels == null && otos == null && Double.isNaN(wheelLeft);
         }
 
         @Override
         void begin() {
             h0 = h;
-            stage = 0;
-            turnTo = h0 + (goesOn() ? TURNS : 2) * 2 * Math.PI;
+            beforeF = f;
             before = h;
             rate = 0;
+            if (plain && driveWheels != null) wheelLeft = 0; // they count what the middle between them does
+            if (plain && otos != null && turns == 0) wheelLeft = forwardLeft;
+            start();
+        }
+
+        private void start() {
+            stage = 0;
+            turnTo = h0 + (turnsALittle() ? 1 : (goesOn() ? TURNS : turns > 0 ? turns : 2) * 2 * Math.PI);
             push = 0.2;
+            hh = hf = hr = hl = ht = 0;
             mark();
         }
 
@@ -963,22 +1288,38 @@ public final class AutoTuner {
             return driveWheels == null ? 0 : driveWheels.turned(ticks);
         }
 
+        /** Only its steady turns count, unless there are none. */
+        private void rubbed(double took, boolean steady) {
+            if (steady) steadyFor += dt;
+            if (steady || steadyFor == 0) pushed = steadyFor == 0 ? took : pushed + (took - pushed) * dt / Math.max(dt, steadyFor);
+        }
+
         @Override
         boolean run() {
             if (elapsed() > (goesOn() ? 40 : 25)) {
-                fail("The robot could not spin around. Give it more room and use a charged battery.");
+                fail("The robot could not spin around. " + (plain ? "Plain wheels at both ends have to slide to the side for that, which takes very much"
+                        + " power. Omni wheels at the front or at the back help a lot. If it has some, give it more room and use"
+                        : "Give it more room and use") + " a charged battery.");
                 return true;
             }
             rate += Math.min(1, dt / 0.05) * ((h - before) / Math.max(1e-3, dt) - rate);
+            if (!Double.isNaN(wheelLeft)) {
+                rolls += Math.min(1, dt / 0.05) * ((f - beforeF + wheelLeft * (h - before)) / Math.max(1e-3, dt) - rolls);
+                hold = within(0.3, -0.06 * rolls);
+            }
             before = h;
+            beforeF = f;
             if (stage < 2) {
                 double way = stage == 0 ? 1 : -1;
                 double left = (turnTo - h) * way;
                 if (left > 0) {
                     // Push as hard as it takes to turn at a steady speed, so heavy and slow robots manage too.
-                    double wanted = Math.min(2.8, 0.7 + left);
+                    double wanted = Math.min(fast, 0.7 + left);
                     push = Math.max(0, Math.min(0.9, push + 0.4 * (wanted - rate * way) * dt));
-                    drive(0, 0, way * Math.min(1, push + 0.06 * wanted));
+                    drive(hold, 0, way * Math.min(1 - Math.abs(hold), push + 0.06 * wanted));
+                    if (wanted == fast) {
+                        rubbed(Math.min(1, push + 0.06 * wanted) * volts - TURNS_WITH * rate * way, Math.abs(rate * way - wanted) < 0.5);
+                    }
                 } else {
                     // Whole turns, so sliding around while spinning mostly cancels out.
                     double dh = h - lastH;
@@ -991,6 +1332,11 @@ public final class AutoTuner {
                         otos.spun(latest.forward - marked.forward, latest.strafe - marked.strafe, latest.heading - marked.heading);
                     }
                     mark();
+                    if (stage == 1 && turnsALittle()) {
+                        wheelLeft = -hf / hh;
+                        start();
+                        return false;
+                    }
                     stage = goesOn() ? 2 : stage + 1;
                     push = 0.2;
                     turnTo = h0;
@@ -998,10 +1344,11 @@ public final class AutoTuner {
                 return false;
             }
             wheels.setPowers(0, 0, 0, 0);
+            if (plain) typical = turnsLike(pushed);
             if (driveWheels != null) {
                 // The middle of the four wheels is what counts. How far it goes is only a guess, until it has been measured.
-                double turning = ht / hh, ahead = ARM * (robot.length() + robot.width()) / turning;
-                if (tracker == null) use(new DriveWheels(driveWheels.reversed, ahead, SLIDES * ahead, turning));
+                double turning = ht / hh, ahead = (plain ? PLAIN_ARM * robot.width() : ARM * (robot.length() + robot.width())) / turning;
+                if (tracker == null) use(new DriveWheels(driveWheels.reversed, ahead, plain ? 0 : SLIDES * ahead, turning));
                 stillSince(0.35);
                 return quiet();
             }
@@ -1014,6 +1361,10 @@ public final class AutoTuner {
                     fail(String.format(Locale.US, "The OTOS seems to be %.0f inches from the center, which is too far. Check that it sits"
                             + " 10 mm above the tiles and that its lens is clean.", Math.hypot(forwardLeft, strafeForward)));
                 }
+                return true;
+            }
+            if (plain && Math.abs(hl) < 0.01 * hh) { // no robot turns that exactly around its strafe wheel
+                fail("The strafe odometry wheel did not turn when the robot spun around. Check that it touches the floor and that its cable is in.");
                 return true;
             }
             forwardLeft = -hf / hh;
@@ -1030,13 +1381,20 @@ public final class AutoTuner {
                         + " with the strafe wheel.");
                 return true;
             }
-            if (tracker == null) {
+            if (tracker == null && !plain) { // with plain wheels, somebody has to say first on which side of the robot one of them is
                 startTracking();
                 history = null;
             }
             stillSince(0.35);
             return quiet();
         }
+    }
+
+    /** A typical robot with plain wheels, but one that takes so many volts to drag them around while it turns. That differs very much. */
+    private DriveModel turnsLike(double volts) {
+        DriveModel t = typical;
+        return new DriveModel(t.kSx, t.kSx, Math.max(t.kSx, Math.min(9, volts)), t.kVx, t.kVx, TURNS_WITH, t.kAx, t.kAx, t.kAw,
+                t.maxAccelX, t.maxAccelX, t.maxAccelW, t.maxBrakeX, t.maxBrakeX, t.latency).withPlainWheels();
     }
 
     /** More is known now about how the drive wheels count. */
@@ -1126,18 +1484,18 @@ public final class AutoTuner {
 
         @Override
         Question putTape() {
-            return Question.putTape(ahead, ahead && before() != null);
+            return Question.putTape(ahead, ahead && before() != null, plain);
         }
 
         @Override
         Question howFar(double inches) {
-            return Question.howFar(ahead, inches);
+            return Question.howFar(ahead, inches, plain);
         }
 
         @Override
         void keep() {
             use(before());
-            steps.subList(index + 1, index + 3).clear(); // the other one is known, too
+            if (!plain) steps.subList(index + 1, index + 3).clear(); // the other one is known, too
             history = null;
         }
 
@@ -1156,9 +1514,9 @@ public final class AutoTuner {
         @Override
         void learn(Reading from, double inches) {
             double share = inches / rolled(from);
-            double way = driveWheels.ahead * (ahead ? share : 1), side = ahead ? SLIDES * way : driveWheels.sideways * share;
+            double way = driveWheels.ahead * (ahead ? share : 1), side = plain ? 0 : ahead ? SLIDES * way : driveWheels.sideways * share;
             use(new DriveWheels(driveWheels.reversed, way, side, driveWheels.turning));
-            if (!ahead) history = null;
+            if (!ahead || plain) history = null;
         }
 
         /** What was measured when the robot was tuned the last time, unless its motors or wheels have changed since then. */
@@ -1280,8 +1638,9 @@ public final class AutoTuner {
             Tuning gentle = new Tuning();
             if (driveWheels != null) gentle.goesByDriveWheels();
             gentle.staysDownUpTo(hardestPush);
-            follower = new PathFollower(model == null ? DriveModel.untuned() : model, gentle);
+            follower = new PathFollower(model == null ? typical : model, gentle);
             if (model == null) follower.goesByGuesses();
+            if (twoMotors) follower.hasTwoMotors();
             follower.limitSpeed(28);
             follower.hold(place, now);
         }
@@ -1311,7 +1670,7 @@ public final class AutoTuner {
     }
 
     private boolean failBecauseOfMotor(int dead) {
-        fail("The " + WHEELS[dead] + " motor (\"" + names[dead] + "\") stopped working. Check both ends of its cable, and that"
+        fail("The " + motor(dead) + " motor (\"" + names[dead] + "\") stopped working. Check both ends of its cable, and that"
                 + " its wheel sits tight. Then tune again.");
         return true;
     }
@@ -1337,7 +1696,9 @@ public final class AutoTuner {
         final MotorDriver driver = new MotorDriver();
         double startF, startL, startH;
         boolean aimed, braking, lifted, landed;
-        double brakeAt, liftedAt, lastX, lastSent, lastLean, quickest;
+        double brakeAt, liftedAt, lastX, lastLean, quickest;
+        double pushed; // which way the motors pushed last: 1 or -1
+        final double[] easesFrom = {Double.NaN, Double.NaN}, easesTo = new double[2]; // when the motors were held back, taking off and braking
         double[] rough;
 
         Run(int axis, double power, boolean broughtBack) {
@@ -1375,7 +1736,6 @@ public final class AutoTuner {
 
         /** kS, kV and kA from the runs so far in this direction. Good enough to go easy on a robot that tips. */
         private double[] roughly() {
-            DriveModel typical = DriveModel.untuned();
             double[] found = null;
             if (logs[axis].starts.size() > 1) {
                 logs[axis].close(0.6);
@@ -1391,7 +1751,8 @@ public final class AutoTuner {
             double error = headingGoal - h, turning = tracker.velocity().omega;
             boolean there = Math.abs(error) < Math.toRadians(3) && Math.abs(turning) < 0.35;
             if (Double.isNaN(quietAt) && axis != 2 && !there && elapsed() < 1.2) {
-                drive(0, 0, within(0.4, 1.2 * error + 0.1 * Math.signum(error) - 0.1 * turning));
+                double sticks = plain ? Math.max(0.1, typical.kSw / volts) : 0.1; // plain wheels may take a lot until they turn the robot at all
+                drive(0, 0, within(0.3 + sticks, 1.2 * error + sticks * Math.signum(error) - 0.1 * turning));
                 return false;
             }
             wheels.setPowers(0, 0, 0, 0);
@@ -1408,7 +1769,10 @@ public final class AutoTuner {
         }
 
         private void again() {
-            steps.add(index + 1, new GoTo(Math.signum(power) * (BACK_UP - edge), 0, axis == 1 ? SIDEWAYS : 0));
+            Pose p = tracker.pose();
+            double back = Math.atan2(-p.y, -p.x), turns = Math.cos(back - p.heading) < 0 ? Math.PI : 0;
+            steps.add(index + 1, axis == 2 ? new GoTo(0, 0, back + turns)
+                    : new GoTo(Math.signum(power) * (BACK_UP - edge), 0, axis == 1 ? SIDEWAYS : 0));
             steps.add(index + 2, new Run(axis, power, true));
         }
 
@@ -1416,7 +1780,7 @@ public final class AutoTuner {
         boolean run() {
             Pose p = tracker.pose();
             if (!aimed) {
-                if (axis != 2 && !broughtBack && Math.abs(p.y) > ASTRAY) {
+                if (!broughtBack && (axis != 2 ? Math.abs(p.y) > ASTRAY : plain && Math.hypot(p.x, p.y) > ASTRAY)) {
                     again();
                     return true;
                 }
@@ -1447,7 +1811,7 @@ public final class AutoTuner {
             if (lean > LIFTED && !lifted) {
                 lifted = braking = true;
                 liftedAt = now;
-                wheelsLifted(logs[axis].push(0.15));
+                wheelsLifted(logs[axis].hardestPush(0.15, 0.2));
                 logs[axis].spoilRun();
             }
             if (lifted && !landed) {
@@ -1463,7 +1827,7 @@ public final class AutoTuner {
                 hold = within(0.15, 1.5 * (headingGoal - h) - 0.1 * moves.omega);
                 // At full power, a robot with a twisted frame slides off its line. That is part of what this measures, but only while
                 // it takes off. After that it has to stay in the strip.
-                if (!braking && elapsed() > 0.3) back = within(0.2, -0.03 * (axis == 0 ? moves.vy : moves.vx));
+                if (!braking && elapsed() > 0.3 && !plain) back = within(0.2, -0.03 * (axis == 0 ? moves.vy : moves.vx));
                 sent *= 1 - Math.max(0, Math.abs(sent) + Math.abs(hold) + Math.abs(back) - 1); // leave room for both
             }
             double felt = sent;
@@ -1471,16 +1835,22 @@ public final class AutoTuner {
                 // The slowest runs may not have moved a heavy robot at all. A push that does not move it can't tip it over either.
                 if (!braking && elapsed() > 0.3 && Math.abs(moving) < 5) rough[0] += 5 * dt;
                 double rolls = rough[1] * moving;
+                int part = braking ? 1 : 0;
                 double wanted = MotorDriver.gently(
-                        sent * volts, moving, rough[0], rough[1], rough[2] * hardestPush);
-                held |= Math.abs(wanted - sent * volts) > 0.5;
+                        sent * volts, moving, rough[0], rough[1], rough[2] * hardestPush * gentle().firmer[part]);
+                if (Math.abs(wanted - sent * volts) > 0.5) {
+                    held = true;
+                    if (Double.isNaN(easesFrom[part])) easesFrom[part] = now;
+                    easesTo[part] = now;
+                }
                 sent = driver.power(wanted, rolls, volts);
                 felt = (rolls + MotorDriver.push(sent, volts, rolls)) / volts;
                 if (sent == 0) hold = back = 0;
             }
-            lastSent = sent;
+            if (sent != 0) pushed = Math.signum(sent);
             if (axis == 0) drive(sent, back, hold);
             else if (axis == 1) drive(back, sent, hold);
+            else if (plain) drive(hold = staysThere(moves.vx), 0, sent = felt = within(1 - Math.abs(hold), sent));
             else drive(0, 0, sent);
             // A motor that rolls freely feels only its own volts, and those are a guess.
             logs[axis].add(now, sentAt, felt, volts, x, lean, Math.abs(felt - sent) > 0.02, moves, toWheels);
@@ -1490,15 +1860,42 @@ public final class AutoTuner {
             }
             double wheelSpeed = axis == 2 ? 12 * Math.abs(moves.omega) : Math.abs(moving);
             if (!braking && elapsed() > ARRIVED && elapsed() < LAUNCHES) {
-                int dead = motors.ask(now, toWheels, volts, (axis == 2 ? DriveModel.untuned().kVx : rough[1]) * wheelSpeed);
+                int dead = motors.ask(now, toWheels, volts, (axis == 2 ? typical.kVx : rough[1]) * wheelSpeed);
                 if (dead >= 0) return failBecauseOfMotor(dead);
             }
             quickest = Math.max(quickest, wheelSpeed);
             if (!braking || now - brakeAt < 0.45) return false;
             watch(false);
-            if (lifted) again();
-            else if (driveWheels != null) orQuicker();
+            if (lifted) {
+                again();
+                return true;
+            }
+            if (lifts > 0 && limited()) pushesAsItShould();
+            if (driveWheels != null || plain && axis == 2) orQuicker();
             return true;
+        }
+
+        /**
+         * So early, a run only knows roughly what the motors need, and it pushes less hard than it should. The next ones make up for that, because
+         * only what was really tried is known to keep the wheels down.
+         */
+        private void pushesAsItShould() {
+            for (int part = 0; part < 2; part++) {
+                double real = logs[axis].push(easesFrom[part] + SETS_IN, easesTo[part] + LASTS);
+                if (Double.isNaN(real)) continue;
+                gentle().firmer[part] = Math.max(1, Math.min(MOST_FIRMER, gentle().firmer[part] * hardestPush / real));
+                if (part == 1) gentle().tried = real;
+            }
+            if (gentle().tried < ENOUGH * hardestPush && gentle().repeats++ < 1) again();
+        }
+
+        private Gentle gentle() {
+            return gentleRuns[2 * axis + (power > 0 ? 0 : 1)];
+        }
+
+        /** When a robot with plain wheels turns around, its weight pulls it off its place. This holds it back a little. */
+        private double staysThere(double moves) {
+            return within(0.25, -0.06 * moves);
         }
 
         /** With odometry wheels there are runs with half of the power, too. Without them only a robot that creeps gets some. */
@@ -1511,10 +1908,11 @@ public final class AutoTuner {
 
         /** Gets all the wheels back on the floor. After that the robot brakes as always, but not as hard. */
         private void setDown(double moving, double x) {
-            // Push the other way while it still tips. While it falls back, slow it down a little.
-            double back = rough[1] * moving, little = 0.7 * rough[2] * hardestPush;
-            double wanted = lean > lastLean ? back - Math.signum(lastSent) * little
-                    : MotorDriver.gently(-Math.signum(moving) * volts, moving, rough[0], rough[1], little);
+            // While it still tips, push the other way, and hard: a tall robot soon leans too far to come back. Do that also if the motors were
+            // off by the time that it was noticed. While it falls back, slow it down a little.
+            double back = rough[1] * moving, allowed = rough[2] * hardestPush;
+            double wanted = lean > lastLean ? back - pushed * CATCHES * allowed
+                    : MotorDriver.gently(-Math.signum(moving) * volts, moving, rough[0], rough[1], LETS_DOWN * allowed);
             double sent = driver.power(wanted, back, volts);
             drive(axis == 0 ? sent : 0, axis == 1 ? sent : 0, 0);
             logs[axis].add(now, sentAt, sent, volts, x, lean, true, tracker.velocity(), toWheels);
@@ -1546,6 +1944,7 @@ public final class AutoTuner {
             origin = odometry.pose();
             watch(true);
             follower = new PathFollower(model, robot.tuning());
+            if (twoMotors) follower.hasTwoMotors();
             path = Path.from(0, 0, 0).lineTo(24, 0).curveTo(new Vec2(24, 16), new Vec2(34.7, 0), new Vec2(34.7, 16)).turnTo(90)
                     .curveTo(8, 16, 0, 0).turnTo(0).build();
             follower.follow(path, now, volts);
@@ -1579,7 +1978,7 @@ public final class AutoTuner {
             if (lifted) {
                 steps.add(new GoTo(TEST_FROM_X, TEST_FROM_Y, 0));
                 steps.add(new TestPath());
-            } else if (log.mirrored(model) > MIRRORED) {
+            } else if (!plain && log.mirrored(model) > MIRRORED) {
                 if (driveWheels == null && otos == null && !asksForWay) {
                     startOver();
                     return true;
@@ -1607,19 +2006,21 @@ public final class AutoTuner {
         PodCalibration pods =
                 new PodCalibration(forwardLeft, rightLeft, strafeForward, forwardReversed, rightReversed, strafeReversed);
         if (otos != null) {
-            pods = new PodCalibration(otos.placeLeft(), 0, otos.placeForward(), false, false, false).pointing(otos.angle(), otos.scale());
+            double left = plain ? forwardLeft * turnScale : otos.placeLeft(); // the motors have shown better where the middle of plain wheels is
+            pods = new PodCalibration(left, 0, otos.placeForward(), false, false, false).pointing(otos.angle(), otos.scale());
         }
         return pods.with(driveWheels == null ? standIn : driveWheels);
     }
 
     private void failBecauseOfWheels(String sign) {
-        fail(sign + " Two drive motors have each other's names, or two mecanum wheels are swapped. Check the four motor names in "
-                + Words.robot() + ". Seen from above, the rollers of the four wheels have to form an X.");
+        if (plain) fail(sign + " Two drive motors have each other's names. Check" + motorNames());
+        else fail(sign + " Two drive motors have each other's names, or two mecanum wheels are swapped. Check" + motorNames() + " Seen from above,"
+                + " the rollers of the four wheels have to form an X.");
     }
 
-    /** What names the four drive motors. */
-    private static String motors() {
-        return Words.code("motors(...)", "lodestar.MyRobot.motors") + " in " + Words.robot();
+    /** What names the drive motors. */
+    private String motors() {
+        return Words.code(plain ? "tank(...)" : "motors(...)", "lodestar.MyRobot." + (plain ? "tank" : "motors")) + " in " + Words.robot();
     }
 
     private String allWheels() {
@@ -1631,11 +2032,13 @@ public final class AutoTuner {
         double[] grip = new double[3];
         double[] brake = new double[3];
         double[] clean = new double[3]; // pushed harder than this, wheels slip
-        for (int a = 0; a < 3; a++) {
+        int[] axes = plain ? new int[] {0, 2} : new int[] {0, 1, 2};
+        for (int a : axes) {
             logs[a].close(a == 2 ? 0.15 : 0.6);
             logs[a].look();
             grip[a] = logs[a].hardest(false);
             brake[a] = Math.max(grip[a], logs[a].hardest(true));
+            if (plain && a == 0) grip[0] = brake[0] = Math.min(logs[0].brakes(1), logs[0].brakes(-1));
             clean[a] = 0.72 * grip[a];
             // Close to tipping over, the wheels on the light side slip.
             if (held && a != 2) clean[a] = Math.min(clean[a], 0.75 * hardestPush);
@@ -1644,7 +2047,7 @@ public final class AutoTuner {
         double bestDelay = 0.03, bestScore = Double.MAX_VALUE;
         for (double delay = 0; delay <= 0.1001; delay += 0.002) {
             double score = 0;
-            for (int a = 0; a < 3; a++) {
+            for (int a : axes) {
                 double[] fit = logs[a].fit(delay, clean[a], scale[a]);
                 score += fit == null ? 1e6 : fit[3];
             }
@@ -1654,14 +2057,14 @@ public final class AutoTuner {
             }
         }
         double[][] fits = new double[3][];
-        for (int a = 0; a < 3; a++) {
+        for (int a : axes) {
             fits[a] = logs[a].fit(bestDelay, clean[a], scale[a]);
             if (fits[a] == null || fits[a][0] < NONSENSE) {
                 fail("There was not enough clean motion to measure. Give the robot more room and tune again.");
                 return;
             }
         }
-        if (driveWheels != null) {
+        if (driveWheels != null && !plain) {
             // Wheels that push against each other have to slip. That takes many more volts than anything else.
             double ahead = Math.max(fits[0][0] / fits[2][0] / FIGHTS_AHEAD, fits[0][1] / fits[1][1] / FIGHTS_AHEAD);
             if (ahead > 1 || fits[1][0] > FIGHTS_ASIDE * fits[2][0]) {
@@ -1670,34 +2073,83 @@ public final class AutoTuner {
                 return;
             }
         }
-        fitError = Math.sqrt(Math.max(0, bestScore) / 3);
+        // When the robot pushes ahead, more of its weight stands on its back wheels. So with motors at only one end, it holds better one way
+        // than the other.
+        double holdsAll = 2 / (1 / logs[0].brakes(1) + 1 / logs[0].brakes(-1));
+        double leads = 0, beside = 0;
+        for (int k = 0; k < 5 && plain; k++) {
+            // Only in the two gentlest turns, certainly no wheel slips. With what those show, it can tell where else none does.
+            double[] gentle = logs[2].fit(bestDelay, scale[2], (push, bend, speed, sent) -> true, 2, null), before = fits[2];
+            if (gentle == null) gentle = fits[2];
+            fits[2] = gentle;
+            // Its tires have to turn the robot, to hold it in its place, and to push its weight to the side at once.
+            DriveModel now = plainModel(fits, grip, brake, holdsAll, bestDelay, leads);
+            double swings = now.swings(), around = now.kVw / now.kVx, turn = now.kAw / now.kAx, lead = leads / around;
+            Recording.Tires tires = (push, bend, speed, sent) -> Math.hypot(
+                    (Math.abs(turn * push + lead * bend) + Math.abs(sent - now.kVx * speed) / now.kAx) / holdsAll,
+                    (bend + swings * push) / now.maxBrakeY) < DOESNT_SLIP;
+            double[] found = logs[2].leads(now.kVx, now.kAx, bestDelay, tires);
+            leads = found[0];
+            beside = found[1];
+            // While it turns on the spot, its weight pulls it ahead. So it really drives through a bend, and that takes some of the volts.
+            logs[2].withoutBends(now.kAx * leads / around, beside, bestDelay);
+            double[] turns = logs[2].fit(bestDelay, scale[2], tires, logs[2].starts.size(), gentle);
+            // All others say it more exactly, but not if they say something else.
+            if (turns == null || Math.abs(turns[1] / gentle[1] - 1) > ALIKE || Math.abs(turns[2] / gentle[2] - 1) > ALIKE) turns = gentle;
+            bestScore += turns[3] - before[3];
+            fits[2] = turns;
+        }
+        fitError = Math.sqrt(Math.max(0, bestScore) / axes.length);
         if (fitError > WORST_FIT) {
             fail(String.format(Locale.US, "The measurements do not fit together (they are off by %.1f V). Check that %s are"
                     + " tight, charge the battery and tune again.", fitError, allWheels()));
             return;
         }
-        for (int a = 0; a < 2 && held; a++) {
+        for (int a = 0; a < (plain ? 1 : 2) && held; a++) {
             // The robot never went all out, so its best run does not show how much the wheels hold. What got lost of each push does.
             // They may hold much more than the robot can use. Gentle runs can't tell how much more, so do not count on it.
             double enough = Math.max(HOLDS, 1.3 * hardestPush), holds = Math.min(enough, logs[a].slipsFrom(bestDelay, fits[a]));
             grip[a] = Math.max(grip[a], holds);
             brake[a] = Math.max(brake[a], Math.min(enough, BRAKES * holds));
         }
-        model = new DriveModel(
-                Math.max(0, fits[0][0]), Math.max(0, fits[1][0]), Math.max(0, fits[2][0]),
-                fits[0][1], fits[1][1], fits[2][1],
-                Math.max(0.004, fits[0][2]), Math.max(0.004, fits[1][2]), Math.max(0.03, fits[2][2]),
-                grip[0], grip[1], grip[2], brake[0], brake[1], bestDelay);
+        if (plain) fits[1] = fits[0]; // it never slides to the side
+        model = plain ? plainModel(fits, grip, brake, holdsAll, bestDelay, leads) : modelOf(fits, grip, brake, bestDelay);
+        if (plain && driveWheels != null && !model.scrapes && grip[0] > SURELY) {
+            // It can't see when its wheels slip, and then it loses its place. So it goes by what even two wheels with half of its weight hold.
+            double less = SURELY / grip[0];
+            grip[0] = brake[0] = SURELY;
+            model = plainModel(fits, grip, brake, less * holdsAll, bestDelay, leads);
+        }
         if (!model.isPlausible()) {
             fail("The measurements do not add up. Check that every wheel turns freely, then tune again.");
             return;
         }
-        model = withWeight().withBatterySag(batterySag());
+        model = (plain ? model : withWeight()).withBatterySag(batterySag());
+        if (plain && driveWheels == null) middleIs(beside);
         if (encoders != null) understandEncoders();
         result = robot.calibration().withDrive(motorReversed, pods(), model).withCurrentUnknown(motors.unknown)
                 .withMotors(robot.motorNamesInCode(), names).withOdometry(robot.odometryKind()).withHardestPush(staysDownUpTo());
         if (otos != null) result = result.withHeadingScale(turnScale);
         robot.tuning().staysDownUpTo(staysDownUpTo());
+    }
+
+    private static DriveModel modelOf(double[][] fits, double[] grip, double[] brake, double delay) {
+        return new DriveModel(
+                Math.max(0, fits[0][0]), Math.max(0, fits[1][0]), Math.max(0, fits[2][0]),
+                fits[0][1], fits[1][1], fits[2][1],
+                Math.max(0.004, fits[0][2]), Math.max(0.004, fits[1][2]), Math.max(0.03, fits[2][2]),
+                grip[0], grip[1], grip[2], brake[0], brake[1], delay);
+    }
+
+    /**
+     * The same for a robot with plain wheels. Rubber holds the same whichever way it pushes, and braking shows best how much that is. Omni
+     * wheels don't hold a robot in its bends, though. It has some if it takes little to turn around.
+     */
+    private static DriveModel plainModel(double[][] fits, double[] grip, double[] brake, double holds, double delay, double leads) {
+        boolean atBothEnds = fits[2][0] - fits[0][0] > DRAGS * fits[0][2] * holds || holds < ONE_END;
+        double ahead = brake[0], aside = holds * (atBothEnds ? 1 : ONE_END_HOLDS);
+        return modelOf(new double[][] {fits[0], fits[0], fits[2]}, new double[] {ahead, aside, grip[2]}, new double[] {ahead, aside}, delay)
+                .withPlainWheels().withWeightAhead(leads);
     }
 
     /**
@@ -1796,18 +2248,18 @@ public final class AutoTuner {
         if (result == null) return out;
         if (!Arrays.equals(names, robot.motorNamesInCode())) {
             List<String> each = new ArrayList<>();
-            for (int i = 0; i < 4; i++) each.add(WHEELS[i] + " \"" + names[i] + "\"");
+            for (int i = 0; i < 4; i += twoMotors && i == 1 ? 3 : 1) each.add(motor(i) + " \"" + names[i] + "\"");
             out.add("Your motors are not in the order that " + Words.robot() + " says, but there is nothing for you to do. From now on, Lodestar"
                     + " goes by this: " + Words.list(each, " and ") + ".");
         }
         StringBuilder reversed = new StringBuilder();
-        for (int i = 0; i < 4; i++) {
-            if (motorReversed[i]) reversed.append(reversed.length() == 0 ? "" : ", ").append(WHEELS[i]);
+        for (int i = 0; i < (twoMotors ? 2 : 4); i++) {
+            if (motorReversed[i]) reversed.append(reversed.length() == 0 ? "" : ", ").append(motor(i));
         }
         out.add("Reversed motors: " + (reversed.length() == 0 ? "none" : reversed));
         if (driveWheels != null) {
-            out.add(String.format(Locale.US, "Drive encoders: %.1f ticks for an inch ahead, %.1f for an inch to the side",
-                    1 / driveWheels.ahead, 1 / driveWheels.sideways));
+            out.add(String.format(Locale.US, "Drive encoders: %.1f ticks for an inch ahead", 1 / driveWheels.ahead)
+                    + (plain ? "" : String.format(Locale.US, ", %.1f for an inch to the side", 1 / driveWheels.sideways)));
         } else {
             if (otos != null) {
                 out.add(String.format(Locale.US, "OTOS: %.2f in %s and %.2f in %s its turning point, turned %.1f degrees to the %s",
@@ -1836,18 +2288,25 @@ public final class AutoTuner {
             if (otos != null || robot.odometryKind().equals("Pinpoint")) {
                 String its = "If the " + robot.odometryKind() + " fails in a match, ";
                 out.add(its + (standIn != null ? "the drive wheels stand in for it."
-                        : "the robot stops. For the drive wheels to stand in for it, plug in the encoder cables of all four drive motors, and"
-                        + " run Auto Tune again."));
+                        : "the robot stops. For the drive wheels to stand in for it, plug in the encoder cables of " + (twoMotors ? "both" : "all four")
+                        + " drive motors, and run Auto Tune again."));
             }
         }
-        out.add(String.format(Locale.US, "Top speed at 12 V: %.0f in/s forward, %.0f in/s sideways, %.0f deg/s turning",
-                model.topSpeedForward(12), model.topSpeedStrafe(12), Math.toDegrees(model.topSpeedTurn(12))));
+        out.add(String.format(Locale.US, "Top speed at 12 V: %.0f in/s forward, ", model.topSpeedForward(12))
+                + (plain ? "" : String.format(Locale.US, "%.0f in/s sideways, ", model.topSpeedStrafe(12)))
+                + String.format(Locale.US, "%.0f deg/s turning", Math.toDegrees(model.topSpeedTurn(12))));
+        if (model.plain && model.kSw > SCRUBS) {
+            out.add(String.format(Locale.US, "It takes %.1f V only to drag the wheels around when it turns. With omni wheels at the front or at the back,"
+                    + " it would turn much more easily.", model.kSw));
+        }
         if (driveWheels != null) {
             out.add(String.format(Locale.US, "Lodestar pushes at most %.0f in/s^2, so that the drive wheels hardly slip.",
                     robot.tuning().hardestPush()));
         } else {
-            out.add(String.format(Locale.US, "Grip: speeds up at %.0f in/s^2 and brakes at %.0f; sideways %.0f and %.0f",
-                    model.maxAccelX, model.maxBrakeX, model.maxAccelY, model.maxBrakeY));
+            boolean same = plain && Math.abs(model.maxAccelX / model.maxBrakeX - 1) < 0.01;
+            out.add((same ? String.format(Locale.US, "Grip: speeds up and brakes at %.0f in/s^2", model.maxAccelX)
+                    : String.format(Locale.US, "Grip: speeds up at %.0f in/s^2 and brakes at %.0f", model.maxAccelX, model.maxBrakeX))
+                    + (plain ? "" : String.format(Locale.US, "; sideways %.0f and %.0f", model.maxAccelY, model.maxBrakeY)));
         }
         if (lifts > 0) {
             out.add(String.format(Locale.US, "Its wheels lifted, so from now on Lodestar pushes at most %.0f in/s^2.",
@@ -1862,7 +2321,7 @@ public final class AutoTuner {
         out.add(String.format(Locale.US, "Test path%s: strayed %.2f in at most, stopped %.2f in from the end",
                 driveWheels == null ? "" : ", as its own wheels see it", testError, testEnd));
         out.addAll(notes);
-        if (driveWheels == null && otos == null && !asksForWay) {
+        if (driveWheels == null && otos == null && !asksForWay && !plain) {
             out.add("When it first drove a little, its front went ahead. If you saw its BACK go first, swap two pairs of names in "
                     + motors() + ": front left with back right, and front right with back left.");
         }

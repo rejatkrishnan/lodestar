@@ -29,7 +29,7 @@ public final class Question {
     private String wrong; // what was wrong with the last answer, or null
 
     // Only if somebody has to say which way the robot has gone
-    private boolean asksForWay, onlyAside;
+    private boolean asksForWay, onlyAside, onlyAlong;
     private Way way;
 
     private Question(double inches, String no, String... text) {
@@ -38,20 +38,27 @@ public final class Question {
         this.text = text;
     }
 
-    /** @param known the robot has been measured before, and that can still be right */
-    static Question putTape(boolean ahead, boolean known) {
+    /**
+     * @param known the robot has been measured before, and that can still be right
+     * @param only it is the only one of its kind, because the robot can't slide to the side
+     */
+    static Question putTape(boolean ahead, boolean known, boolean only) {
         return new Question(Double.NaN, known ? "keep what was measured last time" : null,
-                "MEASURE " + (ahead ? 1 : 2) + " OF 2", "",
+                measure(ahead, only), "",
                 "Put a strip of tape on the floor, along the " + edge(ahead) + " of the robot.",
                 "Then step back and press A. The robot " + (ahead ? "drives 3 feet ahead" : "slides 3 feet to its left")
                         + ", slowly.");
     }
 
     /** @param inches about how far the robot thinks it was */
-    static Question howFar(boolean ahead, double inches) {
+    static Question howFar(boolean ahead, double inches, boolean only) {
         return new Question(Math.rint(10 * inches) / 10, "it did not " + (ahead ? "drive ahead" : "slide to its left"),
-                "MEASURE " + (ahead ? 1 : 2) + " OF 2", "",
+                measure(ahead, only), "",
                 "How far is it now from the tape to the " + edge(ahead) + " of the robot?");
+    }
+
+    private static String measure(boolean ahead, boolean only) {
+        return only ? "MEASURE THIS" : "MEASURE " + (ahead ? 1 : 2) + " OF 2";
     }
 
     /** The same for an OTOS, which only has to know how far it went ahead. */
@@ -96,6 +103,36 @@ public final class Question {
         return question;
     }
 
+    /** Plain wheels drive ahead and back alike, so this is how the robot gets to know which end is its front. */
+    static Question frontOrBack() {
+        Question question = new Question(Double.NaN, null, "WHICH WAY DID IT GO?", "",
+                "Stand behind the robot and look the same way as its front. Which way has it just gone?", "",
+                "D-pad up: AHEAD, its front first", "D-pad down: BACK, its back first");
+        question.asksForWay = question.onlyAlong = true;
+        return question;
+    }
+
+    /**
+     * Such a robot can't show either which way its side-to-side odometry wheel counts. But it knows that, once it knows where that one is.
+     *
+     * @param inches how far the wheel is from the point that the robot turns around
+     */
+    static Question whereIsTheWheel(double inches) {
+        Question question = new Question(Double.NaN, null, "WHERE IS THE SIDE-TO-SIDE WHEEL?", "",
+                String.format(Locale.US, "The robot has just turned around on the spot. Its side-to-side odometry wheel, the one that rolls when you push"
+                        + " the robot to the side, is %.1f in away from the middle of that turn. On which side of it is the wheel?", inches), "",
+                "D-pad up: closer to the FRONT of the robot", "D-pad down: closer to the BACK of the robot");
+        question.asksForWay = question.onlyAlong = true;
+        return question;
+    }
+
+    /** The same if the wheel is so close to there that nobody can see it. */
+    static Question slideIt(boolean again) {
+        return new Question(Double.NaN, null, "SLIDE THE ROBOT", "",
+                "Slide the robot about 4 inches to its LEFT, without turning it. Its motors are off now.", "Then step back and press A.",
+                again ? "It has to go further than the last time." : "");
+    }
+
     private static String edge(boolean ahead) {
         return ahead ? "BACK edge" : "RIGHT side";
     }
@@ -123,7 +160,7 @@ public final class Question {
     /** Takes in which buttons have been pressed. */
     public void press(TuningConsole.Keys keys) {
         if (asksForWay) {
-            if (keys.left != keys.right) way = keys.left ? Way.LEFT : Way.RIGHT;
+            if (keys.left != keys.right && !onlyAlong) way = keys.left ? Way.LEFT : Way.RIGHT;
             else if (keys.up != keys.down && !onlyAside) way = keys.up ? Way.AHEAD : Way.BACK;
             return;
         }

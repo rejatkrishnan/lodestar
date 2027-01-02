@@ -21,7 +21,7 @@ public class EncoderFitTest {
     /** Drives like Auto Tune: some straight, some sideways, and some turns, none of them quite exactly. */
     private DriveWheels fit(int drives) {
         Random random = new Random(1);
-        EncoderFit fit = new EncoderFit();
+        EncoderFit fit = new EncoderFit(false);
         for (int k = 0; k < drives; k++) {
             double x = k % 3 == 0 ? 36 : random.nextGaussian(), y = k % 3 == 1 ? -36 : random.nextGaussian();
             double turn = k % 3 == 2 ? 3 : 0.05 * random.nextGaussian();

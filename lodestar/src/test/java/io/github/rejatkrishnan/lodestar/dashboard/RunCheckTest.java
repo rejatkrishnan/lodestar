@@ -11,6 +11,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.PlainRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.TestRobot;
 import io.github.rejatkrishnan.lodestar.command.Command;
@@ -55,7 +56,15 @@ public class RunCheckTest {
         final Positions gate = add(new Positions("gate").at("down", 0.6).at("up", 0.9));
 
         Robot(boolean measured, boolean checksCables, boolean odometryWheels, boolean camera) {
-            motors("fl", "fr", "bl", "br");
+            this(measured, checksCables, odometryWheels, camera, 0);
+        }
+
+        /** @param plain drive motors of a robot with plain wheels, or 0 if it has mecanum wheels */
+        Robot(boolean measured, boolean checksCables, boolean odometryWheels, boolean camera, int plain) {
+            if (plain == 4) tank("fl", "fr", "bl", "br");
+            else if (plain == 2) tank("left", "right");
+            else motors("fl", "fr", "bl", "br");
+            if (plain > 0) axleAt(PlainRobot.AXLE);
             if (odometryWheels) pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
             else driveEncoders();
             if (measured) size(16, 15);
@@ -78,6 +87,9 @@ public class RunCheckTest {
 
         /** True if Robot.java says how large the robot is. */
         boolean measured = true, checksCables = true, odometryWheels = true, camera;
+
+        /** How many motors drive a robot with plain wheels, or 0. */
+        int plain;
 
         /** Since START, and when it stops the program. */
         double seconds, limit = 30;
@@ -138,7 +150,7 @@ public class RunCheckTest {
             hardware.saveCalibration(tuned);
             Dashboard.showOpMode("RED");
             beforeInit();
-            robot = new Robot(measured, checksCables, odometryWheels, camera);
+            robot = new Robot(measured, checksCables, odometryWheels, camera, plain);
             robot.connect(hardware);
             hardware.matchMechanisms(robot);
             robot.arm.guessNumbers();
@@ -676,6 +688,41 @@ public class RunCheckTest {
         }
     }
 
+    /** With plain wheels, both on a side always get the same power. So nobody can tell them apart, but one side pushes less than the other. */
+    @Test
+    public void comparesTheSidesOfARobotWithPlainWheels() {
+        for (int motors : new int[] {2, 4}) {
+            RobotCalibration itsTuning = TestRobot.tune(new Robot(true, true, true, false, motors), new SimHardware(PlainRobot.config(), 1)).result();
+            for (int weak : new int[] {-1, 0, 3}) {
+                for (int day : new int[] {3, 8}) {
+                    Run run = new Run() {
+                        {
+                            plain = motors;
+                            tuned = itsTuning;
+                            config.plainWheels = config.omni[0] = config.omni[1] = true;
+                            config.halfWheelbase = -PlainRobot.AXLE * 0.0254;
+                            // Of two motors on a side, one does nothing. If there is only one, it does 60% of what it should.
+                            if (weak >= 0) config.motorStrength[motors == 2 ? weak % 2 : weak] = motors == 2 ? 0.6 : 0;
+                        }
+                    };
+                    RunReport report = new RunReport(new RunTable(run.log(day)), GAME);
+                    List<String> said = findings(report);
+                    assertEquals(motors == 2, report.table.twoMotors);
+                    assertEquals(2, report.pushes.length);
+                    if (weak < 0) {
+                        assertEquals(said.toString(), 0, said.size());
+                        assertEquals(1, report.pushes[0], 0.1);
+                        continue;
+                    }
+                    // It may also have slid or touched the HIVE's frame, and then the page says that first.
+                    String all = String.join("\n", said), side = weak == 0 ? "left" : "right";
+                    assertTrue(all, all.contains(" 0.00 The wheels on the " + side + " side pushed only "));
+                    assertTrue(all, all.contains(motors == 2 ? "Their motor was told to. Check both ends of its cable," : "Their motors were told to."));
+                }
+            }
+        }
+    }
+
     /** The robot has noticed it, and drove on with the other three. That explains whatever else looks odd. */
     @Test
     public void namesADriveMotorWithoutPower() {
@@ -699,6 +746,35 @@ public class RunCheckTest {
                     assertEquals(all, until < 99, first.contains(" It worked again after that, so a plug is loose."));
                     for (String other : said.subList(1, said.size())) assertTrue(all, other.contains(" It had only three motors then"));
                 }
+            }
+        }
+    }
+
+    /** One of two motors can't drive a robot with plain wheels on its own. So it stands still until the other one works again. */
+    @Test
+    public void namesTheDeadMotorOfARobotWithTwo() {
+        RobotCalibration itsTuning = TestRobot.tune(new Robot(true, true, true, false, 2), new SimHardware(PlainRobot.config(), 1)).result();
+        for (int k = 0; k < 2; k++) {
+            int dead = k;
+            for (double until : new double[] {99, 2}) {
+                List<String> said = findings(new RunReport(new RunTable(new Run() {
+                    {
+                        plain = 2;
+                        tuned = itsTuning;
+                        config.plainWheels = config.omni[0] = config.omni[1] = true;
+                        config.halfWheelbase = -PlainRobot.AXLE * 0.0254;
+                    }
+
+                    @Override
+                    void inEachLoop() {
+                        hardware.motorCables[dead] = seconds < 0.7 || seconds > until;
+                    }
+                }.log(3)), GAME));
+                String all = String.join("\n", said), side = dead == 0 ? "left" : "right", first = said.get(0);
+                assertTrue(all, first.startsWith("BAD ") && first.contains(" The " + side + " drive motor "));
+                assertTrue(all, first.contains(" With the other one alone, the robot can't follow a path. Check both ends of its cable,"));
+                assertEquals(all, until < 99, first.contains(" It worked again after that, so a plug is loose."));
+                for (String other : said.subList(1, said.size())) assertFalse(all, other.contains("three motors"));
             }
         }
     }

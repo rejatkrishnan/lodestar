@@ -19,7 +19,7 @@ public class PassingTest {
     private double fastest(Path way, double from, double off) {
         Pose at = way.poseAt(from / way.length());
         Pose here = new Pose(at.x, at.y + off, at.heading);
-        return new Passing(LENGTH, WIDTH, Collections.singletonList(THING)).fastest(way, from, here, BRAKES);
+        return new Passing(LENGTH, WIDTH, 70.67, Collections.singletonList(THING)).fastest(way, from, here, BRAKES);
     }
 
     @Test
@@ -40,7 +40,7 @@ public class PassingTest {
             before = now;
         }
         assertEquals("right in front of it", 17, before, 3);
-        assertTrue("it can brake harder", new Passing(LENGTH, WIDTH, Collections.singletonList(THING)).fastest(way, 12, Pose.of(12, 2.5, 0), 200)
+        assertTrue("it can brake harder", new Passing(LENGTH, WIDTH, 70.67, Collections.singletonList(THING)).fastest(way, 12, Pose.of(12, 2.5, 0), 200)
                 > fastest(way, 12, 2.5) + 10);
     }
 

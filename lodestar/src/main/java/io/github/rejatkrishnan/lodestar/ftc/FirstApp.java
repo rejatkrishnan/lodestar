@@ -177,6 +177,7 @@ abstract class FirstApp {
                 practises(); // before anybody can press START
                 try {
                     LodestarRobot its = robot.get();
+                    WarmUp.withPlainWheels(its.hasPlainWheels());
                     synchronized (OPENINGS) {
                         if (opening != OPENINGS.get()) return; // newer code has asked since then
                         Dashboard.offer(DryRun.get());

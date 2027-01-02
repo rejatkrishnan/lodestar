@@ -63,7 +63,10 @@ public final class BlocksRobot extends LodestarRobot {
 
         /** What is still missing for a robot, or null. */
         String missing() {
-            if (last("motors") == null) return "Add the block lodestar.MyRobot.motors. It says which motors drive the robot.";
+            if (last(WHEELS) == null) {
+                return "Add the block lodestar.MyRobot.motors, or lodestar.MyRobot.tank for a robot with plain wheels instead of mecanum wheels. It says"
+                        + " which motors drive the robot.";
+            }
             if (last(ODOMETRY) == null) {
                 return "Add one of the blocks lodestar.MyRobot.pinpoint, otos, twoWheels, threeWheels or driveEncoders. It says how the robot"
                         + " finds out where it is.";
@@ -72,6 +75,7 @@ public final class BlocksRobot extends LodestarRobot {
         }
     }
 
+    private static final List<String> WHEELS = Arrays.asList("motors", "tank");
     private static final List<String> ODOMETRY = Arrays.asList("pinpoint", "otos", "twoWheels", "threeWheels", "driveEncoders");
 
     /** The game that robots with blocks play. */
@@ -102,6 +106,8 @@ public final class BlocksRobot extends LodestarRobot {
     private void takes(String[] b) {
         switch (b[0]) {
             case "motors": motors(b[1], b[2], b[3], b[4]); break;
+            case "tank": plainWheels(names(b[1]), names(b[2])); break;
+            case "axleAt": axleAt(number(b, 1)); break;
             case "pinpoint": pinpoint(b[1], wheels(b[2])); break;
             case "otos": otos(b[1]); break;
             case "twoWheels": twoWheels(b[1], b[2], wheels(b[3])); break;
@@ -121,6 +127,16 @@ public final class BlocksRobot extends LodestarRobot {
             case "noDashboard": noDashboard(); break;
             default: break; // see above, or a newer version of Lodestar has written the file
         }
+    }
+
+    /** One motor on each side, or two. */
+    private void plainWheels(String[] left, String[] right) {
+        if (left.length != right.length || left.length > 2) {
+            throw new IllegalArgumentException("In the block lodestar.MyRobot.tank, write one motor for each side, or two for each side with a comma in"
+                    + " between.");
+        }
+        if (left.length == 1) tank(left[0], right[0]);
+        else tank(left[0], right[0], left[1], right[1]);
     }
 
     /** The lift, the arm or the turret that a block says more about. */

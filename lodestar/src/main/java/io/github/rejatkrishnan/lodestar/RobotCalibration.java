@@ -116,6 +116,33 @@ public final class RobotCalibration {
                 + "pod.strafe.forward=-4.218; pod.strafe.reversed=false; pod.forwardRight.left=-5.6; pod.forwardRight.reversed=false");
     }
 
+    /** The same for one with plain wheels: two of rubber at its back, and two omni wheels in front. */
+    public static RobotCalibration usual(boolean plain) {
+        if (!plain) return usual();
+        return parse("version=2; tuned=true; drive.wheels=plain;"
+                + "drive.kS.forward=1.05; drive.kS.strafe=1.05; drive.kS.turn=1.27; drive.kV.forward=0.1702; drive.kV.strafe=0.1702;"
+                + "drive.kV.turn=1.209; drive.kA.forward=0.0343; drive.kA.strafe=0.0343; drive.kA.turn=0.4473; drive.latency=0.014;"
+                + "drive.batterySag=0.0361; drive.maxAccel.forward=332; drive.maxAccel.strafe=140; drive.maxAccel.turn=17.1;"
+                + "drive.maxBrake.forward=332; drive.maxBrake.strafe=140; drive.weight.forward=1.283;"
+                + "encoder.inches.forward=0.02393; encoder.inches.strafe=0; encoder.ticks.turn=290.4;"
+                + "encoder.frontLeft.reversed=true; encoder.frontRight.reversed=false; encoder.backLeft.reversed=true;"
+                + "encoder.backRight.reversed=false; motor.frontLeft.reversed=true; motor.frontRight.reversed=false;"
+                + "motor.backLeft.reversed=true; motor.backRight.reversed=false; pod.forward.left=3.218; pod.forward.reversed=false;"
+                + "pod.strafe.forward=-4.284; pod.strafe.reversed=false; pod.forwardRight.left=-5.594; pod.forwardRight.reversed=false");
+    }
+
+    /** A robot with the same mechanisms and cameras, but with other wheels. So nobody knows yet how it drives. */
+    RobotCalibration withOtherWheels(boolean plain) {
+        RobotCalibration fresh = untuned();
+        DriveModel model = plain ? fresh.model.withPlainWheels() : fresh.model;
+        return new RobotCalibration(fresh.motorReversed, fresh.pods, model, cameras, mechanisms, false).withPartsOf(this);
+    }
+
+    /** Whether the robot has measured how hard its wheels can push before they slip. The encoders of the drive motors can't see that. */
+    public boolean knowsGrip() {
+        return !LodestarRobot.DRIVE_ENCODERS.equals(odometry);
+    }
+
     /** This robot with the mechanisms and the cameras of another one. */
     public RobotCalibration withPartsOf(RobotCalibration other) {
         return new RobotCalibration(motorReversed, currentUnknown, pods, model, other.cameras, other.camerasInCode, other.mechanisms, tuned,
@@ -210,6 +237,9 @@ public final class RobotCalibration {
 
     private static final String[] WHEELS = {"frontLeft", "frontRight", "backLeft", "backRight"};
 
+    /** What it says for a robot with plain wheels. One with mecanum wheels has no such line. */
+    private static final String WHEEL_KIND = "drive.wheels", PLAIN = "plain";
+
     /** The ends of the lines for a drive motor's names, see {@link #motors}. */
     private static final String IN_CODE = ".code.name", AT_WHEEL = ".name";
 
@@ -253,6 +283,7 @@ public final class RobotCalibration {
             put(p, "encoder.inches.strafe", pods.driveWheels.sideways);
             put(p, "encoder.ticks.turn", pods.driveWheels.turning);
         }
+        if (model.plain) p.setProperty(WHEEL_KIND, PLAIN);
         put(p, "drive.kS.forward", model.kSx);
         put(p, "drive.kS.strafe", model.kSy);
         put(p, "drive.kS.turn", model.kSw);
@@ -305,12 +336,13 @@ public final class RobotCalibration {
             pods = pods.pointing(Math.toRadians(number(p, "sensor.angle")), number(p, "sensor.scale"));
             if (!(pods.scale > 0)) throw new IllegalArgumentException("the scale of the sensor makes no sense");
         }
+        boolean plain = PLAIN.equals(p.getProperty(WHEEL_KIND));
         if (p.getProperty("encoder.inches.forward") != null) {
             boolean[] backward = new boolean[4];
             for (int i = 0; i < 4; i++) backward[i] = flag(p, "encoder." + WHEELS[i] + ".reversed");
             DriveWheels wheels = new DriveWheels(backward, number(p, "encoder.inches.forward"), number(p, "encoder.inches.strafe"),
                     number(p, "encoder.ticks.turn"));
-            if (!(wheels.ahead > 0 && wheels.sideways > 0 && wheels.turning > 0)) {
+            if (!(wheels.ahead > 0 && (plain || wheels.sideways > 0) && wheels.turning > 0)) {
                 throw new IllegalArgumentException("the numbers of the drive wheels make no sense");
             }
             pods = pods.with(wheels);
@@ -330,6 +362,7 @@ public final class RobotCalibration {
         model = model.withWeight(weight[0], weight[1], weight[2]);
         if (p.getProperty("drive.batterySag") != null) model = model.withBatterySag(number(p, "drive.batterySag"));
         if (!older) model = model.withHolds(number(p, "drive.holds"));
+        if (plain) model = model.withPlainWheels();
         if (!model.isPlausible()) throw new IllegalArgumentException("the drive numbers make no sense");
         Map<String, CameraMount> cameras = new LinkedHashMap<>(), camerasInCode = new LinkedHashMap<>();
         for (int i = 0; p.getProperty("camera." + i + ".name") != null; i++) {

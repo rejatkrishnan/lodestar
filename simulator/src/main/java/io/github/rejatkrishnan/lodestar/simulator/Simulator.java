@@ -443,7 +443,7 @@ public final class Simulator implements Dashboard.Runner {
     /** Makes a new world for a robot. It moves like the team's own one if the code has its tuning. */
     private SimHardware worldFor(LodestarRobot robot) {
         RobotCalibration its = calibrationFor(robot);
-        SimHardware world = its == robot.calibrationInCode() ? SimHardware.like(its, 1) : new SimHardware(new SimConfig(), 1);
+        SimHardware world = its == robot.calibrationInCode() ? SimHardware.like(robot, its, 1) : new SimHardware(SimConfig.typical(robot), 1);
         world.surround(robot);
         world.logs = logs;
         world.saveCalibration(its);
@@ -472,7 +472,7 @@ public final class Simulator implements Dashboard.Runner {
         if (known != null) return known;
         if (problem != null) sayOnce("The simulator can't use the tuning in " + name + ", so a typical robot drives. " + problem);
         boolean first = sayOnce("Tuning the simulated " + name + "..."); // after a change in the code it is the same again
-        SimHardware workshop = new SimHardware(new SimConfig(), 1);
+        SimHardware workshop = new SimHardware(SimConfig.typical(robot), 1);
         LodestarRobot subject;
         try {
             subject = make(robot.getClass());

@@ -147,8 +147,24 @@ public final class SimHardware implements RobotHardware {
      * found them, and once {@link #matchMechanisms} is called, its lifts and launchers are as fast and as heavy as the tuner says.
      */
     public static SimHardware like(RobotCalibration tuned, long seed) {
-        PodCalibration pods = tuned.pods;
-        SimHardware it = new SimHardware(SimConfig.like(tuned.model, pods.driveWheels, tuned.hardestPush), seed);
+        SimConfig config = tuned.model.plain ? SimConfig.like(tuned.model, tuned.hardestPush, 0, false, tuned.knowsGrip())
+                : SimConfig.like(tuned.model, tuned.pods.driveWheels, tuned.hardestPush);
+        return like(tuned, config, 0, seed);
+    }
+
+    /** The same for a robot that may have only two drive motors. With plain wheels, Robot.java also says where its middle is. */
+    public static SimHardware like(LodestarRobot robot, RobotCalibration tuned, long seed) {
+        if (!robot.hasPlainWheels()) return like(tuned, seed);
+        String[] names = robot.motorNamesInCode();
+        boolean two = names[0].equals(names[2]) && names[1].equals(names[3]);
+        double axle = robot.turnsAround();
+        return like(tuned, SimConfig.like(tuned.model, tuned.hardestPush, axle, two, tuned.knowsGrip()), axle, seed);
+    }
+
+    /** @param axle so many inches the point that it turns around is in front of its middle, if the tuning doesn't know that */
+    private static SimHardware like(RobotCalibration tuned, SimConfig config, double axle, long seed) {
+        PodCalibration pods = tuned.pods.movedBy(axle, 0);
+        SimHardware it = new SimHardware(config, seed);
         for (int i = 0; i < 4; i++) {
             it.motorsBackward[i] = tuned.motorReversed[i];
             if (tuned.currentUnknown[i]) it.currentGain[i] = 0;
@@ -420,6 +436,7 @@ public final class SimHardware implements RobotHardware {
 
     @Override
     public Drivetrain drivetrain(String[] names, boolean[] reversed) {
+        sim.twoMotors = names[0].equals(names[2]) && names[1].equals(names[3]);
         DriveMotor[] motors = new DriveMotor[4];
         MotorIO[] elsewhere = new MotorIO[4]; // those at the other hub
         Arrays.fill(turns, 0);
@@ -710,6 +727,11 @@ public final class SimHardware implements RobotHardware {
     @Override
     public Pose truePose() {
         return sim.truePose();
+    }
+
+    @Override
+    public int countsToTheLeft() {
+        return pods.strafeReversed ? -1 : 1;
     }
 
     @Override

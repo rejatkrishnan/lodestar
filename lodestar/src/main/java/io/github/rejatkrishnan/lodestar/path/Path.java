@@ -32,6 +32,9 @@ public final class Path {
     private final double grip;
     private final List<Path> legs;
 
+    /** True if this says exactly how a robot with plain wheels moves, see {@link PlainWheels}. */
+    final boolean rolls;
+
     Path(
             double length, double[] x, double[] y, double[] tx, double[] ty, double[] curvature,
             double[] heading, double[] headingRate, double[] headingAccel, double[] speedLimit,
@@ -54,6 +57,43 @@ public final class Path {
         this.start = new Pose(x[0], y[0], heading[0]);
         int n = x.length - 1;
         this.end = new Pose(x[n], y[n], Angles.wrap(heading[n]));
+        this.rolls = false;
+    }
+
+    private Path(List<Path> legs, Pose start, Pose end) {
+        Path all = of(legs, Collections.emptyList());
+        length = all.length;
+        step = all.step;
+        x = all.x;
+        y = all.y;
+        tx = all.tx;
+        ty = all.ty;
+        curvature = all.curvature;
+        heading = all.heading;
+        headingRate = all.headingRate;
+        headingAccel = all.headingAccel;
+        speedLimit = all.speedLimit;
+        events = all.events;
+        stopAtEnd = all.stopAtEnd;
+        grip = all.grip;
+        this.legs = all.legs;
+        this.start = start;
+        this.end = end;
+        rolls = true;
+    }
+
+    /**
+     * A path that says exactly how a robot with plain wheels moves. It turns on the spot before each of these parts, and at the end.
+     *
+     * @param start where the robot is before it turns, and {@code end} where it is after that
+     */
+    static Path rolling(List<Path> legs, Pose start, Pose end) {
+        return new Path(legs, start, end);
+    }
+
+    /** Whether this says exactly how a robot with plain wheels drives, see {@link PlainWheels}. Otherwise it works that out from the path. */
+    public boolean rolls() {
+        return rolls;
     }
 
     /** Puts several paths together, each of which begins where the one before it stops. */
@@ -288,6 +328,7 @@ public final class Path {
 
     /** The same path turned half way around the field center. See {@link Pose#rotated()}. */
     public Path rotated() {
+        if (rolls) return rolling(each(Path::rotated), start.rotated(), end.rotated());
         int n = x.length;
         double[] nx = new double[n], ny = new double[n], ntx = new double[n], nty = new double[n];
         double[] nh = new double[n];
@@ -304,6 +345,7 @@ public final class Path {
 
     /** The same path reflected across the line between the alliances. See {@link Pose#mirrored()}. */
     public Path mirrored() {
+        if (rolls) return rolling(each(Path::mirrored), start.mirrored(), end.mirrored());
         int n = x.length;
         double[] ny = new double[n], nty = new double[n], nk = new double[n];
         double[] nh = new double[n], nr = new double[n], na = new double[n];
@@ -319,7 +361,10 @@ public final class Path {
     }
 
     private List<Path> turned(UnaryOperator<Path> way) {
-        if (legs.size() == 1) return null;
+        return legs.size() == 1 ? null : each(way);
+    }
+
+    private List<Path> each(UnaryOperator<Path> way) {
         List<Path> all = new ArrayList<>();
         for (Path leg : legs) all.add(way.apply(leg));
         return all;
@@ -340,7 +385,12 @@ public final class Path {
         Path p = (Path) other;
         return p.length == length && p.stopAtEnd == stopAtEnd && p.grip == grip && p.legs.size() == legs.size() && Arrays.equals(p.x, x)
                 && Arrays.equals(p.y, y) && Arrays.equals(p.heading, heading) && Arrays.equals(p.speedLimit, speedLimit)
-                && p.events.equals(events) && (legs.size() == 1 || p.legs.equals(legs));
+                && p.events.equals(events) && (legs.size() == 1 || p.legs.equals(legs))
+                && p.rolls == rolls && (!rolls || isSame(p.start, start) && isSame(p.end, end));
+    }
+
+    private static boolean isSame(Pose a, Pose b) {
+        return a.x == b.x && a.y == b.y && a.heading == b.heading;
     }
 
     @Override

@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.ftc;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -13,6 +14,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.PlainRobot;
 import io.github.rejatkrishnan.lodestar.TestRobot;
 import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
@@ -308,6 +310,47 @@ public class BlocksTest {
             assertTrue(says, says.startsWith("YOUR ROBOT IS SAVED"));
             assertEquals(kinds[i], BlocksRobot.saved().odometryKind());
         }
+    }
+
+    /** Many starter kits have plain wheels, with one motor or two on each side. */
+    @Test
+    public void knowsPlainWheels() {
+        for (int motors = 2; motors <= 4; motors += 2) {
+            boolean two = motors == 2;
+            String says = describes(() -> {
+                MyRobot.axleAt(opMode, -5.5);
+                MyRobot.tank(opMode, two ? "fl" : "fl, bl", two ? "fr" : " fr,br");
+                MyRobot.driveEncoders(opMode);
+                MyRobot.save(opMode);
+            });
+            assertTrue(says, says.startsWith("YOUR ROBOT IS SAVED"));
+            BlocksRobot robot = BlocksRobot.saved();
+            assertTrue(robot.hasPlainWheels());
+            assertEquals(-5.5, robot.turnsAround(), 0);
+            assertArrayEquals(two ? new String[] {"fl", "fr", "fl", "fr"} : new String[] {"fl", "fr", "bl", "br"}, robot.motorNamesInCode());
+        }
+    }
+
+    @Test
+    public void refusesPlainWheelsThatCannotBe() {
+        String[][] wrong = {{"fl, bl", "fr"}, {"one, two, three", "four, five, six"}};
+        for (String[] sides : wrong) {
+            String says = describes(() -> {
+                MyRobot.tank(opMode, sides[0], sides[1]);
+                MyRobot.driveEncoders(opMode);
+                MyRobot.save(opMode);
+            });
+            assertEquals("YOUR ROBOT IS NOT SAVED YET\n\nIn the block lodestar.MyRobot.tank, write one motor for each side, or two for each side with a"
+                    + " comma in between.", says);
+        }
+        String says = describes(() -> {
+            wheels();
+            MyRobot.axleAt(opMode, 3);
+            MyRobot.save(opMode);
+        });
+        assertEquals("YOUR ROBOT IS NOT SAVED YET\n\nlodestar.MyRobot.axleAt is only for a robot with plain wheels instead of mecanum wheels. Such a"
+                + " robot has lodestar.MyRobot.tank instead of lodestar.MyRobot.motors in your program \"Robot Setup\".", says);
+        assertFalse(BlocksRobot.isSaved());
     }
 
     /** A tape measure knows better than the wheel's data sheet. */
@@ -675,6 +718,35 @@ public class BlocksTest {
         assertTrue(world.robot.problems().toString(), world.robot.problems().isEmpty());
     }
 
+    /** With plain wheels, only the front and the back can push. */
+    @Test
+    public void laysItsBackAgainstTheWallWithPlainWheels() {
+        String says = describes(() -> {
+            MyRobot.tank(opMode, "fl, bl", "fr, br");
+            MyRobot.axleAt(opMode, PlainRobot.AXLE);
+            MyRobot.pinpoint(opMode, "pinpoint", GoBildaOdometryPods.goBILDA_4_BAR_POD);
+            MyRobot.size(opMode, 16, 15);
+            MyRobot.save(opMode);
+        });
+        assertTrue(says, says.startsWith("YOUR ROBOT IS SAVED"));
+        hardware = new SimHardware(PlainRobot.config(), 1);
+        hardware.saveCalibration(PlainRobot.tunedOnce());
+        found = hardware;
+        hardware.sim.walls(70.5, 16, 15);
+        hardware.place(Pose.of(-20, -55, 90));
+        run(2, 10, () -> {
+            Auto.startAt(opMode, -20, -53.5, 90, false);
+            Auto.waitForStart(opMode);
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> Auto.squareUp(opMode, "left, right", true));
+            assertEquals("With plain wheels, a robot can only push against a wall with its front or its back. Write one of them into"
+                    + " lodestar.Auto.squareUp, or both if both are flat: front, back", e.getMessage());
+            Auto.squareUp(opMode, "left, back", true);
+        });
+        assertEquals(hardware.truePose().y, world.robot.pose().y, 0.35);
+        assertEquals(90, hardware.truePose().headingDegrees(), 2);
+        assertTrue(world.robot.problems().toString(), world.robot.problems().isEmpty());
+    }
+
     // ---- The ready-made programs in download/blocks ----------------------------------------------------------------------
 
     /** What is in a file of the download. Gradle starts the tests in the folder of the library. */
@@ -701,7 +773,10 @@ public class BlocksTest {
         assertTrue(says, says.startsWith("YOUR ROBOT IS SAVED"));
     }
 
-    /** The base autonomous for each side drives its paths and parks, for blue, too. Whoever changes the paths for a new season has to look after it. */
+    /**
+     * The base autonomous for each side drives its paths and parks, for blue, too. Whoever changes the paths for a new season has to look
+     * after it.
+     */
     @Test
     public void readyMadeAutonomousParksInTime() throws IOException {
         isSetUp();
@@ -1181,6 +1256,7 @@ public class BlocksTest {
                 "void lodestar.MyPath.lineTo(double, double, double)",
                 "void lodestar.MyPath.maxSpeed(double)",
                 "void lodestar.MyRobot.arm(String)",
+                "void lodestar.MyRobot.axleAt(double)",
                 "void lodestar.MyRobot.correctDistance(double, double)",
                 "void lodestar.MyRobot.driveEncoders()",
                 "void lodestar.MyRobot.encoder(String, String)",
@@ -1199,6 +1275,7 @@ public class BlocksTest {
                 "void lodestar.MyRobot.save()",
                 "void lodestar.MyRobot.servos(String)",
                 "void lodestar.MyRobot.size(double, double)",
+                "void lodestar.MyRobot.tank(String, String)",
                 "void lodestar.MyRobot.threeWheels(String, String, String, GoBildaOdometryPods)",
                 "void lodestar.MyRobot.turret(String)",
                 "void lodestar.MyRobot.twoWheels(String, String, GoBildaOdometryPods)",

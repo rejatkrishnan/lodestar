@@ -22,11 +22,29 @@ public final class MyRobot {
     // So neither may ever change. New blocks are welcome.
 
     @ExportToBlocks(heading = "call", color = HUE,
-            tooltip = "The four motors that drive the robot. Write their names as they are in the robot configuration.",
+            tooltip = "The four motors that turn the mecanum wheels. Write their names as they are in the robot configuration.",
             parameterLabels = {"", "front left", "front right", "back left", "back right"},
             parameterDefaultValues = {"", "frontLeft", "frontRight", "backLeft", "backRight"})
     public static void motors(LinearOpMode opMode, String frontLeft, String frontRight, String backLeft, String backRight) {
         BlocksProgram.of(opMode).says("motors", frontLeft, frontRight, backLeft, backRight);
+    }
+
+    @ExportToBlocks(heading = "call", color = HUE,
+            tooltip = "For a robot with plain wheels instead of mecanum wheels: the motor on its left side and the one on its right side. If it has"
+                    + " two on each side, write both names with a comma in between, the front one first.",
+            parameterLabels = {"", "left side", "right side"},
+            parameterDefaultValues = {"", "left_drive", "right_drive"})
+    public static void tank(LinearOpMode opMode, String left, String right) {
+        BlocksProgram.of(opMode).says("tank", left, right);
+    }
+
+    @ExportToBlocks(heading = "call", color = HUE,
+            tooltip = "Only if a robot with plain wheels has omni wheels at one end: where the axle of its rubber wheels is. If it is behind the middle"
+                    + " of the robot, the number is less than 0.",
+            parameterLabels = {"", "inches in front of the middle"},
+            parameterDefaultValues = {"", "-5.5"})
+    public static void axleAt(LinearOpMode opMode, double inFront) {
+        BlocksProgram.of(opMode).says("axleAt", inFront);
     }
 
     @ExportToBlocks(heading = "call", color = HUE,
@@ -62,7 +80,7 @@ public final class MyRobot {
     }
 
     @ExportToBlocks(heading = "call", color = HUE,
-            tooltip = "The robot has no odometry wheels. It goes by the encoders of its four drive motors.",
+            tooltip = "The robot has no odometry wheels. It goes by the encoders of its drive motors.",
             parameterLabels = {""}, parameterDefaultValues = {""})
     public static void driveEncoders(LinearOpMode opMode) {
         BlocksProgram.of(opMode).says("driveEncoders");

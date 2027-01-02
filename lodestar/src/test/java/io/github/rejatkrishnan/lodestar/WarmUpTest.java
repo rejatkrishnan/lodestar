@@ -73,6 +73,20 @@ public class WarmUpTest {
     /** If this fails, the simulated robot has changed, and the numbers in WarmUp have to be renewed. */
     @Test
     public void itsRobotDoesWhatARealOneDoes() {
+        doesWhatARealOneDoes(false);
+    }
+
+    /** The team's robot may have plain wheels. Then other code drives it, so that has to get warm. */
+    @Test
+    public void itMayHavePlainWheels() {
+        WarmUp.withPlainWheels(true);
+        assertTrue(new WarmUp().drive(0).hasPlainWheels());
+        doesWhatARealOneDoes(true);
+        ready(new SimHardware(new SimConfig(), 1));
+        assertFalse("a program with another robot has begun", new WarmUp().drive(0).hasPlainWheels());
+    }
+
+    private static void doesWhatARealOneDoes(boolean turnsFirst) {
         for (int i = 0; i < 9; i++) {
             WarmUp.Stand robot = new WarmUp().drive(i);
             assertTrue(robot.problems().toString(), robot.problems().isEmpty());
@@ -81,7 +95,7 @@ public class WarmUpTest {
             assertEquals(8, robot.lift.position(), 0.5);
             assertEquals(3000, robot.launcher.rpm(), 90);
             // The very first one and every third after it have found the way around the HIVE, and set out on it.
-            if (i % 3 < 2) assertEquals("program " + i + " ends at " + robot.pose(), i % 3 == 0, robot.pose().x < 31);
+            if (i % 3 < 2 && !turnsFirst) assertEquals("program " + i + " ends at " + robot.pose(), i % 3 == 0, robot.pose().x < 31);
         }
     }
 

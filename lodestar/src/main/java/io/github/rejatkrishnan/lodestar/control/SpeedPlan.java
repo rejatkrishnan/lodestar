@@ -99,11 +99,12 @@ public final class SpeedPlan {
 
     static boolean possible(WheelSolver solver, Point point, double v, double volts, double grip) {
         point.load(solver, v);
-        return solver.range(volts, grip, grip);
+        return solver.goesOn(volts, grip);
     }
 
     private static double braking(WheelSolver solver, Point point, double v, double volts, double grip) {
         point.load(solver, v);
+        if (solver.plain()) grip *= WheelSolver.BRAKES;
         if (!solver.range(volts, grip, grip)) return 5;
         return Math.max(5, -solver.lo);
     }

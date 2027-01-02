@@ -1,7 +1,9 @@
 package io.github.rejatkrishnan.lodestar.sim;
 
+import io.github.rejatkrishnan.lodestar.LodestarRobot;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheels;
+import java.util.Arrays;
 
 /** The physical robot being simulated. SI units unless noted. Change any field before use. */
 public class SimConfig {
@@ -9,6 +11,12 @@ public class SimConfig {
 
     /** Kilograms that a robot weighs at least and at most, and how hard it can be to turn compared with that, in square meters. */
     private static final double LIGHTEST = 3, HEAVIEST = 30, LEAST_WIDE = 0.01, MOST_WIDE = 0.06;
+
+    /**
+     * The rubber wheels of a robot with plain ones are usually so many inches from the middle of all four, and at least and at most so
+     * many. If it can brake harder than this, in in/s^2, all of them drive.
+     */
+    private static final double USUAL_AXLE = 5.5, SHORTEST = 3, LONGEST = 8, ALL_DRIVE = 200;
 
     public double mass = 13.6;
     public double inertia = 0.50;
@@ -33,7 +41,26 @@ public class SimConfig {
     public double rockFrequency = 11, rockDamping = 0.15, rockShare = 0;
 
     public double halfWheelbase = 0.165, halfTrack = 0.175;
+
+    /** So many inches the middle of the robot is in front of the middle between its four wheels. */
+    public double middleForward = 0;
+
     public double wheelRadius = 0.052;
+
+    /**
+     * True for plain wheels instead of mecanum wheels. They roll ahead and back, and hold on to the floor to the side. So the robot has to drag them
+     * along when it turns.
+     */
+    public boolean plainWheels = false;
+
+    /** Which of its plain wheels are omni wheels, which slide to the side by themselves: front left, front right, back left, back right. */
+    public final boolean[] omni = new boolean[4];
+
+    /** Which of its plain wheels have no motor and only roll along, in the same order. */
+    public final boolean[] free = new boolean[4];
+
+    /** With a belt or a chain between the two wheels on each side, both of them turn as soon as one of the motors does. */
+    public boolean belts = false;
 
     /** Motor and gearbox, at the output shaft. Defaults: goBILDA 5203, 312 RPM. */
     public double stallTorque = 2.38, stallCurrent = 9.2, freeSpeed = 32.67, freeCurrent = 0.25;
@@ -102,6 +129,32 @@ public class SimConfig {
     public double pushX = 0, pushY = 0;
 
     /**
+     * A typical robot with the wheels that this one has. With plain wheels, it has omni wheels at one end, as most of them do, and turns around the
+     * point where Robot.java says that, see {@link LodestarRobot#turnsAround}.
+     */
+    public static SimConfig typical(LodestarRobot robot) {
+        SimConfig c = new SimConfig();
+        double axle = robot.turnsAround();
+        if (robot.hasPlainWheels()) c.plain(axle, USUAL_AXLE, axle <= 0);
+        return c;
+    }
+
+    /**
+     * Gives it plain wheels: two made of rubber at one end, and two omni wheels at the other one.
+     *
+     * @param axle so many inches the two made of rubber are in front of the middle of the robot
+     * @param from so many inches they are from the middle of all four
+     * @param behind whether they are behind that
+     */
+    private void plain(double axle, double from, boolean behind) {
+        plainWheels = true;
+        omni[0] = omni[1] = behind;
+        omni[2] = omni[3] = !behind;
+        halfWheelbase = from * INCH;
+        middleForward = (behind ? -from : from) - axle;
+    }
+
+    /**
      * Makes a robot that drives like the one that Auto Tune has measured: as fast, as strong and as heavy.
      *
      * <p>Auto Tune doesn't measure all of that by itself. For example, gears lose some of the motors' push, so a robot seems to be heavier to
@@ -137,6 +190,55 @@ public class SimConfig {
         if (hardest < Double.POSITIVE_INFINITY) c.comHeight = GRAVITY / (hardest * INCH) * (c.halfWheelbase - Math.abs(c.comForward));
         c.commandDelay = 0.75 * m.latency;
         if (m.batterySag > 0) c.batteryResistance = 8.4 * m.batterySag * c.stallCurrent / 12 / 4;
+        return c;
+    }
+
+    /**
+     * The same for one with plain wheels. Here, 36 simulated robots have shown those numbers.
+     *
+     * @param axle so many inches the point that it turns around is in front of its middle
+     * @param twoMotors drive it, one on each side
+     * @param slips somebody has measured how hard it can push before its wheels slip
+     */
+    static SimConfig like(DriveModel m, double hardest, double axle, boolean twoMotors, boolean slips) {
+        SimConfig c = new SimConfig();
+        double resistance = 12 / c.stallCurrent, r = c.wheelRadius;
+        double slower = 1.01 * m.kVx * r / INCH * c.freeSpeed / (12 - c.freeCurrent * resistance);
+        c.freeSpeed /= slower;
+        c.stallTorque *= slower;
+        c.wheelInertia = 0.0005 + 0.0026 * slower * slower;
+        double ahead = m.swings() * INCH, wide = m.kVw / m.kVx * INCH;
+        // If only the two rubber wheels drive, and omni wheels carry the rest, it can't push as hard.
+        boolean isShort = Math.abs(axle) < SHORTEST, behind = isShort ? ahead >= 0 : axle < 0;
+        boolean two = twoMotors && !m.scrapes && m.maxBrakeX < ALL_DRIVE;
+        c.plain(axle, isShort ? within(SHORTEST, Math.abs(m.swings()), LONGEST) : Math.abs(axle), behind);
+        int turned = two ? 2 : 4;
+        double push = (twoMotors ? 2 : 4) * c.stallTorque / 12 / r, spin = turned * c.wheelInertia / (r * r);
+        c.mass = within(LIGHTEST, 0.87 * m.kAx / INCH * push - spin, HEAVIEST);
+        double around = m.kAw * push;
+        if (m.scrapes) {
+            // Its wheels slide to the side when it turns. The longer it is, and the less wide, the more volts that takes, and the faster they turn.
+            double slides = 1.25 * (m.kSw - m.kSx) * push / ((slips ? m.maxBrakeX * INCH : c.grip * GRAVITY) * c.mass);
+            c.halfTrack = wide / (1 + 1.1 * slides * slides);
+            c.halfWheelbase = slides * c.halfTrack;
+            c.middleForward = -axle;
+            c.comForward = 0; // otherwise it would turn around another point
+            Arrays.fill(c.omni, false);
+            around = 0.89 * around * c.halfTrack - spin * wide * c.halfTrack;
+        } else {
+            c.halfTrack = 0.93 * wide;
+            c.comForward = within(-c.halfWheelbase, ahead + (behind ? -c.halfWheelbase : c.halfWheelbase), c.halfWheelbase);
+            if (two) c.free[behind ? 0 : 2] = c.free[behind ? 1 : 3] = true;
+            around = 0.78 * around * c.halfTrack - spin * c.halfTrack * c.halfTrack - c.mass * ahead * ahead;
+        }
+        c.comLeft = 0;
+        c.inertia = c.mass * within(LEAST_WIDE, around / c.mass, MOST_WIDE);
+        c.gearFriction = 0.7 * m.kSx * push * r / turned;
+        double share = two ? 0.5 * (1 - (behind ? 1 : -1) * c.comForward / c.halfWheelbase) : 1;
+        if (slips) c.grip = (two ? 1.14 : 0.99) * m.maxBrakeX * INCH / GRAVITY / share;
+        if (hardest < Double.POSITIVE_INFINITY) c.comHeight = GRAVITY / (hardest * INCH) * (c.halfWheelbase - Math.abs(c.comForward));
+        c.commandDelay = 0.75 * m.latency;
+        if (m.batterySag > 0) c.batteryResistance = 8.4 * m.batterySag * c.stallCurrent / 12 / (twoMotors ? 2 : 4);
         return c;
     }
 

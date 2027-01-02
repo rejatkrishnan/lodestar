@@ -83,6 +83,9 @@ public final class Traffic {
     /** A wall that is further away than so many inches is of no use to a camera. And what is within so many inches of a line may stand in it. */
     private static final double FURTHEST_WALL = 150, BESIDE = 3;
 
+    /** Nobody knows exactly where somebody stands that the robot has run into. So up to so many inches away, it may still touch them. */
+    private static final double TOUCHES = 3;
+
     /** The middles of two robots are never closer than so many inches. */
     private static final double TOUCHING = 14;
 
@@ -465,9 +468,15 @@ public final class Traffic {
      * returns finds the places, also on another thread.
      *
      * @param stands where the robot can stand, and turn
+     * @param plain whether the robot has plain wheels, so that it only turns where it stands
      */
-    public synchronized Supplier<List<Pose>> looksForBallsNext(Pose here, Where stands) {
-        return kinds.isEmpty() ? Collections::emptyList : balls.looksNext(now, here, stands);
+    public synchronized Supplier<List<Pose>> looksForBallsNext(Pose here, Where stands, boolean plain) {
+        return kinds.isEmpty() ? Collections::emptyList : balls.looksNext(now, here, stands, plain);
+    }
+
+    /** The same for a robot with mecanum wheels. */
+    public Supplier<List<Pose>> looksForBallsNext(Pose here, Where stands) {
+        return looksForBallsNext(here, stands, false);
     }
 
     /** Which floor the cameras have seen lately. */
@@ -847,6 +856,12 @@ public final class Traffic {
         o.starts(x, y, RADIUS / 2);
         o.seen = now;
         o.bump = true;
+    }
+
+    /** Somebody that the robot has run into and still touches, or null. */
+    public synchronized Other touches(Pose here, double length, double width) {
+        for (Other o : others) if (o.bump && Obstacle.circle("robot", o.x, o.y, o.radius()).clearance(here, length, width) < TOUCHES) return o;
+        return null;
     }
 
     /** Forgets robots that were last seen longer ago than this. */

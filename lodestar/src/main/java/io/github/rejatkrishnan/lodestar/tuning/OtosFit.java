@@ -45,7 +45,7 @@ final class OtosFit {
 
     /** Works out everything from what is known by now. */
     void solve() {
-        double first = direction(ahead), second = Angles.wrap(direction(left) - Math.PI / 2 - first);
+        double first = direction(ahead), second = left == null ? 0 : Angles.wrap(direction(left) - Math.PI / 2 - first);
         angle = Angles.wrap(-first - (leftIsLeft() ? SHARE * second : 0));
         double c = Math.cos(angle), s = Math.sin(angle);
         if (measured != null) {
@@ -58,9 +58,9 @@ final class OtosFit {
         forward = a * s + b * c;
     }
 
-    /** False if the robot slid to the right when it had to slide to the left. */
+    /** False if the robot slid to the right when it had to slide to the left. One with plain wheels never slides. */
     boolean leftIsLeft() {
-        return Math.abs(Angles.wrap(direction(left) - Math.PI / 2 - direction(ahead))) < Math.toRadians(40);
+        return left == null || Math.abs(Angles.wrap(direction(left) - Math.PI / 2 - direction(ahead))) < Math.toRadians(40);
     }
 
     /** The robot may also have turned a little. That moves the sensor, because it is not in the middle. */

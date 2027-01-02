@@ -40,7 +40,7 @@ Open **Robot Setup**.
 <img src="images/blocks-robot.png" width="600" alt="The program Robot Setup: motors, pinpoint, size, launcher and save">
 
 - **motors** are the four drive motors. Write their names as they are in the robot configuration. You do not need to know which ones run
-  backward.
+  backward. Does your robot have [plain wheels](setup.md#plain-wheels) instead of mecanum wheels? Then put the block **tank** in its place.
 - **pinpoint** says how the robot finds out where it is. Does yours have something else? Click that block, press **Delete**, and put another
   one in its place:
 
@@ -83,7 +83,7 @@ Run **Drive RED**. Stand at the red wall, with the robot facing away from you.
 
 | Gamepad 1 | What the robot does |
 |---|---|
-| Left stick | Moves. Up is always away from you, whichever way the robot faces |
+| Left stick | Moves. Up is always away from you, whichever way the robot faces. With [plain wheels](setup.md#plain-wheels), up is where its front points |
 | Right stick | Turns |
 | Left bumper | Goes slowly |
 | Y | Points at your HIVE while you drive around |
@@ -173,7 +173,9 @@ Every place, path and heading is written as red sees the field.
 
 | Block | What it says |
 |---|---|
-| `motors` | The four drive motors |
+| `motors` | The four drive motors of a robot with mecanum wheels |
+| `tank` | The drive motors of a robot with [plain wheels](setup.md#plain-wheels): one for each side, or two with a comma in between. Since 0.41.0 |
+| `axleAt` | Only if such a robot has omni wheels at one end: where the axle of its rubber wheels is. Since 0.41.0 |
 | `pinpoint`, `otos`, `twoWheels`, `threeWheels`, `driveEncoders` | How the robot finds out where it is. It needs one of these |
 | `otherWheels` | Odometry wheels that are not from goBILDA: diameter, and encoder ticks in one turn |
 | `correctDistance` | Only if the odometry wheels count [a little too much or too little](tuning.md#correct-the-distance) |

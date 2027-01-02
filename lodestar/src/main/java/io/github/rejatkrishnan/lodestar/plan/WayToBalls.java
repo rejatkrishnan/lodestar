@@ -109,6 +109,12 @@ public final class WayToBalls {
     /** A stop on the way takes so many seconds. So does it, about, to go around something. */
     private static final double STOP = 0.2, AROUND = 0.6;
 
+    /**
+     * With plain wheels, it goes straight on over a ball if the point that it turns around is no more than so many inches beside that line. To roll
+     * through a bend takes so many seconds for each radian.
+     */
+    private static final double IN_LINE = 0.3, BENDS = 0.3;
+
     /** A way over some balls. */
     public static final class Found {
         /** It ends where the robot has to stop, or behind the last ball. */
@@ -177,7 +183,8 @@ public final class WayToBalls {
         }
 
         /**
-         * So many inches along the path, the robot has to wait for a ball that still rolls there, or {@code Double.MAX_VALUE} if they all come in time.
+         * So many inches along the path, the robot has to wait for a ball that still rolls there, or {@code Double.MAX_VALUE} if they all
+         * come in time.
          *
          * @param from the robot is already so many inches along it
          * @param front it stops so many inches before it would have the ball
@@ -216,6 +223,8 @@ public final class WayToBalls {
     private final DriveModel model;
     private final Tuning tuning;
     private final double volts, fastest, push, turnsFastest, turnPush;
+    private final boolean plain, backward; // it has plain wheels, and if its intake looks back, it goes backward over the balls
+    private final double pivot; // how many inches in front of its middle it turns around then
 
     /**
      * @param wall inches from the middle of the field to its walls
@@ -234,8 +243,11 @@ public final class WayToBalls {
         this.model = model;
         this.tuning = tuning;
         this.volts = volts;
-        fastest = Math.min(model.topSpeedForward(volts), model.topSpeedStrafe(volts));
-        push = Math.min(tuning.grip * Math.min(model.maxBrakeX, model.maxBrakeY), PLANNED * tuning.hardestPush());
+        plain = finder.isPlain();
+        pivot = finder.pivot();
+        backward = Math.cos(intake.faces) < 0;
+        fastest = plain ? model.topSpeedForward(volts) : Math.min(model.topSpeedForward(volts), model.topSpeedStrafe(volts));
+        push = Math.min(tuning.grip * (plain ? model.maxBrakeX : Math.min(model.maxBrakeX, model.maxBrakeY)), PLANNED * tuning.hardestPush());
         turnsFastest = model.topSpeedTurn(volts);
         turnPush = TURNS * model.maxAccelW;
     }
@@ -420,6 +432,7 @@ public final class WayToBalls {
 
     private final class Search {
         private final double x, y, heading, looksX, looksY, speed, goesX, goesY; // the heading is where the intake looks
+        private final double standsX, standsY; // there it can turn: where it is, or with plain wheels where it will have stopped
         private final Pose from;
         private final Twist velocity;
         private final List<SeenBall> near;
@@ -437,15 +450,19 @@ public final class WayToBalls {
             this.most = most;
             this.worth = worth;
             this.then = then;
-            x = from.x;
-            y = from.y;
-            heading = from.heading + intake.faces + velocity.omega * Math.abs(velocity.omega) / (2 * turnPush);
+            Pose stops = finder.turned(from, velocity.omega * Math.abs(velocity.omega) / (2 * turnPush)); // turning
+            x = stops.x;
+            y = stops.y;
+            heading = stops.heading + intake.faces;
             looksX = Math.cos(heading);
             looksY = Math.sin(heading);
-            Twist onField = velocity.rotate(from.heading);
+            Twist onField = (plain ? new Twist(velocity.vx, 0, 0) : velocity).rotate(from.heading);
             speed = onField.speed();
             goesX = speed < 1e-6 ? 0 : onField.vx / speed;
             goesY = speed < 1e-6 ? 0 : onField.vy / speed;
+            double rolls = plain && speed > ROLLS ? speed * speed / (2 * push) : 0;
+            standsX = x + rolls * goesX;
+            standsY = y + rolls * goesY;
             List<SeenBall> all = new ArrayList<>(wanted);
             all.sort((a, b) -> Double.compare(from(a), from(b)));
             near = all.subList(0, Math.min(NEAREST, all.size()));
@@ -469,7 +486,10 @@ public final class WayToBalls {
                 for (Way way : best(ways.get(n))) {
                     goesOn(way, all, ways);
                     Stroke last = way.last;
-                    goesOn(way, last == null ? strokes.from(x, y, 0) : strokes.from(last.toX, last.toY, way.taken), ways);
+                    // With plain wheels, it goes straight on from where it turns on the spot.
+                    double on = plain ? pivot * Math.cos(intake.faces) : 0, c = last == null ? looksX : last.c, s = last == null ? looksY : last.s;
+                    double fromX = (last == null ? standsX : last.toX) + on * c, fromY = (last == null ? standsY : last.toY) + on * s;
+                    goesOn(way, strokes.from(fromX, fromY, way.taken), ways);
                     goesOn(way, last == null ? strokes.ahead(x, y, looksX, looksY) : strokes.ahead(last.toX, last.toY, last.c, last.s), ways);
                 }
             }
@@ -510,6 +530,14 @@ public final class WayToBalls {
         /** Seconds from there to a place, straight on. The robot turns first if its camera doesn't look that way. */
         private double straight(double fromX, double fromY, double looks, Pose to) {
             double dx = to.x - fromX, dy = to.y - fromY, inches = Math.sqrt(dx * dx + dy * dy), way = Math.atan2(dy, dx);
+            if (plain) {
+                double its = Double.isNaN(to.heading) ? Double.NaN : to.heading + intake.faces, least = Double.MAX_VALUE;
+                for (int back = 0; back < 2; back++) {
+                    double faces = way + back * Math.PI, most = Math.min(fastest, caution.fastest(intake.faces + back * Math.PI));
+                    least = Math.min(least, turns(Math.abs(Angles.wrap(faces - looks))) + LONGER * drives(inches, 0, 0, most) + turnsTo(faces, its));
+                }
+                return least;
+            }
             double turn = Angles.wrap(way - looks), slowly = Math.min(fastest, caution.fastest(turn + intake.faces));
             double faces = Double.isNaN(to.heading) ? Double.NaN : to.heading + intake.faces;
             double atOnce = both(LONGER * drives(inches, 0, 0, slowly), turnsTo(looks, faces));
@@ -552,6 +580,7 @@ public final class WayToBalls {
 
         /** Seconds from the end of a stroke, or from where the robot is, until the end of the next one. */
         private double seconds(Stroke last, Stroke next) {
+            if (plain) return rolls(last, next);
             double fromX = last == null ? x : last.toX, fromY = last == null ? y : last.toY, was = last == null ? heading : last.heading();
             double v = last == null ? speed : last.stops ? 0 : last.fastest();
             double vx = v * (last == null ? goesX : last.c), vy = v * (last == null ? goesY : last.s);
@@ -573,6 +602,41 @@ public final class WayToBalls {
             return both + drives(next.length(), fast * Math.max(0, onward), end, fastest) + next.costs;
         }
 
+        /** The same with plain wheels. The robot turns toward where the next stroke begins, or away from that, goes there, and turns again. */
+        private double rolls(Stroke last, Stroke next) {
+            double c = last == null ? looksX : last.c, s = last == null ? looksY : last.s, was = last == null ? heading : last.heading();
+            double v = last == null ? speed * (goesX * c + goesY * s) : last.stops ? 0 : last.fastest(), end = next.stops ? 0 : next.fastest();
+            if (isOn(next, last == null ? x : last.toX, last == null ? y : last.toY, was)) {
+                double left = (next.toX - (last == null ? x : last.toX)) * next.c + (next.toY - (last == null ? y : last.toY)) * next.s;
+                return drives(left, v, end, fastest) + next.costs;
+            }
+            double on = pivot * Math.cos(intake.faces), turn = Math.abs(Angles.wrap(next.heading() - was));
+            double fromX = (last == null ? standsX : last.toX) + on * c, fromY = (last == null ? standsY : last.toY) + on * s;
+            double rolls = last == null && speed > ROLLS ? speed / push : 0; // until it stands
+            double toX = next.toX + on * next.c - fromX, toY = next.toY + on * next.s - fromY, left = toX * next.c + toY * next.s;
+            if (left > 0 && Math.abs(toY * next.c - toX * next.s) < IN_LINE) {
+                return rolls + bends(turn) + drives(left, turn < RollingRoute.ROLLS_ON ? Math.max(0, v) : 0, end, fastest) + next.costs;
+            }
+            double dx = next.fromX + on * next.c - fromX, dy = next.fromY + on * next.s - fromY, inches = Math.sqrt(dx * dx + dy * dy);
+            double way = inches < TINY ? next.heading() : Math.atan2(dy, dx), least = Double.MAX_VALUE;
+            for (int back = 0; back < 2; back++) {
+                double looks = way + back * Math.PI;
+                double first = Math.abs(Angles.wrap(looks - was)), second = Math.abs(Angles.wrap(next.heading() - looks));
+                double begins = first < RollingRoute.ROLLS_ON ? Math.max(0, back == 0 ? v : -v) : 0;
+                double ends = second < RollingRoute.ROLLS_ON && back == 0 ? next.fastest() : 0;
+                double most = Math.min(fastest, caution.fastest(intake.faces + back * Math.PI));
+                least = Math.min(least, bends(first) + drives(inches, begins, ends, most)
+                        + bends(second) + drives(next.length(), ends, end, fastest));
+            }
+            if (!isFree(fromX, fromY, fromX + dx, fromY + dy)) least += AROUND;
+            return rolls + least + next.costs;
+        }
+
+        /** Seconds to turn off so far: it rolls through a bend, or stops and turns on the spot. */
+        private double bends(double turn) {
+            return turn < RollingRoute.ROLLS_ON ? BENDS * turn : STOP + turns(turn);
+        }
+
         /**
          * Whether another ball gets in between the end of a stroke, or where the robot is, and the beginning of the next one. Nobody has counted that
          * one, and the robot is too fast there. This is only about right, because the robot turns meanwhile.
@@ -582,7 +646,13 @@ public final class WayToBalls {
         private boolean takesAnother(Stroke last, Stroke next, int without) {
             double fromX = last == null ? x : last.toX, fromY = last == null ? y : last.toY;
             double c = next.c + (last == null ? looksX : last.c), s = next.s + (last == null ? looksY : last.s), both = Math.sqrt(c * c + s * s);
-            if (both < 2 * LITTLE) return false;
+            if (plain) { // its intake looks where it goes
+                c = next.fromX - fromX;
+                s = next.fromY - fromY;
+                both = Math.sqrt(c * c + s * s);
+                if (both < TINY || (c * next.c + s * next.s) / both < LITTLE) return false;
+            }
+            if (!plain && both < 2 * LITTLE) return false;
             c /= both;
             s /= both;
             double dx = next.fromX - fromX, dy = next.fromY - fromY, on = dx * c + dy * s;
@@ -661,9 +731,16 @@ public final class WayToBalls {
             double before = 0, looks = heading;
             for (Path leg : path.legs()) {
                 // It turns on the spot before each leg.
-                double turn = Angles.wrap(leg.start().heading + intake.faces - looks);
+                Pose start = leg.start();
+                double turn = Angles.wrap(start.heading + intake.faces - looks);
                 int turns = (int) (Math.abs(turn) / TURNS_BY);
-                for (int k = 0; k < turns; k++) pushes(marks, before, leg.start().x, leg.start().y, looks + turn * k / turns, flaw);
+                for (int k = 0; k < turns; k++) {
+                    // With plain wheels, its middle swings around the point that it turns around.
+                    double faces = looks + turn * k / turns - intake.faces;
+                    double atX = plain ? start.x + pivot * (Math.cos(start.heading) - Math.cos(faces)) : start.x;
+                    double atY = plain ? start.y + pivot * (Math.sin(start.heading) - Math.sin(faces)) : start.y;
+                    pushes(marks, before, atX, atY, looks + turn * k / turns, flaw);
+                }
                 for (double s = 0; s < leg.length(); s += CHECKS) {
                     leg.sample(s, at);
                     pushes(marks, before + s, at.x, at.y, at.heading + intake.faces, flaw);
@@ -697,6 +774,7 @@ public final class WayToBalls {
          * @param to finds the way to the first ball, or null if the robot may go there directly
          */
         private Found found(List<Way> steps, double all, double earlier, WayFinder to) {
+            if (plain) return rolls(steps, all, earlier, to, true);
             Route route = new Route(x, y, heading, intake.faces);
             double c = goesX, s = goesY;
             Way end = steps.get(0);
@@ -736,10 +814,78 @@ public final class WayToBalls {
                 Way less = steps.get(steps.size() - 2);
                 return found(steps.subList(0, steps.size() - 1), less.seconds + afterwards(less.last), earlier, to);
             }
+            return found(path, route.marks(), end, later, all, others);
+        }
+
+        /** The same with plain wheels. @param rollsOn whether it goes on a little after the last ball if there is room for that */
+        private Found rolls(List<Way> steps, double all, double earlier, WayFinder to, boolean rollsOn) {
+            RollingRoute route = new RollingRoute(from, pivot);
+            double on = pivot * Math.cos(intake.faces);
+            Way end = steps.get(0);
+            for (int k = 0; k < steps.size() && (k == 0 || !end.last.stops); k++) {
+                Stroke next = steps.get(k).last;
+                if (!connects(route, next, earlier, k == 0, k == 0 ? to : null)) return null;
+                route.straight(next.toX + on * next.c, next.toY + on * next.s, next.heading() - intake.faces, backward, next.fastest());
+                int before = k == 0 ? 0 : steps.get(k - 1).taken;
+                for (int i = 0; i < balls.size; i++) {
+                    if (((next.takes & ~before) >> i & 1) == 0) continue;
+                    route.mark(i, Math.max(0, (balls.x[next.ball] - balls.x[i]) * next.c + (balls.y[next.ball] - balls.y[i]) * next.s));
+                }
+                end = steps.get(k);
+            }
+            Stroke last = end.last;
+            int later = steps.get(steps.size() - 1).many - end.many;
+            double further = last.stops || end.stops || !rollsOn ? 0 : Strokes.ROLLS_ON;
+            route.straight(last.toX + (on + further) * last.c, last.toY + (on + further) * last.s,
+                    last.heading() - intake.faces, backward, last.fastest());
+            Path path = route.path();
+            double others = path == null ? 0 : addOthers(path, route.marks());
+            if (path != null && route.marks().size() > most && further > 0) return rolls(steps, all, earlier, to, false); // it must not roll on
+            if (path == null || !fits(path)) return null;
+            if (route.marks().size() > most) { // it is full before its last ball
+                if (steps.size() == 1) return null;
+                Way less = steps.get(steps.size() - 2);
+                return rolls(steps.subList(0, steps.size() - 1), less.seconds + afterwards(less.last), earlier, to, true);
+            }
+            return found(path, route.marks(), end, later, all, others);
+        }
+
+        /**
+         * Goes to where a stroke begins, or to so many inches before that, unless the robot only has to turn before it goes straight on
+         * over the ball.
+         */
+        private boolean connects(RollingRoute route, Stroke next, double earlier, boolean first, WayFinder by) {
+            double on = pivot * Math.cos(intake.faces), looks = next.heading() - intake.faces;
+            double dx = next.toX + on * next.c - route.x(), dy = next.toY + on * next.s - route.y(), left = dx * next.c + dy * next.s;
+            Pose here = route.robot(), begins = new Pose(next.fromX - earlier * next.c, next.fromY - earlier * next.s, looks);
+            boolean rolls = first && speed > ROLLS;
+            double turn = Angles.wrap(looks - here.heading);
+            if (around == null) around = unwanted.isEmpty() ? finder : finder.besides(unwanted);
+            boolean isOn = left > 1 && Math.abs(dy * next.c - dx * next.s) < IN_LINE && (by == null || earlier == 0);
+            if (isOn && rolls && goesX * looksX + goesY * looksY > 0 && Math.abs(turn) < NEARLY) return true;
+            if (isOn && !rolls && around.canTurn(here, turn, true)) return true;
+            double toX = begins.x + on * next.c, toY = begins.y + on * next.s;
+            if (by == null && !rolls) {
+                if (Math.hypot(toX - route.x(), toY - route.y()) < 1) return around.canTurn(here, turn, false);
+                int way = around.straight(here, begins, true);
+                if (way != 0) {
+                    double goes = Math.atan2(toY - route.y(), toX - route.x());
+                    route.straight(toX, toY, way > 0 ? goes : goes + Math.PI, way < 0, Double.MAX_VALUE);
+                    return true;
+                }
+            }
+            Path way = (by == null ? around : by).find(here, first ? velocity : Twist.ZERO, begins, model, tuning, volts);
+            if (way == null) return isOn && !rolls && around.canTurn(here, turn, false);
+            route.along(way);
+            return true;
+        }
+
+        /** What comes out of that. @param later so many balls come after this path */
+        private Found found(Path path, List<double[]> marks, Way end, int later, double all, double others) {
+            Stroke last = end.last;
             double[][] times = PathFollower.forecast(path, model, tuning, volts);
             double[] its = times[times.length - 1];
             double first = turns(Math.abs(Angles.wrap(path.start().heading + intake.faces - heading)));
-            List<double[]> marks = route.marks();
             while (marks.size() + later > most) marks.remove(marks.size() - 1);
             List<SeenBall> takes = new ArrayList<>();
             List<Double> at = new ArrayList<>();

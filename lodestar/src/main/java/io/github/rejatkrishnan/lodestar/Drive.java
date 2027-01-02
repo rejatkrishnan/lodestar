@@ -8,6 +8,7 @@ import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.control.Drivetrain;
 import io.github.rejatkrishnan.lodestar.control.MotorDriver;
 import io.github.rejatkrishnan.lodestar.control.PathFollower;
+import io.github.rejatkrishnan.lodestar.control.QuickTimes;
 import io.github.rejatkrishnan.lodestar.control.Tuning;
 import io.github.rejatkrishnan.lodestar.control.WheelSolver;
 import io.github.rejatkrishnan.lodestar.control.WiringCheck;
@@ -26,8 +27,10 @@ import io.github.rejatkrishnan.lodestar.localization.TagSighting;
 import io.github.rejatkrishnan.lodestar.path.Path;
 import io.github.rejatkrishnan.lodestar.path.PathEvent;
 import io.github.rejatkrishnan.lodestar.path.PathSample;
+import io.github.rejatkrishnan.lodestar.plan.Bump;
 import io.github.rejatkrishnan.lodestar.plan.BrakeAssist;
 import io.github.rejatkrishnan.lodestar.plan.Intake;
+import io.github.rejatkrishnan.lodestar.plan.Jolt;
 import io.github.rejatkrishnan.lodestar.plan.Lead;
 import io.github.rejatkrishnan.lodestar.plan.Lookout;
 import io.github.rejatkrishnan.lodestar.plan.Obstacle;
@@ -47,6 +50,7 @@ import java.util.function.DoubleSupplier;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToDoubleFunction;
 
 /**
  * The drivetrain: knows where the robot is and drives it where you say.
@@ -227,9 +231,10 @@ public final class Drive {
      * @param odometryWheels how many there are, 0 for a sensor that looks at the floor, or -1 if nobody knows what the odometry goes by
      * @param encoders the odometry itself if it goes by the encoders of the drive motors, or null
      * @param remembers true if the next program may know what this one has learned
+     * @param twoMotors true if one motor turns both wheels on a side
      */
-    Drive(Drivetrain wheels, Odometry odometry, int odometryWheels, DriveWheelOdometry encoders, SpareGyro spare, List<TagCamera> cameras,
-            TagMap map, RobotCalibration calibration, Tuning tuning, Clock clock, boolean remembers) {
+    Drive(Drivetrain wheels, boolean twoMotors, Odometry odometry, int odometryWheels, DriveWheelOdometry encoders, SpareGyro spare,
+            List<TagCamera> cameras, TagMap map, RobotCalibration calibration, Tuning tuning, Clock clock, boolean remembers) {
         this.wheels = wheels;
         this.odometry = odometry;
         this.spare = spare;
@@ -241,9 +246,11 @@ public final class Drive {
         this.clock = clock;
         this.remembers = remembers;
         this.follower = new PathFollower(model, tuning);
+        follower.asks(this::hasRoomToTurn);
         this.byStick = new WheelSolver(model);
         cables = new WiringCheck(model, tuning, calibration.motorReversed, Math.max(0, odometryWheels), calibration.pods, spare.gyro(),
-                encoders);
+                encoders, twoMotors);
+        if (twoMotors) follower.hasTwoMotors();
         if (remembers) remember(calibration);
         if (odometryWheels < 0 || !calibration.tuned) cables.switchOff();
         else if (encoders != null) encoders.leavesCablesToOthers();
@@ -450,6 +457,9 @@ public final class Drive {
      * Goes straight to a pose from wherever the robot is, turning on the way. There is no path to plan
      * and nothing in the way is avoided, as {@link #findWayTo} does. It then holds that pose until another drive
      * command starts or the driver moves a stick.
+     *
+     * <p>With plain wheels, the robot turns toward that place, drives there ahead or backward, and turns again. Its corners need room for
+     * that, so {@link #findWayTo} is better for places near a wall.
      */
     public Command goTo(Pose target) {
         return goTo(() -> target).named("go to " + target).doing(target.x, target.y, target.heading);
@@ -546,7 +556,7 @@ public final class Drive {
     public double secondsBetween(Pose from, Pose to, boolean safe) {
         WayFinder finder = wayFinder();
         if (safe) {
-            Lookout lookout = new Lookout(length > 0 ? length : LARGEST, width > 0 ? width : LARGEST, traffic.floor());
+            Lookout lookout = newLookout(length > 0 ? length : LARGEST, width > 0 ? width : LARGEST);
             lookout.ask();
             finder = finder.with(lookout);
         }
@@ -556,6 +566,14 @@ public final class Drive {
     /** The same from where the robot is now. */
     public double secondsTo(Pose place) {
         return secondsBetween(pose(), place);
+    }
+
+    /**
+     * How many inches the robot still has to drive to a place, if it goes straight there. One with plain wheels may have nothing left to
+     * drive although its middle isn't there yet, because it only has to turn on the spot.
+     */
+    public double inchesTo(Pose place) {
+        return away(pose(), place);
     }
 
     /**
@@ -619,9 +637,14 @@ public final class Drive {
             all.addAll(avoided);
             boolean known = length > 0 && width > 0;
             double sizeX = known ? length : LARGEST, sizeY = known ? width : LARGEST;
-            passing = new Passing(sizeX, sizeY, all);
-            return wayFinder = new WayFinder(sizeX, sizeY, Game.FIELD_WALL, all, offLimits);
+            passing = new Passing(sizeX, sizeY, Game.FIELD_WALL, all);
+            return wayFinder = ways(new WayFinder(sizeX, sizeY, Game.FIELD_WALL, all, offLimits));
         }
+    }
+
+    /** Who finds ways for this robot, which may have plain wheels. */
+    public final WayFinder ways(WayFinder finder) {
+        return model.plain ? finder.onPlainWheels(model.pivotForward) : finder;
     }
 
     /**
@@ -653,23 +676,124 @@ public final class Drive {
     /**
      * Turns on the spot to face a heading in degrees. Right at a wall of the field there is no room for the corners of the robot. If
      * Robot.java says with {@code size(...)} how large it is, it moves away from the wall as far as they need.
+     *
+     * <p>With plain wheels it can't move to the side, so it first drives a few inches ahead or back there, and stays where it has turned.
      */
     public Command turnTo(double headingDegrees) {
-        return goTo(() -> turned(Math.toRadians(headingDegrees))).named("turn to " + headingDegrees).doing(headingDegrees);
+        return turn(from -> Math.toRadians(headingDegrees)).named("turn to " + headingDegrees).doing(headingDegrees);
     }
 
     /** Turns on the spot to face a point on the field. At a wall it makes room for its corners, as {@link #turnTo} does. */
     public Command face(Vec2 point) {
-        return goTo(() -> {
-            Pose p = pose();
-            for (int i = 0; i < 3; i++) p = turned(p.angleTo(point)); // from the place where it turns
-            return p;
-        }).named("face " + point).doing(point.x, point.y);
+        return turn(from -> faces(from, point)).named("face " + point).doing(point.x, point.y);
+    }
+
+    /**
+     * Where it has to look from there to face a point, in radians. With plain wheels its middle swings around while it turns, and the point
+     * between its wheels doesn't.
+     */
+    private double faces(Pose from, Vec2 point) {
+        if (!model.plain) return from.angleTo(point);
+        double c = Math.cos(from.heading), s = Math.sin(from.heading);
+        double dx = point.x - from.x - model.pivotForward * c + model.pivotLeft * s;
+        double dy = point.y - from.y - model.pivotForward * s - model.pivotLeft * c;
+        return Math.atan2(dy, dx) + Math.asin(Math.max(-1, Math.min(1, model.pivotLeft / (Math.hypot(dx, dy) + 1e-6))));
+    }
+
+    /** Turns on the spot, or after a few inches straight ahead or back if the robot has plain wheels and no room for its corners. */
+    private Command turn(ToDoubleFunction<Pose> heading) {
+        return new GoCommand(() -> turned(pose(), heading)) {
+            private int tries, round;
+
+            @Override
+            boolean goes(Pose there) {
+                tries = round = 0;
+                double turn = Angles.wrap(there.heading - pose().heading), first;
+                if (model.plain && Math.abs(turn) > PathFollower.EITHER_WAY) {
+                    // At a wall, there may only be room on one side.
+                    round = turn < 0 ? -1 : 1;
+                    first = makesRoom(heading, round);
+                    double other = makesRoom(heading, -round), further = PER_RADIAN * 2 * (Math.PI - Math.abs(turn));
+                    if (Double.isNaN(first) ? !Double.isNaN(other) : Math.abs(other) + further < Math.abs(first)) {
+                        first = other;
+                        round = -round;
+                    }
+                } else {
+                    first = makesRoom(heading, 0);
+                }
+                if (Double.isNaN(first)) {
+                    Pose room = roomToTurn(pose(), 0, false);
+                    if (room == null || !setsOutFor(turned(room, heading))) follower.hold(there, clock.seconds());
+                } else if (first == 0) {
+                    follower.hold(there, clock.seconds());
+                } else {
+                    Lead makesRoom = Lead.straight(pose(), first);
+                    follower.follow(makesRoom.stopThenTurn(turned(makesRoom.end, heading)), clock.seconds(), volts);
+                }
+                follower.turnsRound(round);
+                return true;
+            }
+
+            /** One of its corners may touch something that nobody expected there. Then it goes a little to where that pushes it, and turns there. */
+            @Override
+            protected void run() {
+                int way = follower.isPushedOff();
+                if (way != 0 && tries < FEELS_FOR_ROOM) {
+                    tries++;
+                    if (round != 0 && Math.abs(follower.turnLeft()) > PathFollower.EITHER_WAY) { // it tries the other way around
+                        round = -round;
+                        follower.hold(turned(pose(), heading), clock.seconds());
+                    } else {
+                        Lead makesRoom = Lead.straight(pose(), way * MAKES_ROOM);
+                        follower.follow(makesRoom.stopThenTurn(turned(makesRoom.end, heading)), clock.seconds(), volts);
+                    }
+                } else if (model.plain && follower.mode() == PathFollower.Mode.HOLD && !follower.isDone()
+                        && Math.abs(follower.positionError()) > SLID_AWAY) {
+                    follower.hold(turned(pose(), heading), clock.seconds()); // it turns wherever it is now
+                } else {
+                    return;
+                }
+                follower.turnsRound(round);
+            }
+        };
+    }
+
+    /** If something pushes one of its corners away while it turns, it goes so many inches the same way, and no more than so many times. */
+    private static final double MAKES_ROOM = 3;
+    private static final int FEELS_FOR_ROOM = 4;
+
+    /** To turn further by one radian takes about as long as to go so many inches and to stop there. */
+    private static final double PER_RADIAN = 6;
+
+    /** A robot that has slid by more than so many inches while it turns doesn't go back for that. It only has to face the right way. */
+    private static final double SLID_AWAY = 0.7;
+
+    /** How many inches it has to go straight on for that, see {@link Passing#makesRoom}. */
+    private double makesRoom(ToDoubleFunction<Pose> heading, int round) {
+        if (!model.plain || estimator.isGuess()) return 0;
+        Passing its;
+        synchronized (lock) {
+            wayFinder(); // the team may just have named other things
+            its = passing;
+        }
+        return its.makesRoom(pose(), at -> turned(at, heading).heading, round, model.pivotForward, model.pivotLeft, GOES_AWAY);
+    }
+
+    /** The robot turned until it faces as it has to where it is then. */
+    private Pose turned(Pose here, ToDoubleFunction<Pose> heading) {
+        Pose p = here;
+        for (int i = 0; i < 3; i++) p = turned(here, heading.applyAsDouble(p)); // from the place where it turns
+        return p;
     }
 
     /** The robot turned to this heading where it stands, or a few inches further from a wall that its corners would touch. */
     private Pose turned(double heading) {
-        Pose p = pose();
+        return turned(pose(), heading);
+    }
+
+    /** The same for a robot that stands somewhere else. */
+    private Pose turned(Pose p, double heading) {
+        if (model.plain) return onThePointItTurnsAround(p, heading);
         if (length == 0 || estimator.isGuess()) return new Pose(p.x, p.y, heading);
         double turn = Angles.wrap(heading - p.heading), roomX = Game.FIELD_WALL, roomY = Game.FIELD_WALL;
         for (int i = 0; i <= 12; i++) {
@@ -679,6 +803,26 @@ public final class Drive {
         }
         double clear = CLEAR + Math.min(CLEAR_AT_MOST, 2 * estimator.positionUncertainty());
         return new Pose(inside(p.x, roomX - clear), inside(p.y, roomY - clear), heading);
+    }
+
+    /** With plain wheels, the robot can't make room beside it. And if it doesn't turn around its middle, that is somewhere else after the turn. */
+    private Pose onThePointItTurnsAround(Pose p, double heading) {
+        double c = Math.cos(p.heading) - Math.cos(heading), s = Math.sin(p.heading) - Math.sin(heading);
+        return new Pose(p.x + model.pivotForward * c - model.pivotLeft * s, p.y + model.pivotForward * s + model.pivotLeft * c, heading);
+    }
+
+    /** How the robot drives, as it sees that itself. If it has plain wheels, its middle also swings to the side while it turns: without that. */
+    private Twist withoutSwing() {
+        Twist v = velocity();
+        return model.plain ? new Twist(v.vx - model.pivotLeft * v.omega, 0, v.omega) : v;
+    }
+
+    /**
+     * How many inches the robot has to drive to a place. One with plain wheels may be there already, and its middle only swings there when
+     * it turns.
+     */
+    private double away(Pose here, Pose place) {
+        return (model.plain ? onThePointItTurnsAround(here, place.heading) : here).distanceTo(place);
     }
 
     private static double inside(double place, double room) {
@@ -718,7 +862,8 @@ public final class Drive {
      * goes by {@code size(...)} in Robot.java, so that has to be right, too.
      *
      * @param sides which sides may touch the wall, if some are not flat: 0 for the front, 180 for the back, 90 for the left and -90 for the
-     *     right side. Without them, it takes the side to which it has to turn the least
+     *     right side. Without them, it takes the side to which it has to turn the least. With plain wheels only the front and the back can
+     *     push against a wall
      */
     public Command squareUp(double... sides) {
         return new SquareUp(this, false, sides);
@@ -854,18 +999,31 @@ public final class Drive {
         final Pose pose;
         final Twist velocity;
         final Lead lead; // the piece of its old way until then, or null if it isn't on one, or if that turns back before
+        private Lead stopping; // with plain wheels: the same until it stops, or null
+        private Lead first; // it has to go there before anything else, or null
+        private QuickTimes quick;
         private boolean goesOn; // the new way goes on from there
 
         Soon() {
             Pose here = pose();
             if (takes > 0 && follower.mode() == PathFollower.Mode.PATH) {
-                Path way = follower.path();
-                double from = follower.distanceAlongPath();
-                double[] there = follower.comesTo(takes);
+                // With plain wheels, it doesn't face the way the path says, so then it goes by how it really drives it.
+                Path way = model.plain ? follower.leg() : follower.path();
+                double from = model.plain ? follower.distanceAlongLeg() : follower.distanceAlongPath();
+                double[] there = model.plain ? follower.comesAlongLeg(takes) : follower.comesTo(takes);
                 lead = there[1] > 0 ? Lead.on(way, from, there[0], here, there[1]) : null;
                 if (lead != null) {
                     pose = lead.end;
                     velocity = lead.velocity;
+                    if (!model.plain) return;
+                    quick = new QuickTimes(model, tuning, volts);
+                    stopping = Lead.stopping(way, from, there[0] + quick.inchesToStop(there[1]), here);
+                    return;
+                }
+                if (follower.isTurningOnTheSpot()) {
+                    double turns = velocity().omega;
+                    pose = onThePointItTurnsAround(here, here.heading + turns * takes);
+                    velocity = new Twist(0, 0, turns);
                     return;
                 }
                 // It is about to stop there, or it hardly moves until then.
@@ -879,11 +1037,19 @@ public final class Drive {
             }
             lead = null;
             // Without a way, it brakes until then.
-            Twist is = velocity(), goes = is.rotate(here.heading);
+            Twist is = withoutSwing(), goes = is.rotate(here.heading);
             double v = is.speed(), brakes = brakes(), t = Math.min(takes, v / brakes);
             double on = v < 1e-6 ? 0 : t * (1 - brakes * t / 2 / v), left = v < 1e-6 ? 1 : 1 - brakes * t / v;
             pose = new Pose(here.x + on * goes.vx, here.y + on * goes.vy, here.heading);
             velocity = new Twist(left * is.vx, left * is.vy, is.omega);
+        }
+
+        /** It goes straight ahead or back before anything else, and its new way begins there. */
+        Soon(Lead first) {
+            this.first = first;
+            pose = first.end;
+            velocity = Twist.ZERO;
+            lead = null;
         }
 
         /** How hard the robot can brake, in in/s^2. */
@@ -891,9 +1057,21 @@ public final class Drive {
             return tuning.grip * Math.min(model.maxBrakeX, model.maxBrakeY);
         }
 
+        /**
+         * The best way to a place from there, or null. A robot with plain wheels may be too fast to turn off. Then it stops on its old way
+         * first. That one may bend, so straight on there may be no room for that.
+         */
+        Path to(Pose place, WayFinder finder, double battery) {
+            Path its = finder.find(pose, velocity, place, model, tuning, battery);
+            if (first != null) return its == null ? null : first.stopThen(its);
+            if (stopping == null || its != null && !quick.isTooFast(its.legs().get(0), velocity.speed())) return goesOnTo(its) ? lead.then(its) : its;
+            Path after = finder.find(stopping.end, Twist.ZERO, place, model, tuning, battery);
+            return after == null ? its : stopping.stopThen(after);
+        }
+
         /** Whether a new way goes on from there. If not, it begins where the robot can turn back, and the robot goes there from where it is. */
         boolean goesOnTo(Path way) {
-            goesOn = lead != null && lead.goesOnTo(way, FACES);
+            goesOn = way != null && lead != null && lead.goesOnTo(way, FACES);
             return goesOn;
         }
 
@@ -901,9 +1079,10 @@ public final class Drive {
         boolean hasMissed(Path way) {
             double on = 0, before;
             Pose here = pose();
+            if (model.plain && away(here, way.start()) < MISSED) return false; // it turns on the spot first
             PathSample at = new PathSample();
             way.sample(0, at);
-            Twist goes = velocity().rotate(here.heading);
+            Twist goes = withoutSwing().rotate(here.heading);
             double v = goes.speed();
             if (!goesOn && goes.vx * at.tx + goes.vy * at.ty < v * Math.cos(TURNS_OFF)) {
                 double stops = v / (2 * brakes()); // it rolls on for as long as if it went on like this for so many seconds
@@ -924,6 +1103,67 @@ public final class Drive {
         double took = Math.min(TAKES_AT_MOST, clock.seconds() - began);
         takes = Math.max(took, takes + QUICKER * (took - takes));
         return found;
+    }
+
+    /** A robot that is slower than so many inches per second stops by itself. */
+    private static final double MOVES = 3;
+
+    /**
+     * Works out a way, and how fast the robot can go on it. That takes a hub a few loops, and many of them the first time after the robot has been
+     * switched on. A robot that is on its way goes on meanwhile. One that a driver has moved until now brakes.
+     */
+    private Path worksOut(Supplier<Path> way) {
+        double battery = volts;
+        brakes = follower.mode() == PathFollower.Mode.IDLE && Math.hypot(velocity().vx, velocity().vy) > MOVES;
+        Path found = thinks(() -> {
+            Path its = way.get();
+            if (its != null) follower.getReady(its, battery);
+            return its;
+        });
+        brakes = false;
+        return found;
+    }
+
+    /** With plain wheels: where the robot is once it faces that way, if it turns as soon as it has room for that. */
+    Pose onceItFaces(double heading) {
+        double first = makesRoom(at -> heading, 0);
+        return onThePointItTurnsAround(ahead(pose(), Double.isNaN(first) ? 0 : first), heading);
+    }
+
+    /** So many inches straight ahead of there, or behind. */
+    private static Pose ahead(Pose from, double inches) {
+        return new Pose(from.x + inches * Math.cos(from.heading), from.y + inches * Math.sin(from.heading), from.heading);
+    }
+
+    /** So many inches beside where it should be don't matter. And a piece that is shorter than so many is none. */
+    private static final double HARDLY_BESIDE = 0.3, SHORTEST = 1;
+
+    /**
+     * Sets out for a place around everything that stands there, if the robot has plain wheels. This is for commands that put it somewhere before they
+     * do something. Returns false if there is no way.
+     */
+    boolean setsOutFor(Pose place) {
+        double first = withoutSwing().speed() > MOVES ? Double.NaN : makesRoom(at -> place.heading, 0);
+        if (!Double.isNaN(first)) {
+            // Most of the time, it only has to turn and go straight there, after it has made room for that.
+            Pose here = pose(), from = onThePointItTurnsAround(ahead(here, first), place.heading);
+            double dx = place.x - from.x, dy = place.y - from.y, c = Math.cos(place.heading), s = Math.sin(place.heading), on = dx * c + dy * s;
+            boolean free = Math.abs(dy * c - dx * s) < HARDLY_BESIDE;
+            for (double k = 1; k < Math.abs(on) && free; k++) free = isAwayFromAll(ahead(from, Math.copySign(k, on)), 0);
+            if (free) {
+                Lead makesRoom = first == 0 ? null : Lead.straight(here, first), goes = Math.abs(on) < SHORTEST ? null : Lead.straight(from, on);
+                if (makesRoom == null && goes == null) follower.hold(place, clock.seconds());
+                else follower.follow(makesRoom == null ? goes.turnBefore(here) : goes == null ? makesRoom.stopThenTurn(from)
+                        : makesRoom.stopThen(goes.stops()), clock.seconds(), volts);
+                return true;
+            }
+        }
+        WayFinder finder = wayFinder();
+        Soon soon = new Soon();
+        double battery = volts;
+        Path way = worksOut(() -> soon.to(place, finder, battery));
+        if (way != null) follower.follow(way, clock.seconds(), volts);
+        return way != null;
     }
 
     private abstract class DriveCommand extends Command {
@@ -1007,6 +1247,24 @@ public final class Drive {
         }
     }
 
+    /** Whether the robot can turn so far on the spot without touching anything. If nobody has said how large it is, nobody knows, so it may. */
+    private boolean hasRoomToTurn(double turn) {
+        if (length == 0 || estimator.isGuess()) return true;
+        Passing its;
+        synchronized (lock) {
+            wayFinder(); // the team may just have named other things
+            its = passing;
+        }
+        if (!its.canTurn(pose(), turn, model.pivotForward, model.pivotLeft)) return false;
+        return !model.plain || newLookout(length, width).canTurn(pose(), turn, traffic.others(), clock.seconds());
+    }
+
+    /** Somebody who looks out for other robots, for a robot of this size. */
+    private Lookout newLookout(double sizeX, double sizeY) {
+        Lookout its = new Lookout(sizeX, sizeY, traffic.floor());
+        return model.plain ? its.onPlainWheels(model.pivotForward) : its;
+    }
+
     /** Whether the robot can turn so far on the spot without touching anything, if that is so for a {@link Lookout#EACH_HEADING} less. */
     private boolean hasRoomToTurn(double turn, Lookout lookout) {
         Pose here = pose(), there = turned(here.heading + turn);
@@ -1014,9 +1272,18 @@ public final class Drive {
         double room = roomForTurning();
         for (int i = 0; i < CORNERS; i++) {
             double heading = here.heading + turn - Math.copySign(i * Lookout.EACH_HEADING / CORNERS, turn);
-            if (!isAwayFromAll(new Pose(here.x, here.y, heading), room)) return false;
+            Pose its = model.plain ? onThePointItTurnsAround(here, heading) : new Pose(here.x, here.y, heading);
+            if (!isAwayFromAll(its, room) || model.plain && !isAwayFromWalls(its, room)) return false;
         }
         return isAwayFromAll(there, room) && lookout.isFree(there, traffic.others());
+    }
+
+    /** Whether the robot would be so many inches away from the walls of the field there. */
+    private boolean isAwayFromWalls(Pose there, double inches) {
+        double sizeX = length > 0 ? length : LARGEST, sizeY = width > 0 ? width : LARGEST;
+        double c = Math.abs(Math.cos(there.heading)), s = Math.abs(Math.sin(there.heading));
+        double x = Math.abs(there.x) + (sizeX * c + sizeY * s) / 2, y = Math.abs(there.y) + (sizeX * s + sizeY * c) / 2;
+        return Math.max(x, y) < Game.FIELD_WALL - inches;
     }
 
     /**
@@ -1030,19 +1297,33 @@ public final class Drive {
     private static final int[] BEHIND = {0, 20, -20, 40, -40, 60, -60};
 
     /**
-     * The closest place where the robot can turn all the way around, or null if it can't get to one.
+     * The closest place where the robot can turn all the way around, or null if it can't get to one. With plain wheels, that is straight
+     * ahead or behind.
      *
      * @param more so many inches further away from other robots than it needs for that
      */
     private Pose roomToTurn(Pose here, double more) {
-        double around = cornersAreAway() + roomForTurning();
-        if (canTurn(here.x, here.y, around, more)) return here;
+        return roomToTurn(here, more, true);
+    }
+
+    /**
+     * The same for a robot that may not be able to go there straight away.
+     *
+     * @param straight false if it is going to find a way to there, so that place may be in any direction, and behind something
+     */
+    private Pose roomToTurn(Pose here, double more, boolean straight) {
+        double around = cornersAreAway() + roomForTurning(), c0 = Math.cos(here.heading), s0 = Math.sin(here.heading);
+        double x = model.plain ? here.x + model.pivotForward * c0 - model.pivotLeft * s0 : here.x;
+        double y = model.plain ? here.y + model.pivotForward * s0 + model.pivotLeft * c0 : here.y;
+        if (canTurn(x, y, around, more)) return here;
         for (int inches = 2; inches <= GOES_AWAY; inches += 2) {
-            for (int i = 0; i < DIRECTIONS; i++) {
+            for (int i = 0; i < DIRECTIONS; i += model.plain && straight ? DIRECTIONS / 2 : 1) {
                 double way = here.heading + 2 * Math.PI * i / DIRECTIONS, c = Math.cos(way), s = Math.sin(way);
-                if (!canTurn(here.x + inches * c, here.y + inches * s, around + SURELY, more)) continue;
+                if (!canTurn(x + inches * c, y + inches * s, around + SURELY, more)) continue;
                 boolean free = true;
-                for (int k = 2; k < inches && free; k += 2) free = isAwayFromAll(new Pose(here.x + k * c, here.y + k * s, here.heading), 0);
+                for (int k = 2; k < inches && free && straight; k += 2) {
+                    free = isAwayFromAll(new Pose(here.x + k * c, here.y + k * s, here.heading), 0);
+                }
                 if (free) return new Pose(here.x + inches * c, here.y + inches * s, here.heading);
             }
         }
@@ -1057,9 +1338,11 @@ public final class Drive {
         return true;
     }
 
-    /** Inches from the middle of the robot to its corners. */
-    private double cornersAreAway() {
-        return Math.hypot(length > 0 ? length : LARGEST, width > 0 ? width : LARGEST) / 2;
+    /** Inches from the point that the robot turns around to the corner that is furthest away. */
+    double cornersAreAway() {
+        double sizeX = length > 0 ? length : LARGEST, sizeY = width > 0 ? width : LARGEST;
+        if (!model.plain) return Math.hypot(sizeX, sizeY) / 2;
+        return Math.hypot(sizeX / 2 + Math.abs(model.pivotForward), sizeY / 2 + Math.abs(model.pivotLeft));
     }
 
     /** Whether the robot would be so many inches away from everything there that stands on the field. */
@@ -1078,8 +1361,20 @@ public final class Drive {
         /** When it is so many inches away from its way, or from its goal, it finds a new way, but only after so many seconds. */
         private static final double LOST = 6, AGAIN = 0.3;
 
-        /** What stands in its way without being on the map may be another robot. It is taken to be round, and so many inches thick. */
-        private static final double THICK = 18;
+        /** The same for one with plain wheels that has been pushed away from its place, because it has to turn before it can go back. */
+        private static final double OFF = 4;
+
+        /**
+         * If it is suddenly so many inches further away from its goal while it turns there, or so many seconds later, it has run into something. The
+         * same if it is suddenly so many inches beside its path, and has slid to the side by more than so many.
+         */
+        private static final double PUSHED = 2.5, JUST = 0.3, PUSHED_ASIDE = 2, SLID = 1.2;
+
+        /**
+         * What stands in its way without being on the map may be another robot. It is taken to be round, and so many inches thick. If two of
+         * them seem to be closer together than the second number, they are the same one.
+         */
+        private static final double THICK = 18, SAME = 14;
 
         /** After so many of them, it gives up. */
         private static final int MOST = 5;
@@ -1104,9 +1399,6 @@ public final class Drive {
         /** To know how long the rest of its way takes, it asks for the time at so many places on it. */
         private static final int POINTS = 16;
 
-        /** A robot that is slower than so many inches per second stops by itself. */
-        private static final double MOVES = 3;
-
         /** Another robot that moves out of the way by itself gets so many seconds for that. */
         private static final double YIELDS = 0.4;
 
@@ -1122,6 +1414,18 @@ public final class Drive {
          */
         private static final double SLOW_ENOUGH = 15, LOOKS_FOR = 0.7, LOOKS_LONGER = 0.4, LOOKS_THERE = 0.06;
 
+        /**
+         * It stops turning with this share of its strength. And when it has less than so many radians to turn, its corners don't swing far
+         * any more.
+         */
+        private static final double STOPS_TURNING = 0.6, TURNS_ON = 0.15;
+
+        /** Every way has room for its turns. So it only asks for that again if something has pushed it away from there by so many inches. */
+        private static final double BESIDE_CORNER = 1;
+
+        /** While it turns on the spot in the first inches of a part of its way, it may slide to the side by itself. */
+        private static final double BEGINS = 1;
+
         /** When it has waited for so many seconds where it has no room to turn, it goes back to where it can look around. */
         private static final double GOES_BACK = 1;
 
@@ -1132,8 +1436,18 @@ public final class Drive {
          */
         private static final double LETS_GO = 1.8, FURTHER = 24, ONCE_MORE = 0.4, GOES_FOR = 1.5;
 
-        /** When it gets nowhere so close to something that stands on the field, it is that which is in the way, and not a robot. */
-        private static final double AT_IT = 6;
+        /**
+         * One with plain wheels may get stuck where it can't turn, so that no way begins there. Then it first goes back along its old way for so many
+         * inches, or for up to so many times as many, because nothing stands there.
+         */
+        private static final double BACK = 6;
+        private static final int TRIES = 4;
+
+        /**
+         * When it gets nowhere so close to something that stands on the field, it is that which is in the way, and not a robot. If one with
+         * plain wheels is pushed aside, and that is closer beside it than the second number, in inches, it has touched that.
+         */
+        private static final double AT_IT = 6, BESIDE_IT = 3;
 
         private final double sizeX = length > 0 ? length : LARGEST, sizeY = width > 0 ? width : LARGEST;
         private final List<Pose> also = new ArrayList<>(); // it may go to one of these instead
@@ -1160,6 +1474,11 @@ public final class Drive {
         private double pushed, ranAt; // for so many seconds, and when it asked last
         private boolean letGo;
         private double backUntil;
+        private double swings, swingsAt, closest; // at its goal: which way it turns, when it did so last, and how close to the goal it has been
+        private double beside, besideAt; // how far beside its path it has been until now, and when it was there last, or NaN on a new path
+        private final Jolt jolt = new Jolt();
+        private double slid; // how many inches to its left it has slid just now
+        private Path onLeg; // and on which part of its path that was
 
         FindWay(Supplier<Pose> target) {
             super(target);
@@ -1237,7 +1556,7 @@ public final class Drive {
             letGo = false;
             backUntil = Double.POSITIVE_INFINITY;
             ranAt = clock.seconds();
-            lookout = style == Style.SAFE ? new Lookout(sizeX, sizeY, traffic.floor()) : null;
+            lookout = style == Style.SAFE ? newLookout(sizeX, sizeY) : null;
             return canGoTo(there) && (finds(null) || foundNone());
         }
 
@@ -1266,7 +1585,7 @@ public final class Drive {
 
         /** Finds a way past the other robots, or returns false if there are none, or if it takes more than so many seconds. */
         private boolean findsPast(WayFinder known, String because, DoubleSupplier most) {
-            List<Obstacle> others = lookout.around(traffic.others(), pose().x, pose().y, velocity().speed(), clock.seconds(), 0);
+            List<Obstacle> others = lookout.around(traffic.others(), pose().x, pose().y, withoutSwing().speed(), clock.seconds(), 0);
             return !others.isEmpty() && finds(known.besides(others), because, most);
         }
 
@@ -1275,16 +1594,34 @@ public final class Drive {
         }
 
         private boolean finds(WayFinder finder, String because, DoubleSupplier most) {
-            Soon soon = new Soon();
+            Lead back = model.plain && withoutSwing().speed() < MOVES ? backsOff() : null;
+            Soon soon = back == null ? new Soon() : new Soon(back);
             Path way = finds(finder, most, soon);
-            if (way != null && soon.hasMissed(way)) way = finds(finder, most, soon = new Soon());
+            // Where it has backed off as far as it can, it may have no room to turn. From where it touches the other robot, it may turn sooner.
+            if (way == null && back != null && !tooLong || way != null && soon.hasMissed(way)) {
+                back = null;
+                way = finds(finder, most, soon = new Soon());
+            }
+            boolean next = way == null && back == null && chosen != null && !isCareful(soon.pose, chosen) && finder.isNextTo(soon.pose, chosen);
+            boolean taken = chosen != null && finder.whatIsAt(chosen) != null;
+            if (way == null && !next && !taken && !tooLong && model.plain && follower.mode() == PathFollower.Mode.PATH) {
+                Path leg = follower.leg();
+                double from = follower.distanceAlongLeg();
+                for (int i = 1; i <= TRIES && way == null; i++) {
+                    back = Lead.back(leg, from, i * BACK);
+                    if (back == null) break;
+                    way = finds(finder, most, soon = new Soon(back));
+                }
+            }
             Pose here = soon.pose;
             lookedAt = clock.seconds();
             if (tooLong || chosen == null) return false;
             if (way != null) follower.follow(way, lookedAt, volts);
-            else if (!isCareful(here, chosen) && finder.isNextTo(here, chosen)) follower.hold(chosen, lookedAt);
+            else if (next) follower.hold(chosen, lookedAt);
             else return false;
-            straight = way != null ? 0 : here.distanceTo(chosen);
+            straight = way != null ? 0 : away(here, chosen);
+            closest = Double.MAX_VALUE;
+            besideAt = Double.NaN;
             goal = chosen;
             isOnItsWay = true;
             if (style == Style.AGGRESSIVE) follower.pushesFor(2 * LETS_GO); // it lets go before that, see pushesTooLong
@@ -1297,7 +1634,9 @@ public final class Drive {
 
         /** Right next to a place it goes straight there, unless somebody stands so close that it has to be careful. */
         private boolean isCareful(Pose here, Pose place) {
-            return lookout != null && here.distanceTo(place) > NEXT && !lookout.isFree(place, traffic.others());
+            if (lookout == null) return false;
+            if (away(here, place) > NEXT) return !lookout.isFree(place, traffic.others());
+            return model.plain && !lookout.canTurn(here, Angles.wrap(place.heading - here.heading), traffic.others(), clock.seconds());
         }
 
         /** The place that it was asked for, or one of the others. */
@@ -1308,6 +1647,14 @@ public final class Drive {
         /** Whether another robot stands at each of its places. */
         private boolean[] taken() {
             boolean[] all = new boolean[also.size() + 1];
+            if (model.plain && also.size() > 0) {
+                // It turns when it is there, and nobody sees then where the others are. So it likes a place with more room.
+                for (int i = 0; i < all.length; i++) {
+                    all[i] = lookout != null && !lookout.isRoomyGoal(place(i), traffic.others());
+                    for (Obstacle o : met) all[i] |= o.touches(place(i), sizeX, sizeY, 1);
+                }
+                if (!areAll(all)) return all;
+            }
             for (int i = 0; i < all.length; i++) all[i] = lookout != null && !lookout.isFreeGoal(place(i), traffic.others());
             return all;
         }
@@ -1345,27 +1692,11 @@ public final class Drive {
             return worksOut(() -> {
                 int to = also.isEmpty() ? 0 : soonest(finder, soon.pose, battery, taken);
                 chosen = to < 0 ? null : place(to);
-                if (to < 0 || !careful[to] && finder.isNextTo(soon.pose, chosen)) return null;
-                Path its = finder.find(soon.pose, soon.velocity, chosen, model, tuning, battery);
+                if (to < 0 || soon.first == null && !careful[to] && finder.isNextTo(soon.pose, chosen)) return null;
+                Path its = soon.to(chosen, finder, battery);
                 tooLong = its != null && seconds(its, battery) > most.getAsDouble();
-                return its == null || tooLong ? null : soon.goesOnTo(its) ? soon.lead.then(its) : its;
+                return tooLong ? null : its;
             });
-        }
-
-        /**
-         * Works out a way, and how fast the robot can go on it. That takes a hub a few loops, and many of them the first time after the robot
-         * has been switched on. A robot that is on its way goes on meanwhile. One that a driver has moved until now brakes.
-         */
-        private Path worksOut(Supplier<Path> way) {
-            double battery = volts;
-            brakes = follower.mode() == PathFollower.Mode.IDLE && Math.hypot(velocity().vx, velocity().vy) > MOVES;
-            Path found = thinks(() -> {
-                Path its = way.get();
-                if (its != null) follower.getReady(its, battery);
-                return its;
-            });
-            brakes = false;
-            return found;
         }
 
         private double seconds(Path way, double battery) {
@@ -1388,8 +1719,13 @@ public final class Drive {
             if (ahead != null) looksAhead(now);
             if (looksAt > 0) looksAtIt(now);
             if (ahead == null && !(looksAt > 0) && lookout != null && !waits && follower.mode() == PathFollower.Mode.PATH) looksOut(now);
+            boolean turnsAtGoal = model.plain && follower.mode() == PathFollower.Mode.HOLD;
+            if (turnsAtGoal && !(looksAt > 0) && lookout != null && !waits && !follower.isDone()) looksWhileItTurns(now);
             if (follower.mode() == PathFollower.Mode.PATH) passesSlowly();
-            if (ahead != null || looksAt > 0 || now - lookedAt < AGAIN) return;
+            if (model.plain) jolt.reads(now, pose(), velocity(), model.pivotForward, ahead());
+            boolean isPushed = model.plain && follower.mode() == PathFollower.Mode.HOLD && isPushedAway(now);
+            double aside = model.plain && follower.mode() == PathFollower.Mode.PATH ? isPushedAside(now) : 0;
+            if (ahead != null || looksAt > 0 || now - lookedAt < AGAIN || backUntil < Double.POSITIVE_INFINITY) return;
             if (waits) {
                 if (finds(NAMED)) {
                     waits = false;
@@ -1402,9 +1738,17 @@ public final class Drive {
             } else if (follower.mode() == PathFollower.Mode.PATH) {
                 if (foul) letsGo();
                 else if (follower.getsNowhere() && (style != Style.AGGRESSIVE || isAtSomething())) goesAround();
+                else if (aside != 0 && (jolt.isShove() || isBesideWhatItKnows(-aside))) finds("shoved");
+                else if (aside != 0 && met.size() < MOST) turnsAside(aside);
+                else if (hasNoRoomAtCorner()) finds("no room to turn");
                 else if (Math.abs(follower.positionError()) > LOST) finds("far off");
                 else if (named != avoided) staysAway();
-            } else if (lookout != null && follower.mode() == PathFollower.Mode.HOLD && pose().distanceTo(goal) > Math.max(LOST, straight + NEXT)) {
+            } else if (isPushed && jolt.isHard()) {
+                finds("shoved");
+            } else if (model.plain && follower.mode() == PathFollower.Mode.HOLD && (isPushed || follower.getsNowhere())) {
+                turnsElsewhere(isPushed);
+            } else if ((lookout != null || model.plain) && follower.mode() == PathFollower.Mode.HOLD
+                    && away(pose(), goal) > Math.max(model.plain ? OFF : LOST, straight + NEXT)) {
                 finds("pushed away");
             }
         }
@@ -1422,19 +1766,124 @@ public final class Drive {
             looksAt = Double.NaN;
         }
 
+        /** Something has pushed it away from where it stops to turn on the spot, and where it is now, it has no room for that. */
+        private boolean hasNoRoomAtCorner() {
+            if (!model.plain || !follower.isAtCorner()) return false;
+            double turn = Angles.wrap(follower.target().heading - pose().heading);
+            return Math.abs(turn) > TURNS_ON && away(pose(), follower.target()) > BESIDE_CORNER && !Drive.this.hasRoomToTurn(turn);
+        }
+
         /** Something stands in its way that is not on the map. So it looks for a way around that. If there is none, that may go away. */
         private boolean goesAround() {
             if (met.size() == MOST) return false;
-            Vec2 it = inFront(0), middle = inFront(THICK / 2);
-            met = new ArrayList<>(met);
-            met.add(Obstacle.circle("something in the way", middle.x, middle.y, THICK / 2));
+            Vec2 it = inFront(0);
+            meets(model.plain ? felt(new Bump(sizeX, sizeY, THICK / 2, SAME).inFront(pose(), ahead(), known())) : inFront(THICK / 2));
             return finds(it.toString());
+        }
+
+        /** Where somebody stands whom the robot has hit, or that place if it has not felt a hit. */
+        private Vec2 felt(Vec2 otherwise) {
+            return jolt.remembers() ? new Bump(sizeX, sizeY, THICK / 2, SAME).felt(pose(), ahead(), jolt, known()) : otherwise;
+        }
+
+        /** Where others stand, as far as it knows: it has run into them before, or a camera has seen them. */
+        private List<Vec2> known() {
+            List<Vec2> all = new ArrayList<>();
+            for (Obstacle o : met) all.add(new Vec2(o.x, o.y));
+            for (Obstacle o : traffic.soon(0)) all.add(new Vec2(o.x, o.y));
+            return all;
+        }
+
+        /** Remembers that somebody stands there, so that the next ways go around them. */
+        private void meets(Vec2 middle) {
+            List<Obstacle> all = new ArrayList<>();
+            // Two robots are never that close together, so it is the same one, and now it is clearer where that stands.
+            for (Obstacle o : met) if (!model.plain || Math.hypot(o.x - middle.x, o.y - middle.y) > SAME) all.add(o);
+            all.add(Obstacle.circle("something in the way", middle.x, middle.y, THICK / 2));
+            met = all;
+            if (model.plain) traffic.bumped(middle.x, middle.y); // it can't squeeze past that, so it may like another place better
+        }
+
+        /**
+         * A robot with plain wheels turns when it is at its goal, and one of its corners has run into something. So it looks for a way on
+         * which it turns somewhere else.
+         */
+        private void turnsElsewhere(boolean isPushed) {
+            double turn = Angles.wrap(follower.turnsTo() - pose().heading);
+            if (!isPushed && Double.isNaN(turn)) goesAround();
+            if (!isPushed && !(Math.abs(turn) > TURNS_ON) || met.size() == MOST) return;
+            double front = sizeX / 2 - model.pivotForward, rear = sizeX / 2 + model.pivotForward, side = isPushed ? swings : Math.signum(turn);
+            // The end that is further away from the axle swings out more, and with that it goes to this side, or to the other one.
+            double way = front > rear ? 1 : -1;
+            Vec2 middle = new Bump(sizeX, sizeY, THICK / 2, SAME).turningInto(pose(), way, way * side, known());
+            meets(middle);
+            finds(middle.toString());
+        }
+
+        /**
+         * Something has just pushed a robot with plain wheels off its path, because it never goes to the side by itself: 1 to its left, and -1 to its
+         * right. Or 0 if nothing has.
+         */
+        private double isPushedAside(double now) {
+            double off = follower.positionError() * ahead();
+            boolean begins = follower.isTurningOnTheSpot() && follower.distanceAlongLeg() < BEGINS;
+            boolean isNew = Double.isNaN(besideAt) || follower.leg() != onLeg || begins;
+            double dt = isNew ? JUST : Math.min(JUST, now - besideAt);
+            Twist v = velocity();
+            slid = slid * (1 - dt / JUST) + (isNew ? 0 : (v.vy + model.pivotForward * v.omega) * dt);
+            beside += (off - beside) * dt / JUST;
+            besideAt = now;
+            onLeg = follower.leg();
+            return Math.abs(slid) > SLID && (off - beside) * Math.signum(slid) > PUSHED_ASIDE ? Math.signum(slid) : 0;
+        }
+
+        /** Whether a robot with plain wheels has to drive ahead to get on, 1, or backward, -1. */
+        private double ahead() {
+            return Math.cos(follower.wayOn() - pose().heading) > 0 ? 1 : -1;
+        }
+
+        /** One of its corners in front has run into what pushes it to that side. So it remembers where that stands, and looks for a way past it. */
+        private void turnsAside(double side) {
+            Vec2 middle = felt(new Bump(sizeX, sizeY, THICK / 2, SAME).atCorner(pose(), ahead(), -side, known()));
+            meets(middle);
+            finds("pushed aside by " + middle);
+        }
+
+        /** Whether something has pushed the robot away from its goal while it turned there. Then one of its corners has run into that. */
+        private boolean isPushedAway(double now) {
+            double turn = Angles.wrap(follower.turnsTo() - pose().heading), off = away(pose(), goal);
+            closest = Math.min(closest, off);
+            if (Math.abs(turn) > TURNS_ON && off < closest + PUSHED / 2) {
+                swings = Math.signum(turn);
+                swingsAt = now;
+            }
+            return off > closest + PUSHED && now - swingsAt < JUST;
+        }
+
+        /**
+         * A robot with plain wheels can't turn away from what it touches, because its corners are in the way. So it goes straight away from
+         * there first, until they get past that. Null if it touches nobody, or if there is no room behind it.
+         */
+        private Lead backsOff() {
+            Traffic.Other it = traffic.touches(pose(), sizeX, sizeY);
+            if (it == null) return null;
+            double turns = velocity().omega;
+            Pose here = turned(pose().heading + turns * Math.abs(turns) / (2 * STOPS_TURNING * model.maxAccelW));
+            int way = (it.x - here.x) * Math.cos(here.heading) + (it.y - here.y) * Math.sin(here.heading) > 0 ? -1 : 1;
+            double end = sizeX / 2 + way * model.pivotForward, inches = Math.hypot(end, sizeY / 2) - end + Lookout.ROOM;
+            for (; inches > 1; inches--) {
+                Lead back = Lead.straight(here, way * inches);
+                if (isAwayFromAll(back.end, 0) && isAwayFromWalls(back.end, 0)) return back;
+            }
+            return null;
         }
 
         /** The place so many inches in front of the robot, the way it has to go on. */
         private Vec2 inFront(double inches) {
             Pose here = pose();
-            double way = follower.wayOn(), c = Math.abs(Math.cos(way - here.heading)), s = Math.abs(Math.sin(way - here.heading));
+            double way = follower.wayOn();
+            if (model.plain) way = Math.cos(way - here.heading) > 0 ? here.heading : here.heading + Math.PI; // it only pushes ahead and back
+            double c = Math.abs(Math.cos(way - here.heading)), s = Math.abs(Math.sin(way - here.heading));
             double far = Math.min(sizeX / Math.max(1e-6, c), sizeY / Math.max(1e-6, s)) / 2 + inches;
             return new Vec2(here.x + far * Math.cos(way), here.y + far * Math.sin(way));
         }
@@ -1444,6 +1893,20 @@ public final class Drive {
             Vec2 it = inFront(0);
             if (Math.max(Math.abs(it.x), Math.abs(it.y)) > Game.FIELD_WALL - AT_IT) return true;
             for (Obstacle o : obstacles) if (o.distanceTo(it.x, it.y) < AT_IT) return true;
+            return false;
+        }
+
+        /**
+         * Whether something that stands on the field is right beside the robot, on its left side with 1, and on its right one with -1. If the robot
+         * isn't exactly where it thinks, one of its corners may slide along that.
+         */
+        private boolean isBesideWhatItKnows(double side) {
+            Pose here = pose();
+            for (double x = -sizeX / 2; x <= sizeX / 2; x += sizeX / 8) {
+                Pose it = here.plusLocal(new Pose(x, side * sizeY / 2, 0));
+                if (Math.max(Math.abs(it.x), Math.abs(it.y)) > Game.FIELD_WALL - BESIDE_IT) return true;
+                for (Obstacle o : obstacles) if (o.distanceTo(it.x, it.y) < BESIDE_IT) return true;
+            }
             return false;
         }
 
@@ -1484,7 +1947,9 @@ public final class Drive {
         private Pose farBehind() {
             Pose here = pose(), best = here;
             for (int turn : BEHIND) {
-                double back = pushedTo + Math.PI + Math.toRadians(turn);
+                if (model.plain && turn != 0) break; // it only gets away straight
+                double away = here.heading + (Math.cos(pushedTo - here.heading) > 0 ? Math.PI : 0);
+                double back = model.plain ? away : pushedTo + Math.PI + Math.toRadians(turn);
                 for (int i = 2; best.distanceTo(pushedAt) < FURTHER + 2; i += 2) {
                     Pose there = new Pose(here.x + i * Math.cos(back), here.y + i * Math.sin(back), here.heading);
                     if (Math.max(Math.abs(there.x), Math.abs(there.y)) > Game.FIELD_WALL - Math.hypot(sizeX, sizeY) / 2) break;
@@ -1500,13 +1965,14 @@ public final class Drive {
         /** Stops in front of another robot, and goes on when that is gone. If it doesn't go away by itself, this one goes around it. */
         private void looksOut(double now) {
             double from = follower.distanceAlongPath();
-            double free = lookout.free(follower.path(), from, follower::comes, traffic.others(), now);
-            follower.stopsAt(free);
             Pose here = pose();
+            double free = lookout.free(follower.path(), from, here, follower::comes, traffic.others(), now);
+            follower.stopsAt(free);
             double unknown = lookout.seen(follower.path(), from, here, now), tight = lookout.tight();
             if (tight < unknown || tight < from + BRAKES) follower.slowsAt(tight, Lookout.GENTLY);
             else follower.slowsAt(unknown, lookout.slowly());
-            if (now > looksAgain && velocity().speed() < SLOW_ENOUGH && lookout.isBlind() && looksFirst(from, here, now)) return;
+            boolean slow = now > looksAgain && velocity().speed() < SLOW_ENOUGH;
+            if (!model.plain && slow && lookout.isBlind() && looksFirst(from, here, now)) return; // one with plain wheels looks ahead anyway
             if (free == Double.MAX_VALUE) heldUpSince = Double.NaN;
             else if (Double.isNaN(heldUpSince)) heldUpSince = now;
             boolean mayGo = lookout.itMoves() && now - heldUpSince < YIELDS;
@@ -1515,12 +1981,32 @@ public final class Drive {
             double[] comes = new double[POINTS];
             follower.comes((follower.path().length() - from) / (POINTS - 1), comes);
             straightOn = comes[POINTS - 1];
+            if (free <= from && follower.isTurningOnTheSpot()) stopsTurning(now);
             boolean past = findsPast(known.with(lookout), "another robot", mostAround(now));
             lookedAt = now;
             if (past || velocity().speed() > MOVES) return;
             double turn = lookout.turnsToLook(here, this::hasRoomToTurn);
             if (turn != 0) turnsToLook(turn, here, now);
             else checks(here, now);
+        }
+
+        /** Somebody has come so close that the corners of this robot with plain wheels would touch them if it turned on. */
+        private void stopsTurning(double now) {
+            double turns = velocity().omega;
+            follower.hold(turned(pose().heading + turns * Math.abs(turns) / (2 * STOPS_TURNING * model.maxAccelW)), now);
+            looksAt = now;
+            checksAgain = now + LOOKS_FOR;
+        }
+
+        /** At the end of its way, a robot with plain wheels turns on the spot. */
+        private void looksWhileItTurns(double now) {
+            Pose here = pose();
+            double turn = Angles.wrap(goal.heading - here.heading);
+            if (Math.abs(turn) < TURNS_ON || lookout.canTurn(here, turn, traffic.others(), now)) return;
+            if (Double.isNaN(heldUpSince)) heldUpSince = now;
+            straightOn = 0;
+            stopsTurning(now);
+            lookedAt = now;
         }
 
         private void turnsToLook(double turn, Pose here, double now) {
@@ -1598,6 +2084,12 @@ public final class Drive {
             if (finds(NAMED) || fits) return;
             waits = true;
             double to = freeUpTo(way, from, BEFORE), end = 0;
+            if (model.plain) {
+                Path shorter = worksOut(() -> Lead.until(way, from, to, pose()));
+                if (shorter == null) follower.hold(pose(), clock.seconds());
+                else follower.follow(shorter, clock.seconds(), volts);
+                return;
+            }
             for (Path leg : way.legs()) {
                 end += leg.length();
                 if (end > from) break;
@@ -1740,9 +2232,16 @@ public final class Drive {
             failure = null;
             had = traffic.holds();
             if (!canGo()) return;
+            if (model.plain && Math.abs(Math.cos(intake.faces)) < 0.5) {
+                if (misled == null) {
+                    misled = "overBalls(...) needs an intake in front of the robot or behind it. With plain wheels, it can't drive to the side.";
+                }
+                refuses();
+                return;
+            }
             scheduler().takeTurn();
             byHand = false;
-            lookout = new Lookout(sizeX, sizeY, traffic.floor());
+            lookout = newLookout(sizeX, sizeY);
             lookout.ask();
             sawAt = clock.seconds();
             if (!traffic.floor().sees()) ends("no camera");
@@ -1758,7 +2257,7 @@ public final class Drive {
         /** Stops as soon as it can. */
         private void stopsHere() {
             Pose here = pose();
-            Twist goes = velocity().rotate(here.heading);
+            Twist goes = withoutSwing().rotate(here.heading);
             double further = goes.speed() / (2 * tuning.grip * Math.min(model.maxBrakeX, model.maxBrakeY));
             follower.hold(new Pose(here.x + further * goes.vx, here.y + further * goes.vy, here.heading), clock.seconds());
         }
@@ -1807,7 +2306,7 @@ public final class Drive {
                 return;
             }
             WayToBalls planner = planner();
-            double free = lookout.free(way.path, from, follower::comes, traffic.others(), now);
+            double free = lookout.free(way.path, from, pose(), follower::comes, traffic.others(), now);
             double full = planner.endsBefore(way, from, AHEAD, wanted, most);
             follower.stopsAt(Math.min(Math.min(free, full), way.waitsFor(from, now, WAITS)));
             if (free == Double.MAX_VALUE) heldUpSince = Double.NaN;
@@ -1869,7 +2368,8 @@ public final class Drive {
             }
             if (!on) return false;
             WayToBalls planner = planner();
-            double to = planner.past(way, from, traffic.inside()), free = lookout.free(way.path, from, follower::comes, traffic.others(), now);
+            double to = planner.past(way, from, traffic.inside());
+            double free = lookout.free(way.path, from, pose(), follower::comes, traffic.others(), now);
             if (way.waits > 0 && way.path.length() - to < 1) to = way.path.length();
             double full = planner.endsBefore(way, from, AHEAD, wanted, 0);
             if (to - from < 0.1 || free < to || full < from + 0.3) return false;
@@ -1879,7 +2379,7 @@ public final class Drive {
 
         private WayToBalls planner() {
             Pose here = pose();
-            List<Obstacle> robots = lookout.around(traffic.others(), here.x, here.y, velocity().speed(), clock.seconds(), ASIDE);
+            List<Obstacle> robots = lookout.around(traffic.others(), here.x, here.y, withoutSwing().speed(), clock.seconds(), ASIDE);
             List<Obstacle> all = new ArrayList<>(obstacles);
             all.addAll(avoided);
             all.addAll(robots);
@@ -1952,7 +2452,7 @@ public final class Drive {
             }
             Twist moves = velocity();
             Supplier<List<Pose>> places =
-                    traffic.looksForBallsNext(here, (x, y) -> canTurn(x, y, x == here.x && y == here.y ? around : around + SURELY, 0));
+                    traffic.looksForBallsNext(here, (x, y) -> canTurn(x, y, x == here.x && y == here.y ? around : around + SURELY, 0), model.plain);
             WayToBalls planner = planner();
             List<Obstacle> others = WayToBalls.around(unwanted);
             Pose[] stays = {null};
@@ -1975,7 +2475,7 @@ public final class Drive {
                 waitsUntil = turnsUntil = looksUntil = heldUpSince = Double.NaN;
                 follower.follow(found.path, now, volts);
             } else if (stays[0] != null) {
-                looksFrom(stays[0], now);
+                looksFrom(model.plain ? turned(stays[0].heading) : stays[0], now);
             } else {
                 ends("no ball");
             }
@@ -2102,6 +2602,9 @@ public final class Drive {
          * default, and -90 from the blue side. "Forward" on the stick is then always away from the driver.
          *
          * <p>If nobody has said where the robot is, it is taken to face the same way as the driver when INIT is pressed.
+         *
+         * <p>With plain wheels, a robot can't go to the side. So "forward" is always its own front then, and this only says which way it faces at
+         * INIT.
          */
         public StickDrive driverFacing(double degrees) {
             driverHeading = Math.toRadians(degrees);
@@ -2175,26 +2678,28 @@ public final class Drive {
         @Override
         protected void run() {
             // First everything that the team's code has to say, because that may take its time.
-            double k = slow.get().getAsDouble(), f = out(forward), l = out(left), t = shape(out(turn));
+            double k = slow.get().getAsDouble(), f = out(forward), aside = out(left), t = shape(out(turn));
             Vec2 point = aim == null ? null : aim.get().get();
             scheduler().takeTurn();
             if (isNumber(k, "The number in speed(...)")) share = k;
             k = share;
             t *= k;
             if (point != null && !isNumber(point.x + point.y, "The point in aimAt(...)")) point = null;
-            double far = Math.hypot(f, l);
+            // Plain wheels only drive ahead and back. So "forward" is always the robot's own front, and the stick can't make it go to the side.
+            boolean byField = fieldCentric && !model.plain;
+            double l = model.plain ? 0 : aside, far = Math.hypot(f, l);
             double fast = far > 0 ? k * shape(far) / far : 0; // how far the stick is out makes the speed, whichever way it points
             f *= fast;
             l *= fast;
             if (waiting) {
-                if (f == 0 && l == 0 && t == 0 && point == null) return;
+                if (f == 0 && l == 0 && t == 0 && shape(aside) == 0 && point == null) return;
                 takeOver();
             }
             Pose p = pose();
             boolean blind = isBlind();
             double facing = blind ? spare.heading() : p.heading;
-            headingLost = fieldCentric && Double.isNaN(facing);
-            boolean onField = fieldCentric && !headingLost;
+            headingLost = byField && Double.isNaN(facing);
+            boolean onField = byField && !headingLost;
             double a = onField ? driverHeading - facing : 0;
             handForward = f * Math.cos(a) - l * Math.sin(a);
             handLeft = f * Math.sin(a) + l * Math.cos(a);
@@ -2360,6 +2865,7 @@ public final class Drive {
         if (cables.isTesting() || now - deafSince < SWITCHES_OFF) follower.waited(seconds);
         else if (seconds > HELD_UP) follower.waited(seconds - HELD_UP);
         cables.doesNothing(follower.deadMotor());
+        cables.feels(follower.floorGrip(), follower.isHeldBack());
         PathFollower.Mode mode = follower.mode();
         // In a match, what moves a robot that only holds its place is another robot.
         boolean stays = mode == PathFollower.Mode.IDLE || mode == PathFollower.Mode.HOLD && cables.hasDriver();
@@ -2468,6 +2974,7 @@ public final class Drive {
     private double[] powers(double now) {
         if (cables.isTesting()) return cables.powers(now, voltsNow);
         follower.blurs(arrives == null ? odometry.blur() : 0);
+        follower.seesSlides(!odometry.usesDriveWheels());
         double[] p = follower.update(sensedAt, now, estimator.pose(), arrives == null ? odometry.velocity() : arrives, volts);
         arrives = null;
         if (byHand && (!trusted || isBlind() || now - deafSince > SWITCHES_OFF)) handPowers(p);
@@ -2508,10 +3015,11 @@ public final class Drive {
             return;
         }
         Twist now = velocity();
-        double most = tuning.hardestPush(), ahead = (p[0] + p[1] + p[2] + p[3]) / 4, left = (p[1] + p[2] - p[0] - p[3]) / 4;
+        double most = tuning.hardestPush(), ahead = (p[0] + p[1] + p[2] + p[3]) / 4;
+        double left = model.plain ? 0 : (p[1] + p[2] - p[0] - p[3]) / 4;
         double f = MotorDriver.gently(ahead, now.vx, model.kSx, model.kVx, model.kAx * most) - ahead;
         double l = MotorDriver.gently(left, now.vy, model.kSy, model.kVy, model.kAy * most) - left;
-        double bx = model.kVx * now.vx, by = model.kVy * now.vy, bw = model.kVw * now.omega;
+        double bx = model.kVx * now.vx, by = model.plain ? 0 : model.kVy * now.vy, bw = model.kVw * now.omega;
         p[0] = drivers[0].power(p[0] + f - l, bx - by - bw, battery);
         p[1] = drivers[1].power(p[1] + f + l, bx + by + bw, battery);
         p[2] = drivers[2].power(p[2] + f + l, bx + by - bw, battery);

@@ -22,7 +22,7 @@ public final class MotionObserver {
 
     private double vx, vy, w; // of the point the robot turns around
     private double dx, dy, dw;
-    private final AxisFilter fx = AxisFilter.forDriving(), fy = AxisFilter.forDriving(), fw = AxisFilter.forTurning();
+    private final AxisFilter fx = AxisFilter.forDriving(), fy, fw = AxisFilter.forTurning();
     private final RockFinder finder = new RockFinder();
 
     /** What becomes of the push of each wheel, and who learns that. */
@@ -71,8 +71,36 @@ public final class MotionObserver {
 
     private double fastest, shown, blockedFor, doubtful;
 
+    /**
+     * With plain wheels, pushes ahead and back only say something about the floor while the robot turns by less than so many radians per
+     * second. In a bend, its tires also have to hold it to the side, and nobody knows how much of their grip that takes.
+     */
+    private static final double STRAIGHT = 0.3;
+
+    /**
+     * Its turns say something, too. On the usual floor only those on the spot do, so it must not drive faster than this, in in/s. On a
+     * slippery one it is enough if holding it to the side takes less than this share of its grip.
+     */
+    private static final double SPOT = 5, HARDLY_BENDS = 0.3;
+
+    /** Its tires slip when it slides to the outside of a bend by more than so many in/s, and so many more for each in/s that it drives. */
+    private static final double OUTWARD = 3, OUTWARD_TOO = 0.06;
+
+    /** What the robot does within so many seconds after something has hit it only comes from that. */
+    private static final double SHOVES = 0.3;
+
+    /** For so many seconds after it has touched a wall, its turns say nothing about the floor, and sliding to the side doesn't for longer. */
+    private static final double TURNS_AGAIN = 0.3, SLIDES_AGAIN = 1;
+
+    private double sinceWall = 1e9;
+
+    /** Who notices when something pushes a robot with plain wheels to the side, and what it knew about the floor before that. */
+    private final PushFinder aside;
+    private final Memory beforeTurn = new Memory();
+
     /** False when the numbers of the robot are only a guess, see {@link PathFollower#goesByGuesses}. */
     boolean feelsFloor = true;
+    private boolean seesSlides = true;
 
     /**
      * What shoves a robot looks like rocking at first, but rocking goes back and forth. So when two readings in a row are off to the same
@@ -106,9 +134,15 @@ public final class MotionObserver {
      */
     private static final double JUMPS = 0.1, JOLTS = 10;
 
-    private double seenX, seenY; // the last speed measured
+    private double seenX, seenY, seenW; // the last speed measured
     private double atX, atY; // where it was then, on the field, or NaN if nobody said
     private final BounceFinder bounces = new BounceFinder();
+    private final Hits hits = new Hits();
+
+    /** A robot with plain wheels that is so many in/s slower than it should be from one reading to the next has run into something. */
+    private static final double AT_ONCE = 12;
+
+    private double sinceHit = 1e9, sinceStopped = 1e9; // in seconds
 
     /** Predicted state, filled in by {@link #predict}. */
     public double px, py, pHeading, pvx, pvy, pw;
@@ -122,10 +156,14 @@ public final class MotionObserver {
 
     private MotionObserver(DriveModel model, boolean tuning) {
         this.model = model;
+        if (model.plain) fx.atOnce = AT_ONCE;
+        fy = model.plain ? AxisFilter.forSliding() : AxisFilter.forDriving();
         loads = new WheelLoads(model);
-        floors = new FloorFinder(loads, model.holds, tuning);
-        loadFinder = new LoadFinder(loads);
+        floors = new FloorFinder(loads, model.holds, tuning, model.plain);
+        loadFinder = new LoadFinder(loads, model.plain);
+        aside = new PushFinder(model);
         motors = new MotorFinder(model, this);
+        feelsFloor = !(model.plain && tuning);
     }
 
     /** One that finds out how much the wheels hold on the floor where the robot is tuned. Before that, all other floors mean nothing. */
@@ -216,14 +254,16 @@ public final class MotionObserver {
             fy.reset(vy);
             fw.reset(w);
             finder.reset(vx, vy);
-            floors.reset(vx, vy);
+            floors.reset(vx, vy, w);
             bounces.reset();
             loadFinder.reset(vx, vy, w);
             motors.reset(vx, vy);
+            hits.reset();
             leanX = leanY = offX = offY = wasDone = heldX = heldY = 0;
             slow = false;
             seenX = vx;
             seenY = vy;
+            seenW = w;
             lastTime = time;
             return;
         }
@@ -232,18 +272,21 @@ public final class MotionObserver {
         push(lastTime - LoadFinder.SHIFT, time - LoadFinder.SHIFT, earlier);
         loads.act(push, leanX, leanY, loads.uneven, accel);
         shakes.listen(time, dt, push.asked[0] / model.maxAccelX, push.asked[1] / model.maxAccelY, push.asked[2] / model.maxAccelW);
-        // The robot turns under its own velocity vector, so robot-frame velocity rotates the other way.
-        double turn = -w * dt;
+        // The robot turns under its own velocity vector, so robot-frame velocity rotates the other way. But plain wheels take it along.
+        double turn = model.plain ? 0 : -w * dt;
         double c = Math.cos(turn), s = Math.sin(turn);
         double rx = vx * c - vy * s, ry = vx * s + vy * c;
         blurs[0] = fx.blur = blur * rx;
         blurs[1] = fy.blur = blur * ry;
         blurs[2] = fw.blur = blur * w;
+        hits.listen(measuredX - (seenX * c - seenY * s) - accel[0] * dt, measuredY - (seenX * s + seenY * c) - accel[1] * dt,
+                measured.omega - seenW - accel[2] * dt, c, s, dt, model.maxAccelX * dt + 3 * Math.hypot(blurs[0], blurs[1]),
+                model.maxAccelW * dt + 3 * Math.abs(blurs[2]));
         finder.listen(measuredX, measuredY, accel, c, s, dt, blurs);
         fx.rocks = finder.rate(0);
         fy.rocks = finder.rate(1);
         loadFinder.listen(measuredX, measuredY, measured.omega, push, earlier, leanX, leanY, c, s, dt, fx.rocks, fy.rocks, blurs,
-                driven && blockedFor + doubtful == 0);
+                driven && blockedFor + doubtful == 0 && hits.since() >= SHOVES);
         motors.listen(lastTime, time, measuredX, measuredY, measured.omega, driven ? push : null, leanX, leanY, c, s, fx.rocks, fy.rocks,
                 blurs);
         fx.speed = rx;
@@ -251,11 +294,15 @@ public final class MotionObserver {
         fx.update(measuredX, accel[0], dt);
         fy.update(measuredY, accel[1], dt);
         fw.update(measured.omega, accel[2], dt);
+        sinceHit = fx.hit || fy.hit || fw.hit ? 0 : sinceHit + dt;
+        sinceStopped = fx.hit && fx.off * Math.signum(rx) < -AT_ONCE ? 0 : sinceStopped + dt;
+        if (model.plain) aside.slides(fy.speed, sinceHit, loads.floor, dt);
         if (wasShoved(dt)) loadFinder.reset(measuredX, measuredY, measured.omega);
         leanX = WheelLoads.leans(leanX, accel[0], dt);
-        leanY = WheelLoads.leans(leanY, accel[1], dt);
+        leanY = WheelLoads.leans(leanY, model.plain ? vx * w : accel[1], dt);
         seenX = measuredX;
         seenY = measuredY;
+        seenW = measured.omega;
         double movedX = measuredX * dt, movedY = measuredY * dt;
         if (!Double.isNaN(atX + wasX)) { // that is more exact
             double ch = Math.cos(pose.heading), sh = Math.sin(pose.heading);
@@ -267,19 +314,27 @@ public final class MotionObserver {
             }
         }
         boolean thrownBack = bounces.listen(movedX, movedY, push.asked[0], push.asked[1], c, s, dt);
-        if (feelsFloor) feelTheFloor(measuredX, measuredY, thrownBack, c, s, dt);
+        if (model.plain) {
+            aside.turns(fx.speed, fy.speed, movedY, measured.omega, dt);
+            if (aside.begins()) floors.remember(beforeTurn);
+            if (aside.isPushed()) { // whatever it has learned from this turn was wrong
+                floors.goBackTo(beforeTurn);
+                blocked();
+            }
+        }
+        if (feelsFloor && (seesSlides || !model.plain)) feelTheFloor(measuredX, measuredY, measured.omega, thrownBack, c, s, dt);
         boolean stands = slow;
         slow = Math.hypot(measuredX, measuredY) < STANDS && Math.abs(measured.omega) < STANDS_TURNED;
-        double mostX = PUSHED * model.maxAccelX, mostY = PUSHED * model.maxAccelY;
+        double mostX = mostPush(), mostY = PUSHED * model.maxAccelY;
         if (stands && slow) {
             // Something can hold it harder than that. Then it would seem to move.
             if (Math.abs(fx.push) > mostX) fx.speed = measuredX;
             if (Math.abs(fy.push) > mostY) fy.speed = measuredY;
-            floors.reset(measuredX, measuredY);
+            floors.reset(measuredX, measuredY, measured.omega);
         }
         fx.push = driven ? limit(fx.push, mostX) : 0;
-        fy.push = driven ? limit(fy.push, mostY) : 0;
-        fw.push = driven ? limit(fw.push, TURNED * model.maxAccelW) : 0;
+        fy.push = driven && !model.plain ? limit(fy.push, mostY) : 0;
+        fw.push = driven ? limit(fw.push, mostTurn()) : 0;
         holds(stands && slow, c, s);
         vx = fx.speed;
         vy = fy.speed;
@@ -325,9 +380,27 @@ public final class MotionObserver {
         lastTime = Double.NaN;
     }
 
+    /**
+     * Says whether the odometry sees how the robot slides over the floor. The encoders of its drive wheels don't: when those spin, it seems
+     * to be faster, not slower. If a robot with plain wheels is slower than it should be then, it isn't the floor, but maybe a dead motor.
+     */
+    void seesSlides(boolean really) {
+        seesSlides = really;
+    }
+
+    boolean seesSlides() {
+        return seesSlides;
+    }
+
     /** Says that something may be in the way now, so that what the robot does for the next moment says nothing about the floor. */
     void blocked() {
         doubtful = BLOCKED;
+    }
+
+    /** Says that the robot touches a wall. For a while, it doesn't take it for ice then when something pushes its wheels aside. */
+    void touchesWall() {
+        blocked();
+        sinceWall = 0;
     }
 
     /**
@@ -349,7 +422,7 @@ public final class MotionObserver {
      * Learns how much grip this floor has. The robot should speed up and brake as quickly as on the floor where it was tuned. What is
      * missing is grip, and it will be missing for everything else that it does, too.
      */
-    private void feelTheFloor(double measuredX, double measuredY, boolean thrownBack, double c, double s, double dt) {
+    private void feelTheFloor(double measuredX, double measuredY, double turns, boolean thrownBack, double c, double s, double dt) {
         double x = accel[0], y = accel[1], use = this.push.use, push = Math.hypot(x, y) + 1e-9;
         double along = (x * fx.speed + y * fy.speed) / push, across = Math.abs(x * fy.speed - y * fx.speed) / push;
         double speed = Math.hypot(fx.speed, fy.speed);
@@ -358,12 +431,26 @@ public final class MotionObserver {
         shown += Math.min(1, dt / SHOWS) * (Math.hypot(measuredX, measuredY) - shown);
         fastest = speedsUp ? Math.max(fastest, Math.min(speed, shown)) : 0;
         doubtful = Math.max(0, doubtful - dt);
+        sinceWall += dt;
         if (fx.hit || fy.hit || speed < fastest - LOST) blockedFor = BLOCKED;
         else if (use < HARD) blockedFor = Math.max(0, blockedFor - dt);
         if (thrownBack) speed = 0;
         double gets = thrownBack ? 0 : moves(x / push, y / push);
-        boolean learns = blockedFor + doubtful == 0 && (along > 0 || use < SLIDES);
+        boolean learns = blockedFor + doubtful == 0 && (along > 0 || use < SLIDES) && !(model.plain && Math.abs(w) > STRAIGHT);
+        if (model.plain) feelTheTurn(turns, thrownBack);
         floors.listen(measuredX, measuredY, this.push, x, y, leanX, leanY, c, s, dt, fx.rocks, fy.rocks, blurs, gets, speed, learns);
+    }
+
+    /** What a robot with plain wheels learns about the floor from how it turns, and from sliding to the outside of a bend. */
+    private void feelTheTurn(double turns, boolean thrownBack) {
+        double rolls = Math.abs(fx.speed), outward = -fy.speed * Math.signum(fx.speed * w);
+        boolean bends = rolls * Math.abs(w) > HARDLY_BENDS * model.maxAccelY * loads.floor || loads.floor == 1 && rolls > SPOT;
+        boolean quicker = push.asked[2] * w > 0, clear = doubtful == 0 && !thrownBack;
+        boolean learns = clear && !fw.hit && !bends && sinceWall > TURNS_AGAIN && (quicker || push.use < SLIDES);
+        // Four rubber wheels slide to the outside on any floor.
+        boolean slips = !model.scrapes && rolls > SPOT && doubtful == 0 && sinceHit > SHOVES && sinceWall > SLIDES_AGAIN
+                && outward > OUTWARD + OUTWARD_TOO * rolls;
+        floors.turns(turns, push.asked[2], learns, slips);
     }
 
     /**
@@ -380,6 +467,31 @@ public final class MotionObserver {
     /** How fast its wheels would make the robot speed up in some direction, in in/s^2, if nothing was in the way and none slipped. */
     double pushes(double ux, double uy) {
         return push.asked[0] * ux + push.asked[1] * uy;
+    }
+
+    /** Seconds since something hit the robot, or since it hit something. */
+    double sinceHit() {
+        return sinceHit;
+    }
+
+    /** How many seconds ago something has taken away some of its speed ahead or backward all at once, as a wall does. */
+    double sinceStopped() {
+        return sinceStopped;
+    }
+
+    /** What pushes a robot with plain wheels to the side. */
+    PushFinder aside() {
+        return aside;
+    }
+
+    /** How fast the robot turns, going by its last reading alone, in radians per second. */
+    double turns() {
+        return seenW;
+    }
+
+    /** How fast its wheels would make the robot turn faster, in rad/s^2, if nothing was in the way and none slipped. */
+    double pushesToTurn() {
+        return push.asked[2];
     }
 
     /** How much grip this floor has, compared with the one the robot was tuned on. 1 means the same. */
@@ -460,6 +572,7 @@ public final class MotionObserver {
             if (t > pushedUntil) dx = dy = dw = 0;
             push(command, pvx, pvy, pw, later);
             loads.act(later, leanX, leanY, loads.uneven, accel);
+            if (model.plain) accel[1] = pw * pvx; // it takes the speed along into the bend
             leanX = WheelLoads.leans(leanX, accel[0], dt);
             leanY = WheelLoads.leans(leanY, accel[1], dt);
             double mvx = pvx + (accel[0] + dx + pw * pvy) * dt / 2;
@@ -511,6 +624,16 @@ public final class MotionObserver {
 
     public double disturbanceTurn() {
         return dw;
+    }
+
+    /** {@link #disturbanceX} is never more than this, in in/s^2. */
+    double mostPush() {
+        return PUSHED * (model.plain ? loads.floor : 1) * model.maxAccelX;
+    }
+
+    /** {@link #disturbanceTurn} is never more than this, in rad/s^2. */
+    double mostTurn() {
+        return TURNED * (model.plain ? loads.floor : 1) * model.maxAccelW;
     }
 
     private static double limit(double v, double max) {

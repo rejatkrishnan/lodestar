@@ -194,7 +194,7 @@ body.over::after { content: "Drop the file of a run here"; position: fixed; inse
       <thead><tr><th>Click one to look at it</th><th>began</th><th>length</th><th>took</th><th>planned</th><th>furthest<br>from the path</th><th>stopped<br>off by</th></tr></thead>
       <tbody id="drives"></tbody></table></div></section>
     <section id="wheelsbox"><h2>Drive wheels, seen from above</h2>
-      <p class="note">How hard each wheel pushed, compared with the average of all four. A wheel far below the others may have a loose set screw, a bad cable or too little weight on it.</p>
+      <p class="note" id="wheelsnote"></p>
       <div id="robot"></div></section>
   </div>
 </main>
@@ -461,8 +461,10 @@ function showDrives() {
   }));
 }
 function showWheels() {
-  const p = run.report.pushes; $('wheelsbox').hidden = !p.length;
-  $('robot').replaceChildren(...['Front left', 'Front right', 'Back left', 'Back right'].map((name, i) => p.length ? make('div', {}, make('span', {}, name, make('b', { textContent: num(100 * p[i], 0) + '%' })), make('i', { style: 'width:' + Math.max(1, Math.min(100, 66 * p[i])) + '%' })) : ''));
+  const p = run.report.pushes, sides = p.length === 2; $('wheelsbox').hidden = !p.length;
+  $('wheelsnote').textContent = sides ? 'How hard the wheels on each side pushed, compared with the average. A side far below the other one may have a loose set screw, a bad cable, or a wheel that rubs against something.'
+    : 'How hard each wheel pushed, compared with the average of all four. A wheel far below the others may have a loose set screw, a bad cable or too little weight on it.';
+  $('robot').replaceChildren(...(sides ? ['Left side', 'Right side'] : ['Front left', 'Front right', 'Back left', 'Back right']).map((name, i) => p.length ? make('div', {}, make('span', {}, name, make('b', { textContent: num(100 * p[i], 0) + '%' })), make('i', { style: 'width:' + Math.max(1, Math.min(100, 66 * p[i])) + '%' })) : ''));
 }
 
 // ---- The charts ---------------------------------------------------------------------

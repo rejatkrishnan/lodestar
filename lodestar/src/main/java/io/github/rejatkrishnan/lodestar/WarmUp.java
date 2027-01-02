@@ -30,7 +30,7 @@ public final class WarmUp {
     private static final int LOOPS = 100, BEFORE_START = 20;
     private static final double LOOP_SECONDS = 0.010;
 
-    private static final RobotCalibration TUNED = RobotCalibration.usual();
+    private static final RobotCalibration TUNED = RobotCalibration.usual(), PLAIN = RobotCalibration.usual(true);
 
     static final Pose START = Pose.of(44, -12.75, 180);
 
@@ -39,8 +39,9 @@ public final class WarmUp {
         final PositionMotor lift = add(PositionMotor.lift("lift").ticksPerUnit(100).limits(0, 20));
         final Flywheel launcher = add(new Flywheel("launcher").ticksPerTurn(28));
 
-        Stand() {
-            motors("frontLeft", "frontRight", "backLeft", "backRight");
+        Stand(boolean plain) {
+            if (plain) tank("frontLeft", "frontRight", "backLeft", "backRight");
+            else motors("frontLeft", "frontRight", "backLeft", "backRight");
             twoWheels("forward", "strafe", OdometryPod.GOBILDA_4_BAR);
             practices = true;
             hideDashboard();
@@ -71,6 +72,7 @@ public final class WarmUp {
     private static int done; // programs since the app has started
     private static WarmUp now;
     private static boolean wanted; // false from START to STOP
+    private static volatile boolean plain; // the robot of this team has plain wheels, and they drive in another way
 
     private volatile boolean over;
 
@@ -96,6 +98,11 @@ public final class WarmUp {
         if (now != null && done > 0) now.over = true;
     }
 
+    /** Tells which wheels the team's robot has. It practices with the same kind. */
+    public static void withPlainWheels(boolean has) {
+        plain = has;
+    }
+
     /** True while the app still loads what driving takes. A robot that drives meanwhile would have to wait in the middle of it, over and over. */
     public static synchronized boolean isLoading() {
         return now != null && !now.over && done == 0;
@@ -106,6 +113,7 @@ public final class WarmUp {
         if (now != null) now.over = true;
         now = null;
         done = 0;
+        plain = false;
     }
 
     /** As if the app loaded something that takes very long, until {@link #startOver}. For tests. */
@@ -141,12 +149,13 @@ public final class WarmUp {
 
     /** One program: from INIT to a second after START. */
     Stand drive(int number) {
-        SimHardware world = new SimHardware(new SimConfig(), number);
-        world.saveCalibration(TUNED);
+        boolean plainWheels = plain;
+        Stand robot = new Stand(plainWheels);
+        SimHardware world = new SimHardware(SimConfig.typical(robot), number);
+        world.saveCalibration(plainWheels ? PLAIN : TUNED);
         world.place(START);
         world.logs = NOWHERE;
         world.remembers = false;
-        Stand robot = new Stand();
         world.expansionHub.plugIn("frontLeft", "frontRight", "backLeft", "backRight");
         robot.connect(world);
         world.matchMechanisms(robot);

@@ -60,11 +60,20 @@ public final class WiringCheck {
      */
     private static final double APART = 1, CLEARLY = 2.5, OFF = 0.4, OFF_SHARE = 0.03;
 
+    /** With rubber wheels at both ends, nobody can foretell so well how the robot turns. So all that has to be so many times as far. */
+    private static final double SCRAPES = 1.5;
+
     /**
      * Then it is out if the real robot has gone less than this share of the way to it, seen from where that should be. It is suspected if
      * that is more than the second share, and the real robot is no further from it than the third one.
      */
     private static final double OUT = 0.25, SUSPECTED = 0.75, BESIDE = 0.4;
+
+    /**
+     * With plain wheels, the strafe wheel hardly rolls unless the robot turns. And when such a robot slides in a turn, it looks as if that
+     * wheel had stopped. But once it has rolled so many inches the right way in a turn, it counts what it should.
+     */
+    private static final double ROLLED = 0.3;
 
     /**
      * In a program without a driver, an imaginary robot is only out if the real one is also this near to where it should be, as a share of
@@ -176,9 +185,13 @@ public final class WiringCheck {
 
     // The real robot, as its odometry sees it. See Explanation for the order of the numbers.
     private final double[] speed = new double[4], place = new double[4], goes = new double[4], off = new double[4];
+    private final double strafeArm; // how many inches its strafe wheel is in front of the point that it turns around
+    private double strafed; // how many inches that wheel has rolled lately
     private double last = Double.NaN, usual = 0.01, heading, strangeFor, oddFor;
     private boolean driven; // this program has a driver
     private int seemsDead = -1;
+    private double floor = 1;
+    private boolean heldBack; // something in its way holds it back
 
     // The test
     private boolean testing, paused;
@@ -191,18 +204,20 @@ public final class WiringCheck {
      * @param wheels how many odometry wheels there are, or 0 for a sensor that looks at the floor
      * @param gyro the hub's own gyro: a heading in radians, or null if there is none
      * @param encoders the odometry of a robot that goes by the encoders of its drive motors. For any other robot, this is null
+     * @param twoMotors true if one motor turns both wheels on a side
      */
     public WiringCheck(DriveModel model, Tuning tuning, boolean[] reversed, int wheels, PodCalibration pods, DoubleSupplier gyro,
-            DriveWheelOdometry encoders) {
+            DriveWheelOdometry encoders, boolean twoMotors) {
         this.model = model;
         this.tuning = tuning;
         this.pods = pods;
         this.encoders = encoders;
         this.gyro = wheels == 3 ? gyro : null;
+        strafeArm = pods.strafeForward - model.pivotForward;
         latency = Math.max(0.004, model.latency);
-        shop = new Explanation.Workshop(model);
+        shop = new Explanation.Workshop(model, twoMotors);
         all = Explanations.of(shop, reversed, encoders == null ? wheels : 4, pods, this.gyro != null);
-        test = new WiringTest(shop, all, this.gyro != null);
+        test = new WiringTest(shop, all, this.gyro != null, encoders == null);
         now = all.get(0);
     }
 
@@ -213,7 +228,7 @@ public final class WiringCheck {
      */
     public void goOnFrom(WiringCheck before, double secondsAgo) {
         // That one has already gone by what an older one had found, and it did not get far with it.
-        if (before.lost && before.remembered) return;
+        if (before.lost && before.remembered || before.shop.twoMotors != shop.twoMotors) return;
         now = all.get(before.all.indexOf(before.now));
         remembered = !now.isUsual();
         // Cables that were wrong may have been put back by now, so then it has to look again.
@@ -247,6 +262,17 @@ public final class WiringCheck {
     /** Says that the motor of this wheel does nothing, or -1 if all of them work. */
     public void doesNothing(int wheel) {
         shop.dead = wheel < 0 ? -1 : now.port(wheel);
+    }
+
+    /**
+     * Says what the robot feels.
+     *
+     * @param floor how much grip the floor seems to have, compared with the one where the robot was tuned
+     * @param heldBack whether something in its way holds the robot back. Then it is no wonder that it goes elsewhere
+     */
+    public void feels(double floor, boolean heldBack) {
+        this.floor = floor;
+        this.heldBack = heldBack;
     }
 
     /** True while the robot tries its wheels. Then they have to get {@link #powers}. */
@@ -304,9 +330,10 @@ public final class WiringCheck {
 
     /** The real robot is so fast now. Returns true if its wheels can't have done that, because something has hit it. */
     private boolean takeIn(Twist v, double turning, double seconds) {
-        double turned = turning * seconds, ahead = speed[0] + turned * speed[1], left = speed[1] - turned * speed[0];
+        double turned = model.plain ? 0 : turning * seconds; // plain wheels take the speed along into a bend
+        double ahead = speed[0] + turned * speed[1], left = speed[1] - turned * speed[0];
         speed[0] = v.vx - v.omega * model.pivotLeft;
-        speed[1] = v.vy + v.omega * model.pivotForward;
+        speed[1] = model.plain && encoders != null ? encoders.diagonalRolls() : v.vy + v.omega * model.pivotForward;
         speed[2] = v.omega;
         speed[3] = encoders == null ? 0 : encoders.frontRolls();
         return Math.hypot(speed[0] - ahead, speed[1] - left) > HIT + HIT_HARDER * model.maxAccelX * seconds;
@@ -348,6 +375,7 @@ public final class WiringCheck {
             all.get(i).beginHere();
         }
         Arrays.fill(place, 0);
+        strafed = 0;
         last = time;
         strangeFor = oddFor = 0;
     }
@@ -361,6 +389,7 @@ public final class WiringCheck {
         double turned = turning * seconds, keeps = testing ? 1 : Math.exp(-seconds / LATELY);
         Explanation.go(place, speed, turned, keeps, seconds);
         Explanation.soon(place, speed, goes);
+        strafed = keeps * strafed + (speed[1] + speed[2] * strafeArm) * seconds;
         for (double t = last; time - t > 1e-6; t += Explanation.STEP) {
             double step = Math.min(Explanation.STEP, time - t);
             int c = commands.active(t + step / 2, latency);
@@ -417,6 +446,11 @@ public final class WiringCheck {
         double[] should = now.goes;
         for (int i = 0; i < 4; i++) off[i] = goes[i] - should[i];
         double lost = Explanation.size(off), far = Explanation.size(should), clear = Math.max(APART, CLEARLY * (OFF + OFF_SHARE * far));
+        if (model.plain) {
+            // Such a robot may slide to the side in a bend, and its motors have nothing to do with that.
+            lost = Math.sqrt(Math.max(0, lost * lost - off[1] * off[1]));
+            if (model.scrapes) clear *= SCRAPES;
+        }
         double wheel = Double.MAX_VALUE, motor = Double.MAX_VALUE; // how far off the robot is if it is only that
         // If a motor or an odometry wheel is known to have stopped, the robot is less sure where it should be.
         boolean settled = shop.dead >= 0 || standsIn(odometry);
@@ -436,6 +470,10 @@ public final class WiringCheck {
                 motor = one.off;
                 seemsDead = one.fitsFor > DOUBTED_FOR ? one.deadWheel() : -1;
             }
+            if (hasRolled(one)) {
+                ruleOut(one, odometry);
+                continue;
+            }
             if (one.apart >= clear) {
                 if (share < OUT && (driven || lost < NEAR * one.apart)) {
                     ruleOut(one, odometry);
@@ -444,22 +482,24 @@ public final class WiringCheck {
                 if (fits && (suspect == null || one.off < suspect.off)) suspect = one;
             }
             if (one.notAlways || !matters(one)) continue;
-            if (encoders != null && fits && one.fitsFor > FITS_FOR && (nearer == null || one.off < nearer.off)) nearer = one;
+            if (encoders != null && !model.plain && fits && one.fitsFor > FITS_FOR && (nearer == null || one.off < nearer.off)) nearer = one;
             if (best == null || one.off < best.off) best = one;
         }
         double lasts = suspect != null ? encoders == null ? SUSPECTED_FOR : SLIPS_FOR : nearer != null ? 0 : ASTRAY_FOR;
         if (suspect == null) suspect = nearer;
-        boolean explained = best != null && best.off < EXPLAINS * lost, astray = explained && lost > ASTRAY && lost > ASTRAY_SHARE * far;
+        boolean explained = best != null && best.off < EXPLAINS * lost;
+        boolean astray = explained && !heldBack && lost > ASTRAY && lost > ASTRAY_SHARE * far;
         boolean nowhere = explained && stuck && !driven;
         strangeFor = Math.max(0, strangeFor + (suspect != null || astray ? seconds : -seconds));
-        if (settled || lost < clear) oddFor = Math.max(0, oddFor - seconds);
+        if (settled || lost < clear || heldBack) oddFor = Math.max(0, oddFor - seconds);
         else if (Explanation.size(goes) > APART) oddFor += seconds * (isSlow(should, far, clear) ? SLOWLY : 1);
         boolean odd = oddFor > ODD_FOR && lost >= clear && !driven && best != null && encoders == null;
         if (suspect == null && !astray && !nowhere && !odd) return false;
 
         Explanation why = suspect == null ? best : suspect;
         double close = 0.1 * why.apart + 1.5 * why.off; // what explains it about as well as this one
-        if (standsIn(odometry) && wheel < close || odometry.seemsStuck() && strangeFor < LOOKED_AT_FOR) return false;
+        // Plain wheels only take the place of an odometry wheel if all of them turn as they should. So their cables are right then.
+        if (standsIn(odometry) && (model.plain || wheel < close) || odometry.seemsStuck() && strangeFor < LOOKED_AT_FOR) return false;
         if (nowhere || odd) return true;
         if (Math.min(wheel, motor) < close) lasts = KNOWN_FOR;
         if (driven) {
@@ -467,6 +507,11 @@ public final class WiringCheck {
             lasts = Math.max(lasts, runs ? RUNS_FOR : STANDS_FOR);
         }
         return strangeFor >= lasts;
+    }
+
+    /** True if this one is about a strafe wheel that has just rolled as it should. */
+    private boolean hasRolled(Explanation one) {
+        return model.plain && one.odometry != null && one.odometry.onlyStrafe && strafed * Math.signum(strafeArm * place[2]) > ROLLED;
     }
 
     /** True if the robot goes about where it should, but not as far. */
@@ -483,7 +528,7 @@ public final class WiringCheck {
             one.beginTest(RULED_OUT, now);
             if (remembered && one.cables != now && one.cables != all.get(0)) one.against += REPAIRED;
         }
-        test.begin();
+        test.begin(floor);
         test.judge(goes, false, MOST_BEFORE);
         testing = true;
         judged = 1;
@@ -535,7 +580,7 @@ public final class WiringCheck {
     }
 
     private Finding decide(double time, Odometry odometry) {
-        Explanation best = best(null, null), other = best(best, null);
+        Explanation best = best(null, null), other = model.plain ? bestButDead(best) : best(best, null);
         double better = other == null ? Double.MAX_VALUE : other.against - best.against;
         boolean changes = matters(best), strange = best.misses > (changes ? STRANGE_TO_CHANGE : STRANGE) * judged;
         boolean oneOfTwo = !strange && isOneOf(best, other);
@@ -588,6 +633,20 @@ public final class WiringCheck {
             Explanation one = all.get(i);
             if (!one.possible || butNot != null && one.callsFor(now) == butNot.callsFor(now)) continue;
             if (norThis != null && one.callsFor(now) == norThis.callsFor(now)) continue;
+            if (best == null || one.against < best.against) best = one;
+        }
+        return best;
+    }
+
+    /**
+     * The best one that calls for something else. With plain wheels, a motor that turns the other way round and one that does nothing are hard
+     * to tell apart. That doesn't matter, because a dead motor may just as well get its power the other way round.
+     */
+    private Explanation bestButDead(Explanation than) {
+        Explanation best = null;
+        for (int i = 0; i < all.size(); i++) {
+            Explanation one = all.get(i);
+            if (!one.possible || one.callsFor(now) == than.callsFor(now) || isDeadMotor(one) && than.turnsBack(one.deadWheel(), now)) continue;
             if (best == null || one.against < best.against) best = one;
         }
         return best;

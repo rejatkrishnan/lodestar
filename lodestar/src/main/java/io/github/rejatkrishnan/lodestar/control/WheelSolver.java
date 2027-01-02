@@ -19,8 +19,10 @@ public final class WheelSolver {
 
     static final double[] SW = {-1, 1, -1, 1};
 
-    /** Which wheels are in front. */
-    private static final double[] FRONT = {1, 1, -1, -1};
+    private static final double[] NONE = new double[4];
+
+    /** Which wheels are in front, and which on the left. */
+    private static final double[] FRONT = {1, 1, -1, -1}, SIDE = {1, -1, 1, -1};
 
     /**
      * How much a wheel carries depends on how hard the robot speeds up, and how hard that can be on what each wheel carries. So it is
@@ -55,11 +57,33 @@ public final class WheelSolver {
      */
     private static final double TELLS = 1.5;
 
+    /** Plain wheels steer with what their motors have left, so on a path the robot only counts on this share of the battery's volts. */
+    private static final double STEERS = 0.9;
+
+    /**
+     * Such shares of what its tires hold does a robot with plain wheels count on in bends, and when it brakes or stays at its place. When
+     * they slip, it slides to the side, and only driving on could bring it back.
+     */
+    static final double IN_BENDS = 0.8, BRAKES = 0.9;
+
+    /** A path may ask such a robot for at most this share of how hard it can turn. It needs the rest to get back onto its path. */
+    private static final double TURNS = 0.6;
+
+    /**
+     * Rubber at both ends slides to the side in a bend, and pushing it there takes some of what the tires hold. It is this share of what
+     * the motors feel of that, but never more than so much of all that the tires hold.
+     */
+    private static final double SCRAPES = 0.6, SCRAPES_AT_MOST = 0.3;
+
+    /** After so many steps, {@link #reaches} is as close as it takes for plain wheels. */
+    private static final int CLOSER = 3;
+
     /** Far more than what rounding does to the numbers that {@link #clip} compares. */
     private static final double CLOSE = 1e-6;
 
     private final DriveModel m;
     private final WheelLoads loads;
+    private final double[] sides; // what each wheel does to the side, compared with ahead
 
     /** Results of {@link #range}. */
     public double lo, hi;
@@ -74,6 +98,8 @@ public final class WheelSolver {
     private double pushX, morePushX, pushY, morePushY; // on the robot, and per unit of along-path acceleration
     private double wishX, wishY; // the same without what pushes the robot anyway
     private double goesX, goesY; // how fast the robot moves
+    private double aside, asideMore; // what plain wheels have to hold to the side, as a share of what they can, and per unit of acceleration
+    private double turning; // how hard a robot with plain wheels has to turn there, in rad/s^2
 
     private final WheelLoads.Push push = new WheelLoads.Push();
     private final double[] nets = push.nets, back = push.turns, rubs = new double[4]; // volts
@@ -100,12 +126,22 @@ public final class WheelSolver {
     WheelSolver(DriveModel model, WheelLoads loads) {
         this.m = model;
         this.loads = loads;
+        sides = sides(model);
+    }
+
+    /** Plain wheels do nothing to the side. */
+    static double[] sides(DriveModel model) {
+        return model.plain ? NONE : SY;
     }
 
     /** @param dead the wheel whose motor does nothing, or -1 */
     WheelSolver(DriveModel model, int dead) {
         this(model);
         loads.dead = dead;
+    }
+
+    boolean plain() {
+        return m.plain;
     }
 
     /** Says which wheel's motor does nothing, or -1 when all of them work. */
@@ -145,6 +181,23 @@ public final class WheelSolver {
             ux -= uw * py;
             uy += uw * px;
         }
+        loadThere(vx, vy, w, fx, fy, fw, ax, ay, aw, ux, uy, uw, dx, dy, dw);
+    }
+
+    /** The same, but all of it is about the point that the robot turns around, also if that isn't its middle. */
+    void loadThere(
+            double vx, double vy, double w,
+            double fx, double fy, double fw,
+            double ax, double ay, double aw,
+            double ux, double uy, double uw,
+            double dx, double dy, double dw) {
+        if (m.plain) {
+            turning = Math.abs(aw);
+            // Its tires hold it on its way through a bend, and no motor has to do anything for that.
+            ay = vx * w;
+            uy = 0;
+            ax -= m.leads * w * w;
+        }
         goesX = vx;
         goesY = vy;
         pushX = ax;
@@ -156,6 +209,11 @@ public final class WheelSolver {
         // Rollers hold the robot back when its front or its back moves to the side. The tires have to hold against that, too.
         double drags = m.rollers / m.kAy, ahead = m.reach * w;
         double dragY = drags / 2 * (sign(m.kVy * (vy + ahead), STICKS) + sign(m.kVy * (vy - ahead), STICKS));
+        if (m.plain) {
+            // The weight is not where it turns around. To turn it, the tires have to push that to the side, too.
+            aside = (ay + m.swings * aw) / gentle / m.maxAccelY;
+            asideMore = m.swings * uw / gentle / m.maxAccelY;
+        }
         // Weight off the middle turns the robot by itself, so the wheels have to turn it that much less.
         aw -= loads.lags(ax, ay + dragY, loads.uneven);
         uw -= loads.lags(ux, uy, loads.uneven);
@@ -165,24 +223,31 @@ public final class WheelSolver {
         // What the tires have to hold. The rollers hold the robot back as always, also when it is gentle.
         double holdX = ax / gentle, holdY = ay / gentle + dragY, holdW = aw / gentle / m.maxAccelW;
         double moreX = ux / gentle, moreY = uy / gentle, moreW = uw / gentle / m.maxAccelW;
+        if (m.plain) {
+            double turnsLike = m.kAw / (m.kAx * m.maxAccelX) * m.maxAccelW; // on each side, turning takes as much as driving ahead this fast
+            holdY = moreY = 0;
+            holdW *= turnsLike;
+            moreW *= turnsLike;
+            if (m.scrapes) holdW += Math.min(SCRAPES_AT_MOST, SCRAPES * m.scrubs / (m.kAx * m.maxAccelX)) * sign(m.kVw * fw, MOVES);
+        }
         // All that is the same for each wheel, but for its sign. This runs very often, and a division takes a hub very long.
         double backX = m.kVx * vx, backY = m.kVy * vy, backW = m.kVw * w;
         double wantX = m.kVx * fx, wantY = m.kVy * fy, wantW = m.kVw * fw;
-        double itself = m.itself * w, crosses = vx * m.kVy / m.kVx;
+        double itself = m.plain ? 0 : m.itself * w, crosses = vx * m.kVy / m.kVx;
         double netX = m.kAx * wishX, netY = m.kAy * wishY, netW = m.kAw * (aw - dw);
         double netsX = m.kAx * ux, netsY = m.kAy * uy, netsW = m.kAw * uw;
         double upY = m.maxAccelY + drags, downY = m.maxBrakeY - drags;
         double t0x = holdX / m.maxAccelX, t0y = holdY / upY, t1x = moreX / m.maxAccelX, t1y = moreY / upY;
         double b0x = holdX / m.maxBrakeX, b0y = holdY / downY, b1x = moreX / m.maxBrakeX, b1y = moreY / downY;
         for (int i = 0; i < 4; i++) {
-            double sy = SY[i], sw = SW[i];
-            back[i] = backX + sy * backY + sw * backW;
+            double side = sides[i], sy = SY[i], sw = SW[i];
+            back[i] = backX + side * backY + sw * backW;
             // Half of what it takes to turn the rollers holds back the motor itself. The tires have to push against the other half.
-            double half = (sy * rolls + sw * twists) / 2;
-            rubs[i] = m.kSx * sign(wantX + sy * wantY + sw * wantW, MOVES) + half + itself * (vy - sy * crosses);
-            n0[i] = netX + sy * netY + sw * netW + half;
+            double half = (side * rolls + sw * twists) / 2;
+            rubs[i] = m.kSx * sign(wantX + side * wantY + sw * wantW, MOVES) + half + itself * (vy - side * crosses);
+            n0[i] = netX + side * netY + sw * netW + half;
             c0[i] = back[i] + rubs[i] + n0[i];
-            c1[i] = netsX + sy * netsY + sw * netsW;
+            c1[i] = netsX + side * netsY + sw * netsW;
             t0[i] = t0x + sy * t0y + sw * holdW;
             t1[i] = t1x + sy * t1y + sw * moreW;
             b0[i] = b0x + sy * b0y + sw * holdW;
@@ -195,7 +260,7 @@ public final class WheelSolver {
 
     /**
      * Gives the other three wheels what this one should do, and lets them drag it along. Four wheels can share a push in many ways, but
-     * three in only one.
+     * three in only one. Of plain wheels, only the other one on its side can do its work.
      *
      * @param tDrags what the rollers take, as a share of what the tires hold when they speed the robot up to the side
      * @param bDrags the same when they brake it
@@ -203,7 +268,7 @@ public final class WheelSolver {
     private void shareAmongThree(int dead, double tDrags, double bDrags) {
         double rolls = rubs[dead] / (m.kAx * m.maxAccelX);
         for (int i = 0; i < 4; i++) {
-            if (i == dead) continue;
+            if (i == dead || m.plain && SIDE[i] != SIDE[dead]) continue;
             // A front wheel does it the other way round than the other front wheel, and the back wheels do it the same way.
             double way = -FRONT[i] * FRONT[dead];
             n0[i] += way * (n0[dead] + rubs[dead]);
@@ -224,7 +289,7 @@ public final class WheelSolver {
      * other way then, so each wheel has to get faster or slower all the time, also when the robot does not.
      */
     private static double itself(DriveModel m, int i, double vx, double vy, double w) {
-        return m.itself * w * (vy - SY[i] * vx * m.kVy / m.kVx);
+        return m.plain ? 0 : m.itself * w * (vy - SY[i] * vx * m.kVy / m.kVx);
     }
 
     /**
@@ -249,13 +314,42 @@ public final class WheelSolver {
         return lo <= hi;
     }
 
+    /** Whether the robot can go on like this, as {@link #range} says, and with plain wheels still has something left to steer with. */
+    boolean goesOn(double volts, double grip) {
+        if (!m.plain) return range(volts, grip, grip);
+        return turning <= TURNS * m.maxAccelW && range(STEERS * volts, IN_BENDS * grip, IN_BENDS * grip) && hi >= 0;
+    }
+
     /** How hard the tires would let the robot speed up along its path, if the battery had all the volts for that. */
     double launch() {
         return steady() && share(t0, t1, SpeedPlan.LAUNCH, stands) ? Math.max(0, hi) : 0;
     }
 
+    /** The same for plain wheels. The more a tire has to hold to the side, the less it can push ahead, as on a circle. */
+    private boolean gripsPlain(double[] has, double[] more, double most) {
+        boolean fits = true;
+        for (int side = 0; side < 2; side++) {
+            // Both wheels on a side do the same. Where one motor is dead, the other wheel does it all, and none can help when that one slips.
+            boolean alone = loads.dead % 2 == side;
+            int i = loads.dead == side ? side + 2 : side;
+            double holds = (alone ? THREE * loads.alone : 1) * most * stands[i], left = holds * holds - has[i] * has[i] - aside * aside;
+            double bend = more[i] * more[i] + asideMore * asideMore, slope = has[i] * more[i] + aside * asideMore;
+            if (bend < 1e-12) {
+                fits &= left >= 0;
+                continue;
+            }
+            double middle = -slope / bend, wide = middle * middle + left / bend;
+            fits &= wide >= 0;
+            wide = Math.sqrt(Math.max(0, wide));
+            lo = Math.max(lo, middle - wide);
+            hi = Math.min(hi, middle + wide);
+        }
+        return fits && lo <= hi;
+    }
+
     /** Narrows {@link #lo} and {@link #hi} to what the tires hold. */
     private boolean grips(double[] has, double[] more, double most, double[] rolls) {
+        if (m.plain) return gripsPlain(has, more, most);
         if (loads.dead < 0) return share(has, more, most, stands);
         boolean fits = true;
         for (int i = 0; i < 4; i++) {
@@ -380,6 +474,7 @@ public final class WheelSolver {
      * @param slowerTurn whether the robot may turn slower, too. Otherwise only driving gets what turning leaves
      */
     public double reaches(double vx, double vy, double w, boolean slowerTurn, double volts) {
+        if (m.plain) return reachesOnPlainWheels(vx, w, slowerTurn, volts);
         load(vx, vy, w, vx, vy, w, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         double share = 1;
         for (int i = 0; i < 4; i++) {
@@ -387,6 +482,23 @@ public final class WheelSolver {
             if (works[i] * Math.abs(needs) > 1e-6) share = Math.min(share, (Math.signum(needs) * volts - c0[i]) / needs + 1);
         }
         return Math.max(0, share);
+    }
+
+    /** The same for plain wheels. What pulls such a robot ahead grows with the square of how fast it turns, so this gets closer step by step. */
+    private double reachesOnPlainWheels(double vx, double w, boolean slowerTurn, double volts) {
+        double share = 1;
+        for (int round = 0; round < CLOSER && share > 0; round++) {
+            double turn = slowerTurn ? share * w : w, pulls = 2 * m.kAx * m.leads * turn * turn, less = share;
+            load(share * vx, 0, turn, share * vx, 0, turn, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            for (int i = 0; i < 4; i++) {
+                double way = Math.signum(c0[i]), over = Math.abs(c0[i]) - volts;
+                double grows = way * (slowerTurn ? back[i] - pulls : back[i] - SW[i] * m.kVw * turn);
+                if (works[i] > 0 && over > 0 && grows > 1e-6) less = Math.min(less, share - share * over / grows);
+            }
+            if (less >= share) break;
+            share = Math.max(0, less);
+        }
+        return share;
     }
 
     /**
@@ -402,6 +514,7 @@ public final class WheelSolver {
         }
         double does = fullest * hold / takes;
         if (does < 1) loads.hold(push, WheelLoads.leans(does * x), WheelLoads.leans(does * y), loads.uneven, can);
+        if (m.plain && loads.dead >= 0) can[loads.dead] = 0;
     }
 
     /** What each wheel has to do for the robot to speed up like this along its path. */
@@ -411,7 +524,7 @@ public final class WheelSolver {
 
     /** Gives more to do to the wheels that can push harder, without changing what all of them do to the robot together. */
     private void shareOut() {
-        if (loads.dead >= 0) return; // three wheels have no choice
+        if (loads.dead >= 0 || m.plain) return; // three wheels have no choice, and two plain ones on a side may have one motor together
         double uneven = 0, sum = 0, most = 1e9, least = -1e9;
         for (int i = 0; i < 4; i++) {
             uneven += FRONT[i] * nets[i] / can[i];
@@ -431,9 +544,10 @@ public final class WheelSolver {
      */
     public static double load(DriveModel m, double[] powers, double volts, double vx, double vy, double w, int dead) {
         double sum = 0;
+        double[] sides = sides(m);
         for (int i = 0; i < 4; i++) {
             if (i == dead || Double.isNaN(powers[i])) continue;
-            double back = m.kVx * vx + SY[i] * m.kVy * vy + SW[i] * m.kVw * w;
+            double back = m.kVx * vx + sides[i] * m.kVy * vy + SW[i] * m.kVw * w;
             // One that is still turned the other way soon makes its wheel slip. It takes no more than one that stands still.
             double stalled = powers[i] * powers[i] * volts;
             sum += Math.max(0, Math.min(stalled, powers[i] * MotorDriver.push(powers[i], volts, back)));
@@ -443,7 +557,7 @@ public final class WheelSolver {
 
     /** What only friction and its own weight do to a wheel whose motor is dead, in volts, when the robot moves like this. */
     static double idle(DriveModel m, int i, double vx, double vy, double w) {
-        return -friction(m.kSx, m.kVx * vx + SY[i] * m.kVy * vy + SW[i] * m.kVw * w, 0) - itself(m, i, vx, vy, w);
+        return -friction(m.kSx, m.kVx * vx + sides(m)[i] * m.kVy * vy + SW[i] * m.kVw * w, 0) - itself(m, i, vx, vy, w);
     }
 
     /**
@@ -453,14 +567,15 @@ public final class WheelSolver {
      */
     static void push(DriveModel m, double[] powers, double volts, double vx, double vy, double w, int dead, WheelLoads.Push out) {
         double fx = 0, fy = 0, fw = 0;
+        double[] sides = sides(m);
         for (int i = 0; i < 4; i++) {
-            double back = m.kVx * vx + SY[i] * m.kVy * vy + SW[i] * m.kVw * w;
+            double back = m.kVx * vx + sides[i] * m.kVy * vy + SW[i] * m.kVw * w;
             double net = i == dead ? 0 : MotorDriver.push(powers[i], volts, back);
             net -= friction(m.kSx, back, net) + itself(m, i, vx, vy, w);
             out.nets[i] = net;
             out.turns[i] = back;
             fx += net / 4;
-            fy += SY[i] * net / 4;
+            fy += sides[i] * net / 4;
             fw += SW[i] * net / 4;
         }
         double ax = fx / m.kAx, ay = fy / m.kAy, aw = fw / m.kAw, drags = m.rollers / m.kAy;

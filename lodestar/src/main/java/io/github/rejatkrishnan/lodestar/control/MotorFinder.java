@@ -13,6 +13,7 @@ import java.util.Arrays;
  * whose wheel hangs in the air draws none, too. But a robot that tips lifts two wheels at once, so this also asks the motors next to it.
  */
 final class MotorFinder {
+    /** With two drive motors, each of them counts for both wheels on its side. */
     private static final int WHEELS = 4;
 
     /**
@@ -30,8 +31,11 @@ final class MotorFinder {
     /** What a drive motor draws for each volt that pushes it. This suits all motors that are strong enough to drive a robot. */
     private static final double AMPS = 0.7;
 
-    /** It only asks a motor that should draw at least so many amps. */
-    private static final double CLEAR = 0.5;
+    /**
+     * It only asks a motor that should draw at least so many amps. Robots with plain wheels often drive so gently that no motor ever draws
+     * that much, so there it takes the second number.
+     */
+    private static final double CLEAR = 0.5, CLEAR_IF_GENTLE = 0.35;
 
     /** One that draws less than this share of what it should does nothing. Up to so many amps may be a mistake of the hub. */
     private static final double NOTHING = 0.1, MISTAKE = 0.2;
@@ -50,18 +54,26 @@ final class MotorFinder {
 
     /**
      * Seconds until it asks the same motor again: when it works, when it drew nothing for the first time, when it is dead, and when the
-     * robot had tipped. After the second one, the robot has moved on, so that the answer is not the same just by chance.
+     * robot had tipped. After the second one, the robot has moved on, so that the answer is not the same just by chance. It takes longer
+     * if no other motor can be asked.
      */
-    private static final double LATER = 1, SOON = 0.05, STILL_DEAD = 0.25, TIPPED = 0.5;
+    private static final double LATER = 1, SOON = 0.05, STILL_DEAD = 0.25, TIPPED = 0.5, ALONE = 0.2;
 
     /** What the motors should draw, it knows for so many seconds after a reading. */
     private static final double KNOWS = 0.05;
+
+    /**
+     * While it doubts a motor, a robot with plain wheels takes the floor for no more slippery than this, unless it did so before. If the motor
+     * works, it was the floor after all, so it goes on learning about that.
+     */
+    private static final double DOUBTED = 0.5;
 
     /** The free robot comes back to what the odometry says within about so many seconds. */
     private static final double COMES_BACK = 3;
 
     private final DriveModel model;
     private final double slips; // the volts it takes to turn a wheel that slips on the floor
+    private final double clear; // the amps that a motor should draw before it is asked
     private final MotionObserver robot;
     private final WheelLoads loads;
 
@@ -96,6 +108,9 @@ final class MotorFinder {
     private final double[] silentAt = new double[WHEELS]; // when each of them did so
     private boolean measures; // one of them drew something, so the hub can tell
 
+    /** One motor turns both wheels on a side, so 2 is the same motor as 0, and 3 the same as 1. */
+    boolean pairs;
+
     /** False for a robot that nobody has tuned. Its numbers are only a guess, and that can look as if a good motor did nothing. */
     boolean looks = true;
 
@@ -105,6 +120,7 @@ final class MotorFinder {
         this.model = model;
         this.robot = robot;
         slips = model.kSx + SLIPPERY * model.kAx * model.maxAccelX;
+        clear = model.plain ? CLEAR_IF_GENTLE : CLEAR;
         loads = robot.loads;
         free = new FreeRobot(model, robot);
         robot.remember(before);
@@ -128,6 +144,13 @@ final class MotorFinder {
     /** Somebody else has seen that the robot moves as if this motor did nothing. So ask it, unless it has only just answered. */
     void doubt(int motor) {
         if (loads.dead < 0 && now > asksAt[motor]) clues[motor] = Math.max(clues[motor], 1.5 * SUSPECTED);
+        int behind = motor ^ 2; // on plain wheels, the robot moves just like this if it is the other one on that side
+        if (model.plain && !pairs && loads.dead < 0 && now > asksAt[behind]) clues[behind] = Math.max(clues[behind], 1.5 * SUSPECTED);
+    }
+
+    /** True while it suspects a motor and has to find out whether that works. */
+    boolean doubts() {
+        return doubts;
     }
 
     /** Nothing that has happened until now speaks against any motor. */
@@ -182,11 +205,13 @@ final class MotorFinder {
         // As long as nothing speaks for a robot without some motor, it goes on from where the one with all motors was.
         for (int i = 0; i < WHEELS; i++) if (clues[i] == 0) copy(WHEELS, i);
         double usual = follow(WHEELS, vx, vy, w, push, leanX, leanY, c, s, dt);
-        for (int i = 0; i < WHEELS; i++) {
-            double pushes = push.nets[i];
+        for (int i = 0; i < (pairs ? 2 : WHEELS); i++) {
+            double pushes = push.nets[i], behind = push.nets[i ^ 2];
             push.nets[i] = WheelSolver.idle(model, i, vx, vy, w);
+            if (pairs) push.nets[i ^ 2] = push.nets[i];
             double without = follow(i, vx, vy, w, push, leanX, leanY, c, s, dt);
             push.nets[i] = pushes;
+            push.nets[i ^ 2] = behind;
             clues[i] = Math.max(0, clues[i] + usual - without - FORGETS * dt);
         }
     }
@@ -285,11 +310,13 @@ final class MotorFinder {
         }
         doubts = suspect >= 0;
         if (!doubts) return -1;
-        robot.forgetFloor(before); // a robot with a dead motor would take it for slippery
+        // A robot with a dead motor takes the floor for slippery. It would drive so gently then that it could never ask that motor.
+        if (!model.plain) robot.forgetFloor(before);
+        else loads.floor = Math.max(loads.floor, Math.min(before.grip, DOUBTED));
         int next = silent[suspect] ? next() : suspect;
         if (next < 0 || silent[next] && now < silentAt[next] + SOON) return -1;
         should = shouldDraw(next);
-        return should > CLEAR ? asked = next : -1;
+        return should > clear ? asked = next : -1;
     }
 
     /**
@@ -298,20 +325,21 @@ final class MotorFinder {
      * anything so far, maybe the hub can't tell. Then it asks the one that should draw the most. -1 stands for nobody.
      */
     private int next() {
-        for (int way = 1; way <= 2; way++) {
+        for (int way = 1; way <= (pairs ? 1 : 2); way++) {
             int beside = suspect ^ way;
-            if (!answered[beside] && shouldDraw(beside) > CLEAR) return beside;
+            if (!answered[beside] && shouldDraw(beside) > clear) return beside;
         }
         if (measures) return suspect;
         int best = -1;
         double most = 0;
-        for (int i = 0; i < WHEELS; i++) {
+        for (int i = 0; i < (pairs ? 2 : WHEELS); i++) {
             double draws = i == suspect || answered[i] ? 0 : shouldDraw(i);
             if (draws <= most) continue;
             most = draws;
             best = i;
         }
-        return best;
+        // The other one of two motors may have nothing to do, because it can't drive the robot alone.
+        return best < 0 && pairs && now > silentAt[suspect] + ALONE ? suspect : best;
     }
 
     /** Takes in what the motor draws that {@link #asks} has named, in amps, or NaN if nobody can tell. */

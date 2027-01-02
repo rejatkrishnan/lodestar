@@ -44,6 +44,16 @@ public final class MotorDriver {
     }
 
     /**
+     * Four for plain wheels with a motor each. The two motors on a side always have to do the same, so they take turns with their brakes:
+     * the back one is half a brake behind the front one. That jolts the robot half as hard, and begins just as soon.
+     */
+    static MotorDriver[] inPairs() {
+        MotorDriver[] all = new MotorDriver[4];
+        for (int i = 0; i < 4; i++) all[i] = new MotorDriver(i < 2 ? 0.35 : -0.15);
+        return all;
+    }
+
+    /**
      * @param wanted the volts the controller wants
      * @param back the volts the motor makes by itself at its present speed
      * @param battery the battery's voltage

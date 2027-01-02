@@ -23,8 +23,8 @@ public final class DriverControl {
     }
 
     @ExportToBlocks(heading = "call", color = HUE,
-            tooltip = "Drives with gamepad1: the left stick moves the robot, the right stick turns it. Up on the stick is always away from the"
-                    + " driver. Put this into the loop, so that it runs over and over.",
+            tooltip = "Drives with gamepad1: the left stick moves the robot, the right stick turns it. Up on the stick is away from the driver, or"
+                    + " with plain wheels where the front points. Put this into the loop, so that it runs over and over.",
             parameterLabels = {"", "speed from 0 to 1"}, parameterDefaultValues = {"", "1"})
     public static void driveWithSticks(LinearOpMode opMode, double speed) {
         BlocksProgram.of(opMode).driveWithSticks(speed);

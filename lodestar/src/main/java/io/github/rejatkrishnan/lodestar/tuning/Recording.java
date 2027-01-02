@@ -45,6 +45,32 @@ final class Recording {
         return Math.abs(after - before) / ((t[to] - t[from]) / 2);
     }
 
+    /** The hardest of those pushes within the last moments. By the time that somebody notices that the robot leans, it may be over. */
+    double hardestPush(double seconds, double before) {
+        int last = n;
+        double most = 0;
+        while (n > starts.get(starts.size() - 1) + 1 && t[last - 1] - t[n - 1] <= before) {
+            most = Math.max(most, push(seconds));
+            n--;
+        }
+        n = last;
+        return most;
+    }
+
+    /** How hard the robot was pushed in this run on average between these two times, in in/s^2. NaN if that was too short to tell. */
+    double push(double from, double to) {
+        return to - from < 0.08 ? Double.NaN : Math.abs(speedAt(to) - speedAt(from)) / (to - from);
+    }
+
+    /** How fast the robot went at that moment of this run. */
+    private double speedAt(double time) {
+        int i = starts.get(starts.size() - 1);
+        while (i < n - 2 && t[i + 1] < time - 0.025) i++;
+        int k = i + 1;
+        while (k < n - 1 && t[k] < time + 0.025) k++;
+        return (x[k] - x[i]) / (t[k] - t[i]);
+    }
+
     void add(double time, double sent, double power, double volts, double position, double leaning, boolean guessed,
             Twist moves, double[] powers) {
         if (n == t.length) {
@@ -76,8 +102,8 @@ final class Recording {
         return run + 1 < starts.size() ? starts.get(run + 1) : n;
     }
 
-    /** The volts sent since the run began, added up over time, at each moment {@code at}. */
-    double[] voltSeconds;
+    /** The volts sent at each moment {@code at}, and those since the run began, added up over time. */
+    double[] volts, voltSeconds;
 
     /**
      * True for entries next to a pause. A hub sometimes stops for a moment, and then a reading and its
@@ -87,15 +113,14 @@ final class Recording {
 
     /** Works out the two lists above, once the driving is over. */
     void close(double jump) {
-        voltSeconds = new double[n];
+        volts = new double[n];
+        for (int i = 0; i < n; i++) volts[i] = u[i] * v[i];
+        addUp();
         nearPause = new boolean[n];
         double[] loops = new double[n];
         int count = 0;
         for (int run = 0; run < starts.size(); run++) {
-            for (int i = starts.get(run) + 1; i < end(run); i++) {
-                loops[count++] = t[i] - t[i - 1];
-                voltSeconds[i] = voltSeconds[i - 1] + u[i - 1] * v[i - 1] * (at[i] - at[i - 1]);
-            }
+            for (int i = starts.get(run) + 1; i < end(run); i++) loops[count++] = t[i] - t[i - 1];
         }
         if (count == 0) return;
         Arrays.sort(loops, 0, count);
@@ -109,6 +134,13 @@ final class Recording {
             for (int i = starts.get(run) + 1; i < end(run) - 1; i++) {
                 if (Math.abs(x[i] - (x[i - 1] + x[i + 1]) / 2) > jump) nearPause[i] = true;
             }
+        }
+    }
+
+    private void addUp() {
+        voltSeconds = new double[n];
+        for (int run = 0; run < starts.size(); run++) {
+            for (int i = starts.get(run) + 1; i < end(run); i++) voltSeconds[i] = voltSeconds[i - 1] + volts[i - 1] * (at[i] - at[i - 1]);
         }
     }
 
@@ -127,7 +159,7 @@ final class Recording {
             for (int i = starts.get(run) + 1; i < end(run); i++) {
                 double passed = at[i] - at[i - 1];
                 travel[i] = travel[i - 1] + (x[i] + x[i - 1]) / 2 * (t[i] - t[i - 1]);
-                voltTravel[i] = voltTravel[i - 1] + (voltSeconds[i - 1] + u[i - 1] * v[i - 1] * passed / 2) * passed;
+                voltTravel[i] = voltTravel[i - 1] + (voltSeconds[i - 1] + volts[i - 1] * passed / 2) * passed;
             }
         }
         int skip = 1 + n / 6000; // enough for a good fit, however quick the loops were
@@ -155,7 +187,7 @@ final class Recording {
             double felt = t[i] - delay;
             while (k + 1 < i && at[k + 1] <= felt) k++;
             double past = Math.max(0, felt - at[k]);
-            sum += w.weights[i - w.from] * (voltTravel[k] + voltSeconds[k] * past + u[k] * v[k] * past * past / 2);
+            sum += w.weights[i - w.from] * (voltTravel[k] + voltSeconds[k] * past + volts[k] * past * past / 2);
         }
         return sum;
     }
@@ -166,11 +198,26 @@ final class Recording {
      * because the robot has to be able to stop either way.
      */
     double hardest(boolean braking) {
+        List<Double> best = hardestOf(braking, 0);
+        int n = best.size();
+        if (n < 2) return 1;
+        // The two runs at full power are the two hardest.
+        return Math.max(1, braking ? best.get(n - 2) : (best.get(n - 1) + best.get(n - 2)) / 2);
+    }
+
+    /** How hard it braked at most while it went this way, which is 1 or -1. */
+    double brakes(int way) {
+        List<Double> best = hardestOf(true, way);
+        return best.isEmpty() ? 1 : Math.max(1, best.get(best.size() - 1));
+    }
+
+    /** The hardest push of each run, and the last one is the hardest of all. {@code way} is 1 or -1 if only one way counts, or 0. */
+    private List<Double> hardestOf(boolean braking, int way) {
         List<Double> best = new ArrayList<>();
         for (int run = 0; run < starts.size(); run++) {
             double top = 0;
             for (Window w : windows) {
-                if (w.run != run) continue;
+                if (w.run != run || w.moved * way < 0) continue;
                 // The largest of many readings is too large by about their noise.
                 double a = w.accel * Math.signum(w.moved) * (braking ? -1 : 1) - Math.sqrt(w.noise);
                 if (a > top) top = a;
@@ -178,10 +225,7 @@ final class Recording {
             best.add(top);
         }
         Collections.sort(best);
-        int n = best.size();
-        if (n < 2) return 1;
-        // The two runs at full power are the two hardest.
-        return Math.max(1, braking ? best.get(n - 2) : (best.get(n - 1) + best.get(n - 2)) / 2);
+        return best;
     }
 
     /**
@@ -195,6 +239,29 @@ final class Recording {
      *     that error is taken off, so it can be a little less than nothing
      */
     double[] fit(double delay, double clean, double scale) {
+        return fit(delay, scale, (push, bend, speed, volts) -> Math.abs(push) <= clean);
+    }
+
+    /** Whether the wheels hold while they turn or push the robot. */
+    interface Tires {
+        /**
+         * @param push how quickly the robot turns or drives faster
+         * @param bend how hard it gets pushed to the side because it drives through a bend, in in/s^2
+         * @param speed how fast it drives ahead, and {@code volts} what the motors get for that
+         */
+        boolean hold(double push, double bend, double speed, double volts);
+    }
+
+    double[] fit(double delay, double scale, Tires tires) {
+        return fit(delay, scale, tires, starts.size(), null);
+    }
+
+    /**
+     * @param first only so many runs count, from the first one on
+     * @param known kS, kV and kA that say how hard the motors pushed in each window, or null if that is not known yet. Then what this finds itself
+     *     has to do for that, and wheels that slip can hide that they do
+     */
+    double[] fit(double delay, double scale, Tires tires, int first, double[] known) {
         double[] model = new double[3]; // the first pass finds it
         for (int pass = 0; pass < 3; pass++) {
             double[][] m = new double[3][4];
@@ -202,11 +269,12 @@ final class Recording {
             int used = 0;
             for (Window w : windows) {
                 double speed = w.speed, s = Math.signum(speed);
-                if (Math.abs(speed) * scale < 5 || w.turnsBack) continue;
+                if (Math.abs(speed) * scale < 5 || w.turnsBack || w.run >= first) continue;
                 double volts = meanVolts(w, delay);
                 // Slipping tires hide what the motors are doing. Judge that by what the motors ask for, once known.
                 double push = pass == 0 ? w.accel : (volts - model[0] * s - model[1] * speed) / model[2];
-                if (Math.abs(push) > clean) continue;
+                double asked = known == null ? push : (volts - known[0] * s - known[1] * speed) / known[2];
+                if (!tires.hold(asked, w.bend, w.ahead, w.pushed)) continue;
                 double[] row = {volts, s, speed};
                 for (int a = 0; a < 3; a++) {
                     for (int b = 0; b < 3; b++) m[a][b] += row[a] * row[b];
@@ -332,6 +400,72 @@ final class Recording {
         return all[0] == 0 || all[1] == 0 ? 0 : Math.min(sum[0] / all[0], sum[1] / all[1]);
     }
 
+    /**
+     * How many inches the weight of a robot with plain wheels is in front of the point that it turns around. When it turns on the spot, its
+     * weight pulls it ahead like a stone on a string, the more the faster it turns, and only its motors hold it back.
+     *
+     * @param kV volts for each in/s ahead, {@code kA} for each in/s^2, and {@code delay} the seconds until the motors feel what was sent
+     * @param tires says when its wheels may slip. What the robot did then doesn't count
+     * @return also how many inches the point that it tracks is to the left of the middle between its wheels. That one seems to drive
+     *     backward when the robot turns left, and ahead when it turns right
+     */
+    double[] leads(double kV, double kA, double delay, Tires tires) {
+        double pp = 0, pb = 0, bb = 0, py = 0, by = 0;
+        for (int run = 0; run < starts.size(); run++) {
+            if (spoiled.contains(run)) continue;
+            int from = starts.get(run), to = end(run);
+            for (int i = from, later = from; i < to; i++) {
+                while (later < to && t[later] - t[i] < AHEAD) later++;
+                if (later == to) break;
+                double pull = 0, rolled = 0, bends = 0, pushed = 0, turned = 0, took = t[later] - t[i];
+                int felt = i;
+                while (felt > from && at[felt] + delay > t[i]) felt--;
+                for (int k = i; k < later; k++) {
+                    double passed = t[k + 1] - t[k];
+                    while (felt + 1 < to && at[felt + 1] + delay <= t[k]) felt++;
+                    pushed += ahead(felt) * passed;
+                    bends += (speed[0][k] * speed[2][k] + speed[0][k + 1] * speed[2][k + 1]) / 2 * passed;
+                    pull += (speed[2][k] * speed[2][k] + speed[2][k + 1] * speed[2][k + 1]) / 2 * passed;
+                    rolled += (speed[0][k] + speed[0][k + 1]) / 2 * passed;
+                    turned += (speed[2][k] + speed[2][k + 1]) / 2 * passed;
+                }
+                if (!tires.hold((speed[2][later] - speed[2][i]) / took, bends / took, rolled / took, pushed / took)) continue;
+                double gained = speed[0][later] - speed[0][i] + (kV * rolled - pushed) / kA;
+                double beside = speed[2][i] - speed[2][later] - kV / kA * turned;
+                pp += pull * pull;
+                pb += pull * beside;
+                bb += beside * beside;
+                py += pull * gained;
+                by += beside * gained;
+            }
+        }
+        double size = pp * bb - pb * pb;
+        return size < 1e-6 * pp * bb || size == 0 ? new double[2] : new double[] {(py * bb - by * pb) / size, (by * pp - py * pb) / size};
+    }
+
+    /** The volts that drive the robot ahead. */
+    private double ahead(int i) {
+        return (wheels[0][i] + wheels[1][i] + wheels[2][i] + wheels[3][i]) / 4 * v[i];
+    }
+
+    /**
+     * Takes the volts away that only took the weight of the robot around a bend, while it drove ahead and turned.
+     *
+     * @param each how many volts that takes for each in/s ahead and radian per second
+     * @param beside how many inches the point that it tracks is to the left of the middle between its wheels
+     * @param delay seconds until the motors feel what was sent
+     */
+    void withoutBends(double each, double beside, double delay) {
+        for (int run = 0; run < starts.size(); run++) {
+            for (int i = starts.get(run), then = i; i < end(run); i++) {
+                while (then + 1 < end(run) && t[then] < at[i] + delay) then++;
+                volts[i] = u[i] * v[i] - each * (speed[0][then] + beside * speed[2][then]) * speed[2][then];
+            }
+        }
+        addUp();
+        look();
+    }
+
     /** A short stretch of a test run. */
     private static final class Window {
         final int run, from, to;
@@ -340,6 +474,7 @@ final class Recording {
         final double[] weights;
 
         final double accel, speed, moved, noise;
+        final double bend, ahead, pushed; // on average, see Tires
         final boolean turnsBack;
 
         Window(Recording d, int run, int from, int to) {
@@ -362,8 +497,11 @@ final class Recording {
                 sum += z[i] * z[i];
             }
             weights = z;
-            double a = 0, travelled = 0, middle = 0, slope = 0;
+            double a = 0, travelled = 0, middle = 0, slope = 0, bends = 0, goes = 0, pushes = 0;
             for (int i = 0; i < n; i++) {
+                bends += d.speed[0][from + i] * d.speed[2][from + i] / n;
+                goes += d.speed[0][from + i] / n;
+                pushes += d.ahead(from + i) / n;
                 weights[i] *= 2 / sum;
                 a += weights[i] * d.x[from + i];
                 travelled += weights[i] * d.travel[from + i];
@@ -372,6 +510,9 @@ final class Recording {
             }
             accel = a;
             speed = travelled;
+            bend = bends;
+            ahead = goes;
+            pushed = pushes;
             moved = d.x[to] - d.x[from];
             double left = 0;
             for (int i = 0; i < n; i++) {

@@ -561,6 +561,28 @@ public class TeleportTest {
         assertEquals(0, robot.ballsInside().size());
     }
 
+    /** The intake needs a moment to stop, so one more ball may get in just as the robot sets out for home. It launches that one, too, if it can. */
+    @Test
+    public void launchesABallThatGetsInOnItsWayHome() {
+        finishes = true;
+        for (double left : new double[] {9, 5}) {
+            freshApp();
+            Collector robot = standsBefore(0, true, Pose.of(56, 25, -90), 2);
+            untilLeft(left);
+            pressLeftTrigger();
+            drive(0.3);
+            robot.traffic().hasInside(1);
+            boolean launches = false;
+            while (driving.teleport.secondsLeft() > 0.02) {
+                loop();
+                launches |= robot.pushes();
+            }
+            assertEquals("with " + left + " s left", left > 8, launches);
+            assertEquals(launches ? 0 : 1, robot.ballsInside().size());
+            assertTrue(driving.teleport.isParked());
+        }
+    }
+
     /** One ball brings less than parking, and four of them more. */
     @Test
     public void doesWhatBringsMoreIfThereIsNoTimeForBoth() {
@@ -1329,7 +1351,10 @@ public class TeleportTest {
 
     // ---- Picking up balls -------------------------------------------------------------------------------------
 
-    /** A robot with a launcher and one roller, which collects and also pushes the balls into it. It has a webcam that sees the floor, if it has one. */
+    /**
+     * A robot with a launcher and one roller, which collects and also pushes the balls into it. It has a webcam that sees the floor, if it
+     * has one.
+     */
     private static class OneRoller extends Robot {
         final Flywheel launcher = add(new Flywheel("launcher").ticksPerTurn(28).shot(28, 3000));
         final Roller intake = add(new Roller("intake"));

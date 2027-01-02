@@ -1,13 +1,13 @@
 <xml xmlns="https://developers.google.com/blockly/xml">
-<block type="procedures_defnoreturn" id="UW3id._=-7oY6^2S+0p(" deletable="false" x="25" y="324">
+<block type="procedures_defnoreturn" id="UW3id._=-7oY6^2S+0p(" deletable="false" x="25" y="346">
 <field name="NAME">runOpMode</field>
-<comment pinned="true" h="264" w="560">Left stick moves, right stick turns. Up on the stick is always away from your alliance wall.
+<comment pinned="true" h="286" w="560">Left stick moves, right stick turns. Up on the stick is always away from your alliance wall. With plain wheels, it is where the front points.
 Hold the left bumper: slow. Hold Y: point at your HIVE. X: drive to the launching spot. BACK: up on the stick is where the front points now.
 
 It goes on from where autonomous has ended. Without one, put the robot down so that it faces away from your wall.
 
 Every number is as red sees the field. For the blue alliance: copy this program, open the copy and set "blue alliance" to true. Nothing else changes.</comment>
-<data>{"commentPositionLeft":0,"commentPositionTop":-284}</data>
+<data>{"commentPositionLeft":0,"commentPositionTop":-306}</data>
 <statement name="STACK">
 <block type="misc_callJava_noReturn" id="P|RlKfx0}10Tdl%Kjq?/">
 <mutation createDropdownFunctionName="" methodLookupString="lodestar.DriverControl getReady(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,boolean) void" fullClassName="lodestar.DriverControl" simpleName="DriverControl" parameterCount="2" returnType="void" color="290" heading="call" comment="" tooltip="Put this first. The robot goes on from where the autonomous has left it." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="blue alliance" argType1="boolean" argAuto1=""/>
@@ -57,7 +57,7 @@ Every number is as red sees the field. For the blue alliance: copy this program,
 </statement>
 <next>
 <block type="misc_callJava_noReturn" id="Ns6c1^f}hw(uY1!W7?NM">
-<mutation createDropdownFunctionName="" methodLookupString="lodestar.DriverControl driveWithSticks(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,double) void" fullClassName="lodestar.DriverControl" simpleName="DriverControl" parameterCount="2" returnType="void" color="290" heading="call" comment="" tooltip="Drives with gamepad1: the left stick moves the robot, the right stick turns it. Up on the stick is always away from the driver. Put this into the loop, so that it runs over and over." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="speed from 0 to 1" argType1="double" argAuto1=""/>
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.DriverControl driveWithSticks(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,double) void" fullClassName="lodestar.DriverControl" simpleName="DriverControl" parameterCount="2" returnType="void" color="290" heading="call" comment="" tooltip="Drives with gamepad1: the left stick moves the robot, the right stick turns it. Up on the stick is away from the driver, or with plain wheels where the front points. Put this into the loop, so that it runs over and over." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="speed from 0 to 1" argType1="double" argAuto1=""/>
 <field name="CLASS_NAME">lodestar.DriverControl</field>
 <field name="METHOD_NAME">driveWithSticks</field>
 <value name="ARG1">

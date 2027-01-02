@@ -203,17 +203,21 @@ public final class FtcHardware extends FtcStorage implements RobotHardware {
 
     @Override
     public Drivetrain drivetrain(String[] names, boolean[] reversed) {
-        HubMotor[] motors = DeviceSearch.all(names, this::motor).toArray(new HubMotor[0]);
-        for (int i = 0; i < 4; i++) {
-            motors[i].setReversed(reversed[i]);
-            motors[i].setBrake(true);
+        // A robot with two drive motors names each of them twice, once for each wheel on that side.
+        boolean two = names[0].equals(names[2]) && names[1].equals(names[3]);
+        HubMotor[] each = DeviceSearch.all(two ? new String[] {names[0], names[1]} : names, this::motor).toArray(new HubMotor[0]);
+        HubMotor[] motors = two ? new HubMotor[] {each[0], each[1], each[0], each[1]} : each;
+        for (int i = 0; i < each.length; i++) {
+            each[i].setReversed(reversed[i]);
+            each[i].setBrake(true);
         }
-        wheels = motors;
+        wheels = each;
         return new Drivetrain() {
             @Override
             public void setPowers(double frontLeft, double frontRight, double backLeft, double backRight) {
                 motors[0].setPower(frontLeft);
                 motors[1].setPower(frontRight);
+                if (two) return;
                 motors[2].setPower(backLeft);
                 motors[3].setPower(backRight);
             }

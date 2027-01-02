@@ -1,16 +1,16 @@
 <xml xmlns="https://developers.google.com/blockly/xml">
-<block type="procedures_defnoreturn" id="]rc)P^M*rA7uIp,]y3?0" deletable="false" x="25" y="236">
+<block type="procedures_defnoreturn" id="]rc)P^M*rA7uIp,]y3?0" deletable="false" x="25" y="258">
 <field name="NAME">runOpMode</field>
-<comment pinned="true" h="176" w="560">What your robot is made of. All your other programs look it up here.
+<comment pinned="true" h="198" w="560">What your robot is made of. All your other programs look it up here.
 
-1. Write the names of your motors as they are in the robot configuration.
-2. Keep pinpoint, or take another block from Java Classes &gt; MyRobot: otos, twoWheels, threeWheels or driveEncoders.
+1. Write the names of your motors as they are in the robot configuration. Plain wheels instead of mecanum wheels? Then delete motors and put the block tank there, from Java Classes &gt; MyRobot.
+2. Keep pinpoint, or take another block from there: otos, twoWheels, threeWheels or driveEncoders.
 3. Add a block for your launcher, lift, arm, turret or camera. Leave save at the end.
 4. Press Save OpMode, and INIT for this program on the Driver Station. Do that again after each change.</comment>
-<data>{"commentPositionLeft":0,"commentPositionTop":-196}</data>
+<data>{"commentPositionLeft":0,"commentPositionTop":-218}</data>
 <statement name="STACK">
 <block type="misc_callJava_noReturn" id="ZRv?j0+6Cc(/p^s?-|,D">
-<mutation createDropdownFunctionName="" methodLookupString="lodestar.MyRobot motors(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,java.lang.String,java.lang.String,java.lang.String,java.lang.String) void" fullClassName="lodestar.MyRobot" simpleName="MyRobot" parameterCount="5" returnType="void" color="210" heading="call" comment="" tooltip="The four motors that drive the robot. Write their names as they are in the robot configuration." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="front left" argType1="java.lang.String" argAuto1="" argLabel2="front right" argType2="java.lang.String" argAuto2="" argLabel3="back left" argType3="java.lang.String" argAuto3="" argLabel4="back right" argType4="java.lang.String" argAuto4=""/>
+<mutation createDropdownFunctionName="" methodLookupString="lodestar.MyRobot motors(com.qualcomm.robotcore.eventloop.opmode.LinearOpMode,java.lang.String,java.lang.String,java.lang.String,java.lang.String) void" fullClassName="lodestar.MyRobot" simpleName="MyRobot" parameterCount="5" returnType="void" color="210" heading="call" comment="" tooltip="The four motors that turn the mecanum wheels. Write their names as they are in the robot configuration." accessMethod="callJava" convertReturnValue="" argLabel0="" argType0="com.qualcomm.robotcore.eventloop.opmode.LinearOpMode" argAuto0="this" argLabel1="front left" argType1="java.lang.String" argAuto1="" argLabel2="front right" argType2="java.lang.String" argAuto2="" argLabel3="back left" argType3="java.lang.String" argAuto3="" argLabel4="back right" argType4="java.lang.String" argAuto4=""/>
 <field name="CLASS_NAME">lodestar.MyRobot</field>
 <field name="METHOD_NAME">motors</field>
 <value name="ARG1">

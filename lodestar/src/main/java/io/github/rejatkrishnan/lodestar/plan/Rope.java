@@ -1,6 +1,9 @@
 package io.github.rejatkrishnan.lodestar.plan;
 
+import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * A rope from one place to another, pulled tight around some round posts. That is the shortest way past them. Between two posts it is a
@@ -25,6 +28,10 @@ final class Rope {
     double[] thick = new double[8];
 
     double length;
+    boolean curved; // it leaves or reaches a narrow place in a curve
+    int first, last; // for plain wheels: where the robot has room to turn for the first time, and for the last time, or 0
+    boolean moves; // with plain wheels: it begins where the robot already rolls
+    int rolledOut; // at this one of its points, that robot could stop, or 0
 
     private double[] fromX, fromY, toX, toY, way, line, turn; // each line, and how far the rope turns at the post before it
 
@@ -54,9 +61,19 @@ final class Rope {
 
     /** A rope that first comes from another place, and bends where this one begins. */
     Rope after(double px, double py) {
+        return after(Collections.singletonList(new double[] {px, py}));
+    }
+
+    /** A rope that first goes along these points, and bends where this one begins. */
+    Rope after(List<double[]> points) {
         Rope longer = new Rope();
-        longer.add(px, py, 0, 0);
+        int more = points.size();
+        for (double[] p : points) longer.add(p[0], p[1], 0, 0);
         for (int i = 0; i < size; i++) longer.add(x[i], y[i], round[i], thick[i]);
+        longer.rolledOut = more;
+        longer.curved = curved;
+        longer.first = first == 0 ? 0 : first + more;
+        longer.last = last == 0 ? 0 : last + more;
         longer.pull();
         return longer;
     }
@@ -64,6 +81,11 @@ final class Rope {
     /** Which way the rope goes at its start, in radians. */
     double firstWay() {
         return way[0];
+    }
+
+    /** How far the rope turns at a place where it only bends, in radians. */
+    double bends(int i) {
+        return Math.abs(Angles.wrap(way[i] - way[i - 1]));
     }
 
     /** Pulls the rope tight. Call this after the last change. */

@@ -375,7 +375,7 @@ public class DriveEncoderTest {
             robot.drive.setPose(path.start());
             Command drive = robot.drive.follow(path);
             robot.run(drive);
-            run(robot, h, 7);
+            run(robot, h, 9);
             assertFalse(robot.scheduler().isRunning(drive));
             Pose is = h.truePose();
             String who = Arrays.toString(cables) + " at " + is + ": ", problem = robot.odometryProblem();

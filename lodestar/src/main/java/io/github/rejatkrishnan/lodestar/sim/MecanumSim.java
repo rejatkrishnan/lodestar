@@ -10,7 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A physics simulation of a mecanum robot, detailed enough to be a fair test of a path follower.
+ * A physics simulation of a mecanum robot, detailed enough to be a fair test of a path follower. It can also have plain wheels, see
+ * {@link SimConfig#plainWheels}.
  *
  * <p>It models each motor's current and back-EMF, battery sag, gearbox friction, spinning wheels that
  * can slip, roller drag, weight shifting under braking, wheels that lift when the robot is pushed too hard for its
@@ -54,6 +55,9 @@ public final class MecanumSim implements Drivetrain, Clock {
 
     /** Which motors are connected to the hub, and which it brakes when their power is zero. */
     final boolean[] connected = {true, true, true, true}, brakes = {true, true, true, true};
+
+    /** Both wheels on a side share one motor. Those are motors 0 and 1, and 2 and 3 do not exist. */
+    boolean twoMotors;
     private double sag, others; // volts lost, and amps for the robot's other motors
     private double wall = Double.POSITIVE_INFINITY, halfLength, halfWidth;
     private final List<Block> blocks = new ArrayList<>(); // everything else that the robot can't push away
@@ -93,9 +97,9 @@ public final class MecanumSim implements Drivetrain, Clock {
     }
 
     public void place(Pose pose) {
-        x = pose.x * INCH;
-        y = pose.y * INCH;
         heading = pose.heading;
+        x = pose.x * INCH - middleX(Math.cos(heading));
+        y = pose.y * INCH - middleX(Math.sin(heading));
         comeInside();
         vx = vy = omega = 0;
         rockX = rockY = rockVx = rockVy = twist = 0;
@@ -174,11 +178,11 @@ public final class MecanumSim implements Drivetrain, Clock {
 
     /** Moves the robot out of everything that it is in, one after another. Returns whether there was anything. */
     private boolean comeOut() {
-        double cos = Math.cos(heading), sin = Math.sin(heading);
+        double cos = Math.cos(heading), sin = Math.sin(heading), aheadX = middleX(cos), aheadY = middleX(sin);
         boolean inside = false;
         for (int i = 0; i < blocks.size(); i++) {
             Block b = blocks.get(i);
-            if (!b.touches(x, y, cos, sin, halfLength, halfWidth)) continue;
+            if (!b.touches(x + aheadX, y + aheadY, cos, sin, halfLength, halfWidth)) continue;
             double in = b.places == 2 ? Math.max(b.deep[0], b.deep[1]) : b.deep[0];
             x += in * b.outX;
             y += in * b.outY;
@@ -187,8 +191,8 @@ public final class MecanumSim implements Drivetrain, Clock {
         cos = Math.abs(cos);
         sin = Math.abs(sin);
         double roomX = wall - cos * halfLength - sin * halfWidth, roomY = wall - sin * halfLength - cos * halfWidth;
-        x = Math.max(-roomX, Math.min(roomX, x));
-        y = Math.max(-roomY, Math.min(roomY, y));
+        x = Math.max(-roomX, Math.min(roomX, x + aheadX)) - aheadX;
+        y = Math.max(-roomY, Math.min(roomY, y + aheadY)) - aheadY;
         return inside;
     }
 
@@ -196,10 +200,10 @@ public final class MecanumSim implements Drivetrain, Clock {
     private void touchWalls(double cos, double sin) {
         wallX = wallY = wallTorque = 0;
         for (int i = 0; i < blocks.size(); i++) touch(blocks.get(i), cos, sin);
-        double reach = wall - halfLength - halfWidth;
-        if (Math.abs(x) < reach && Math.abs(y) < reach) return;
+        double reach = wall - halfLength - halfWidth, ahead = config.middleForward * INCH;
+        if (Math.abs(x + middleX(cos)) < reach && Math.abs(y + middleX(sin)) < reach) return;
         for (int i = 0; i < 4; i++) {
-            double px = FRONT[i] * halfLength, py = SIDE[i] * halfWidth, rx = px * cos - py * sin, ry = px * sin + py * cos;
+            double px = ahead + FRONT[i] * halfLength, py = SIDE[i] * halfWidth, rx = px * cos - py * sin, ry = px * sin + py * cos;
             double cornerVx = vx - omega * ry, cornerVy = vy + omega * rx;
             double pushX = push(x + rx, cornerVx), pushY = push(y + ry, cornerVy);
             double nx = pushX - RUBS * Math.abs(pushY) * Math.tanh(cornerVx / 0.02);
@@ -211,17 +215,19 @@ public final class MecanumSim implements Drivetrain, Clock {
     }
 
     private void touch(Block b, double cos, double sin) {
-        if (!b.touches(x, y, cos, sin, halfLength, halfWidth)) return;
+        double aheadX = middleX(cos), aheadY = middleX(sin);
+        if (!b.touches(x + aheadX, y + aheadY, cos, sin, halfLength, halfWidth)) return;
         double fastest = 0;
         for (int i = 0; i < b.places; i++) {
-            fastest = Math.max(fastest, touch(b.placeX[i], b.placeY[i], b.outX, b.outY, Math.min(DEEPEST, b.deep[i])));
+            double in = Math.min(DEEPEST, b.deep[i]);
+            fastest = Math.max(fastest, touch(b.placeX[i] + aheadX, b.placeY[i] + aheadY, b.outX, b.outY, in));
         }
         if (b.name != null) hits(b.name, fastest);
     }
 
     /**
-     * Something pushes on a place of the robot, which is so far from its middle, and so deep in there. It pushes in the direction (nx, ny).
-     * Returns how fast the robot moves against that.
+     * Something pushes on a place of the robot, which is so far from the middle of its wheels, and so deep in there. It pushes in the
+     * direction (nx, ny). Returns how fast the robot moves against that.
      */
     private double touch(double rx, double ry, double nx, double ny, double in) {
         double placeVx = vx - omega * ry, placeVy = vy + omega * rx, slides = placeVy * nx - placeVx * ny, against = -placeVx * nx - placeVy * ny;
@@ -293,7 +299,7 @@ public final class MecanumSim implements Drivetrain, Clock {
 
     @Override
     public double amps(int motor) {
-        return Math.abs(drawn[motor]);
+        return Math.abs(twoMotors ? drawn[motor] + drawn[motor + 2] : drawn[motor]);
     }
 
     /** What the robot's other motors draw from the battery, in amps. */
@@ -325,29 +331,40 @@ public final class MecanumSim implements Drivetrain, Clock {
                 : Math.max(Math.abs(front - left) - 1, Math.min(1 - Math.abs(front + left), c.twistedFrame));
 
         for (int i = 0; i < 4; i++) {
+            int motor = twoMotors ? i % 2 : i;
             double px = FRONT[i] * c.halfWheelbase, py = SIDE[i] * c.halfTrack;
             double load = Math.max(0, weight / 4 * (1 + FRONT[i] * front + SIDE[i] * left - FRONT[i] * SIDE[i] * twisted));
 
-            double back = voltsPerSpeed * wheel[i], given = power[i] * volts;
+            double back = voltsPerSpeed * wheel[i], given = power[motor] * volts;
             double amps = (given - back) / resistance;
+            if (twoMotors && !c.free[(i + 2) % 4]) amps /= 2; // the other wheel gets as much
             // A REV hub lets go of the motor between pulses. Less power than the turning motor makes by itself
             // does not brake it then: it coasts. No power at all does brake it.
-            boolean coasts = given == 0 ? c.floatAtZero || !brakes[i] : c.coastsAtLowPower && amps * given < 0 && given * back > 0;
-            if (coasts || !connected[i]) amps = 0;
-            current += drawn[i] = power[i] * amps;
-            double drive = amps * torquePerAmp * c.motorStrength[i];
+            boolean coasts = given == 0 ? c.floatAtZero || !brakes[motor] : c.coastsAtLowPower && amps * given < 0 && given * back > 0;
+            if (coasts || !connected[motor] || c.free[i]) amps = 0;
+            current += drawn[i] = power[motor] * amps;
+            double drive = amps * torquePerAmp * c.motorStrength[motor];
 
             // Contact point velocity over the ground, and how fast the roller's grip line slips.
-            double cx = bx - omega * py, cy = by + omega * px;
-            double ex = Math.sqrt(0.5) * slant, ey = ROLLER[i] * Math.sqrt(0.5) * slant / c.slides;
-            double slip = (wheel[i] * c.wheelRadius - cx) * ex - cy * ey;
+            double cx = bx - omega * py, cy = by + omega * px, wx, wy;
+            if (c.free[i]) wheel[i] = cx / c.wheelRadius;
             double soft = 0.03 + 0.03 * Math.abs(wheel[i] * c.wheelRadius);
-            double push = c.grip * load * Math.tanh(slip / soft);
-            // The roller itself turns only as far as the wheel does not simply roll ahead.
-            double rolling = (wheel[i] * c.wheelRadius - cx) * ey + cy * ex;
-            double drag = -c.rollerDrag * load * Math.tanh(rolling / 0.06);
-
-            double wx = push * ex + drag * -ey, wy = push * ey + drag * ex;
+            if (c.plainWheels) {
+                // It holds against slipping in any direction. An omni wheel only does that ahead and back.
+                double ahead = wheel[i] * c.wheelRadius - cx, aside = c.omni[i] ? 0 : -cy, slip = Math.hypot(ahead, aside);
+                double push = c.grip * load * Math.tanh(slip / soft) / Math.max(1e-9, slip);
+                wx = push * ahead;
+                wy = push * aside - (c.omni[i] ? c.rollerDrag * load * Math.tanh(cy / 0.06) : 0);
+            } else {
+                double ex = Math.sqrt(0.5) * slant, ey = ROLLER[i] * Math.sqrt(0.5) * slant / c.slides;
+                double slip = (wheel[i] * c.wheelRadius - cx) * ex - cy * ey;
+                double push = c.grip * load * Math.tanh(slip / soft);
+                // The roller itself turns only as far as the wheel does not simply roll ahead.
+                double rolling = (wheel[i] * c.wheelRadius - cx) * ey + cy * ex;
+                double drag = -c.rollerDrag * load * Math.tanh(rolling / 0.06);
+                wx = push * ex + drag * -ey;
+                wy = push * ey + drag * ex;
+            }
             fx += wx;
             fy += wy;
             torque += (px - c.comForward) * wy - (py - c.comLeft) * wx;
@@ -359,6 +376,7 @@ public final class MecanumSim implements Drivetrain, Clock {
             wheel[i] = Math.abs(next) <= stop ? 0 : next - Math.signum(next) * stop;
             turned[i] += wheel[i] * STEP;
         }
+        if (twoMotors || c.belts) for (int i = 0; i < 2; i++) bothTurnAlike(i, i + 2);
         sag += ((Math.max(0, current) + others) * c.batteryResistance - sag) * STEP / 0.004;
         if (c.onWheels < 1) {
             // The rest of its weight rubs on whatever it has driven onto.
@@ -387,6 +405,13 @@ public final class MecanumSim implements Drivetrain, Clock {
         y += (vy + rockVx * sin + rockVy * cos) * STEP;
         heading += omega * STEP;
         time += STEP;
+    }
+
+    /** A belt or a chain keeps the two wheels on a side as fast as each other, unless one of them only rolls along. */
+    private void bothTurnAlike(int i, int k) {
+        if (config.free[i] || config.free[k]) return;
+        wheel[i] = wheel[k] = (wheel[i] + wheel[k]) / 2;
+        turned[i] = turned[k] = (turned[i] + turned[k]) / 2;
     }
 
     /** How far the robot leans because its wheels on one side are in the air, in degrees. */
@@ -431,7 +456,12 @@ public final class MecanumSim implements Drivetrain, Clock {
 
     /** How many times a drive wheel has turned so far, or how fast it turns now in turns per second. */
     double turns(int wheelNumber) {
-        return turned[wheelNumber] / (2 * Math.PI);
+        return turned[withMotor(wheelNumber)] / (2 * Math.PI);
+    }
+
+    /** With one motor on each side, its encoder counts the wheel that it drives. */
+    private int withMotor(int wheel) {
+        return twoMotors && config.free[wheel] ? (wheel + 2) % 4 : wheel;
     }
 
     double inchesPerTurn() {
@@ -439,17 +469,22 @@ public final class MecanumSim implements Drivetrain, Clock {
     }
 
     public double turnsPerSecond(int wheelNumber) {
-        return wheel[wheelNumber] / (2 * Math.PI);
+        return wheel[withMotor(wheelNumber)] / (2 * Math.PI);
     }
 
     /** Where the robot truly is, which the controller never sees. */
     public Pose truePose() {
-        return new Pose(x / INCH, y / INCH, heading);
+        return new Pose((x + middleX(Math.cos(heading))) / INCH, (y + middleX(Math.sin(heading))) / INCH, heading);
+    }
+
+    /** How far the middle of the robot is from the middle of its wheels, in meters along x. With the sine of its heading, that is along y. */
+    private double middleX(double cos) {
+        return config.middleForward * INCH * cos;
     }
 
     /** True robot-frame velocity. */
     public Twist trueVelocity() {
         Twist whole = new Twist(vx / INCH, vy / INCH, omega).rotate(-heading);
-        return new Twist(whole.vx + rockVx / INCH, whole.vy + rockVy / INCH, omega);
+        return new Twist(whole.vx + rockVx / INCH, whole.vy + rockVy / INCH + omega * config.middleForward, omega);
     }
 }

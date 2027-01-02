@@ -18,6 +18,9 @@ final class AxisFilter {
     /** Further off than this many times the usual is no noise: something hit the robot. */
     private static final double HIT = 4.5;
 
+    /** A reading is hardly ever further off than this many times its {@link #blur}. */
+    private static final double SHARP = 3;
+
     /** Speed of the whole robot, and the acceleration that the motors do not explain. */
     double speed, push;
 
@@ -35,6 +38,12 @@ final class AxisFilter {
 
     /** True if it was so surprising that something must have hit the robot. */
     boolean hit;
+
+    /**
+     * So much off is a hit, too, if the reading itself is sharp enough to tell. {@link #usual} is larger than that, because robots rock.
+     * But no robot rocks that much from one reading to the next.
+     */
+    double atOnce = Double.POSITIVE_INFINITY;
 
     private final double scale; // squared
     private final double starts, driving, pushing, rocking, rough;
@@ -57,6 +66,14 @@ final class AxisFilter {
     /** One that says how the robot turns. Gyros are a lot more exact than odometry wheels, and robots hardly rock that way. */
     static AxisFilter forTurning() {
         return new AxisFilter(0.1, 400, 120, 6000, 54, 0.11);
+    }
+
+    /**
+     * One that says how plain wheels slide to the side. Nothing pushes them that way, and they hardly slide. So most of what the sensors
+     * say about that is noise, and a robot that answered it with its steering would twitch.
+     */
+    static AxisFilter forSliding() {
+        return new AxisFilter(1, 0, 10, 0, 1, 1.44);
     }
 
     /**
@@ -153,7 +170,7 @@ final class AxisFilter {
      * @param squared how far off the filter was, squared. If that is far more than usual, only the reading counts.
      */
     void settle(double squared) {
-        hit = squared > HIT * HIT * usual;
+        hit = squared > HIT * HIT * usual || squared > atOnce * atOnce + SHARP * SHARP * blur * blur;
         if (hit) {
             p00 += squared;
             usual += squared;

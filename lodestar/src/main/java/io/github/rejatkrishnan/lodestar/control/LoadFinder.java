@@ -15,7 +15,11 @@ import java.util.Arrays;
  * not like that any more.
  *
  * <p>This follows the robot with one filter for each direction. Whenever the robot does something else than foretold, it works out
- * which of the four numbers explain that best.
+ * which of the four numbers explain that best. But what something does that hits the robot, or stands in its way, says nothing about
+ * them.
+ *
+ * <p>Two plain wheels on the same side always push together, so it doesn't matter how much each of them carries. With those it only
+ * learns how late they are, from driving ahead and back and from turns.
  */
 final class LoadFinder {
     /** So many numbers there are, and the last one says how many seconds later than usual the wheels react. */
@@ -38,11 +42,21 @@ final class LoadFinder {
      */
     private static final double LATELY = 0.1, CLEAR = 4, FREE = 0.5;
 
+    /** And it may not go more than so many in/s elsewhere than its motors want it to. Else it slides along something that is in its way. */
+    private static final double ELSEWHERE = 4;
+
+    /** The same as {@link #CLEAR} for a turn, in rad/s. */
+    private static final double CLEAR_TURN = 0.4;
+
+    /** What counts as much as one in/s when the robot turns, in rad/s. Turns on plain wheels are less exact, because their tires slide. */
+    private static final double TURN = 0.1, TURN_IF_PLAIN = 0.2;
+
     /** To see what a number does, it is changed by this much. The one in seconds is changed by the second. */
     static final double STEP = 0.02, SHIFT = 0.008;
 
     private final WheelLoads loads;
-    private final AxisFilter[] filters = {filter(1), filter(1), filter(0.1)};
+    private final boolean plain;
+    private final AxisFilter[] filters;
 
     /** For each direction: what each number would have changed in the filter by now, and in the reading. */
     private final double[][][] traces = new double[3][4][ALL];
@@ -54,12 +68,16 @@ final class LoadFinder {
     private double late;
 
     private double shouldX, shouldY, didX, didY, lastX, lastY; // how the speed should have changed lately, and how it did
+    private double shouldTurn, didTurn, lastTurn;
 
-    LoadFinder(WheelLoads loads) {
+    /** @param plain true if the robot has plain wheels */
+    LoadFinder(WheelLoads loads, boolean plain) {
         this.loads = loads;
+        this.plain = plain;
+        filters = new AxisFilter[] {filter(1), filter(1), filter(plain ? TURN_IF_PLAIN : TURN)};
         boolean known = false;
         for (double number : loads.uneven) known |= number != 0;
-        for (int k = 0; k < ALL; k++) unsure[k][k] = LIKELY[k] * LIKELY[k] * (known && k != LATE ? KNOWN * KNOWN : 1);
+        for (int k = plain ? LATE : 0; k < ALL; k++) unsure[k][k] = LIKELY[k] * LIKELY[k] * (known && k != LATE ? KNOWN * KNOWN : 1);
     }
 
     /** How many seconds later than usual the wheels do what they are told. */
@@ -76,9 +94,10 @@ final class LoadFinder {
         filters[1].reset(vy);
         filters[2].reset(w);
         for (double[][] trace : traces) for (double[] row : trace) Arrays.fill(row, 0);
-        shouldX = shouldY = didX = didY = 0;
+        shouldX = shouldY = shouldTurn = didX = didY = didTurn = 0;
         lastX = vx;
         lastY = vy;
+        lastTurn = w;
     }
 
     /** Keeps in mind what it knows now, because what it learns from here on may be wrong. */
@@ -120,7 +139,7 @@ final class LoadFinder {
         ahead.update(vx, accel[0], dt);
         left.update(vy, accel[1], dt);
         turn.update(w, accel[2], dt);
-        for (int k = 0; k < ALL; k++) {
+        for (int k = plain ? LATE : 0; k < ALL; k++) {
             System.arraycopy(uneven, 0, tried, 0, 3);
             if (k != LATE) tried[k] += STEP;
             loads.act(k == LATE ? earlier : push, leanX, leanY, tried, other);
@@ -128,11 +147,12 @@ final class LoadFinder {
                 seen[axis][k] = filters[axis].trace(traces[axis], k, (other[axis] - accel[axis]) / (k == LATE ? SHIFT : STEP), dt);
             }
         }
-        learns &= speedsUp(vx, vy, accel[0], accel[1], c, s, dt);
+        boolean faster = speedsUp(vx, vy, accel[0], accel[1], c, s, dt), quicker = turnsQuicker(w, accel[2], dt);
+        learns &= faster || plain && quicker;
         if (!learns || ahead.hit || left.hit || turn.hit) return;
         Arrays.fill(changes, 0);
-        for (int axis = 0; axis < 3; axis++) learn(axis);
-        for (int i = 0; i < ALL; i++) {
+        for (int axis = 0; axis < 3; axis += plain ? 2 : 1) learn(axis); // plain wheels do nothing to the side
+        for (int i = plain ? LATE : 0; i < ALL; i++) {
             for (int k = 0; k < ALL; k++) {
                 unsure[i][k] += ((i == k ? LIKELY[i] * LIKELY[i] : 0) - unsure[i][k]) * dt / CHANGES;
             }
@@ -149,7 +169,18 @@ final class LoadFinder {
         lastX = vx;
         lastY = vy;
         double size = shouldX * shouldX + shouldY * shouldY;
-        return size > CLEAR * CLEAR && didX * shouldX + didY * shouldY > FREE * size;
+        return size > CLEAR * CLEAR && didX * shouldX + didY * shouldY > FREE * size
+                && Math.abs(didX * shouldY - didY * shouldX) < ELSEWHERE * Math.sqrt(size);
+    }
+
+    /** Whether the robot really turns faster or slower, as its motors want it to. */
+    private boolean turnsQuicker(double w, double turn, double dt) {
+        double keep = Math.exp(-dt / LATELY);
+        shouldTurn = keep * shouldTurn + turn * dt;
+        didTurn = keep * didTurn + w - lastTurn;
+        lastTurn = w;
+        double size = shouldTurn * shouldTurn;
+        return size > CLEAR_TURN * CLEAR_TURN && didTurn * shouldTurn > FREE * size;
     }
 
     /** One step of a Kalman filter for the four numbers, on top of the filter for the speed in one direction. */

@@ -9,10 +9,15 @@ package io.github.rejatkrishnan.lodestar.control;
  *
  * <p>Wheels that slip look much like a wall at first: the robot pushes, and it gains no speed. So when it is in doubt, it pushes
  * gently for a moment. Wheels that slipped hold again then, and the robot moves. When it still doesn't, something is in its way.
+ *
+ * <p>A robot with plain wheels also has one of these for its turns, because a wall may be in the way of one of its corners.
  */
 final class WallFinder {
-    /** A robot has no doubts while it is less than so many inches away from its place. Closer than the second number, it is there. */
-    private static final double AWAY = 0.25, THERE = 0.04;
+    /**
+     * A robot has no doubts while it is less than so many inches away from its place. If it has worked there for a while and still can't
+     * rest, that is the second number. Closer than the third one, it is there.
+     */
+    private static final double AWAY = 0.25, AWAY_LATER = 0.1, THERE = 0.04;
 
     /**
      * A push works when the robot gains at least this share of the speed that it asked for within about the last so many seconds. When
@@ -38,14 +43,20 @@ final class WallFinder {
     /** It slides along something the way it went over its last so many inches. */
     private static final double SLID = 0.15;
 
+    /** A turn by one radian moves the corners of a robot by about so many inches. */
+    static final double CORNERS = 10;
+
     private final MotionObserver observer;
-    private final double most; // how hard the wheels can push in every direction, in in/s^2
+    private final double most, mostTurn; // how hard the wheels can push in every direction, and a corner when they turn the robot, in in/s^2
 
     private double speed, wayX, wayY; // how fast it moved to its place at the last reading, and which way that was
     private double wanted, gained, inVain; // speed that it asked for lately, speed that it gained, and seconds of pushing in vain
     private double trying; // for how many seconds it has pushed gently, NaN when it does not
     private double leansFrom, began; // how far from its place something holds it, NaN if nothing does, and where that began
     private double fromX, fromY; // a place that it slid away from
+
+    /** 0 when the robot has just come to its place. It grows to 1 while it works there for another second. */
+    double patience;
 
     /** False when the numbers of the robot are only a guess, see {@link PathFollower#goesByGuesses}. */
     boolean looks = true;
@@ -55,14 +66,15 @@ final class WallFinder {
 
     WallFinder(DriveModel model, MotionObserver observer) {
         this.observer = observer;
-        most = Math.min(model.maxAccelX, model.maxAccelY);
+        most = model.plain ? model.maxAccelX : Math.min(model.maxAccelX, model.maxAccelY);
+        mostTurn = CORNERS * model.maxAccelW;
         reset();
     }
 
     /** Starts again, for a new path. */
     void reset() {
         speed = Double.NaN;
-        wayX = wayY = 0;
+        wayX = wayY = patience = 0;
         forget();
     }
 
@@ -96,9 +108,20 @@ final class WallFinder {
      * @param fits how much of what it wanted its wheels could do the last time
      */
     double strength(double off, double ux, double uy, double bend, double fits, double dt) {
-        double strength = judge(off, ux, uy, bend, fits, dt);
+        double strength = judge(off, ux, uy, observer.moves(ux, uy), observer.pushes(ux, uy) - bend, bend > BENDS * most, most, fits, dt);
         slide();
         return strength;
+    }
+
+    /**
+     * The same for turning, on the spot or while it drives: a corner may be at a wall.
+     *
+     * @param off how far it has to turn, in radians
+     * @param way 1 to the left, -1 to the right
+     */
+    double strengthToTurn(double off, double way, double fits, double dt) {
+        double moves = CORNERS * way * observer.turns(), push = CORNERS * way * observer.pushesToTurn();
+        return judge(CORNERS * off, way, 0, moves, push, false, mostTurn, fits, dt);
     }
 
     /** Finds out which way it slides. A wall that it hits at an angle would hold it if it went on pushing into that. */
@@ -117,18 +140,18 @@ final class WallFinder {
         fromY = observer.py - SLID * slidesY;
     }
 
-    private double judge(double off, double ux, double uy, double bend, double fits, double dt) {
+    private double judge(double off, double ux, double uy, double moves, double push, boolean bends, double most, double fits, double dt) {
         if (!looks) return 1;
-        double moves = observer.moves(ux, uy), gains = Double.isNaN(speed) ? 0 : moves - speed;
+        double gains = Double.isNaN(speed) ? 0 : moves - speed;
         boolean passed = ux * wayX + uy * wayY < 0;
         speed = moves;
         wayX = ux;
         wayY = uy;
-        if (passed || bend > BENDS * most || off < (isFree() ? AWAY : THERE)) {
+        if (passed || bends || off < (isFree() ? AWAY - patience * (AWAY - AWAY_LATER) : THERE)) {
             forget();
             return 1;
         }
-        double push = observer.pushes(ux, uy) - bend, fade = Math.exp(-dt / LATELY);
+        double fade = Math.exp(-dt / LATELY);
         if (gains < -HIT) {
             wanted = gained = inVain = 0;
             if (!isTrying()) leansFrom = Double.NaN;

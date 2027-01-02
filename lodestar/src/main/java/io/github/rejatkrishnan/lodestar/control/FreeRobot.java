@@ -71,7 +71,7 @@ public final class FreeRobot {
             y += WheelSolver.SY[i] * spins[i] * carried[i];
         }
         out[0] = floor * model.maxAccelX * x;
-        out[1] = floor * model.maxAccelY * y;
+        out[1] = model.plain ? 0 : floor * model.maxAccelY * y;
     }
 
     /** The way that the real robot should have gone between two moments, going by what its motors did. */
@@ -82,7 +82,7 @@ public final class FreeRobot {
     /** Makes it as fast as this from now on, in inches per second. */
     public void goesOn(double ahead, double left) {
         this.ahead = ahead;
-        this.left = left;
+        this.left = model.plain ? 0 : left;
     }
 
     /**
@@ -100,7 +100,7 @@ public final class FreeRobot {
             leansBack = WheelLoads.leans(leansBack, accel[0], dt);
             leansRight = WheelLoads.leans(leansRight, accel[1], dt);
             double nextAhead = ahead + (accel[0] + turning * left) * dt;
-            left += (accel[1] - turning * ahead) * dt;
+            if (!model.plain) left += (accel[1] - turning * ahead) * dt; // plain wheels hold the robot in a bend
             ahead = nextAhead;
             t += dt;
         }
@@ -139,6 +139,11 @@ public final class FreeRobot {
         double front = WheelSolver.friction(model.rollers, model.kVy * (slides + turns), (y + 2 * w) / dt);
         double rear = WheelSolver.friction(model.rollers, model.kVy * (slides - turns), (y - 2 * w) / dt);
         out[0] = x / (model.kAx - model.itself);
+        if (model.plain) {
+            out[0] += model.leads * turning * turning * dt;
+            out[1] = 0;
+            return;
+        }
         out[1] = (y - (front + rear) / 2 * dt) / (model.kAy - model.itself * model.kVy / model.kVx);
     }
 }

@@ -14,7 +14,7 @@ public final class DriveWheels {
 
     /**
      * How many inches it slides to the side when each encoder counts one tick, two of them up and two of them down. That is less,
-     * because the rollers give way.
+     * because the rollers give way. 0 for plain wheels, which never do that.
      */
     public final double sideways;
 
@@ -66,18 +66,28 @@ public final class DriveWheels {
 
     /** What an encoder counts while the robot moves this far, in inches and radians. */
     double counts(int wheel, double forward, double left, double turned) {
-        double rolls = forward / ahead + LEFT[wheel] * left / sideways + TURN[wheel] * turned * turning;
+        double rolls = forward / ahead + slides(wheel, left) + TURN[wheel] * turned * turning;
         return reversed[wheel] ? -rolls : rolls;
     }
 
     /** How many inches a wheel rolls forward while the robot moves this far, in inches and radians. */
     public double rolls(int wheel, double forward, double left, double turned) {
-        return forward + (LEFT[wheel] * left / sideways + TURN[wheel] * turned * turning) * ahead;
+        return forward + (slides(wheel, left) + TURN[wheel] * turned * turning) * ahead;
+    }
+
+    /** What the encoder of a wheel counts because the robot moves so many inches to the left. */
+    private double slides(int wheel, double left) {
+        return sideways == 0 ? 0 : LEFT[wheel] * left / sideways;
     }
 
     /** How far its left side has rolled, in inches. That also changes when the robot turns on the spot. */
     double leftSide(double[] ticks) {
         return (rolled(0, ticks) + rolled(2, ticks)) / 2 * ahead;
+    }
+
+    /** The same for its right side. */
+    double rightSide(double[] ticks) {
+        return (rolled(1, ticks) + rolled(3, ticks)) / 2 * ahead;
     }
 
     /**

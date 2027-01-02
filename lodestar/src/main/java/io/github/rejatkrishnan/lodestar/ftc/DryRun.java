@@ -419,11 +419,11 @@ final class DryRun implements Dashboard.DryRuns, OpModeManagerNotifier.Notificat
             if (tuned == null) tuned = its.calibrationInCode() != null ? its.calibrationInCode() : RobotCalibration.untuned();
             String problem = its.whyNotReady(tuned);
             if (problem != null) {
-                tuned = RobotCalibration.usual().withPartsOf(tuned);
+                tuned = RobotCalibration.usual(its.hasPlainWheels()).withPartsOf(tuned);
                 says = "The simulated robot is a typical one, not yours. " + problem;
                 news = true;
             }
-            SimHardware simulated = SimHardware.like(tuned, 1);
+            SimHardware simulated = SimHardware.like(its, tuned, 1);
             simulated.surround(its);
             simulated.standsInFor = hub;
             simulated.remembers = false;

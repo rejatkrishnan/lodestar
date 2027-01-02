@@ -125,7 +125,7 @@ public class ObstacleTest {
                 Obstacle.box("line", 0, -30, 0, 30), Obstacle.circle("point", 0, 0, 0))) {
             List<Obstacle> all = Collections.singletonList(o);
             Pose from = Pose.of(-30, 10, 0), to = Pose.of(30, 5, 90);
-            Rope rope = new Net(17, 15, false, 2, 70.67, all).find(from, to);
+            Rope rope = new Net(17, 15, false, 2, 70.67, all).find(from, to, false);
             assertNotNull(o.toString(), rope);
             double[] x = new double[200], y = new double[200];
             rope.points(x, y);

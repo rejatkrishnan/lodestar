@@ -42,7 +42,8 @@ public final class BiobuzzAuto extends Command {
         /**
          * The POLLEN in the corner lies in a line along the audience wall. False: the robot faces that wall and takes all four at once. True: it
          * drives along the wall into the end of the line and takes them one after the other, which is about 2 seconds slower. Use this if they jam
-         * when they come in side by side. Both ways need an intake about as wide as the robot.
+         * when they come in side by side. Both ways need an intake about as wide as the robot. One with plain wheels also drives along the wall if
+         * it has no room to turn in front of them.
          */
         public boolean gardenAlongTheWall = false;
         /** Parks in the other half of the LOADING ZONE. Agree with your partner who takes which. */
@@ -71,11 +72,23 @@ public final class BiobuzzAuto extends Command {
     /** The GARDEN reaches so far from the corner, and the POLLEN in it may have rolled anywhere along the wall. All in inches. */
     private static final double GARDEN_LENGTH = 23.2;
 
+    /**
+     * Inches that the corner of a robot with plain wheels needs when it turns in front of the GARDEN, and how far beside the wall it still
+     * gets all balls.
+     */
+    private static final double TURNS_BESIDE = 0.25, REACHES_CORNER = 0.95;
+
     /** Along the balls: inches between the robot's side and the wall, inches per second, and for the last few inches up to the other wall. */
     private static final double BESIDE_WALL = 0.75, ALONG_BALLS = 14, TOUCHES_WALL = 8;
 
     /** There it pushes on for a moment, so that the last ball gets in, too. 1 would be as hard as it can. */
     private static final double PUSHES = 0.4;
+
+    /** A robot that drives at more inches per second than this, or turns by more radians per second, doesn't wait for anybody. */
+    private static final double MOVES = 3, TURNS = 0.3;
+
+    /** It takes so many seconds to get to where there is no way to. */
+    private static final double NEVER = 99;
 
     /** Seconds that a robot may take to launch, and more for each ball. Whatever takes longer has no end, unless the settings say so. */
     private static final double LAUNCHES = 2, EACH_BALL = 2;
@@ -86,7 +99,9 @@ public final class BiobuzzAuto extends Command {
     private final Settings settings;
     private final Hives hives;
     private final double length, width, saidPerBall;
+    private final boolean plain; // it has plain wheels
     private final Pose[] places = new Pose[BiobuzzPlanner.PLACES];
+    private final Pose[] atFirst = new Pose[BiobuzzPlanner.PLACES]; // where it goes instead when it comes straight from its start, or null
     private final double[][] seconds = new double[BiobuzzPlanner.PLACES][BiobuzzPlanner.PLACES];
     private final double[] closedUntil = new double[BiobuzzPlanner.PLACES];
     private final List<String> log = new ArrayList<>();
@@ -122,17 +137,19 @@ public final class BiobuzzAuto extends Command {
         hives = Hives.of(robot);
         length = robot.length() > 0 ? robot.length() : LARGEST;
         width = robot.width() > 0 ? robot.width() : LARGEST;
+        plain = robot.hasPlainWheels();
         robot.traffic().takesBallsWhen(Balls.collects(robot, balls));
         needs(robot.drive);
         named("BIOBUZZ autonomous");
         runsOthers();
-        findPlaces(start);
-        findSeconds(start);
+        WayFinder ways = robot.drive.ways(new WayFinder(length, width, Game.FIELD_WALL, robot.obstacles(), robot.game().offLimits(start)));
+        findPlaces(start, ways);
+        findSeconds(ways);
     }
 
     // ---- Places ------------------------------------------------------------------------------------------------
 
-    private void findPlaces(Pose start) {
+    private void findPlaces(Pose start, WayFinder ways) {
         double l = length / 2, w = width / 2;
         // Not so near that it touches the HIVE's frame, and not so far that it touches a FLOWER or the wall.
         double nearest = 5 + l, farthest = Biobuzz.WALL - 5 - l - 16.46;
@@ -146,13 +163,70 @@ public final class BiobuzzAuto extends Command {
             places[Place.FIRST_SIDE.ordinal()] = said.usual(red);
             places[Place.SECOND_SIDE.ordinal()] = said.usual(!red);
         }
-        if (settings.gardenAlongTheWall) alongTheWall(l, w, intake - 90);
-        else put(Place.GARDEN, Biobuzz.WALL - l - 0.3, -Biobuzz.WALL + w + 0.4, intake);
+        put(Place.GARDEN, Biobuzz.WALL - l - 0.3, -Biobuzz.WALL + w + (plain ? besideGarden(l, w, intake) : 0.4), intake);
+        boolean faces = !plain || canFace(places[Place.GARDEN.ordinal()], ways);
+        if (settings.gardenAlongTheWall || !faces) alongTheWall(l, w, intake - 90);
         put(Place.FIRST_FLOWER, 23.4, -65 + l + 0.3, -90 + intake);
         put(Place.SECOND_FLOWER, -65 + l + 0.3, -23.4, 180 + intake);
-        // Part of the way in, and to one side, so that the partner fits in as well.
-        put(Place.PARK, settings.parkBesidePartner ? -25 : -46, -59.1 + w - 4, launch);
+        // Part of the way in, and to one side, so that the partner fits in as well. With plain wheels, it has its front or its back to the wall.
+        if (plain) put(Place.PARK, settings.parkBesidePartner ? -25 : -46, -59.1 + l - 4, -90);
+        else put(Place.PARK, settings.parkBesidePartner ? -25 : -46, -59.1 + w - 4, launch);
         places[Place.HERE.ordinal()] = start;
+        if (plain) sparesTurns(said, launch, ways);
+    }
+
+    /**
+     * A robot with plain wheels has to turn toward the opening once it gets there. So it launches from that place around the opening where
+     * its ways to the balls and back take the least time. Its first way is another one: it may already face the opening when it starts.
+     */
+    private void sparesTurns(LaunchPlaces said, double launch, WayFinder ways) {
+        Pose start = places[Place.HERE.ordinal()];
+        for (Place side : new Place[] {Place.FIRST_SIDE, Place.SECOND_SIDE}) {
+            double least = Double.MAX_VALUE, soonest = Double.MAX_VALUE;
+            for (Pose p : said.near((side == Place.FIRST_SIDE) == (alliance == Alliance.RED))) {
+                if (!said.isSaid()) p = new Pose(p.x, p.y, Angles.wrap(p.heading + Math.toRadians(launch)));
+                if (least < Double.MAX_VALUE && isOffLimits(p, start)) continue; // the first one is where it usually launches
+                double all = 0, its = seconds(ways, start, p);
+                for (Place other : new Place[] {Place.GARDEN, Place.FIRST_FLOWER, Place.SECOND_FLOWER, Place.PARK}) {
+                    if (isEmpty(other)) continue;
+                    all += seconds(ways, p, first(other.ordinal())) + seconds(ways, places[other.ordinal()], p);
+                }
+                if (all < least) {
+                    least = all;
+                    places[side.ordinal()] = p;
+                }
+                if (its < soonest) {
+                    soonest = its;
+                    atFirst[side.ordinal()] = p;
+                }
+            }
+        }
+    }
+
+    private boolean isOffLimits(Pose p, Pose start) {
+        for (Obstacle o : robot.game().offLimits(start)) if (o.touches(p, length, width, 0)) return true;
+        return false;
+    }
+
+    private boolean isEmpty(Place source) {
+        int balls = source == Place.GARDEN ? settings.gardenBalls : source == Place.FIRST_FLOWER ? settings.firstFlowerBalls : settings.secondFlowerBalls;
+        return source != Place.PARK && balls == 0;
+    }
+
+    private double seconds(WayFinder ways, Pose from, Pose to) {
+        return Math.min(NEVER, ways.seconds(from, to, robot.drive.model(), robot.tuning(), robot.drive.voltage()));
+    }
+
+    /** A robot with plain wheels turns in front of the GARDEN. So its back corner needs room at the other wall: so many inches beside the robot. */
+    private double besideGarden(double l, double w, double intake) {
+        double back = l + robot.drive.model().pivotForward * (intake == 0 ? 1 : -1);
+        return Math.max(0.4, Math.hypot(back, w) + TURNS_BESIDE - w);
+    }
+
+    /** Is there a way for plain wheels to face the GARDEN, near enough to the other wall that its intake reaches the ball in the corner? */
+    private boolean canFace(Pose garden, WayFinder ways) {
+        if (Biobuzz.WALL - Math.abs(garden.y) - width / 2 > REACHES_CORNER) return false;
+        return ways.find(places[Place.FIRST_SIDE.ordinal()], Twist.ZERO, garden, robot.drive.model(), robot.tuning(), robot.drive.voltage()) != null;
     }
 
     /** Straight along the audience wall, until the robot touches the other wall in the corner. */
@@ -175,19 +249,18 @@ public final class BiobuzzAuto extends Command {
         return places[p.ordinal()];
     }
 
-    private void findSeconds(Pose start) {
-        WayFinder ways = new WayFinder(length, width, Game.FIELD_WALL, robot.obstacles(), robot.game().offLimits(start));
+    private void findSeconds(WayFinder ways) {
         double volts = robot.drive.voltage();
         int here = Place.HERE.ordinal();
         for (int i = here; i >= 0; i--) { // the start comes first
             for (int j = 0; j <= here; j++) {
                 seconds[i][j] = roughly(i, j);
                 if (i == j || j == here || i == Place.PARK.ordinal() || Thread.currentThread().isInterrupted()) continue;
-                Pose to = first(j);
+                Pose to = i == here && atFirst[j] != null ? atFirst[j] : first(j);
                 if (ways.isNextTo(places[i], to)) continue;
                 Path way = ways.find(places[i], new Twist(0, 0, 0), to, robot.drive.model(), robot.tuning(), volts);
                 if (way == null) {
-                    seconds[i][j] = 99;
+                    seconds[i][j] = NEVER;
                     continue;
                 }
                 double[][] times = PathFollower.forecast(way, robot.drive.model(), robot.tuning(), volts);
@@ -349,12 +422,17 @@ public final class BiobuzzAuto extends Command {
         for (int i = 0; i < closed.length; i++) closed[i] = now < closedUntil[i];
         double[][] times = new double[seconds.length][];
         for (int i = 0; i < times.length; i++) times[i] = seconds[i].clone();
-        if (now > 0.5 && state.place == Place.HERE) {
-            for (int j = 0; j < times.length; j++) times[Place.HERE.ordinal()][j] = roughly(robot.pose(), first(j)) + alongLine(j);
-        }
+        boolean between = now > 0.5 && state.place == Place.HERE;
+        Pose here = robot.pose();
         BiobuzzPlanner planner = new BiobuzzPlanner(settings, times, closed);
         BiobuzzPlanner.State snapshot = state.copy();
-        return robot.scheduler().workOut(() -> planner.next(snapshot));
+        return robot.scheduler().workOut(() -> {
+            for (int j = 0; between && j < times.length; j++) {
+                double its = plain ? Math.min(NEVER, robot.drive.secondsBetween(here, first(j))) : roughly(here, first(j));
+                times[Place.HERE.ordinal()][j] = its + alongLine(j);
+            }
+            return planner.next(snapshot);
+        });
     }
 
     private void decide() {
@@ -364,7 +442,7 @@ public final class BiobuzzAuto extends Command {
 
     private void begin(Action next) {
         double now = elapsed();
-        if (next.go == Place.PARK && state.place == Place.PARK && robot.pose().distanceTo(goal(Place.PARK)) < 5) {
+        if (next.go == Place.PARK && state.place == Place.PARK && robot.drive.inchesTo(goal(Place.PARK)) < 5) {
             // Parked, and nothing better to do yet. Ways that were blocked may open again.
             if (now > settings.end - 6 || !anythingLeft()) doing = Doing.DONE;
             else idle(0.5);
@@ -391,16 +469,18 @@ public final class BiobuzzAuto extends Command {
         }
         stopHelping(true);
         collects = false;
+        boolean stays = state.place == next.go && robot.drive.inchesTo(goal) < 2;
+        if (!stays) goal = isLine(next.go.ordinal()) ? lineStart : goal(next.go);
         if (next.launch > 0) {
             Vec2 hive = Biobuzz.hive(alliance, (next.go == Place.FIRST_SIDE) == (alliance == Alliance.RED));
-            Pose there = place(next.go);
+            Pose there = goal;
             // On its way, it already gets ready for that place. A turret that followed the opening might have to go all the way back at the end.
             Supplier<Pose> from = () -> doing == Doing.DRIVING ? there : robot.pose();
             helping = balls.getReady(() -> from.get().distanceTo(hive), () -> Balls.direction(from.get(), hive));
             startChild(helping);
         }
         haltedSince = Double.NaN;
-        if (state.place == next.go && robot.pose().distanceTo(place(next.go)) < 2) {
+        if (stays) {
             arrive();
             return;
         }
@@ -408,7 +488,6 @@ public final class BiobuzzAuto extends Command {
             helping = Balls.brake(balls); // so that the launcher stands still before the first ball comes in
             if (helping != null) startChild(helping);
         }
-        goal = isLine(next.go.ordinal()) ? lineStart : goal(next.go);
         squeezes = 0;
         setOut(now);
     }
@@ -439,8 +518,13 @@ public final class BiobuzzAuto extends Command {
     // ---- Driving ---------------------------------------------------------------------------------------------------
 
     private Pose goal(Place where) {
-        Pose p = place(where);
-        if (where != Place.PARK) return p;
+        Pose p = place(where), here = robot.pose(), first = atFirst[where.ordinal()];
+        if (where != Place.PARK) return first != null && state.place == Place.HERE && elapsed() < 0.5 ? first : p;
+        if (plain) {
+            // It has no room to turn there, so it goes straight in, ahead or back.
+            double looks = p.distanceTo(here) > length ? Math.atan2(p.y - here.y, p.x - here.x) : p.heading;
+            return besideOthers(new Pose(p.x, p.y, p.heading + (Math.cos(here.heading - looks) > 0 ? 0 : Math.PI)));
+        }
         // Parking works facing any way, so do not waste time on turning. Keep square to the field.
         double turn = Math.PI / 2 * Math.round(Angles.wrap(robot.pose().heading - p.heading) / (Math.PI / 2));
         if (Math.abs(length - width) > 2 && Math.abs(Math.sin(turn)) > 0.5) turn = 0;
@@ -451,7 +535,7 @@ public final class BiobuzzAuto extends Command {
     private Pose besideOthers(Pose wish) {
         Obstacle[] others = robot.traffic().soon(AHEAD);
         Pose best = wish;
-        double most = room(wish, others), middle = alliance.point(-35.25, 0).x, reach = 11.35 + length / 2 - TOUCHES;
+        double most = room(wish, others), middle = alliance.point(-35.25, 0).x, reach = 11.35 + (plain ? width : length) / 2 - TOUCHES;
         for (int i = 1; i < 60 && most < BESIDE; i++) {
             Pose p = new Pose(wish.x + (i % 2 == 0 ? i : -i) / 2.0, wish.y, wish.heading);
             double room = Math.abs(p.x - middle) > reach ? -1 : room(p, others);
@@ -473,7 +557,7 @@ public final class BiobuzzAuto extends Command {
     private void drive(double now) {
         boolean ended = stepChild(driving);
         if (helping != null && stepChild(helping)) stopHelping(false);
-        double left = robot.pose().distanceTo(goal);
+        double left = robot.drive.inchesTo(goal);
         boolean collecting = action.launch == 0 && action.go != Place.PARK;
         if (collecting && !collects && left < 16) {
             collects = true; // only once, because a team's own command may end by itself
@@ -482,7 +566,7 @@ public final class BiobuzzAuto extends Command {
         // Touching a FLOWER or the wall a little early is as good as being there.
         double near = action.go == Place.PARK ? 5 : collecting ? 2.5 : 3;
         boolean pushes = robot.drive.follower().mode() == PathFollower.Mode.PATH, before = isLine(action.go.ordinal()) && !onLine;
-        if (left < near && (ended || collecting && !before && pushes && robot.drive.follower().getsNowhere())) {
+        if (left < near && (ended || collecting && !before && (pushes || plain) && robot.drive.follower().getsNowhere())) {
             if (before) takeTheLine();
             else arrive();
             return;
@@ -496,7 +580,7 @@ public final class BiobuzzAuto extends Command {
             giveUp("there is no way");
             return;
         }
-        if (pushes || left < near) {
+        if (pushes || left < near || plain && isMoving()) {
             haltedSince = Double.NaN;
         } else if (Double.isNaN(haltedSince)) {
             haltedSince = now;
@@ -522,6 +606,11 @@ public final class BiobuzzAuto extends Command {
         }
     }
 
+    private boolean isMoving() {
+        Twist v = robot.drive.velocity();
+        return Math.abs(v.vx) > MOVES || Math.abs(v.omega) > TURNS;
+    }
+
     private void takeTheLine() {
         stopDriving(false);
         goal = place(action.go);
@@ -532,7 +621,8 @@ public final class BiobuzzAuto extends Command {
 
     private boolean late(double now) {
         double speed = Math.max(25, robot.drive.velocity().speed());
-        double rest = robot.drive.follower().distanceRemaining() / speed + (onLine ? 0 : alongLine(action.go.ordinal()));
+        double there = plain ? robot.drive.follower().secondsLeft() : robot.drive.follower().distanceRemaining() / speed;
+        double rest = there + (onLine ? 0 : alongLine(action.go.ordinal()));
         double act = action.launch > 0 ? settings.aimSeconds + action.launch * settings.secondsPerBall
                 : action.go == Place.GARDEN ? settings.gardenSeconds : settings.flowerSeconds;
         return now + rest + act + seconds[action.go.ordinal()][Place.PARK.ordinal()] > settings.end + 0.3;
@@ -636,6 +726,7 @@ public final class BiobuzzAuto extends Command {
             return;
         }
         if (action.launch > 0) {
+            aimsAgain();
             boolean done = stepChild(acting), leaves = !done && hasToPark(now, spent);
             double most = Math.max(LAUNCHES + EACH_BALL * action.launch, 2 * (settings.aimSeconds + action.launch * saidPerBall));
             if (!done && !leaves && spent < most) return;
@@ -664,6 +755,16 @@ public final class BiobuzzAuto extends Command {
         state.left[source] -= take;
         if (!full && held() >= 0) state.left[source] = 0; // it has fewer than expected, so somebody else was here
         decide();
+    }
+
+    /** Something may push the robot away while it launches. */
+    private void aimsAgain() {
+        if (driving != null) {
+            if (stepChild(driving)) stopDriving(false);
+            return;
+        }
+        driving = Balls.aimsAgain(robot, balls, goal, Biobuzz.hive(alliance, (action.go == Place.FIRST_SIDE) == (alliance == Alliance.RED)));
+        if (driving != null) startChild(driving);
     }
 
     /** Launching takes longer than planned. Those who don't leave now don't park in time, and that counts more than the last ball. */

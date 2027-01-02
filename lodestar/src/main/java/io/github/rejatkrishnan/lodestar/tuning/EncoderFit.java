@@ -19,6 +19,7 @@ final class EncoderFit {
     /** The drives have to say as much as so many inches ahead and to the left, and so many radians. */
     private static final double ENOUGH = 40, ENOUGH_TURNS = 4;
 
+    private final boolean plain;
     private final double[][] sums = new double[3][3], counted = new double[4][3];
 
     /**
@@ -27,17 +28,23 @@ final class EncoderFit {
      * @param ticks what each encoder counted meanwhile
      */
     void add(double ahead, double left, double turned, double[] ticks) {
-        double[] went = {ahead, left, turned};
+        double[] went = {ahead, plain ? 0 : left, turned};
         for (int i = 0; i < 3; i++) {
             for (int k = 0; k < 3; k++) sums[i][k] += went[i] * went[k];
             for (int wheel = 0; wheel < 4; wheel++) counted[wheel][i] += went[i] * ticks[wheel];
         }
     }
 
-    /** What the drives have shown, or null if these are not the encoders of four mecanum wheels. */
+    /** @param plain the robot has plain wheels, which never slide to the side */
+    EncoderFit(boolean plain) {
+        this.plain = plain;
+        if (plain) sums[1][1] = 1; // all the others in that row and column stay 0, so it does not matter to them
+    }
+
+    /** What the drives have shown, or null if these are not the encoders of four wheels that are alike. */
     DriveWheels result() {
         double least = ENOUGH * ENOUGH / 4;
-        if (sums[0][0] < least || sums[1][1] < least || sums[2][2] < ENOUGH_TURNS * ENOUGH_TURNS / 4) return null;
+        if (sums[0][0] < least || !plain && sums[1][1] < least || sums[2][2] < ENOUGH_TURNS * ENOUGH_TURNS / 4) return null;
         double[][] each = new double[4][];
         double[] all = new double[3];
         boolean[] reversed = new boolean[4];
@@ -51,9 +58,9 @@ final class EncoderFit {
             for (int i = 0; i < 3; i++) all[i] += its[i] / 4;
         }
         for (double[] its : each) {
-            for (int i = 0; i < 3; i++) if (!(Math.abs(its[i] - all[i]) < ALIKE * all[i])) return null;
+            for (int i = 0; i < 3; i += plain ? 2 : 1) if (!(Math.abs(its[i] - all[i]) < ALIKE * all[i])) return null;
         }
-        return new DriveWheels(reversed, 1 / all[0], 1 / all[1], all[2]);
+        return new DriveWheels(reversed, 1 / all[0], plain ? 0 : 1 / all[1], all[2]);
     }
 
     /** Solves three equations with three unknowns. */

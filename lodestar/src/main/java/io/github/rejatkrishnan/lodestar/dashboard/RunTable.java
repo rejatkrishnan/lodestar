@@ -50,6 +50,9 @@ final class RunTable {
     /** The robot's size, or NaN. */
     final double length, width, height;
 
+    /** True if the robot has plain wheels instead of mecanum wheels, and if only one motor turns those on a side. */
+    final boolean plainWheels, twoMotors;
+
     final int rows;
     final List<Event> events = new ArrayList<>();
     final List<Part> parts = new ArrayList<>();
@@ -85,11 +88,16 @@ final class RunTable {
         width = size.length > 2 ? number(size[2], 0, size[2].length()) : Double.NaN;
         height = size.length > 4 ? number(size[4], 0, size[4].length()) : Double.NaN;
         findParts(happened < 0 ? wrote : happened);
+        boolean plain = false, two = false;
         if (wrote + 3 < titles.size()) {
             for (String each : titles.get(wrote + 3).split("; ")) {
+                two |= each.equals("drive wheels: plain with 2 motors");
+                plain |= two || each.equals("drive wheels: plain");
                 for (Part p : parts) if (each.startsWith(p.name + ": ")) p.kind = each.substring(p.name.length() + 2);
             }
         }
+        plainWheels = plain;
+        twoMotors = two;
     }
 
     /** One of the columns, or null if this log does not have it. */

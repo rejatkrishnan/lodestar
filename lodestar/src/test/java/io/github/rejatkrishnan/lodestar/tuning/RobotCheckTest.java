@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import io.github.rejatkrishnan.lodestar.LodestarRobot;
+import io.github.rejatkrishnan.lodestar.PlainRobot;
 import io.github.rejatkrishnan.lodestar.RobotCalibration;
 import io.github.rejatkrishnan.lodestar.TestRobot;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
@@ -37,7 +38,7 @@ import org.junit.Test;
 /** Somebody checks a robot whose cables are loose, or in the wrong ports. They do what the screen says, and answer what they see. */
 public class RobotCheckTest {
     private static final double LOOP = 0.010;
-    private static final String[] WHEELS = {"front left", "front right", "back left", "back right"};
+    private static final String[] WHEELS = {"front left", "front right", "back left", "back right"}, SIDES = {"left", "right"};
 
     private final SimConfig config = new SimConfig();
     private final SimHardware hub = new SimHardware(config, 4);
@@ -55,6 +56,7 @@ public class RobotCheckTest {
     private boolean careless; // says that they did, without having looked
     private int loose = -1; // a wheel that doesn't turn along with its motor
     private boolean seesOnlyIts; // the wheel that the screen names
+    private boolean twoMotors; // drive the robot, one for each side
     private boolean turnsBoth; // odometry wheels
     private String leavesOut = "nothing", broken = "nothing"; // parts of the robot
     private Runnable repairs, moves, afterTheFloor; // what they do when something is wrong, while they move the cables, and when it needs a stand
@@ -88,10 +90,16 @@ public class RobotCheckTest {
         return screen.contains(words);
     }
 
-    /** The wheel that this line is about. */
+    /** The wheel that this line is about. If one motor turns both wheels on a side, that is the one in front. */
     private int wheelIn(String line) {
         for (int i = 0; i < 4; i++) if (line.toLowerCase().contains(WHEELS[i])) return i;
+        for (int i = 0; i < 2; i++) if (line.toLowerCase().contains(SIDES[i])) return i;
         throw new AssertionError(line);
+    }
+
+    /** With a belt, both wheels on a side turn, and that is fine. */
+    private boolean mayTurn(int wheel, int other) {
+        return wheel == other || (config.belts || twoMotors) && wheel % 2 == other % 2;
     }
 
     private double turns(int wheel) {
@@ -100,7 +108,7 @@ public class RobotCheckTest {
 
     /** Somebody looks at a wheel that should turn forward or backward, as the screen says, or either way. */
     private boolean turnsAlone(int wheel) {
-        for (int i = 0; i < 4; i++) if (i != wheel && Math.abs(turns(i)) > 0.3) return false;
+        for (int i = 0; i < 4; i++) if (!mayTurn(wheel, i) && Math.abs(turns(i)) > 0.3) return false;
         double turns = turns(wheel);
         return (says("FORWARD") ? turns : says("backward") ? -turns : Math.abs(turns)) > 0.3;
     }
@@ -134,7 +142,7 @@ public class RobotCheckTest {
 
         if (leavesOut.isEmpty() && says("B: leave this out")) k.no = true;
         else if (says("A: go") && says("B: leave this out")) k.no = !(k.yes = !lines[0].contains(leavesOut));
-        else if (says("Did all four wheels")) k.no = !(k.yes = allTurned || careless);
+        else if (says("Did all four wheels") || says("Did both sides")) k.no = !(k.yes = allTurned || careless);
         else if (says("Now only the")) answersFor(wheelIn(lines[2]), k);
         else if (says("stands on the floor")) {
             k.no = afterTheFloor == null;
@@ -150,12 +158,12 @@ public class RobotCheckTest {
             k.no = true;
         } else if (says("A: go on") || says("A: yes")) k.yes = true;
         if (k.yes || k.no || k.down || k.left || k.right) pressedAt = now();
-        if (says("Did all four wheels")) allTurned = true;
+        if (says("Did all four wheels") || says("Did both sides")) allTurned = true;
         return k;
     }
 
     private void answersFor(int wheel, TuningConsole.Keys k) {
-        for (int i = 0; i < 4; i++) k.right |= i != wheel && !seesOnlyIts && Math.abs(turns(i)) > 0.3;
+        for (int i = 0; i < 4; i++) k.right |= !mayTurn(wheel, i) && !seesOnlyIts && Math.abs(turns(i)) > 0.3;
         k.yes = !k.right && turns(wheel) > 0.3;
         k.down = !k.right && turns(wheel) < -0.3;
         k.left = !k.right && !k.yes && !k.down;
@@ -370,6 +378,90 @@ public class RobotCheckTest {
         config.onWheels = 1;
         finds();
         assertTrue(String.join("\n", check.result()), check.result()[3].contains("Left out: drive wheels (the robot stood on the floor)."));
+    }
+
+    // ---- Plain wheels ------------------------------------------------------------------------------------------------
+
+    private static final class TwoMotors extends LodestarRobot {
+        TwoMotors() {
+            tank("left", "right");
+            driveEncoders();
+            hideDashboard();
+        }
+    }
+
+    /** Puts a robot with plain wheels on the stand: with two motors, with four of them, or with four and a belt on each side. */
+    private LodestarRobot plain(String kind) {
+        twoMotors = kind.equals("two motors");
+        config.plainWheels = true;
+        config.belts = kind.equals("belts");
+        hub.saveCalibration(twoMotors ? RobotCalibration.untuned() : PlainRobot.tunedOnce());
+        return twoMotors ? new TwoMotors() : new PlainRobot();
+    }
+
+    private void finds(String kind, String problem) {
+        assertEquals(kind, problem.isEmpty() ? Collections.emptyList() : Collections.singletonList(problem), check(plain(kind)));
+    }
+
+    @Test
+    public void checksEachSideOfARobotWithTwoMotors() {
+        finds("two motors", "");
+        says("Fine: drive wheels (both sides turn), odometry (goes by the drive wheels).", 2);
+        assertTrue(screens.toString(), screens.stream().anyMatch(each -> each.contains("The left side turns, and then the right one.")));
+        assertFalse(screens.toString(), screens.stream().anyMatch(each -> each.contains("four") || each.contains("front left")));
+        finds("four motors", "");
+        finds("belts", "");
+        says("Fine: drive wheels (all four turn)", 2);
+    }
+
+    @Test
+    public void findsWhatIsWrongWithASide() {
+        hub.motorCables[1] = false;
+        finds("two motors", "The right drive motor (\"right\") does nothing. Check its cable.");
+        hub.motorCables[1] = true;
+        hub.encoderCables[0] = -1;
+        finds("two motors", "The encoder of the left drive motor (\"left\") doesn't count. Check its thin cable.");
+        hub.encoderCables[0] = 0;
+        config.rubs[1] = config.rubs[3] = 5;
+        finds("two motors", "Something blocks the right side. Its motor pushes, but can't turn it.");
+        config.rubs[1] = config.rubs[3] = 0;
+        hub.motorNames = new int[] {1, 0, 2, 3};
+        hub.encoderCables = new int[] {1, 0, 2, 3};
+        finds("two motors", "The left drive motor (\"left\") and the right drive motor (\"right\") have each other's cables. Exchange them.");
+    }
+
+    @Test
+    public void knowsWhichWayASideShouldTurn() {
+        LodestarRobot its = plain("two motors");
+        SimConfig same = PlainRobot.config();
+        hub.saveCalibration(TestRobot.tune(new TwoMotors(), new SimHardware(same, 4)).result());
+        assertEquals(Collections.emptyList(), check(its));
+        assertTrue(screens.toString(), screens.stream().anyMatch(each -> each.contains("Now: left, FORWARD")));
+        config.rubs[1] = 0.3;
+        List<String> found = check(new TwoMotors());
+        assertEquals(found.toString(), 1, found.size());
+        assertTrue(found.toString(), found.get(0).matches("The right side turns only [3-6]\\d% as fast as the other\\. Something rubs there.*"));
+        config.rubs[1] = 0;
+        hub.motorsBackward[0] ^= true;
+        hub.encodersBackward[0] ^= true;
+        assertEquals(Collections.singletonList("The left drive motor (\"left\") turns the wrong way. Exchange the red and the black wire of its cable,"
+                + " or run \"Lodestar 1: Auto Tune\" again."), check(new TwoMotors()));
+    }
+
+    /** Its motor turns the wheel behind it, too. So all that is missing is the encoder. */
+    @Test
+    public void findsAnEncoderOnABelt() {
+        hub.encoderCables[1] = -1;
+        finds("belts", "The encoder of the front right drive motor (\"fr\") doesn't count. Check its thin cable.");
+        finds("four motors", "The encoder of the front right drive motor (\"fr\") doesn't count. Check its thin cable.");
+    }
+
+    /** The other motor on that side turns both wheels, but this one only rolls along. */
+    @Test
+    public void findsAMotorThatABeltTurnsAlong() {
+        hub.motorCables[2] = false;
+        finds("belts", "The back left drive motor (\"bl\") does nothing. Check its cable.");
+        finds("four motors", "The back left drive motor (\"bl\") does nothing. Check its cable.");
     }
 
     // ---- Odometry and cameras --------------------------------------------------------------------------------------

@@ -111,13 +111,13 @@ final class RunCheck {
     private final double[] fx, fy; // speed on the field
     private final List<Finding> all = new ArrayList<>();
 
-    /** How hard each wheel pushed, where 1 is the average. Null if the robot did not drive enough to say. */
+    /** How hard each wheel pushed, or each side of a robot with plain wheels. 1 is the average. Null if the robot did not drive enough to say. */
     double[] pushes;
 
     /** The balls that it has launched. */
     RunLaunches launches;
 
-    /** True if one of them pushed much less than the others. */
+    /** True if one of these pushed much less than the others. */
     private boolean lame;
 
     /** The rows in which a drive motor was dead. Before that, the robot may have driven for a moment without noticing it. */
@@ -483,7 +483,7 @@ final class RunCheck {
             if (!isExplained(from, to)) (hasArrived(from) && !run.byHand ? slid : left).add(new int[] {from, to});
         }
         tell(slid, "The robot slid %.1f in past the end of its path", unlessLame(slid, "Run Auto Tune again, on the floor that it drives"
-                + " on. If it still slides, lower **Grip** on the dashboard to 0.5, and clean the rollers of the wheels."));
+                + " on. If it still slides, lower **Grip** on the dashboard to 0.5, and " + wheelsToClean() + "."));
         String beside = null;
         for (int[] each : left) {
             String touched = null;
@@ -493,16 +493,19 @@ final class RunCheck {
             touches.add(each);
         }
         tell(left, "The robot was %.1f in off its path", beside != null
-                ? "It touched " + beside + ". A robot that turns needs more room than one that goes straight."
+                ? "It touched " + beside + ". " + unlessLame(left, "A robot that turns needs more room than one that goes straight.")
                 : unlessLame(left, "Something pushed it or was in its way, or its wheels slipped. If that happens at the same place"
                 + " every time, let it drive slower there with `maxSpeed(...)`."));
     }
 
     private String unlessLame(List<int[]> places, String advice) {
         for (int[] each : places) {
-            if (isLame(each[0], each[1])) return "It had only three motors then, and that is the most likely reason.";
+            if (isLame(each[0], each[1])) {
+                return (table.twoMotors ? "One of its two motors did nothing" : "It had only three motors") + " then, and that is the most likely"
+                        + " reason.";
+            }
         }
-        return lame ? "Its weak wheel is the most likely reason." : advice;
+        return lame ? "Its weak " + (table.plainWheels ? "side" : "wheel") + " is the most likely reason." : advice;
     }
 
     private String unlessLame(int from, int to, String advice) {
@@ -655,8 +658,9 @@ final class RunCheck {
                 advice = "It was somewhere else than it thought, or " + size() + " is too large.";
             } else if (s.how.equals("not flat")) {
                 trouble = "The robot did not lie flat against the wall";
-                advice = "A ball may have been in between, or it was turned another way than it thought. If one of its sides is not flat,"
-                        + " name the others, such as " + Words.code("`squareUp(180, 90)`", "\"back, left\"") + ".";
+                advice = "A ball may have been in between, or it was turned another way than it thought. If " + (table.plainWheels
+                        ? "its front or its back is not flat, name only the other one, such as " + Words.code("`squareUp(180)`", "\"back\"")
+                        : "one of its sides is not flat, name the others, such as " + Words.code("`squareUp(180, 90)`", "\"back, left\"")) + ".";
             } else {
                 continue;
             }
@@ -707,8 +711,8 @@ final class RunCheck {
         if (usualGrip > SLIPPERY || twist() != 0) return; // the light wheels of a twisted frame slip first on any floor
         if (lowestVolts() < WEAK) return; // with so little power it takes off slowly on any floor, and the battery gets its own word
         add(Kind.LOOK, start, last, say("This floor is slippery. It has only %.0f%% of the grip of the floor where the robot was"
-                + " tuned", 100 * usualGrip), "Lodestar noticed and drives slower on it. If it is the same floor, clean the rollers of"
-                + " the wheels and the tiles. If you compete on this one, run Auto Tune here.");
+                + " tuned", 100 * usualGrip), "Lodestar noticed and drives slower on it. If it is the same floor, " + wheelsToClean()
+                + " and the tiles. If you compete on this one, run Auto Tune here.");
     }
 
     /**
@@ -938,7 +942,7 @@ final class RunCheck {
             }
             if (places.isEmpty()) continue;
             lost = true;
-            String motor = "The " + WHEELS[k] + " drive motor";
+            String motor = "The " + (table.twoMotors ? k == 0 ? "left" : "right" : WHEELS[k]) + " drive motor";
             for (RunTable.Event e : table.events) {
                 if (!e.verb.equals("warning") || !e.what.startsWith(motor)) continue;
                 aboutMotors.add(e);
@@ -947,8 +951,9 @@ final class RunCheck {
             }
             boolean again = places.get(places.size() - 1)[1] < last;
             add(Kind.BAD, places, motor + say(" did nothing for %.1f s", longest) + (places.size() == 1 ? ""
-                    : say(", and %d times in all", places.size())) + ". The robot drove with the other three", "Check both ends of its"
-                    + " cable, and the set screws of the wheel and the gears." + (again ? " It worked again after that, so a plug is"
+                    : say(", and %d times in all", places.size())) + (table.twoMotors ? ". With the other one alone, the robot can't follow a path"
+                    : ". The robot drove with the other three"), "Check both ends of its cable, and the set screws of the "
+                    + (table.twoMotors ? "wheels" : "wheel") + " and the gears." + (again ? " It worked again after that, so a plug is"
                     + " loose. Secure it with a zip tie or tape." : ""));
         }
     }
@@ -962,6 +967,10 @@ final class RunCheck {
         WheelCheck.Strengths found = WheelCheck.strengths(table, start, last, free);
         if (found == null) return;
         pushes = found.of.clone();
+        if (table.plainWheels) {
+            sides(found);
+            return;
+        }
         for (int k = 0; k < 4; k++) pushes[k] *= 1 - without[k];
         int weakest = 0;
         for (int k = 1; k < 4; k++) if (found.of[k] < found.of[weakest]) weakest = k;
@@ -974,6 +983,24 @@ final class RunCheck {
         String pushed = share < 0.2 ? "did not push" : say("pushed only %.0f%% as hard as the others", 100 * share);
         add(share < 0.35 ? Kind.BAD : Kind.LOOK, start, last, wheel + pushed, "Its motor was told to. Check both ends of its cable,"
                 + " the set screws of the wheel and the gears, and whether enough of the robot's weight is on it.");
+    }
+
+    /** The same for plain wheels, where only the two sides can be told apart. */
+    private void sides(WheelCheck.Strengths found) {
+        int weak = found.of[0] < found.of[1] ? 0 : 1;
+        for (int k = 0; k < 2; k++) pushes[k] *= 1 - (table.twoMotors ? without[k] : (without[k] + without[k + 2]) / 2);
+        double share = found.of[weak] / found.of[1 - weak];
+        lame = share + 3 * found.unsure[weak] < 0.75; // else it can be chance
+        if (!lame || without[weak] + without[weak + 2] > 0) return; // the robot has noticed that itself
+        add(share < 0.35 ? Kind.BAD : Kind.LOOK, start, last, say("The wheels on the %s side pushed only %.0f%% as hard as those on the other side",
+                weak == 0 ? "left" : "right", 100 * Math.max(0, share)), (table.twoMotors ? "Their motor was told to. Check both ends of its cable,"
+                : "Their motors were told to. Check both ends of their cables,") + " the set screws of these wheels and the gears, and whether"
+                + " one of them rubs against something.");
+    }
+
+    /** What to clean when the wheels slip. */
+    private String wheelsToClean() {
+        return table.plainWheels ? "clean the wheels" : "clean the rollers of the wheels";
     }
 
     /** Waits that ended only because of their time limit. */

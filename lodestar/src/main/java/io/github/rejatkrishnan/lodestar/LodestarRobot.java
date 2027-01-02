@@ -95,7 +95,7 @@ public abstract class LodestarRobot {
         Odometry make(RobotHardware hardware, RobotCalibration calibration);
     }
 
-    private static final String DRIVE_ENCODERS = "drive encoders";
+    static final String DRIVE_ENCODERS = "drive encoders";
 
     /** The drivers hear about a drive motor once it has done nothing for so many seconds, but not about a plug that slips for a moment. */
     private static final double DEAD_FOR = 2;
@@ -104,6 +104,7 @@ public abstract class LodestarRobot {
     private static final int LONG_BUZZ = 700;
 
     private String[] motorNames, motorNamesInCode;
+    private boolean plainWheels; // instead of mecanum wheels
     private OdometryMaker odometryMaker;
     private String odometryKind = "none";
     private int odometryWheels = -1; // how many, or 0 for a sensor that looks at the floor, or -1 if only the team knows how it works
@@ -123,6 +124,7 @@ public abstract class LodestarRobot {
     private boolean hidden; // the dashboard never hears of this robot, and numbers that somebody has saved there are not for it
     private RobotCalibration written;
     private double[] wheelsAt; // forward wheel left, strafe wheel in front, right-hand forward wheel left
+    private double axle = Double.NaN; // of plain wheels, so many inches in front of the robot's middle
     private String wheelsLine; // the line in Robot.java that says so
     private RobotCalibration placed; // the calibration as seen from the robot's position
     private SteadyGyro gyro;
@@ -193,11 +195,48 @@ public abstract class LodestarRobot {
     // ---- Describing the robot ------------------------------------------------------------------------
 
     /**
-     * The four drive motors, by their names in the robot configuration. If you are not sure which one is where, guess: with odometry wheels,
-     * Auto Tune finds that out.
+     * The four drive motors of a robot with mecanum wheels, by their names in the robot configuration. If you are not sure which one is where,
+     * guess: with odometry wheels, Auto Tune finds that out. For a robot with plain wheels, write {@link #tank} instead.
      */
     protected final void motors(String frontLeft, String frontRight, String backLeft, String backRight) {
         motorNames = motorNamesInCode = new String[] {frontLeft, frontRight, backLeft, backRight};
+        plainWheels = false;
+    }
+
+    /**
+     * For a robot with plain wheels instead of mecanum wheels: the two drive motors, by their names in the robot configuration. Each of them turns
+     * the wheels on its side. Two of the four wheels may be omni wheels, and that is the better way to build it: then it turns easily.
+     *
+     * <p>Such a robot can't slide to the side. So it turns toward where it goes and drives there ahead or backward, whichever is quicker.
+     * Everything else works as with mecanum wheels.
+     */
+    protected final void tank(String left, String right) {
+        tank(left, right, left, right);
+    }
+
+    /** The same with four drive motors. */
+    protected final void tank(String frontLeft, String frontRight, String backLeft, String backRight) {
+        motors(frontLeft, frontRight, backLeft, backRight);
+        plainWheels = true;
+    }
+
+    /**
+     * Where the axle of the rubber wheels is, for a robot with omni wheels at one end. Such a robot doesn't turn around its middle, but
+     * around the point halfway between its two rubber wheels. With this line, the middle of the robot is what counts, as with mecanum
+     * wheels: for the places that you write into your programs, and for the room that the robot needs around it.
+     *
+     * <p>You can leave it out if you say with {@link #odometryWheelsAt} where the odometry wheels are. If all wheels are made of rubber, nobody
+     * knows exactly where the robot turns around, because that depends on its weight. So leave it out there, and say where the odometry wheels are.
+     *
+     * @param forward inches the axle is IN FRONT of the middle of the robot; negative if it is behind
+     */
+    protected final void axleAt(double forward) {
+        axle = forward;
+    }
+
+    /** So many inches a robot with plain wheels turns around in front of its middle, as {@link #axleAt} says. 0 if it doesn't. */
+    public final double turnsAround() {
+        return Double.isNaN(axle) ? 0 : axle;
     }
 
     /** Odometry from a goBILDA Pinpoint with two odometry wheels plugged into it. */
@@ -237,7 +276,7 @@ public abstract class LodestarRobot {
 
     /**
      * No odometry wheels. The robot counts how far its drive wheels turn instead, and the Control Hub's gyro gives the heading. The
-     * encoder cables of all four drive motors have to be plugged in.
+     * encoder cables of all drive motors have to be plugged in.
      *
      * <p>Drive wheels slip, so this is less exact than odometry wheels, and a camera helps a lot. The harder they push, the more they
      * slip. So this also makes the robot gentler to its wheels, and sets {@code tuning().maxAcceleration} to 110. Write another number
@@ -615,7 +654,8 @@ public abstract class LodestarRobot {
      * Drives with a gamepad: left stick moves, right stick turns. It goes back to the driver whenever no other drive command is running.
      * Moving a stick also cancels a drive command that is running, even if your program asks for it in every loop. Call this once during INIT.
      *
-     * <p>Up on the stick is away from the red driver, unless you change it with {@code driverFacing}.
+     * <p>Up on the stick is away from the red driver, unless you change it with {@code driverFacing}. With plain wheels, up is always where the
+     * front of the robot points.
      */
     public final Drive.StickDrive driveWith(Gamepad gamepad) {
         if (gamepad == driver) return sticks; // somebody calls this in every loop
@@ -663,13 +703,14 @@ public abstract class LodestarRobot {
         BlocksRobot fromBlocks = this instanceof BlocksRobot ? (BlocksRobot) this : null;
         if (!practices) Words.robotIsIn(fromBlocks != null ? fromBlocks.program() : null);
         if (motorNames == null) {
-            throw new IllegalStateException("Call motors(...) in the constructor of your Robot class.");
+            throw new IllegalStateException("Call motors(...) or tank(...) in the constructor of your Robot class.");
         }
         if (odometryMaker == null) {
             throw new IllegalStateException(
                     "Call pinpoint(...), otos(...), twoWheels(...), threeWheels(...) or driveEncoders() in the constructor of your"
                             + " Robot class.");
         }
+        if (!practices) WarmUp.withPlainWheels(plainWheels);
         hardware = from;
         warnings.clear();
         clock = from.clock();
@@ -694,7 +735,7 @@ public abstract class LodestarRobot {
         boolean byWheels = itself instanceof DriveWheelOdometry && placed.pods.driveWheels != null;
         DriveWheelOdometry encoders = byWheels ? (DriveWheelOdometry) itself : null;
         int knownWheels = !checksCables ? -1 : byWheels ? 0 : odometryWheels;
-        drive = new Drive(wheels, standIn, knownWheels, encoders, spare, cameras, map, placed, tuning, clock, from.remembers());
+        drive = new Drive(wheels, hasTwoMotors(), standIn, knownWheels, encoders, spare, cameras, map, placed, tuning, clock, from.remembers());
         standIn.compareWith(drive.follower().freeRobot());
         drive.scheduler = scheduler;
         hubs = from.hubs();
@@ -773,6 +814,7 @@ public abstract class LodestarRobot {
     public final void load(Storage from) {
         calibration = from.loadCalibration();
         if (calibration == null) calibration = written != null ? written : RobotCalibration.untuned();
+        if (calibration.model.plain != plainWheels) calibration = calibration.withOtherWheels(plainWheels);
         tuning.staysDownUpTo(calibration.hardestPush);
         if (motorNamesInCode != null) motorNames = calibration.motorsOf(motorNamesInCode);
     }
@@ -843,6 +885,10 @@ public abstract class LodestarRobot {
     /** Why this robot must not drive by itself with that calibration, in words, or null if they fit together. */
     public final String whyNotReady(RobotCalibration its) {
         if (!its.tuned) return "This robot has not been tuned. Run \"Lodestar 1: Auto Tune\" first.";
+        if (its.model.plain != plainWheels) {
+            return "The robot was tuned with " + (plainWheels ? "mecanum" : "plain") + " wheels, and " + Words.robot() + " now says that it has "
+                    + (plainWheels ? "plain" : "mecanum") + " ones. Run \"Lodestar 1: Auto Tune\" again.";
+        }
         String before = its.odometry;
         if (before != null && !before.equals(odometryKind)) {
             return "The robot was tuned with " + before + " odometry, and " + Words.robot() + " now says " + odometryKind
@@ -866,11 +912,18 @@ public abstract class LodestarRobot {
 
     /** The calibration, with the position of the robot at its middle if Robot.java says where that is. */
     private RobotCalibration aroundTheMiddle(RobotHardware from) {
-        if (wheelsAt == null || !calibration.tuned || from.isSimulated()) return calibration;
+        if (!Double.isNaN(axle) && !plainWheels) {
+            throw new IllegalStateException(Words.code("axleAt(...)", "lodestar.MyRobot.axleAt") + " is only for a robot with plain wheels instead of"
+                    + " mecanum wheels. Such a robot has " + Words.code("tank(...)", "lodestar.MyRobot.tank") + " instead of "
+                    + Words.code("motors(...)", "lodestar.MyRobot.motors") + " in " + Words.robot() + ".");
+        }
+        if (!calibration.tuned) return calibration;
+        if (!Double.isNaN(axle) && (wheelsAt == null || from.isSimulated())) return calibration.turningAround(axle, 0);
+        if (wheelsAt == null || from.isSimulated()) return calibration;
         double forward = wheelsAt[1] - calibration.pods.strafeForward;
         double left = wheelsAt[0] - calibration.pods.forwardLeft;
         if (wheelsAt.length > 2) left = (left + wheelsAt[2] - calibration.pods.forwardRightLeft) / 2;
-        if (Math.abs(forward) > 4 || Math.abs(left) > 2.5) {
+        if (Math.abs(forward) > (plainWheels ? Math.max(4, length / 2 + 1) : 4) || Math.abs(left) > 2.5) {
             warn(String.format(Locale.US, "%s in %s is not used, because Auto Tune found %s %.1f inches to the side and %.1f"
                     + " inches to the front or back of there. Right of and behind the middle are negative numbers.",
                     Words.code(wheelsLine, "lodestar.MyRobot.odometryAt"), Words.robot(), odometryKind.equals("OTOS") ? "it" : "the wheels",
@@ -1140,8 +1193,9 @@ public abstract class LodestarRobot {
         if (dead < 0) allWorkedAt = clock.seconds();
         if (clock.seconds() - allWorkedAt > DEAD_FOR) {
             String name = motorNames[drive.cables.port(dead)];
-            problem = "The " + DriveWheelOdometry.NAMES[dead] + " drive motor (\"" + name + "\") does nothing. Check its cable,"
-                    + " and that its wheel sits tight. Until it works again, the robot drives with the other three.";
+            problem = "The " + (hasTwoMotors() ? dead == 0 ? "left" : "right" : DriveWheelOdometry.NAMES[dead]) + " drive motor (\"" + name
+                    + "\") does nothing. Check its cable, and that its wheel sits tight. Until it works again, "
+                    + (hasTwoMotors() ? "paths can't go on." : "the robot drives with the other three.");
             sayOnce(problem, problem);
         }
         String why = notSaved;
@@ -1488,6 +1542,14 @@ public abstract class LodestarRobot {
         heading.setScale(scale);
     }
 
+    /**
+     * Takes the encoder of each drive motor for that of another wheel from now on, without saving it, see {@link DriveWheelOdometry#goBy}. Auto Tune
+     * has found out that the motors have each other's names.
+     */
+    public final void tryEncodersAt(int[] ports) {
+        if (itself instanceof DriveWheelOdometry) ((DriveWheelOdometry) itself).goBy(ports);
+    }
+
     /** Saves where a camera was found to be, seen from the robot's position. */
     public final void saveCamera(String name, CameraMount found) {
         CameraMount inCode = camerasInCode.get(name);
@@ -1534,6 +1596,16 @@ public abstract class LodestarRobot {
     /** The order in which Robot.java says them. */
     public final String[] motorNamesInCode() {
         return motorNamesInCode.clone();
+    }
+
+    /** True for a robot with plain wheels, and false for one with mecanum wheels. */
+    public final boolean hasPlainWheels() {
+        return plainWheels;
+    }
+
+    /** True if one motor turns both wheels on a side. */
+    private boolean hasTwoMotors() {
+        return motorNames[0].equals(motorNames[2]) && motorNames[1].equals(motorNames[3]);
     }
 
     /** Loops per second. */

@@ -16,7 +16,7 @@ public class ExplanationTest {
     private static final DriveModel MODEL =
             new DriveModel(1, 1.75, 1.35, 0.17, 0.19, 1.8, 0.034, 0.035, 0.2, 190, 165, 23, 260, 250, 0.015);
 
-    private final List<Explanation> all = Explanations.of(new Explanation.Workshop(MODEL), new boolean[] {true, false, true, false}, 3,
+    private final List<Explanation> all = Explanations.of(new Explanation.Workshop(MODEL, false), new boolean[] {true, false, true, false}, 3,
             new PodCalibration(5, -5, -4, false, false, false), true);
 
     private Explanation find(String name) {

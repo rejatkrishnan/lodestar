@@ -42,14 +42,18 @@ final class Explanation {
         final DriveModel model;
         final WheelLoads loads;
 
+        /** One motor turns both wheels on a side, so the ports 2 and 3 are the same as 0 and 1. */
+        final boolean twoMotors;
+
         /** The port whose motor does nothing, if the robot has found that out by now, or -1. */
         int dead = -1;
 
         private final WheelLoads.Push push = new WheelLoads.Push();
         private final double[] accel = new double[3], turns = new double[4], off = new double[4];
 
-        Workshop(DriveModel model) {
+        Workshop(DriveModel model, boolean twoMotors) {
             this.model = model;
+            this.twoMotors = twoMotors;
             loads = new WheelLoads(model);
         }
     }
@@ -73,8 +77,9 @@ final class Explanation {
     final int[] wheel = {0, 1, 2, 3};
     final double[] turns = {1, 1, 1, 1};
 
-    /** For the encoder on each port: which wheel it counts. This only matters for a robot that goes by them. */
+    /** For the encoder on each port: which wheel it counts, and which way round. This only matters for a robot that goes by them. */
     final int[] counts = {0, 1, 2, 3};
+    final double[] counting = {1, 1, 1, 1};
 
     /** The explanation that says where the cables of all motors are if this one is true. Mostly that is another one. */
     final Explanation cables;
@@ -100,6 +105,9 @@ final class Explanation {
      * and radians to the left. The fourth number is in inches again. For a robot that goes by its drive wheels, it says how much further
      * the front ones have rolled than the back ones. For all others, it is how far a wheel rolls in that turn as the hub's gyro sees it, if
      * somebody has asked, and 0 otherwise.
+     *
+     * <p>If a robot with plain wheels goes by its drive wheels, the second number says how much further the front right and the back left
+     * one have rolled than the other two, because it never goes sideways by itself.
      */
     final double[] goes = new double[4];
 
@@ -138,11 +146,13 @@ final class Explanation {
         System.arraycopy(cables.wheel, 0, wheel, 0, 4);
         System.arraycopy(cables.turns, 0, turns, 0, 4);
         System.arraycopy(cables.counts, 0, counts, 0, 4);
+        System.arraycopy(cables.counting, 0, counting, 0, 4);
     }
 
     /** Its odometry takes the encoders for those of the wheels that they count if {@code now} is true. */
     void takenFor(Explanation now, DriveWheels wheels) {
-        odometry = Arrays.equals(counts, now.counts) ? null : new WrongOdometry(wheels, counts, now.counts);
+        boolean right = Arrays.equals(counts, now.counts) && Arrays.equals(counting, now.counting);
+        odometry = right ? null : new WrongOdometry(wheels, counts, counting, now.counts);
     }
 
     // ---- The imaginary robot --------------------------------------------------------------------------------
@@ -155,6 +165,7 @@ final class Explanation {
         for (int i = 0; i < 4; i++) off[i] = real[i] - off[i];
         if (odometry != null) odometry.means(off, off);
         for (int i = 0; i < 3; i++) speed[i] += share * off[i];
+        if (shop.model.plain) speed[1] = 0;
     }
 
     /** From here on it counts how far it goes. */
@@ -182,13 +193,18 @@ final class Explanation {
         int dead = shop.dead < 0 ? -1 : wheel[shop.dead];
         for (int i = 0; i < 4; i++) {
             wheels[wheel[i]] = turns[i] * ports[i];
-            if (turns[i] == 0) dead = wheel[i];
+            if (turns[i] != 0) continue;
+            dead = wheel[i];
+            wheels[dead] = Double.NaN; // one of two motors stops both wheels on its side
         }
+        boolean plain = shop.model.plain;
+        if (plain) speed[1] = 0;
         WheelSolver.push(shop.model, wheels, volts, speed[0], speed[1], speed[2], dead, shop.push);
         shop.loads.act(shop.push, leansBack, leansRight, shop.loads.uneven, accel);
         leansBack = WheelLoads.leans(leansBack, accel[0], seconds);
-        leansRight = WheelLoads.leans(leansRight, accel[1], seconds);
-        double ahead = accel[0] + turning * speed[1], left = accel[1] - turning * speed[0];
+        leansRight = WheelLoads.leans(leansRight, plain ? speed[0] * speed[2] : accel[1], seconds);
+        // Plain wheels take the speed of the robot along into a bend, and mecanum wheels don't.
+        double ahead = accel[0] + turning * speed[1], left = plain ? 0 : accel[1] - turning * speed[0];
         speed[0] += ahead * seconds;
         speed[1] += left * seconds;
         speed[2] += accel[2] * seconds;
@@ -277,9 +293,14 @@ final class Explanation {
 
     // ---- The motors -----------------------------------------------------------------------------------------
 
+    /** What all explanations of this robot have in common. */
+    Workshop shop() {
+        return shop;
+    }
+
     /** True if each motor turns the wheel that it turned in Auto Tune, and the same way round, and if its encoder counts that one. */
     boolean isUsual() {
-        for (int i = 0; i < 4; i++) if (wheel[i] != i || turns[i] != 1 || counts[i] != i) return false;
+        for (int i = 0; i < 4; i++) if (wheel[i] != i || turns[i] != 1 || counts[i] != i || counting[i] != 1) return false;
         return true;
     }
 
@@ -300,6 +321,12 @@ final class Explanation {
     int deadWheel() {
         for (int i = 0; i < 4; i++) if (turns[i] == 0) return wheel[i];
         return -1;
+    }
+
+    /** True if all motors have the same cables as in the other one, but the one of this wheel turns the other way round. */
+    boolean turnsBack(int itsWheel, Explanation than) {
+        int port = port(itsWheel);
+        return kind == Kind.MOTORS && Arrays.equals(wheel, than.wheel) && turns[port] == -than.turns[port];
     }
 
     /** Works out what each port has to get so that the wheels get these powers. */

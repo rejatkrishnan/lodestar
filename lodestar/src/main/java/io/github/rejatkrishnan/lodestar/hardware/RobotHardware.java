@@ -76,6 +76,14 @@ public interface RobotHardware extends Devices, Storage {
         return null;
     }
 
+    /**
+     * On a simulated robot: 1 if the side-to-side odometry wheel counts up while the robot goes to its left, and -1 if it counts down then. On a real
+     * one, nobody knows: 0.
+     */
+    default int countsToTheLeft() {
+        return 0;
+    }
+
     /** Where the other robots on a simulated field really are. */
     default List<Pose> trueOthers() {
         return Collections.emptyList();

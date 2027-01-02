@@ -20,6 +20,9 @@ final class WrongOdometry {
     /** True if nothing counts how the robot goes ahead, or how it goes sideways. */
     final boolean noForward, noStrafe;
 
+    /** True if the strafe wheel is the only one that counts something else than it did. */
+    final boolean onlyStrafe;
+
     /**
      * @param counts what each cable brings: how much of what each of the wheels rolls. The order is forward and sideways, or left, right
      *     and sideways for three wheels. If all is well, each cable brings 1 of its own wheel and 0 of the others.
@@ -41,6 +44,9 @@ final class WrongOdometry {
         }
         noForward = isSilent(counts, 0) && (n < 3 || isSilent(counts, 1));
         noStrafe = isSilent(counts, n - 1);
+        boolean others = true;
+        for (int i = 0; i < n - 1; i++) others &= counts[i][i] == 1;
+        onlyStrafe = others && counts[n - 1][n - 1] != 1;
         invert();
     }
 
@@ -48,21 +54,23 @@ final class WrongOdometry {
      * For a robot that goes by the encoders of its drive motors.
      *
      * @param counts for each port, which wheel the encoder there counts: front left, front right, back left, back right
+     * @param counting 1 for each of them that counts the same way round as in Auto Tune, and -1 for the others
      * @param believed the one that the robot takes it for
      */
-    WrongOdometry(DriveWheels wheels, int[] counts, int[] believed) {
+    WrongOdometry(DriveWheels wheels, int[] counts, double[] counting, int[] believed) {
         for (int way = 0; way < 3; way++) {
             for (int i = 0; i < 4; i++) {
                 int wheel = believed[i];
-                double rolls = wheels.rolls(counts[i], way == 0 ? 1 : 0, way == 1 ? 1 : 0, way == 2 ? 1 : 0) / 4;
+                double rolls = counting[i] * wheels.rolls(counts[i], way == 0 ? 1 : 0, way == 1 ? 1 : 0, way == 2 ? 1 : 0) / 4;
                 if (wheels.reversed[wheel] != wheels.reversed[counts[i]]) rolls = -rolls;
                 sees[0][way] += rolls;
-                sees[1][way] += WheelSolver.SY[wheel] * rolls * wheels.sideways / wheels.ahead;
+                double beside = WheelSolver.SY[wheel] * rolls;
+                sees[1][way] += wheels.sideways == 0 ? beside : beside * wheels.sideways / wheels.ahead;
                 sees[3][way] += wheel < 2 ? rolls : -rolls;
             }
         }
         sees[2][2] = 1; // a gyro says that
-        noForward = noStrafe = false;
+        noForward = noStrafe = onlyStrafe = false;
         invert();
     }
 

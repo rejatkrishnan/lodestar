@@ -66,6 +66,12 @@ final class SquareUp extends Command {
     private static final int LOOKS = 3;
     private static final double SAME = 0.5;
 
+    /**
+     * With plain wheels, it takes some seconds to go beside that. So then it has to be more likely that the robot lies on two balls, which happens
+     * about once in a hundred times, than that it was off by so much. This is the logarithm of that hundred, for each inch of a ball.
+     */
+    private static final double RARE = Math.log(100) / BALL;
+
     /** It may be off by so many times as much as it thinks. And something that holds it so many inches too early is always worth a look. */
     private static final double SURE = 2.5, EARLY = 1;
 
@@ -81,13 +87,14 @@ final class SquareUp extends Command {
      */
     private static final double BEHIND = 4, AWAY = Math.toRadians(2), PUSHES = 2.5, SLIPS = 2;
 
-    /** If it takes more than so many seconds to get to the wall, something is in its way. */
-    private static final double GOES = 4;
+    /** If it takes more than so many seconds to get to the wall, something is in its way. With plain wheels, it may take so many times its plan. */
+    private static final double GOES = 4, GOES_ON = 1.3;
 
     /** The robot was at most so many inches off. If it seems more than that, it lies against something else. */
     private static final double OFF = 8;
 
     private final Drive drive;
+    private final boolean plain; // wheels, so only the front or the back can push. It can't go to the side, and may need room to turn
     private final double[] sides; // that may touch a wall, in quarter turns to the left from the front
     private final boolean corner;
 
@@ -97,7 +104,7 @@ final class SquareUp extends Command {
     private Pose flat, before; // where it lies flat, and where it begins to push
     private final Queue<Pose> stops = new ArrayDeque<>(); // on its way there
     private Pose still; // where it was when it last moved, and when that was
-    private double stillSince, goesSince, pushesSince; // the last one is NaN until it pushes
+    private double stillSince, goesSince, goesFor, pushesSince; // the last one is NaN until it pushes
     private Pose held, almost, left, right; // where something held it, how it stood shortly before each try ended, and after that. Or null
     private double heldSince, triesSince, triesFor;
     private int looks; // at so many places of this wall
@@ -116,15 +123,20 @@ final class SquareUp extends Command {
         }
         this.drive = drive;
         this.corner = corner;
-        sides = degrees.length == 0 ? new double[] {0, 1, 2, 3} : new double[degrees.length];
+        plain = drive.model().plain;
+        sides = degrees.length > 0 ? new double[degrees.length] : plain ? new double[] {0, 2} : new double[] {0, 1, 2, 3};
         for (int i = 0; i < degrees.length; i++) {
             sides[i] = degrees[i] / 90;
             if (sides[i] != Math.rint(sides[i])) {
                 throw new IllegalArgumentException(
                         "The sides of a robot are 0 (front), 90 (left), 180 (back) and -90 (right), not " + degrees[i]);
             }
+            if (plain && sides[i] % 2 != 0) {
+                throw new IllegalArgumentException("With plain wheels, a robot can only push against a wall with its front (0) or its back (180), also"
+                        + " in a corner: it goes to one wall after the other.");
+            }
         }
-        if (corner && Double.isNaN(best(0, 0, Math.PI / 2))) {
+        if (corner && !plain && Double.isNaN(best(0, 0, Math.PI / 2))) {
             throw new IllegalArgumentException("In a corner, two sides next to each other touch the walls, such as "
                     + Words.code("180 and 90", "\"back, left\"") + ".");
         }
@@ -152,7 +164,7 @@ final class SquareUp extends Command {
             fail("too far away");
             return;
         }
-        heading = best(p.heading, wall, other);
+        heading = best(p.heading, wall, plain ? Double.NaN : other);
         goToWall(p);
     }
 
@@ -206,7 +218,8 @@ final class SquareUp extends Command {
         looks = 0;
         early = beside = 0;
         lay = null;
-        flat = freePlace(across(p, wall + Math.PI / 2), 0);
+        // With plain wheels, it goes on from where it is once it has turned.
+        flat = freePlace(across(plain ? drive.onceItFaces(heading) : p, wall + Math.PI / 2), 0);
         if (flat == null) fail("no room");
         else goToPlace(p);
     }
@@ -233,7 +246,9 @@ final class SquareUp extends Command {
 
     /** The nearest place at the wall where nothing stands, from here to the left (1), to the right (-1) or either way (0). Or null. */
     private Pose freePlace(double from, double way) {
-        double room = Game.FIELD_WALL - reach(heading - wall - Math.PI / 2) - clear(), reach = reach(heading - wall);
+        double reach = reach(heading - wall), aside = reach(heading - wall - Math.PI / 2);
+        if (plain && Math.abs(Angles.wrap(heading - drive.pose().heading)) > TURNED) aside = Math.max(aside, drive.cornersAreAway()); // to turn
+        double room = Game.FIELD_WALL - aside - clear();
         if (way == 0) from = Math.max(-room, Math.min(room, from));
         for (double step = 0; step <= 2 * CLOSE; step += 0.5) {
             for (int side = way < 0 ? -1 : 1; side >= (way > 0 ? 1 : -1); side -= 2) {
@@ -255,13 +270,15 @@ final class SquareUp extends Command {
         slipped = false;
         pushesSince = Double.NaN;
         double reach = reach(heading - wall), here = across(p, wall), aside = across(p, wall + Math.PI / 2);
-        // It needs room to turn, and it may be closer to the wall than it thinks.
+        // It needs room to turn, and it may be closer to the wall than it thinks. With plain wheels, it turns somewhere else if there is none.
         double from = clear(), turn = Angles.wrap(heading - p.heading);
-        for (int i = 0; i < 8; i++) from = Math.max(from, reach(p.heading + turn * i / 8 - wall) - reach + ASIDE);
+        for (int i = 0; i < 8 && !plain; i++) from = Math.max(from, reach(p.heading + turn * i / 8 - wall) - reach + ASIDE);
         double begins = Game.FIELD_WALL - reach - Math.max(Math.min(from, FURTHEST), early + BEFORE);
         double along = across(flat, wall + Math.PI / 2);
         stops.clear();
-        if (Math.abs(along - aside) > 2 * THERE) {
+        if (plain) {
+            if (looks > 1) stops.add(at(Math.min(begins, here - BALL - THERE), aside)); // straight back from a ball
+        } else if (Math.abs(along - aside) > 2 * THERE) {
             // First along the wall, past what stands there. It steps back from a ball before that, or it would take it along.
             double passes = Math.min(begins, looks > 1 ? here - BALL - THERE : here);
             for (double left = Math.min(aside, along); left < Math.max(aside, along); left += 1) {
@@ -272,8 +289,18 @@ final class SquareUp extends Command {
         }
         before = at(begins, along);
         stops.add(before);
-        goesSince = drive.seconds();
-        drive.follower().hold(stops.peek(), goesSince);
+        goesToNext(drive.seconds());
+    }
+
+    private void goesToNext(double now) {
+        goesSince = now;
+        goesFor = GOES;
+        if (!plain || stops.size() > 1) {
+            drive.follower().hold(stops.peek(), now);
+        } else if (!isThere(drive.pose())) {
+            if (drive.setsOutFor(before)) goesFor += GOES_ON * drive.follower().secondsLeft();
+            else fail("no room");
+        }
     }
 
     /** A place so many inches from the middle of the field on the way to the wall, and so many to the left of that. */
@@ -348,20 +375,25 @@ final class SquareUp extends Command {
 
     /** On its way to where it pushes. If something stops it right before the wall, that may be the wall, and it pushes there. */
     private void goes(Pose p, double now) {
-        boolean stuck = drive.follower().isDone() || now - goesSince > GOES;
+        boolean stuck = drive.follower().isDone() || now - goesSince > goesFor;
         if (stops.size() > 1) {
-            if (p.distanceTo(stops.peek()) < 2 * THERE) {
+            if (p.distanceTo(stops.peek()) < 2 * THERE || plain && stuck) {
                 stops.remove();
-                drive.follower().hold(stops.peek(), now);
+                goesToNext(now);
             } else if (stuck) {
                 fail("blocked");
             }
             return;
         }
-        double aside = Math.abs(across(p, wall + Math.PI / 2) - across(before, wall + Math.PI / 2));
-        if (!stuck && (aside > THERE || across(p, wall) < across(before, wall) - THERE || !hasTurned(p))) return;
+        if (!stuck && !isThere(p)) return;
         pushesSince = now;
         moves(now);
+    }
+
+    /** Whether it is where it can push to the wall. */
+    private boolean isThere(Pose p) {
+        double aside = Math.abs(across(p, wall + Math.PI / 2) - across(before, wall + Math.PI / 2));
+        return aside <= THERE && across(p, wall) >= across(before, wall) - THERE && hasTurned(p);
     }
 
     /** Something holds the robot here. Next, it tries to turn left. */
@@ -426,7 +458,8 @@ final class SquareUp extends Command {
         p = drive.pose();
         double way = wall + Angles.wrap(p.heading - heading - turned); // of the wall as the robot sees it, whose heading may be off
         boolean same = lay != null && Math.abs(across(p, way) - across(lay, way)) < SAME;
-        if (!same && tooEarly(p) > BALL / 2) {
+        double unsure = plain ? drive.localization().positionUncertainty() : 0;
+        if (!same && tooEarly(p) > Math.min(BALL / 2 + RARE * unsure * unsure, BALL - EARLY)) {
             lay = p;
             looksBeside(p, 0);
         } else if (!drive.liesAgainstWall(wallX != 0, wallX != 0 ? flat.x : flat.y, heading + turned, OFF)) {
@@ -436,6 +469,7 @@ final class SquareUp extends Command {
         } else {
             wall = other;
             other = Double.NaN;
+            if (plain) heading = best(drive.pose().heading, wall, other);
             goToWall(drive.pose());
         }
     }

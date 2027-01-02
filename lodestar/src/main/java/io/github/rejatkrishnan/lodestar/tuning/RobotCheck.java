@@ -204,7 +204,7 @@ public final class RobotCheck {
         Collection<String> wrong = wheels.run();
         if (!wrong.isEmpty()) throw all(wrong);
         hints.addAll(wheels.hints());
-        return "all four turn";
+        return wheels.result();
     }
 
     private String pictures(Pictures camera) {

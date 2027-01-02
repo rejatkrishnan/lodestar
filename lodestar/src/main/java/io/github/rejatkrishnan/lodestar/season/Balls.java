@@ -63,7 +63,10 @@ final class Balls {
         return null;
     }
 
-    /** Tells at any moment whether the robot takes balls in, as far as anybody can tell. Rollers know it best, other mechanisms only have a command. */
+    /**
+     * Tells at any moment whether the robot takes balls in, as far as anybody can tell. Rollers know it best, other mechanisms only have a
+     * command.
+     */
     static BooleanSupplier collects(LodestarRobot robot, BiobuzzRobot balls) {
         List<Object> its = balls.collect().needs(), rollers = new ArrayList<>();
         for (Object each : its) if (each instanceof Roller) rollers.add(each);
@@ -105,8 +108,8 @@ final class Balls {
     }
 
     /**
-     * Takes balls in, see {@link BiobuzzRobot#collect}. If nothing but the intake itself pushes them into the launcher, that stops first. Otherwise it
-     * would launch each ball right away, wherever the robot is.
+     * Takes balls in, see {@link BiobuzzRobot#collect}. If nothing but the intake itself pushes them into the launcher, that stops first.
+     * Otherwise it would launch each ball right away, wherever the robot is.
      */
     static Command collect(BiobuzzRobot balls) {
         Command collect = balls.collect(), brake = brake(balls);
@@ -176,6 +179,26 @@ final class Balls {
     /** Where a turret has to point if the robot is at some place, in degrees from its front. Above 0 is to the left. */
     static double direction(Pose from, Vec2 point) {
         return Math.toDegrees(Angles.wrap(from.angleTo(point) - from.heading));
+    }
+
+    /** Whether a turret points the launcher at the opening. */
+    private static boolean hasTurret(BiobuzzRobot balls) {
+        return balls instanceof Usual && ((Usual) balls).turret != null;
+    }
+
+    /** A robot with plain wheels turns toward the opening again if it is off by more degrees than this. */
+    private static final double AIMS_AGAIN = 2.5;
+
+    /**
+     * If something pushes a robot with plain wheels to the side while it launches, it can't slide back to its place. But it can turn toward
+     * the opening again from where it is now. Null if it still looks there, or if it can get back to its place by itself.
+     *
+     * @param place where it wanted to launch from
+     */
+    static Command aimsAgain(LodestarRobot robot, BiobuzzRobot balls, Pose place, Vec2 opening) {
+        if (!robot.hasPlainWheels() || hasTurret(balls)) return null;
+        double off = Math.toDegrees(Angles.wrap(Math.toRadians(direction(robot.pose(), opening) - direction(place, opening))));
+        return Math.abs(off) < AIMS_AGAIN ? null : robot.drive.turnTo(robot.pose().headingDegrees() + off);
     }
 
     /** What gets the launcher ready. It is only for a look at what that needs. */

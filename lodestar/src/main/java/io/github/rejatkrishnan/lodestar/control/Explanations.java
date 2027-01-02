@@ -10,7 +10,7 @@ import java.util.List;
 
 /** Collects everything that may be different on a robot from how it was in Auto Tune, and what the drivers should hear about it. */
 final class Explanations {
-    private static final String[] MOTORS = {"fl", "fr", "bl", "br"}, THREE = {"left", "right", "strafe"};
+    private static final String[] MOTORS = {"fl", "fr", "bl", "br"}, SIDES = {"left", "right"}, THREE = {"left", "right", "strafe"};
     private static final String AGAIN = ", or run \"Lodestar 1: Auto Tune\" again.";
 
     /**
@@ -27,6 +27,9 @@ final class Explanations {
      * for all that take two or three, there is another one that takes no more.
      */
     private static final int SURE = 1;
+
+    /** See {@link #tellsInTurns}, in inches. The second one is for rubber wheels at both ends, which slide most. */
+    private static final double FAR = 3, FAR_IF_IT_SLIDES = 8;
 
     private final Explanation.Workshop shop;
     private final DriveModel model;
@@ -48,14 +51,20 @@ final class Explanations {
      */
     static List<Explanation> of(Explanation.Workshop shop, boolean[] reversed, int wheels, PodCalibration pods, boolean gyro) {
         Explanations e = new Explanations(shop, pods);
-        boolean byEncoders = wheels == 4;
-        e.cables(reversed, byEncoders ? SURE : 3);
-        for (int i = 0; i < 4; i++) e.motor("-" + MOTORS[i], Kind.MOTORS, TURNED).turns[i] = -1;
+        boolean byEncoders = wheels == 4, plain = shop.model.plain;
+        if (plain) e.sides(reversed, byEncoders);
+        else e.cables(reversed, byEncoders ? SURE : 3);
+        for (int i = 0; i < (shop.twoMotors ? 2 : 4); i++) {
+            double[] turns = e.motor("-" + MOTORS[i], Kind.MOTORS, TURNED).turns;
+            turns[i] = -1;
+            if (shop.twoMotors) turns[i + 2] = -1;
+        }
         e.motor("held", Kind.HELD, HELD);
         addDead(e.all, e.all.get(0));
         if (wheels == 0) e.sensor();
         else if (wheels == 2) e.twoWheels();
         else if (wheels == 3) e.threeWheels(gyro);
+        else if (byEncoders && plain) e.plainDriveWheels();
         else if (byEncoders) e.driveWheels();
         return e.all;
     }
@@ -71,11 +80,32 @@ final class Explanations {
     /** With these cables, one of the motors may do nothing. */
     static void addDead(List<Explanation> all, Explanation cables) {
         String which = cables.isUsual() ? "" : cables.name + " ";
-        for (int i = 0; i < 4; i++) {
+        boolean two = cables.shop().twoMotors;
+        for (int i = 0; i < (two ? 2 : 4); i++) {
             Explanation e = new Explanation(cables, Kind.DEAD, which + "0" + MOTORS[i], cables.unlikely + DEAD, null, null);
             e.turns[i] = 0;
+            if (two) e.turns[i + 2] = 0;
             all.add(e);
         }
+    }
+
+    /**
+     * The ways to plug in the motors of a robot with plain wheels. Both wheels on a side do the same, so all that counts is which motors
+     * are on which side.
+     */
+    private void sides(boolean[] reversed, boolean byEncoders) {
+        cables(reversed, 3, 0, 1, 2, 3);
+        for (int left = 0; left < 4 && !shop.twoMotors; left += 2) {
+            for (int right = 1; right < 4; right += 2) {
+                int[] wheel = {0, 1, 2, 3};
+                wheel[left] = right;
+                wheel[right] = left;
+                cables(reversed, 3, wheel);
+            }
+        }
+        // If all of them have changed sides and now run the other way round, a robot without odometry wheels can't tell: it sees the same if it
+        // is only their encoders, and then it drives the other way.
+        cables(reversed, byEncoders && (reversed[0] != reversed[1] || reversed[2] != reversed[3]) ? 0 : 3, 1, 0, 3, 2);
     }
 
     /**
@@ -107,6 +137,7 @@ final class Explanations {
                 exchanges++;
             }
         }
+        if (shop.twoMotors) exchanges /= 2;
         Kind kind = exchanges > sure ? Kind.MIXED_UP : Kind.MOTORS;
         Explanation e = motor(exchanges == 0 ? "right" : name.toString(), kind, EXCHANGED * exchanges);
         for (int i = 0; i < 4; i++) {
@@ -123,16 +154,38 @@ final class Explanations {
      * @param then true if that was so in the last program, and nobody knows whether it still is
      */
     static String aboutMotors(Explanation e, String[] names, boolean then) {
-        String turns = then ? " turned the " : " turns the ", motors = list(e.wheel, names, turns);
+        boolean two = e.shop().twoMotors;
+        String turns = then ? " turned the " : " turns the ";
+        String motors = e.shop().model.plain ? sides(e.wheel, names, two, then) : list(e.wheel, names, turns);
         String encoders = list(e.counts, names, then ? " counted the " : " counts the "), mixedUp = (then ? "were" : "are") + " mixed up: ";
-        String what = motors != null ? "The cables of the drive motors " + mixedUp + motors
+        String what = motors != null ? "The cables of the " + (two ? "two " : "") + "drive motors " + mixedUp + motors
                 : encoders != null ? "The encoder cables of the drive motors " + mixedUp + encoders : "";
-        for (int i = 0; i < 4 && motors == null; i++) {
+        for (int i = 0; i < (two ? 2 : 4) && motors == null; i++) {
             if (e.turns[i] >= 0) continue;
-            what = "The " + DriveWheelOdometry.NAMES[i] + " drive motor (\"" + names[i] + "\")" + turns + "other way round than in Auto Tune.";
+            what = "The " + (two ? SIDES[i] : DriveWheelOdometry.NAMES[i]) + " drive motor (\"" + names[i] + "\")" + turns
+                    + "other way round than in Auto Tune.";
         }
         return what + (then ? " That was in the last program. The robot still goes by it, but if you have put it right, it will notice."
                 : " The robot makes up for that until you put it right.");
+    }
+
+    /**
+     * The same for plain wheels: which motors turn wheels on the other side of the robot now, or null if none of them does. Which of the two
+     * wheels there that is, nobody can know.
+     */
+    private static String sides(int[] wheel, String[] names, boolean two, boolean then) {
+        String[] moved = new String[2]; // those that were on the left and on the right
+        int count = 0;
+        for (int i = 0; i < (two ? 2 : 4); i++) {
+            if (wheel[i] % 2 == i % 2) continue;
+            String name = "\"" + names[i] + "\"";
+            moved[i % 2] = moved[i % 2] == null ? name : moved[i % 2] + " and " + name;
+            count++;
+        }
+        if (count == 0) return null;
+        boolean all = two || count == 4;
+        return moved[0] + (then ? " turned " : count == 4 ? " turn " : " turns ") + (all ? "the wheels" : "a wheel") + " on the right side, and "
+                + moved[1] + (all ? " those" : " one") + " on the left side.";
     }
 
     /** Which wheel each of these cables belongs to now, or null if all of them are where they were. */
@@ -170,6 +223,31 @@ final class Explanations {
     }
 
     /**
+     * The same for plain wheels. Their encoders only tell how far the robot goes ahead. So it only matters that one counts another wheel if
+     * that runs the other way round. If two motors have changed sides with both cables, the robot does the same as if it had been the
+     * other two, only backward.
+     */
+    private void plainDriveWheels() {
+        List<Explanation> ways = new ArrayList<>(all);
+        for (Explanation motors : ways) {
+            if (motors.kind != Kind.MOTORS || motors.isUsual()) continue;
+            boolean around = false, moved = false;
+            for (int i = 0; i < 4; i++) {
+                around |= motors.turns[i] < 0;
+                moved |= motors.wheel[i] != i;
+            }
+            if (!around) continue;
+            if (moved) System.arraycopy(motors.wheel, 0, motor("encoders " + motors.name, Kind.MOTORS, motors.unlikely).counts, 0, 4);
+            Explanation both = motor("both " + motors.name, Kind.MIXED_UP, motors.unlikely + (moved ? 0 : 1));
+            System.arraycopy(motors.wheel, 0, both.wheel, 0, 4);
+            System.arraycopy(motors.turns, 0, both.turns, 0, 4);
+            System.arraycopy(motors.wheel, 0, both.counts, 0, 4);
+            if (!moved) System.arraycopy(motors.turns, 0, both.counting, 0, 4);
+        }
+        takenFor(all, all.get(0), pods.driveWheels);
+    }
+
+    /**
      * What the drivers should hear about cables that the robot can't make up for.
      *
      * @param e what fits best, or null if nothing fits
@@ -178,6 +256,13 @@ final class Explanations {
     static String aboutWheels(Explanation e, String[] names) {
         String check = " Check that both cables of each drive motor are where they were in the last Auto Tune.";
         if (e == null) return "The drive wheels do not roll the way their motors push them." + check;
+        boolean two = e.shop().twoMotors;
+        for (int i = 0; i < 4; i++) {
+            if (e.counting[i] > 0) continue;
+            return "The " + (two ? SIDES[i] : DriveWheelOdometry.NAMES[i]) + " drive motor (\"" + names[i]
+                    + "\") and its encoder turn the other way round than in the last Auto Tune. Run \"Lodestar 1: Auto Tune\" again.";
+        }
+        if (two) return "The two drive motors seem to have each other's cables." + check;
         String[] pair = new String[2]; // the motors that have changed places, and the others
         int moved = 0;
         for (int i = 0; i < 4; i++) {
@@ -187,8 +272,8 @@ final class Explanations {
             if (!stays) moved++;
         }
         // If two motors have changed places with both of their cables, the robot does the same as if it had been the other two.
-        boolean two = moved == 2 && Arrays.equals(e.wheel, e.counts);
-        return "Some drive motors seem to have each other's cables" + (two ? ", most likely " + pair[0] + ", or " + pair[1] : "") + "." + check;
+        boolean either = moved == 2 && Arrays.equals(e.wheel, e.counts);
+        return "Some drive motors seem to have each other's cables" + (either ? ", most likely " + pair[0] + ", or " + pair[1] : "") + "." + check;
     }
 
     /** From now on, the robot takes its encoders for those of the wheels that they count if {@code now} is true. */
@@ -206,15 +291,23 @@ final class Explanations {
         return numbers;
     }
 
+    /**
+     * False if nobody can tell what the strafe wheel counts. On a robot with plain wheels it only rolls while the robot turns, and the
+     * closer it is to the point that the robot turns around, the less. Such a robot also slides to the side a little then.
+     */
+    private boolean tellsInTurns() {
+        return !model.plain || Math.abs(pods.strafeForward - model.pivotForward) > (model.scrapes ? FAR_IF_IT_SLIDES : FAR);
+    }
+
     private void twoWheels() {
         double same = pods.forwardReversed == pods.strafeReversed ? 1 : -1;
         odometry("swapped", Kind.ODOMETRY, EXCHANGED, "The two odometry wheels have each other's cables. Exchange them.",
                 row(0, same), row(same, 0));
         odometry("-forward", Kind.ODOMETRY, BACKWARD, backward("forward"), row(-1, 0), row(0, 1));
-        odometry("-strafe", Kind.ODOMETRY, BACKWARD, backward("strafe"), row(1, 0), row(0, -1));
+        if (tellsInTurns()) odometry("-strafe", Kind.ODOMETRY, BACKWARD, backward("strafe"), row(1, 0), row(0, -1));
         odometry("-both", Kind.ODOMETRY, BACKWARD, "Both odometry wheels count backward. Turn them around" + AGAIN, row(-1, 0), row(0, -1));
         odometry("0forward", Kind.STUCK, STUCK, stuck("forward"), row(0, 0), row(0, 1));
-        odometry("0strafe", Kind.STUCK, STUCK, stuck("strafe"), row(1, 0), row(0, 0));
+        if (tellsInTurns()) odometry("0strafe", Kind.STUCK, STUCK, stuck("strafe"), row(1, 0), row(0, 0));
         odometry("0both", Kind.STUCK, STUCK, stuck(), row(0, 0), row(0, 0));
     }
 
@@ -247,10 +340,10 @@ final class Explanations {
         }
         for (int i = 0; i < 3; i++) {
             String one = THREE[i];
-            odometry("-" + one, Kind.ODOMETRY, BACKWARD, backward(one), butFor(-1, i));
+            if (i < 2 || tellsInTurns()) odometry("-" + one, Kind.ODOMETRY, BACKWARD, backward(one), butFor(-1, i));
             // Without the left or the right one, the robot can go on by the gyro, but nothing else can.
             Kind kind = i == 2 ? Kind.STUCK : gyro ? Kind.STUCK_BUT_KNOWN : Kind.ODOMETRY;
-            odometry("0" + one, kind, STUCK, stuck(one), butFor(0, i));
+            if (i < 2 || tellsInTurns()) odometry("0" + one, kind, STUCK, stuck(one), butFor(0, i));
             for (int k = 0; k < i; k++) odometry("0" + THREE[k] + "+" + one, Kind.STUCK, 2 * STUCK, stuck(THREE[k], one), butFor(0, k, i));
         }
         odometry("-all", Kind.ODOMETRY, BACKWARD, "All three odometry wheels count backward. Turn them around" + AGAIN,
