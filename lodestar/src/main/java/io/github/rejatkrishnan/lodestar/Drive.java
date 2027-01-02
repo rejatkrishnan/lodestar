@@ -15,6 +15,8 @@ import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import io.github.rejatkrishnan.lodestar.geometry.Twist;
 import io.github.rejatkrishnan.lodestar.geometry.Vec2;
+import io.github.rejatkrishnan.lodestar.localization.CameraFinder;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.localization.CameraReport;
 import io.github.rejatkrishnan.lodestar.localization.DriveWheelOdometry;
 import io.github.rejatkrishnan.lodestar.localization.Odometry;
@@ -43,6 +45,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
@@ -74,6 +77,7 @@ public final class Drive {
     private final Drivetrain wheels;
     private final Odometry odometry;
     private final List<TagCamera> cameras;
+    private final int[] seenUpTo;
     private final TagMap map;
     private final Clock clock;
     private final DriveModel model;
@@ -110,6 +114,9 @@ public final class Drive {
 
     /** A camera that has sent no picture for so many seconds has a loose cable. For its first one, it gets longer. */
     private static final double SILENT = 2, COMES_UP = 6;
+
+    /** The robot drives by itself while one of its motors gets more than this share of its power. */
+    private static final double PUSHES = 0.05;
 
     /**
      * When it turns next to a wall, the robot leaves so many inches between its corners and the wall, and up to so many more because it may
@@ -150,6 +157,10 @@ public final class Drive {
     private int inView;
     private double inViewAt = -1;
     private boolean useCameras = true;
+    private CameraFinder[] finders; // null as long as the robot doesn't look for where its cameras sit, or null for a camera that somebody has measured
+
+    /** True if the robot finds out by itself where its cameras sit, from START on. */
+    boolean findsCameras;
 
     /** False while the robot's tuning does not fit the robot. It then only follows the sticks. */
     boolean trusted = true;
@@ -234,6 +245,7 @@ public final class Drive {
         this.odometry = odometry;
         this.spare = spare;
         this.cameras = cameras;
+        seenUpTo = new int[cameras.size()];
         this.map = map;
         this.model = calibration.model;
         currentUnknown = calibration.currentUnknown;
@@ -258,7 +270,7 @@ public final class Drive {
 
     /** The motors still have the cables that the last OpMode found, unless Auto Tune has run since then. */
     private void remember(RobotCalibration calibration) {
-        String itsTuning = calibration.toText();
+        String itsTuning = calibration.withoutCameras().toText();
         if (itsTuning.equals(rememberedTuning)) cables.goOnFrom(rememberedCables, Clock.SYSTEM.seconds() - rememberedAt);
         rememberedCables = cables;
         rememberedTuning = itsTuning;
@@ -365,6 +377,17 @@ public final class Drive {
     public boolean canSeeItsPlace() {
         for (int i = 0; useCameras && i < cameras.size(); i++) if (!needsCalibration(cameras.get(i))) return true;
         return false;
+    }
+
+    /** Whether it finds that out while it drives around with tags in view, because it still has to learn where one of its cameras sits. */
+    public boolean findsItsPlace() {
+        for (int i = 0; findsCameras && useCameras && i < cameras.size(); i++) if (needsCalibration(cameras.get(i))) return true;
+        return false;
+    }
+
+    /** What has to happen until a lost robot knows where it is, in words that go on from "not known", or an empty text. */
+    public String untilItKnows() {
+        return canSeeItsPlace() ? " until its camera sees tags" : findsItsPlace() ? " until it has driven around a little with tags in view" : "";
     }
 
     /** False if the robot would drive to the wrong place: its tuning does not fit, or nobody knows where it is. */
@@ -836,7 +859,9 @@ public final class Drive {
 
     /** Something has held the robot since that time. Without odometry wheels, it may have seemed to move, because its wheels slipped. */
     void heldSince(double then) {
-        if (odometry.usesDriveWheels()) estimator.stoodSince(then);
+        if (!odometry.usesDriveWheels()) return;
+        estimator.stoodSince(then);
+        startFindersAgain();
     }
 
     /** Says that the robot lies flat against a wall, see {@link PoseEstimator#liesAgainstWall}. Returns false if that can't be. */
@@ -2302,7 +2327,10 @@ public final class Drive {
             estimator.odometryDrifts(odometry.driftPerInch());
             Pose seen = estimator.pose();
             estimator.odometry(now, odometry.pose());
-            if (odometry.restarted() || odometry.unseen() != null) carryOn(seen, before, now);
+            if (odometry.restarted() || odometry.unseen() != null) {
+                carryOn(seen, before, now);
+                startFindersAgain();
+            }
             else spare.follow(now, estimator.pose().heading, odometry.pose().heading, odometry.velocity().omega);
         } else if (isBlind()) {
             cables.pause();
@@ -2313,7 +2341,11 @@ public final class Drive {
         for (int i = 0; i < cameras.size(); i++) {
             int before = sightings.size();
             cameras.get(i).collect(map, sightings);
-            if (needsCalibration(cameras.get(i))) continue;
+            seenUpTo[i] = sightings.size();
+            if (finders != null && finders[i] != null && !odometry.readFailed()) {
+                for (int k = before; k < sightings.size(); k++) finders[i].saw(sightings.get(k), estimator);
+            }
+            if (needsCalibration(cameras.get(i)) || finders != null && finders[i] != null && finders[i].isDoubted()) continue;
             for (int k = before; k < sightings.size(); k++) {
                 placed.add(sightings.get(k));
                 if (!useCameras || !estimator.see(sightings.get(k))) continue;
@@ -2321,6 +2353,7 @@ public final class Drive {
                 cables.placed();
             }
         }
+        if (finders != null && !odometry.readFailed()) lookForCameras(now);
         if (Math.abs(Angles.wrap(estimator.pose().heading - facing)) > SURPRISE) {
             // The tags have shown that the robot is somewhere else and faces another way. Do not drive or turn back because of it.
             lockedHeading = Double.NaN;
@@ -2342,6 +2375,44 @@ public final class Drive {
         remembered = told || assumed || !estimator.isGuess() ? estimator : null;
         rememberedAt = Clock.SYSTEM.seconds();
         wasReplaced = odometry.isReplaced();
+    }
+
+    /**
+     * From now on, the robot finds out by itself where those cameras sit that nobody has measured, see {@link CameraFinder}.
+     *
+     * @param waits true if the robot is simulated
+     * @param save hears the name of a camera, and where it sits
+     * @param failed hears the name of a camera, and what went wrong while it looked for that
+     */
+    void findCameras(boolean waits, BiConsumer<String, CameraMount> save, BiConsumer<String, Throwable> failed) {
+        finders = new CameraFinder[cameras.size()];
+        boolean any = false;
+        for (int i = 0; i < finders.length; i++) {
+            if (!CameraFinder.isFor(cameras.get(i))) continue;
+            finders[i] = new CameraFinder(cameras.get(i), waits, save, failed);
+            any = true;
+        }
+        if (!any) finders = null;
+    }
+
+    private void lookForCameras(double now) {
+        boolean pushes = false;
+        for (int i = 0; i < 4; i++) pushes |= Math.abs(sent[i]) > PUSHES;
+        for (CameraFinder finder : finders) {
+            boolean knew = !estimator.isGuess();
+            if (finder == null || !finder.look(now, odometry.pose(), pushes, estimator, useCameras)) continue;
+            odometry.placed();
+            cables.placed();
+            if (!knew || !estimator.isGuess() || byHand) continue;
+            release(); // it may be on its way to the wrong place
+            refuses();
+        }
+    }
+
+    /** The odometry counts from somewhere else now. */
+    private void startFindersAgain() {
+        if (finders == null) return;
+        for (CameraFinder finder : finders) if (finder != null) finder.startAgain();
     }
 
     /** Notices when the hub of some drive motors does not answer, and when it was without power. */
@@ -2378,7 +2449,9 @@ public final class Drive {
         odometry.pushesAgainstWall(own == pushing || cables.isLost());
         odometry.doubtWheels(cables.isTesting() || cables.isLost() || now < hearsWellAt);
         if (found == null) return;
+        if (finders != null) for (CameraFinder finder : finders) if (finder != null) finder.forget();
         if (found == WiringCheck.Finding.LOST) {
+            finders = null; // it can't tell any more where it drives
             trusted = false;
             release();
             refuses();
@@ -2591,6 +2664,16 @@ public final class Drive {
         return placed;
     }
 
+    /** What the cameras have seen since the last loop, also those that nobody has measured yet. */
+    List<TagSighting> newSightings() {
+        return sightings;
+    }
+
+    /** For each camera, how many of these it and the cameras before it have seen. */
+    int[] seenUpTo() {
+        return seenUpTo;
+    }
+
     /** How many tags the cameras saw in their last pictures. */
     public int tagsInView() {
         return inView;
@@ -2604,13 +2687,21 @@ public final class Drive {
         return !camera.mount().measured || !camera.knowsLens() && camera.mount().stretch == 0;
     }
 
-    /** Which camera cannot be used before it has been calibrated, in words, or null. */
+    /** Which camera cannot be used yet, because nobody knows where it sits or how large it shows things, in words, or null. */
     String cameraToCalibrate() {
         for (int i = 0; i < cameras.size(); i++) {
             if (!needsCalibration(cameras.get(i))) continue;
             String name = "\"" + cameras.get(i).name() + "\"";
-            return (cameras.get(i).mount().measured ? "The FTC SDK does not know the lens of " + name : "Nobody has measured where " + name + " sits")
-                    + ", so the robot cannot use this camera yet. Run \"Lodestar 4: Calibrate Camera\" once.";
+            if (finders != null && finders[i] != null && finders[i].found() != null) {
+                return "The robot has found out where " + name + " sits. From the next program on, it uses that camera.";
+            }
+            if (finders != null && finders[i] != null && finders[i].wasMoved()) {
+                return "Somebody has moved " + name + " since the robot has found out where it sits. It finds that out again while it drives around"
+                        + " and turns a little with AprilTags in view.";
+            }
+            return "The robot doesn't know yet " + (cameras.get(i).mount().measured ? "what the lens of " + name + " is like" : "where " + name
+                    + " sits") + ". It finds that out by itself while it drives around and turns a little with AprilTags in view, or with"
+                    + " \"Lodestar 4: Calibrate Camera\".";
         }
         return null;
     }

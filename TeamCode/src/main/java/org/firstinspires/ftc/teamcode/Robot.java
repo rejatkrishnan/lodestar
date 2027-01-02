@@ -48,7 +48,7 @@ public class Robot extends LodestarRobot {
         // odometryWheelsAt(3.0, -6.5);
 
         // STEP 3 (optional): a camera on the front, tilted up by about 40 degrees. It sees where the robot is, and which opening of the HIVE
-        // is up. Nobody has to measure where it sits: "Lodestar 4: Calibrate Camera" finds that out.
+        // is up. Nobody has to measure where it sits: the robot finds that out while you drive around.
         // webcam("Webcam 1");
         // limelight("limelight");
         //

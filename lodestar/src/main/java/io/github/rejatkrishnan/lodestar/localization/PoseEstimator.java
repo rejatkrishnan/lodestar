@@ -67,6 +67,9 @@ public final class PoseEstimator {
     /** How sure it is of a camera before it has seen anything: radians, inches, seconds and a share of the distance. */
     private static final double[] BY_RULER = {Math.toRadians(2), Math.toRadians(2.5), 0.7, 0.7, 0.025, 0.06};
 
+    /** What the robot has found out by itself about a camera may be off by so much more than it says. */
+    private static final double ITSELF = 1.5;
+
     /** A camera stamps a picture once it has arrived, which is a little after it was taken. Seconds. */
     private static final double USUALLY_LATE = 0.020;
 
@@ -219,8 +222,12 @@ public final class PoseEstimator {
     // Sightings that keep disagreeing in the same way.
     private int disagreements;
     private double disagreeX, disagreeY, disagreeSince;
-    private double recovered; // when the filter last moved to where the tags said
+    private double recovered, strangeSince; // when the filter last moved to where the tags said, and since when they had said so
     private double farthest = Double.POSITIVE_INFINITY;
+
+    // Where the robot would be if there were no cameras: where somebody has put it, and where and when the odometry was there. Null if nobody has.
+    private Pose put, putAt;
+    private double putWhen;
 
     // Where the tags alone say the robot is.
     private final PlaceSearch search = new PlaceSearch();
@@ -259,12 +266,41 @@ public final class PoseEstimator {
         cameras.clear();
         places.clear();
         reset(fieldPose, odometry, now, PLACED_WITHIN, TURNED_WITHIN);
+        put = fieldPose;
     }
 
     /** Declares that the robot is about here, to within some inches and radians. What it learned about cameras and tags stays. */
     public void reset(Pose fieldPose, Pose odometry, double now, double inches, double radians) {
+        Pose alone = withoutCameras(), then = pose();
         startFrom(fieldPose, odometry, now);
         for (int i = 0; i < 3; i++) forget(i, i == HEADING ? radians : inches);
+        put = alone == null ? null : alone.plusLocal(fieldPose.relativeTo(then));
+    }
+
+    /** The robot itself has found out where its camera sits, and so where it is. */
+    void found(Pose fieldPose, Pose odometry, double now, double inches, double radians) {
+        reset(fieldPose, odometry, now, inches, radians);
+        put = fieldPose;
+    }
+
+    /** Where the robot would be if no camera had ever corrected that. Null if nobody but a camera has said where it is. */
+    private Pose withoutCameras() {
+        return put == null ? null : put.plusLocal(new Pose(ox[head], oy[head], oh[head]).relativeTo(putAt));
+    }
+
+    /** The robot was there when the odometry had it at the second place. If a camera turns out to be wrong later, it goes on from there. */
+    void trusts(Pose place, Pose odometry, double then) {
+        put = place;
+        putAt = odometry;
+        putWhen = then;
+    }
+
+    /** Somebody has moved a camera, so what it has said was wrong. From now on the robot is where it would be without any. */
+    void forgetCameras(Pose odometry, double now) {
+        Pose alone = withoutCameras();
+        reset(alone == null ? pose() : alone, odometry, now);
+        for (int i = 0; i < 3; i++) forget(i, i == HEADING ? 2 * TURNED_WITHIN : 3 * PLACED_WITHIN);
+        if (alone == null) guess();
     }
 
     private void startFrom(Pose fieldPose, Pose odometry, double now) {
@@ -282,6 +318,9 @@ public final class PoseEstimator {
         pullX = pullY = 0;
         searchAgain();
         guess = false;
+        put = null;
+        putAt = odometry;
+        putWhen = now;
     }
 
     /** What the tags said about the robot's place so far no longer counts. */
@@ -300,7 +339,9 @@ public final class PoseEstimator {
     public void goOn(Pose moved, Pose odometry, double now) {
         boolean guessed = guess, known = moved != null;
         if (known) odometry(time[head] + 1, new Pose(ox[head], oy[head], oh[head]).plusLocal(moved));
+        Pose alone = withoutCameras();
         startFrom(new Pose(s[X], s[Y], s[HEADING]), odometry, now);
+        put = alone;
         double inches = known ? 0.3 : 1, radians = Math.toRadians(known ? 0.3 : 2);
         p[X][X] += inches * inches;
         p[Y][Y] += inches * inches;
@@ -315,6 +356,7 @@ public final class PoseEstimator {
      */
     public void guess() {
         guess = true;
+        put = null;
         for (int i = 0; i < 3; i++) forget(i, i == HEADING ? Math.PI : ACROSS_THE_FIELD / 2);
     }
 
@@ -331,6 +373,16 @@ public final class PoseEstimator {
      */
     public void farthestMove(double inches) {
         farthest = inches;
+    }
+
+    /** True if there is no such limit. */
+    boolean goesAnywhere() {
+        return farthest == Double.POSITIVE_INFINITY;
+    }
+
+    /** How exact the odometry is. */
+    Settings drifts() {
+        return settings;
     }
 
     /** Says how exact the odometry is from now on, see {@link Settings#driftPerInch}. */
@@ -393,11 +445,24 @@ public final class PoseEstimator {
         double offset = s[HEADING] - oh[head], c = Math.cos(offset), sn = Math.sin(offset);
         s[X] -= dox * c - doy * sn;
         s[Y] -= dox * sn + doy * c;
+        putAt = putWhen > then ? new Pose(ox[head], oy[head], putAt.heading) : new Pose(putAt.x + dox, putAt.y + doy, putAt.heading);
         for (int k = 1, i = head; k < filled; k++) {
             i = (i + SIZE - 1) % SIZE;
             ox[i] = k < back ? ox[head] : ox[i] + dox;
             oy[i] = k < back ? oy[head] : oy[i] + doy;
         }
+    }
+
+    /** The same for others: x, y, heading, and how fast each of them changed. */
+    boolean recall(double at, double[] out) {
+        if (!recall(at)) return false;
+        out[0] = thenX;
+        out[1] = thenY;
+        out[2] = thenHeading;
+        out[3] = thenVx;
+        out[4] = thenVy;
+        out[5] = thenTurn;
+        return true;
     }
 
     /** Looks up where the odometry was and how fast it moved at a moment in the past. False if that is too long ago. */
@@ -437,6 +502,12 @@ public final class PoseEstimator {
             cameras.add(found);
             for (int i = 0; i < PER_CAMERA; i++) startOver(found.at + i, BY_RULER[i]);
             s[found.at + LATE] = USUALLY_LATE;
+            if (mount.inchesWithin > 0) { // the robot has found out by itself where it sits
+                unsure(found.at + YAW, ITSELF * Math.toRadians(mount.degreesWithin));
+                unsure(found.at + PITCH, ITSELF * Math.toRadians(mount.degreesWithin));
+                unsure(found.at + FORWARD, ITSELF * mount.inchesWithin);
+                unsure(found.at + LEFT, ITSELF * mount.inchesWithin);
+            }
         }
         found.seen = now;
         return found;
@@ -857,6 +928,12 @@ public final class PoseEstimator {
         correct(HEADING, turned, straight);
         correct(row, place - s[row], noise);
         pullX = pullY = 0;
+        Pose alone = withoutCameras();
+        if (alone != null && Math.abs(place - (alongX ? alone.x : alone.y)) < Math.max(farthest, 3)) {
+            put = new Pose(alongX ? place : alone.x, alongX ? alone.y : place, heading);
+            putAt = new Pose(ox[head], oy[head], oh[head]);
+            putWhen = time[head];
+        }
         return true;
     }
 
@@ -897,6 +974,7 @@ public final class PoseEstimator {
         if (disagreements < 6 || now - disagreeSince < 0.15) return false;
         disagreements = 0;
         if (Math.hypot(disagreeX, disagreeY) > farthest) return false;
+        strangeSince = disagreeSince;
 
         // Convinced. Go there, and be unsure enough for the next sightings to finish the job.
         searchAgain();
@@ -943,6 +1021,11 @@ public final class PoseEstimator {
     /** Times the filter found itself lost and moved to where the tags said. */
     public int recoveries() {
         return recoveries;
+    }
+
+    /** From when on the tags said that the robot is elsewhere, before the filter last moved it there. */
+    double strangeSince() {
+        return strangeSince;
     }
 
     /** When a tag last corrected the pose, or NaN. */

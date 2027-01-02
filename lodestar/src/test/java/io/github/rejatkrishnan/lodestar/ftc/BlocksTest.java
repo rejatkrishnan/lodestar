@@ -21,6 +21,8 @@ import io.github.rejatkrishnan.lodestar.hardware.CodeFiles;
 import io.github.rejatkrishnan.lodestar.hardware.MissingDevices;
 import io.github.rejatkrishnan.lodestar.hardware.OdometryPod;
 import io.github.rejatkrishnan.lodestar.hardware.RobotHardware;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
+import io.github.rejatkrishnan.lodestar.localization.TagCamera;
 import io.github.rejatkrishnan.lodestar.mechanism.Mechanism;
 import io.github.rejatkrishnan.lodestar.mechanism.PositionMotor;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
@@ -273,6 +275,29 @@ public class BlocksTest {
         robot.connect(hardware);
         assertEquals(1, robot.drive.cameras().size());
         assertEquals("Pinpoint", robot.odometryKind());
+        robot.close();
+    }
+
+    /** The robot finds out by itself where its cameras sit, unless somebody has measured that. */
+    @Test
+    public void camerasNeedNoNumbers() {
+        describes(() -> {
+            wheels();
+            MyRobot.webcam(opMode, "Webcam 1");
+            MyRobot.limelight(opMode, "limelight");
+            MyRobot.webcam(opMode, "Webcam 2", 7, -1, 9, 180, -20);
+            MyRobot.save(opMode);
+        });
+        BlocksRobot robot = BlocksRobot.saved();
+        hardware.cameraAt = CameraMount.at(6, 0, 10).pitchUp(35);
+        robot.connect(hardware);
+        List<TagCamera> cameras = robot.drive.cameras();
+        assertEquals(3, cameras.size());
+        assertEquals(Arrays.asList("Webcam 1", "limelight", "Webcam 2"), Arrays.asList(cameras.get(0).name(), cameras.get(1).name(), cameras.get(2).name()));
+        assertFalse(cameras.get(0).mount().measured);
+        assertFalse(cameras.get(1).mount().measured);
+        CameraMount known = cameras.get(2).mount();
+        assertTrue(known.toString(), known.measured && known.isLike(CameraMount.at(7, -1, 9).yawLeft(180).pitchUp(-20)));
         robot.close();
     }
 
@@ -1186,6 +1211,7 @@ public class BlocksTest {
                 "void lodestar.MyRobot.encoder(String, String)",
                 "void lodestar.MyRobot.launcher(String, double)",
                 "void lodestar.MyRobot.lift(String)",
+                "void lodestar.MyRobot.limelight(String)",
                 "void lodestar.MyRobot.limelight(String, double, double, double, double, double)",
                 "void lodestar.MyRobot.maxAcceleration(double)",
                 "void lodestar.MyRobot.motors(String, String, String, String)",
@@ -1202,6 +1228,7 @@ public class BlocksTest {
                 "void lodestar.MyRobot.threeWheels(String, String, String, GoBildaOdometryPods)",
                 "void lodestar.MyRobot.turret(String)",
                 "void lodestar.MyRobot.twoWheels(String, String, GoBildaOdometryPods)",
+                "void lodestar.MyRobot.webcam(String)",
                 "void lodestar.MyRobot.webcam(String, double, double, double, double, double)",
                 "void lodestar.Place.set(double, double, double)"));
         released.removeAll(all);

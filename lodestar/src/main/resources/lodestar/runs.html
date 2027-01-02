@@ -731,10 +731,12 @@ function drawWays(g) {
     g.stroke();
   };
   const on = i => r.mode[i] === PATH, everywhere = () => true;
+  // A robot that finds out that it is somewhere else hasn't driven there. So there is a gap in its way.
+  const drove = i => !i || Math.hypot(r.x[i] - r.x[i - 1], r.y[i] - r.y[i - 1]) < 12 + .1 * (r.dt[i] || 0);
   const both = (a, b, light) => {
     g.strokeStyle = css('--s2'); g.lineWidth = 7; g.globalAlpha = .42 * light; way(r.tx, r.ty, a, b, on);
     if (r.truth) { g.strokeStyle = css('--gray'); g.lineWidth = 2; g.globalAlpha = light; way(r.truth.x, r.truth.y, a, b, everywhere); }
-    g.strokeStyle = css('--s1'); g.lineWidth = 2; g.globalAlpha = light; way(r.x, r.y, a, b, everywhere);
+    g.strokeStyle = css('--s1'); g.lineWidth = 2; g.globalAlpha = light; way(r.x, r.y, a, b, drove);
     g.globalAlpha = 1;
   };
   if (part) both(r.first, r.last, .28);

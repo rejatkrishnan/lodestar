@@ -90,8 +90,8 @@ Run **Drive RED**. Stand at the red wall, with the robot facing away from you.
 | X | Drives to the launching spot by itself, around the HIVE if that is in between, until you move a stick |
 | Back | Understands that its front points straight away from you now, in case "up" is not up any more |
 
-Y and X only do something once the robot knows where it is: after an autonomous, or as soon as its camera has seen a tag. The Driver Station
-says so if it doesn't.
+Y and X only do something once the robot knows where it is: after an autonomous, or as soon as its camera has seen a tag. With a new camera, you have
+to [drive around a little](cameras.md#it-finds-its-camera-by-itself) first. The Driver Station says so if it doesn't know.
 
 Put your own mechanisms where the comment says TODO.
 
@@ -162,8 +162,8 @@ You can also write down where the robot has to go. Everything is in inches from 
 - **Tune a lift, an arm or a turret** before you use it. Until then the robot doesn't know how far it may move, so it leaves it alone and says so.
 - **Where the robot is** you can show with `lodestar.Place.status`. `Place.distanceTo` helps you choose the speed of a launcher.
 - **After a run**, open <http://192.168.43.1:8888/runs>. The page shows what the robot did, and [says in words](runs.md) if something was wrong.
-- **At a competition**, run **Lodestar 6: Web Pages On or Off** on the Driver Station once. [FIRST's rules](dashboard.md#open-the-dashboard) don't allow
-  Lodestar's web pages there. Run it again when you are back.
+- **At a competition**, run **Lodestar 6: Web Pages On or Off** on the Driver Station once. [FIRST's rules](dashboard.md#open-the-dashboard) don't
+  allow Lodestar's web pages there. Run it again when you are back.
 
 ## All blocks
 
@@ -179,7 +179,8 @@ Every place, path and heading is written as red sees the field.
 | `correctDistance` | Only if the odometry wheels count [a little too much or too little](tuning.md#correct-the-distance) |
 | `odometryAt` | Only if the drive wheels are [not in the middle of the robot](setup.md#if-the-drive-wheels-are-not-centered-in-the-frame) |
 | `size` | Length and width, with everything that sticks out |
-| `webcam`, `limelight` | A [camera](cameras.md), and where its lens is. You can have several |
+| `webcam`, `limelight` with only a name | A [camera](cameras.md) that looks at the HIVE. The robot [finds out by itself](cameras.md#it-finds-its-camera-by-itself) where it sits. You can have several. Since 0.41.0 |
+| `webcam`, `limelight` with numbers | The same, if you have measured where its lens is |
 | `launcher` | A flywheel. 28 ticks is right for a goBILDA motor without a gearbox |
 | `lift`, `arm`, `turret` | A mechanism that holds a place. Several motors? Write all names with commas in between |
 | `servos` | Only if [servos move one of these three](mechanisms.md#moved-by-servos), and not motors: which one. Since 0.38.0 |

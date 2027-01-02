@@ -122,6 +122,22 @@ public class FloorWatcherTest {
         assertEquals(9, watcher.next().mount.forward, 1e-9);
     }
 
+    /** As long as nobody knows where the camera sits, nobody knows where the floor is that it looks at. */
+    @Test
+    public void aCameraThatNobodyKnowsShowsNoRobots() {
+        mount = CameraMount.unmeasured().pitchUp(-10);
+        watcher.begin(WIDTH, HEIGHT, FOCAL);
+        watcher.matchStarted();
+        assertNull(watcher.next());
+
+        mount = SAID; // now it has found out
+        drives(60, SAID.pitchUp(-12), false);
+        assertTrue(tilt.isKnown());
+        mount = CameraMount.unmeasured(); // somebody has moved it
+        assertNull(watcher.next());
+        assertFalse("what it has learned about that is no longer right", tilt.isKnown());
+    }
+
     /** On the Driver Station, somebody looks at what it has found. */
     @Test
     public void drawsTheLastPicture() {

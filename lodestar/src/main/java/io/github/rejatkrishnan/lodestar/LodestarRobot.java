@@ -12,6 +12,7 @@ import io.github.rejatkrishnan.lodestar.dashboard.Dashboard;
 import io.github.rejatkrishnan.lodestar.ftc.BlocksRobot;
 import io.github.rejatkrishnan.lodestar.ftc.OwnOpMode;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.hardware.Background;
 import io.github.rejatkrishnan.lodestar.hardware.CrServoIO;
 import io.github.rejatkrishnan.lodestar.hardware.DeviceSearch;
 import io.github.rejatkrishnan.lodestar.hardware.Devices;
@@ -43,6 +44,7 @@ import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
 import io.github.rejatkrishnan.lodestar.plan.SeenBall;
 import io.github.rejatkrishnan.lodestar.plan.Traffic;
 import io.github.rejatkrishnan.lodestar.season.Game;
+import io.github.rejatkrishnan.lodestar.tuning.CameraCalibrator;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -79,7 +81,7 @@ import java.util.regex.Pattern;
  *
  * <p>Names in quotes are the ones in the robot configuration on the Driver Station. Motor directions,
  * odometry wheel positions and motor constants are not here because Auto Tune measures them. Where a camera sits that sees
- * AprilTags, "Lodestar 4: Calibrate Camera" finds out.
+ * AprilTags, the robot finds out by itself while somebody drives it around.
  *
  * <p>A robot without a Pinpoint says {@link #otos}, {@link #twoWheels}, {@link #threeWheels} or {@link #driveEncoders} instead.
  */
@@ -132,6 +134,7 @@ public abstract class LodestarRobot {
     private StandIn standIn;
     private String notReady;
     private volatile String notSaved; // why some numbers could not be saved, or null
+    private String cameraFound; // which camera it has found in this program, and where
     private RunLog log;
     final List<WatchedServo> servos = new ArrayList<>(); // those of all mechanisms
     private final List<Object> liveOwners = new ArrayList<>();
@@ -145,6 +148,7 @@ public abstract class LodestarRobot {
     private final Map<Mechanism, String> saidOfMechanisms = new HashMap<>();
     private Odometry itself; // the odometry, without anything that stands in for it
     boolean practices; // it only warms up for the real robot, which must not hear about it, see WarmUp
+    private boolean findsCameras;
     private double odometryWorkedAt;
     private boolean started, waiting, rests, ready, beingPlaced; // it rests once its gyro has calibrated and nobody touches it
     private boolean isAuto; // what comes after START is an autonomous
@@ -291,8 +295,8 @@ public abstract class LodestarRobot {
     }
 
     /**
-     * A USB webcam that looks for AprilTags. Nobody has to measure where it sits: run "Lodestar 4: Calibrate Camera" once, and the robot
-     * finds that out by itself. Until then it does not use this camera.
+     * A USB webcam that looks for AprilTags. Nobody has to measure where it sits. The robot finds that out by itself while it drives around and sees
+     * tags, and remembers it. "Lodestar 4: Calibrate Camera" does it in one go. Until then it does not use this camera.
      */
     protected final void webcam(String name) {
         webcam(name, CameraMount.unmeasured());
@@ -382,7 +386,13 @@ public abstract class LodestarRobot {
 
     /** Any other camera. */
     protected final void camera(TagCamera camera) {
-        cameraMakers.add((h, c, m) -> camera);
+        CameraMount mount = camera.mount();
+        camerasInCode.put(camera.name(), mount);
+        cameraMakers.add((h, c, m) -> {
+            CameraMount its = calibrated(c, camera.name(), mount);
+            if (its != mount) camera.setMount(its);
+            return camera;
+        });
     }
 
     private static CameraMount calibrated(RobotCalibration c, String name, CameraMount mount) {
@@ -603,7 +613,7 @@ public abstract class LodestarRobot {
             return ready ? "READY. Press START." + reminders() : rests ? "WAIT a moment. The robot has just been switched on, and its app is still"
                     + " loading." : "WAIT. Hands off the robot, so that its gyro can calibrate.";
         }
-        if (drive.isLost()) return "The robot does not know where it is" + (drive.canSeeItsPlace() ? " until its camera sees tags." : ".");
+        if (drive.isLost()) return "The robot does not know where it is" + drive.untilItKnows() + ".";
         double now = clock.seconds();
         if (now - statusAt > 0.1) { // putting a line together takes a hub a while, and nobody reads more of them
             Pose p = pose();
@@ -734,6 +744,8 @@ public abstract class LodestarRobot {
         drive.traffic = traffic;
         notReady = from.isSimulated() ? null : whyNotReady(calibration);
         drive.trusted = notReady == null;
+        // a robot that only stands in for the real one must not change what that remembers
+        drive.findsCameras = findsCameras && notReady == null && from.remembers();
         if (notReady == null && calibration.outdated && !from.isSimulated()) {
             warn("Auto Tune measures more exactly than it did when it tuned this robot. Run it again.");
         }
@@ -1405,6 +1417,7 @@ public abstract class LodestarRobot {
                 if (WarmUp.share() > 0) log.note("warmed up to " + Math.round(100 * WarmUp.share()) + "%", "");
             }
             readyCheck.started(exact);
+            if (drive.findsCameras) drive.findCameras(hardware.isSimulated(), this::found, this::notFound);
             if (exact && game != null) {
                 drive.staysOutOf(game.offLimits(drive.pose()));
                 game.matchBegins();
@@ -1512,9 +1525,46 @@ public abstract class LodestarRobot {
 
     /** Saves where a camera was found to be, seen from the robot's position. */
     public final void saveCamera(String name, CameraMount found) {
+        saveCalibration(withCamera(name, found));
+    }
+
+    private RobotCalibration withCamera(String name, CameraMount found) {
         CameraMount inCode = camerasInCode.get(name);
-        saveCalibration(calibration.withCamera(name,
-                found.movedBy(-placed.model.pivotForward, -placed.model.pivotLeft), inCode == null ? found : inCode));
+        return calibration.withCamera(name, found.movedBy(-placed.model.pivotForward, -placed.model.pivotLeft), inCode == null ? found : inCode);
+    }
+
+    /**
+     * For internal use: in this program, the robot finds out by itself where those of its cameras sit that nobody has measured, and remembers that.
+     * The programs for tuning don't ask for this.
+     */
+    public final void findsCameras() {
+        findsCameras = true;
+    }
+
+    /** The robot has found out by itself where a camera sits. Null if it only knows that somebody has moved it. */
+    private void found(String camera, CameraMount mount) {
+        cameraFound = mount == null ? null : "\"" + camera + "\" found. " + CameraCalibrator.describe(mount);
+        if (log != null && mount == null) log.note("camera moved", "\"" + camera + "\"");
+        else if (log != null) log.camera("camera found", camera, mount);
+        calibration = mount == null ? calibration.withCamera(camera, null, null) : withCamera(camera, mount);
+        if (hardware.isSimulated()) {
+            hardware.saveCalibration(calibration);
+            return;
+        }
+        RobotCalibration all = calibration;
+        Background.run(() -> hardware.saveCalibration(all), why -> notSaved = why);
+    }
+
+    /** Which camera the robot has found in this program, and where it sits, in words that somebody can check by looking at it. Otherwise null. */
+    public final String cameraFound() {
+        return cameraFound;
+    }
+
+    /** The search for that has a mistake in it. */
+    private void notFound(String camera, Throwable why) {
+        StackTraceElement[] stack = why.getStackTrace();
+        if (log != null) log.note("warning", "The search for where \"" + camera + "\" sits went wrong. \"Lodestar 4: Calibrate Camera\" finds that, too. "
+                + why + (stack.length == 0 ? "" : " at " + stack[0]));
     }
 
     /** Where the robot turns around, in words, or null if that is its position. */

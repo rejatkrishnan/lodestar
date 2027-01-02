@@ -113,7 +113,7 @@ public class Robot extends LodestarRobot {
 | `threeWheels(left, right, strafe, wheel)` | Three odometry wheels in motor encoder ports. The Control Hub's gyro keeps the heading right, and helps out if the left or the right wheel fails. |
 | `driveEncoders()` | No odometry wheels. The robot counts how far its drive motors turn. See [below](#no-odometry-wheels). |
 | `odometryWheelsAt(left, inFront)`, or `otosAt(inFront, left)` | Only if the drive wheels are not centered in the frame. See [below](#if-the-drive-wheels-are-not-centered-in-the-frame). |
-| `webcam(name)`, `limelight(name)` | A camera that looks at the HIVE's tags. [**Lodestar 4: Calibrate Camera**](cameras.md#calibrate) finds out where it sits. You can have several. |
+| `webcam(name)`, `limelight(name)` | A camera that looks at the HIVE's tags. [The robot finds out by itself](cameras.md#it-finds-its-camera-by-itself) where it sits, while you drive around. You can have several. |
 | `webcam(name, mount)`, `limelight(name, mount)` | The same with [numbers that you have measured](cameras.md#if-you-would-rather-write-the-numbers-yourself). A camera that looks at the floor needs them. |
 | `game(new Biobuzz())` | This season's AprilTags, and what stands on the field. `new Biobuzz().launchesFrom(44, -12.75, 180)` also says [where your robot launches from](teleport.md#where-it-launches-from). |
 | `size(length, width)` | Inches, measured to the outside, with everything that sticks out. The robot goes by it [between obstacles](paths.md#let-the-robot-find-its-own-way) and [at walls](paths.md#take-the-exact-place-from-a-wall). `size(length, width, height)` is only for a robot that is taller than 29 inches, more than FIRST allows. |

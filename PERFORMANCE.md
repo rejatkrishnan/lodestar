@@ -173,7 +173,7 @@ Since 0.39.0, a flywheel that holds its speed needs fewer of them. In simulation
 
 ## What nobody has tried on a real robot yet
 
-Calibrate Camera, and a camera that corrects the robot's place. Teleport, picking up balls, and the smart autonomous. Everything that a robot does when a
+A robot that finds out by itself where its camera sits, Calibrate Camera, and a camera that corrects the robot's place. Teleport, picking up balls, and the smart autonomous. Everything that a robot does when a
 part of its drivetrain or its odometry fails. Tuned launchers, lifts, arms, turrets and servos, and OnBot Java and FTC Blocks. If you try one of these, please
 [tell us how it went](https://github.com/rejatkrishnan/lodestar/issues), and attach the file of the run. Start with
 [your first robot test](docs/first-test.md).

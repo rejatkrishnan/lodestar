@@ -65,7 +65,12 @@ public final class FloorWatcher implements RobotWatcher {
     public FloorScan next() {
         Picture last = used;
         if (started && last != null && last.from != null) tilt.learn(last.view, last.edges, last.from, last.field);
-        CameraMount now = tilt.of(mount.get());
+        CameraMount said = mount.get();
+        if (!said.measured) { // nobody knows any more, or not yet, what it looks at
+            tilt.forget();
+            return null;
+        }
+        CameraMount now = tilt.of(said);
         if (!view.fits(now)) view = view.at(now);
         return view.seesFloor() ? view : null;
     }

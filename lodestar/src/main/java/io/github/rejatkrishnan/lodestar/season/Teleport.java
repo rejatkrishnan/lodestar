@@ -511,7 +511,8 @@ public final class Teleport {
     private String whyItOnlyFollowsSticks() {
         if (isPlaceKnown()) return null;
         return "THE ROBOT " + (isUnknown() ? "DOESN'T KNOW WHERE IT IS" : "THINKS THAT IT IS OUTSIDE OF THE FIELD") + ", so it can't drive by itself. "
-                + (robot.drive.canSeeItsPlace() ? "Let its camera see the HIVE, or " : "Run an autonomous first, or ")
+                + (robot.drive.canSeeItsPlace() ? "Let its camera see the HIVE, or "
+                        : robot.drive.findsItsPlace() ? "Drive around and turn a little while its camera sees the HIVE, or " : "Run an autonomous first, or ")
                 + "put it into the corner at your left hand, its back against your wall, and hold BACK for a second.";
     }
 

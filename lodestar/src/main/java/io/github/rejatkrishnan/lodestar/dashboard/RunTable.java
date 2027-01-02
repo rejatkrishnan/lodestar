@@ -6,13 +6,16 @@ import java.util.List;
 
 /** The log of a run, read back from its file. Logs of older versions work, too. They only have fewer columns. */
 final class RunTable {
+    /** What the cameras have seen is text, for somebody who wants to look into it. */
+    private static final String SEEN = "tagsSeen";
+
     /** Something that happened during the run. */
     static final class Event {
         final int row;
 
         /**
          * "begin", "did", "done", "stopped", "time up", "gave up", "refused", "START", "READY", "WAIT", "position set", "was off",
-         * "new way", "answers" or "warning". A command can also end with a reason of its own, such as "no wall".
+         * "new way", "answers", "camera", "camera found", "camera moved" or "warning". A command can also end with a reason of its own, such as "no wall".
          */
         final String verb;
 
@@ -53,6 +56,7 @@ final class RunTable {
     final int rows;
     final List<Event> events = new ArrayList<>();
     final List<Part> parts = new ArrayList<>();
+
     private final List<String> titles;
     private final float[][] columns;
 
@@ -69,8 +73,8 @@ final class RunTable {
         int most = 0;
         for (int i = at; i < text.length(); i++) if (text.charAt(i) == '\n') most++;
         float[][] all = new float[titles.size()][most + 1];
-        int happened = titles.indexOf("event"), n = 0;
-        while (at < text.length()) if (row(all, n, happened)) n++;
+        int happened = titles.indexOf("event"), seen = titles.indexOf(SEEN), n = 0;
+        while (at < text.length()) if (row(all, n, happened, seen)) n++;
         rows = n;
         if (rows < 2) throw new IllegalArgumentException("This log is empty.");
         for (int i = 0; i < all.length; i++) all[i] = Arrays.copyOf(all[i], rows);
@@ -120,7 +124,7 @@ final class RunTable {
     }
 
     /** Reads one line. Returns false if it is not a whole one. */
-    private boolean row(float[][] into, int row, int happened) {
+    private boolean row(float[][] into, int row, int happened, int seen) {
         int cell = 0;
         boolean whole = true;
         while (true) {
@@ -130,7 +134,7 @@ final class RunTable {
             while (at < text.length() && text.charAt(at) != ',' && text.charAt(at) != '\n') at++;
             if (cell == happened) {
                 if (whole) happened(row, quoted != null ? quoted : text.substring(from, at).trim());
-            } else if (cell < into.length) {
+            } else if (cell < into.length && cell != seen) {
                 into[cell][row] = number(text, from, at);
             }
             if (cell == 0) whole = !Float.isNaN(into[0][row]);
@@ -208,7 +212,7 @@ final class RunTable {
         Part part = null;
         for (int i = from; i < Math.min(end, titles.size()); i++) {
             String title = titles.get(i);
-            if (title.isEmpty()) continue;
+            if (title.isEmpty() || title.equals(SEEN)) continue;
             if (part != null && title.equals(part.name + " goal")) part.goal = columns[i];
             else if (part != null && title.equals(part.name + " power")) part.power = columns[i];
             else if (part != null && title.equals(part.name + " ready")) part.ready = columns[i];

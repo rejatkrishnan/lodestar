@@ -3,7 +3,9 @@ package io.github.rejatkrishnan.lodestar.dashboard;
 import io.github.rejatkrishnan.lodestar.Words;
 import io.github.rejatkrishnan.lodestar.control.DriveModel;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
+import io.github.rejatkrishnan.lodestar.localization.CameraMount;
 import io.github.rejatkrishnan.lodestar.season.Game;
+import io.github.rejatkrishnan.lodestar.tuning.CameraCalibrator;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -197,6 +199,7 @@ final class RunCheck {
         mechanisms();
         launches();
         unfinished();
+        cameras();
         warnings();
         tries();
         loops();
@@ -617,7 +620,8 @@ final class RunCheck {
         String corner = "put it into the corner at the driver's left hand, its back against the driver's wall, and hold BACK for a second.";
         if (!unknown.isEmpty()) {
             add(Kind.BAD, unknown, "The robot was to drive by itself" + times(unknown) + ", but it did not know where it was", "Run an autonomous"
-                    + " before that, or " + corner + " With a calibrated camera, it is enough that it sees the HIVE.");
+                    + " before that, or " + corner + " A camera that sees the HIVE can tell it, too, once the robot has driven around and turned a"
+                    + " little.");
         }
         if (!outside.isEmpty()) {
             int first = outside.get(0)[0];
@@ -1230,12 +1234,52 @@ final class RunCheck {
         for (RunTable.Event e : table.events) {
             if (!e.verb.equals("warning")) continue;
             if (aboutOdometry.contains(e) || aboutMotors.contains(e) || e.lane.startsWith("hub ")) continue; // that is told
+            if (knowsNow(e.what)) continue;
             int row = Math.min(e.row, last), point = e.what.indexOf(". ");
             String first = point < 0 ? e.what : e.what.substring(0, point);
             if (first.endsWith(".")) first = first.substring(0, first.length() - 1);
             boolean bad = e.what.contains(ONLY_STICKS) || e.what.startsWith(CRASHED);
             add(bad ? Kind.BAD : Kind.LOOK, row, row, first, point < 0 ? "" : e.what.substring(point + 2));
         }
+    }
+
+    /** True if the robot said that it doesn't know a camera yet, and has found that later. */
+    private boolean knowsNow(String what) {
+        for (String name : camerasFound) if (what.startsWith("The robot doesn't know yet") && what.contains("'" + name + "'")) return true;
+        return false;
+    }
+
+    private final List<String> camerasFound = new ArrayList<>();
+
+    private static final Pattern FOUND = Pattern.compile("'(.*)' CameraMount\\.at\\(([-0-9.]+), ([-0-9.]+), ([-0-9.]+)\\)\\.yawLeft\\(([-0-9.]+)\\)"
+            + "\\.pitchUp\\(([-0-9.]+)\\)\\.rollClockwise\\(([-0-9.]+)\\).*, to ([0-9.]+) in and ([0-9.]+) degrees");
+
+    /**
+     * When the robot itself has found one of its cameras, or noticed that one of them no longer sits where it was. It gets better at finding it while it
+     * drives, so what it found last counts.
+     */
+    private void cameras() {
+        Map<String, Finding> found = new LinkedHashMap<>();
+        for (RunTable.Event e : table.events) {
+            if (e.verb.equals("camera moved")) {
+                int row = Math.min(e.row, last);
+                add(Kind.LOOK, row, row, "The camera " + e.what.replace('\'', '"') + " no longer sits where it was",
+                        "Somebody has moved or turned it since the robot has found out where it sits, or it is loose. From here on, the robot did not use it"
+                                + " until it had found that out again. Screw it on so that it can't turn.");
+            }
+            Matcher m = FOUND.matcher(e.what);
+            if (!e.verb.equals("camera found") || !m.matches()) continue;
+            double[] n = new double[9];
+            for (int i = 2; i <= 9; i++) n[i - 1] = Double.parseDouble(m.group(i));
+            Finding before = found.get(m.group(1));
+            List<int[]> places = before == null ? new ArrayList<>() : before.places;
+            places.add(new int[] {Math.min(e.row, last), Math.min(e.row, last)});
+            found.put(m.group(1), new Finding(Kind.NOTE, places, "The robot has found out by itself where \""
+                    + m.group(1) + "\" sits", CameraCalibrator.describe(new CameraMount(n[1], n[2], n[3], n[4], n[5], n[6]))
+                    + say(" It knows that to about %.1f in and %.1f degrees, and keeps it for all programs.", n[7], n[8])));
+        }
+        all.addAll(found.values());
+        camerasFound.addAll(found.keySet());
     }
 
     /** Why the robot stopped for a moment, if it tried its wheels and found nothing. */

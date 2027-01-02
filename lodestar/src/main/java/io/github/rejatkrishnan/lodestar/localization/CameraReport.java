@@ -47,6 +47,11 @@ public final class CameraReport {
 
     /** What seems to be set up wrong, in words, or null when all is well. */
     public String problem() {
+        if (said.inchesWithin > 0) { // nobody has written anything that could be wrong
+            return Math.max(tooFar, Math.abs(tooHigh)) < OFF ? null : String.format(Locale.US, "The camera sees tags %.0f in from where they should be."
+                    + " Has somebody moved it? The robot finds out by itself where it sits now, while it drives around and turns a little with tags in"
+                    + " view.", Math.max(tooFar, Math.abs(tooHigh)));
+        }
         if (Math.abs(tooHigh) >= OFF) {
             return String.format(Locale.US, "The camera sees all tags %.0f in too %s. Check its height and %s in %s.", Math.abs(tooHigh),
                     tooHigh > 0 ? "high" : "low", Words.code("pitchUp", "how far it is tilted up"), Words.robot());

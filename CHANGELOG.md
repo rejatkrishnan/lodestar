@@ -4,6 +4,23 @@ To update, change the version number in `build.dependencies.gradle` and press **
 it instead. With [FTC Blocks](docs/blocks.md#update-to-a-newer-version) or [OnBot Java](docs/onbot-java.md#update-to-a-newer-version), upload
 the new file.
 
+## 0.41.0, January 2, 2027
+
+**The robot finds its camera by itself.** Until now, somebody had to run "Lodestar 4: Calibrate Camera" before a robot used its camera. Now you name the
+camera in `Robot.java` and drive around. After some seconds in front of the HIVE, the robot knows where its camera sits and how it points, says so on the
+Driver Station, and remembers it for all of your programs. You don't have to tune again. What is new here has only run in simulation so far.
+[How to use it](docs/cameras.md#it-finds-its-camera-by-itself), and [how it works](docs/how-it-works.md#where-am-i)
+
+- **From then on it also knows where it stands.** So the [launch button](docs/teleport.md) works without an autonomous before it, and nobody has to put
+  the robot into the corner and hold BACK.
+- **It notices when somebody has moved the camera.** It says so, goes on without it, and finds it again.
+- **How exact is that?** In 160 simulated minutes of driver control, it always found a webcam at the front, half of them within 10 seconds. At the end of
+  the minute, 9 of 10 were right to within 0.7 inches and 0.5 degrees.
+- **The page after a run** says where the robot has found its camera, and whether somebody has moved it. The log keeps every tag that a camera has seen,
+  in the new column `tagsSeen`.
+- **FTC Blocks:** there are two more blocks, `webcam` and `limelight` with only a name.
+- **Have you written down the camera's numbers,** or run Calibrate Camera before? Then nothing changes for you.
+
 ## 0.40.1, January 1, 2027
 
 A day of driver control with a real robot has shown these mistakes. **Update if your robot has a flywheel.** You don't have to tune again.

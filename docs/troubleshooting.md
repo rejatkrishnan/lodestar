@@ -168,10 +168,12 @@ Does something not move, or not as it should? Put the robot on blocks and run **
 | You see | Do this |
 |---|---|
 | Position: not known until the camera sees tags | Normal in driver control when no autonomous ran before it. Turn the robot toward a HIVE. [Why](cameras.md#in-driver-control) |
-| Nobody has measured where "Webcam 1" sits | Run [**Lodestar 4: Calibrate Camera**](cameras.md#calibrate) once. |
+| Position: not known until it has driven around a little with tags in view | The same, but the camera is new, too. Drive a few feet in front of the HIVE, and turn a little. [Why](cameras.md#it-finds-its-camera-by-itself) |
+| The robot doesn't know yet where "Webcam 1" sits | Normal with a new camera. Drive around in front of the HIVE and turn a little. [Then it finds out](cameras.md#it-finds-its-camera-by-itself). |
+| Somebody has moved "Webcam 1" | Screw it on so that it can't turn. The robot finds it again while you drive around. |
 | "Webcam 1" sends no pictures | Check its cable, and press INIT again. [More](cameras.md#if-it-says-that-something-is-wrong) |
 | Tags in view is always 0 | Check focus and light, and tilt the camera up. |
-| Tags in view, but none used | The start position or the camera's place is far off. Did somebody move the camera? Then [calibrate](cameras.md#calibrate) it again. |
+| Tags in view, but none used | The robot doesn't know this camera yet, or its start position is far off. Did somebody move the camera after you had [calibrated](cameras.md#calibrate) it, or written down its numbers? Then calibrate it again. |
 | The camera is set up as ..., but the tags say ... | Type what the tags say into `Robot.java`. |
 | Any other message about a camera | [What it means](cameras.md#if-it-says-that-something-is-wrong) |
 

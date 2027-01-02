@@ -84,13 +84,15 @@ An ordinary webcam sees about 40 degrees from top to bottom. In front of the HIV
 below it. So one ordinary camera can't look at both.
 
 ```java
-webcam("Webcam 1");                                         // the HIVE. "Lodestar 4: Calibrate Camera" finds out where it sits
+webcam("Webcam 1");                                         // the HIVE. The robot finds out by itself where it sits
 webcam("Webcam 2", CameraMount.at(7, 3, 9).pitchUp(-10));   // other robots, and in driver control also balls
 ```
 
-A wide-angle lens has to see at least 70 degrees from top to bottom. Tilt it up by 20 degrees, and run **Lodestar 4: Calibrate Camera**.
+A wide-angle lens has to see at least 70 degrees from top to bottom. Tilt it up by 20 degrees.
 
-There is nothing to switch on for either job. The program shows after INIT whether a camera sees the HIVE, and whether one looks for robots.
+**Drive around in front of the HIVE once** before the first match, so that the robot [finds its new camera](cameras.md#it-finds-its-camera-by-itself).
+An autonomous only uses one that the robot already knows. Otherwise there is nothing to switch on for either job. The program shows after INIT whether
+a camera sees the HIVE, and whether one looks for robots.
 
 ### Seeing other robots
 

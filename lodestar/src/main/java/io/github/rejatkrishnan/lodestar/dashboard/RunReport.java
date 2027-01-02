@@ -168,7 +168,8 @@ final class RunReport {
             int row = Math.min(e.row, last);
             boolean begins = e.verb.equals("begin"), did = e.verb.equals("did"), newWay = e.verb.equals("new way");
             if (newWay) newWays.put(row, e.what);
-            if (e.what.isEmpty() || newWay || e.verb.equals("warning") || e.verb.equals("was off") || e.verb.equals("answers")) continue;
+            if (e.what.isEmpty() || newWay || e.verb.equals("warning") || e.verb.equals("was off") || e.verb.equals("answers")
+                    || e.verb.startsWith("camera")) continue;
             Span s = null;
             for (int i = 0; i < open.size() && !begins && !did && s == null; i++) {
                 if (open.get(i).lane.equals(e.lane) && open.get(i).what.equals(e.what)) s = open.remove(i);

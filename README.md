@@ -36,7 +36,8 @@ drives the paths you write.
 **Exact in every match**
 
 - **Webcams or a Limelight** put the robot right again after a hit, even with BIOBUZZ's moving AprilTags. Nobody has to measure where the
-  camera sits: [the robot finds that out](docs/cameras.md#calibrate) in about 15 seconds
+  camera sits: [the robot finds that out by itself](docs/cameras.md#it-finds-its-camera-by-itself) while you drive around, and notices when somebody
+  has moved it
 - **Without a camera, too**: with one command or one button, the robot lays itself flat against a wall of the field, and
   [knows its exact place again](docs/paths.md#take-the-exact-place-from-a-wall)
 - **Driver control as exact as a path**: the robot goes where the stick points, keeps its heading, and aims at a point while it drives

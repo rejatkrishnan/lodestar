@@ -168,12 +168,16 @@ public abstract class DriverControl extends LodestarTeleOp {
         // Only now, after START: between autonomous and driver control, no servo may move.
         if (!begun) {
             robot.readyToCollect();
-            // Once "Lodestar 4: Calibrate Camera" has measured the camera, the robot knows from it by itself how the HIVE stands.
-            boolean measured = !robot.drive.cameras().isEmpty() && robot.drive.cameras().get(0).mount().measured;
-            watches = !measured && hive.goesOn();
+            watches = hive.goesOn();
         }
         begun = true;
+        if (knowsItsCamera()) watches = false;
         if (watches) watchTheHive();
+    }
+
+    /** Once the robot has found out where its camera sits, it knows from it by itself how the HIVE stands. */
+    private boolean knowsItsCamera() {
+        return !robot.drive.cameras().isEmpty() && robot.drive.cameras().get(0).mount().measured;
     }
 
     /** Tells the robot which opening is up. Only when that changes, so that left and right on the D-pad still count if the camera is wrong. */
@@ -198,7 +202,8 @@ public abstract class DriverControl extends LodestarTeleOp {
     @Override
     protected void show(Telemetry telemetry) {
         if (teleport != null) telemetry.addLine(teleport.status());
-        telemetry.addLine(watches ? "The camera watches your HIVE." : "The camera doesn't tell which opening is up. D-pad left or right says it.");
+        telemetry.addLine(watches || knowsItsCamera() ? "The camera watches your HIVE."
+                : "The camera doesn't tell which opening is up. D-pad left or right says it.");
         telemetry.addData("FLYWHEEL", robot.speedReport());
         if (robot.launcherStuck()) telemetry.addLine("FLYWHEEL STUCK OR TOO SLOW: its power is off. Look for a jam, a loose wire or a low battery.");
     }

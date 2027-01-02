@@ -175,7 +175,8 @@ public class HiveWatch {
         if (learned < LEARN) return "sees no tags of your HIVE yet. If that stays, tilt it up to about 40 degrees";
         double tilt = robot.drive.cameras().get(0).mount().pitch + Math.toDegrees(tiltOff);
         return String.format(Locale.US, "sees your HIVE. It is tilted up %.0f degrees%s", tilt,
-                Math.abs(tiltOff) > MOST_OFF ? ". The robot expected something quite different, so it does not use it. Run Lodestar 4: Calibrate Camera" : "");
+                Math.abs(tiltOff) <= MOST_OFF ? "" : ". The robot expected something quite different, so it does not use it. Drive around in front of"
+                        + " the HIVE once, then it knows");
     }
 
     public String status() {

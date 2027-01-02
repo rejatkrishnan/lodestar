@@ -58,13 +58,13 @@ public class RunCheckTest {
         final Roller intake = add(new Roller("intake"));
         final Positions gate = add(new Positions("gate").at("down", 0.6).at("up", 0.9));
 
-        Robot(boolean measured, boolean checksCables, boolean odometryWheels, boolean camera) {
+        Robot(boolean measured, boolean checksCables, boolean odometryWheels, CameraMount camera) {
             motors("fl", "fr", "bl", "br");
             if (odometryWheels) pinpoint("pinpoint", OdometryPod.GOBILDA_4_BAR);
             else driveEncoders();
             if (measured) size(16, 15);
             if (!checksCables) noCableCheck();
-            if (camera) webcam("webcam", CameraMount.at(7, 0, 9).pitchUp(-15));
+            if (camera != null) webcam("webcam", camera);
             game(GAME);
             hideDashboard();
         }
@@ -84,7 +84,10 @@ public class RunCheckTest {
         Pose said = START;
 
         /** True if Robot.java says how large the robot is. */
-        boolean measured = true, checksCables = true, odometryWheels = true, camera;
+        boolean measured = true, checksCables = true, odometryWheels = true;
+
+        /** What Robot.java says about its camera. Null if it has none. */
+        CameraMount camera;
 
         /** Since START, and when it stops the program. */
         double seconds, limit = 30;
@@ -146,6 +149,7 @@ public class RunCheckTest {
             Dashboard.showOpMode("RED");
             beforeInit();
             robot = new Robot(measured, checksCables, odometryWheels, camera);
+            robot.findsCameras();
             robot.connect(hardware);
             hardware.matchMechanisms(robot);
             robot.arm.guessNumbers();
@@ -311,7 +315,7 @@ public class RunCheckTest {
     public void saysWhyAButtonDidNothing() {
         String corner = "put it into the corner at the driver's left hand, its back against the driver's wall, and hold BACK for a second.";
         says(new Presses(null), "BAD 0 The robot was to drive by itself 2 times, but it did not know where it was. Run an autonomous before that, or "
-                + corner + " With a calibrated camera, it is enough that it sees the HIVE.");
+                + corner + " A camera that sees the HIVE can tell it, too, once the robot has driven around and turned a little.");
         says(new Presses(Pose.of(106, 1, 93)), "BAD 0 The robot was to drive by itself 2 times, but it thought that it was outside of the field, at"
                 + " x = 106, y = 1. Somebody must have carried it since the last program. Then " + corner);
     }
@@ -377,7 +381,7 @@ public class RunCheckTest {
         says(new Safe() {
             @Override
             void beforeInit() {
-                camera = true;
+                camera = CameraMount.at(7, 0, 9).pitchUp(-15);
                 other.x = -44;
                 other.y = -12.75;
                 hardware.others.add(other.against(16, 15));
@@ -390,6 +394,58 @@ public class RunCheckTest {
         }, "NOTE 0 This drive took ... s instead of ... s: find way to (-44.00, -12.75, 0.0 deg), safe. In safe mode, it waits for robots that"
                 + " its camera sees, or drives around them.");
         assertEquals("times that it ran into the other one", 0, other.hits);
+    }
+
+    /** Nobody has measured its camera, and it drives around in front of the HIVE. */
+    private static class Looks extends Run {
+        CameraMount real = CameraMount.at(6, -1, 10).yawLeft(3).pitchUp(36);
+
+        @Override
+        void beforeInit() {
+            camera = CameraMount.unmeasured();
+            hardware.cameraAt = real;
+        }
+
+        @Override
+        Command program() {
+            return sequence(robot.drive.goTo(54, -34, 130), robot.drive.goTo(44, -8, 180), robot.drive.goTo(56, 30, 225),
+                    robot.drive.goTo(46, 0, 165), robot.drive.goTo(50, 20, 200));
+        }
+    }
+
+    /** That isn't a mistake, so the page only says it in words that somebody can check by looking at the robot. */
+    @Test
+    public void saysWhereTheRobotHasFoundItsCamera() {
+        says(new Looks(), "NOTE * The robot has found out by itself where \"webcam\" sits. Its lens is ... in in front of the robot's middle, ... in right of"
+                + " it and ... in above the floor. It points 3... degrees up... It knows that to about ... in and ... degrees, and keeps it for all programs.");
+    }
+
+    /** It hasn't turned, so it knows as little as before. */
+    @Test
+    public void saysWhenTheRobotDoesNotKnowItsCameraYet() {
+        says(new Looks() {
+            @Override
+            Command program() {
+                return robot.drive.goTo(48, -40, 90);
+            }
+        }, "LOOK * The robot doesn't know yet where 'webcam' sits. It finds that out by itself while it drives around and turns a little with AprilTags in"
+                + " view, or with 'Lodestar 4: Calibrate Camera'.");
+    }
+
+    /** It has found its camera in an earlier program. Since then, somebody has hit that. */
+    @Test
+    public void saysThatSomebodyHasMovedItsCamera() {
+        says(new Looks() {
+            @Override
+            void beforeInit() {
+                super.beforeInit();
+                RobotCalibration known = tuned.withCamera("webcam", real.within(0.5, 0.5), camera);
+                hardware.saveCalibration(known);
+                hardware.cameraAt = real.yawLeft(-12).pitchUp(28);
+            }
+        }, "LOOK * The camera \"webcam\" no longer sits where it was. Somebody has moved or turned it since the robot has found out where it sits, or it is"
+                + " loose. From here on, the robot did not use it until it had found that out again. Screw it on so that it can't turn.",
+                "NOTE * The robot has found out by itself where \"webcam\" sits. ... degrees up and ... to the right...");
     }
 
     /** It turns off in the middle of a drive. That is what it should do, and nothing to worry about. */
@@ -450,7 +506,7 @@ public class RunCheckTest {
 
         // A program that is not started does not change that, also if its log is kept because something was wrong.
         for (boolean isFine : new boolean[] {true, false}) {
-            LodestarRobot waits = new Robot(true, true, true, false);
+            LodestarRobot waits = new Robot(true, true, true, null);
             SimHardware hardware = new SimHardware(new SimConfig(), 1);
             hardware.logs = new MemoryLogs(1);
             hardware.saveCalibration(TestRobot.tunedOnce());
@@ -653,7 +709,7 @@ public class RunCheckTest {
     /** The same for a robot that goes by the encoders of its drive motors. If both cables are wrong, it can't make up for that. */
     @Test
     public void namesMixedUpCablesOfARobotWithoutOdometryWheels() {
-        RobotCalibration withoutWheels = TestRobot.tune(new Robot(true, true, false, false), new SimHardware(new SimConfig(), 1)).result();
+        RobotCalibration withoutWheels = TestRobot.tune(new Robot(true, true, false, null), new SimHardware(new SimConfig(), 1)).result();
         for (boolean both : new boolean[] {false, true}) {
             says(new Run() {
                 {

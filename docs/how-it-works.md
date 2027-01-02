@@ -182,6 +182,25 @@ wherever it has been. That is why a ruler is enough.
   gives the position and the heading. If a tag is suddenly somewhere else, somebody has lifted the robot, and the search starts
   again.
 
+**Where does the camera sit?** Nobody has to measure that. The robot works it out while somebody drives it around, as one large puzzle with all of its
+pictures at once. There are 8 unknown numbers for the camera: where it sits, how it is turned, how far off its lens is, and how late its pictures are.
+Each 4 inches of the drive add 3 more: where the robot was, and which way it faced. And each place where a row of tags can hang adds another 3,
+because no HIVE hangs exactly where the drawing says. Every picture ties these together. So does the odometry, which ties each part of the drive to
+the one before, as firmly as it is exact.
+
+1. **First a rough look at all ways there are:** 24 directions, 11 tilts and 5 heights, upright, upside down and on either side. For each of these
+   5,280 ways, it lays the path of the odometry onto the field so that the tags come out as well as they can.
+2. **Then it goes downhill from the best six,** until nothing fits better (least squares with Levenberg-Marquardt steps, where a picture that fits
+   nowhere hardly counts). Meanwhile it decides when each HIVE has tipped. That is the cheapest way through a table with one line for each picture
+   (Viterbi).
+3. **How far off may that still be?** That shows in how quickly everything gets worse around the answer. The robot goes on collecting if it may be off
+   by more than 1.3 inches or 1.5 degrees, if a quite different answer fits nearly as well, or if everything hangs on a single part of the drive,
+   because another robot could have hit it right then.
+4. **The next answer has to agree,** with more pictures. Only then the robot believes it.
+
+It does this about once per second while tags are in view, in the background. The same puzzle also shows when somebody has moved the camera: if
+everything fits much worse with the camera where an earlier program has found it, twice in a row, it no longer sits there.
+
 ## Where will I be?
 
 A command takes time to reach the wheels, because the hub and the motors need a moment. The follower predicts the robot ahead to the
@@ -782,6 +801,7 @@ is lost if somebody turns the robot off right then. The page saves nothing if th
 | `control/ShakeFinder.java` | When the robot shakes |
 | `control/MotorFinder.java`, `tuning/MotorCheck.java` | A drive motor that does nothing, in a match and during Auto Tune |
 | `localization/PoseEstimator.java` | The Kalman filter for the position |
+| `localization/CameraFinder.java`, `MountSearch.java` | Where a camera sits, found out from the tags that it has seen |
 | `localization/WheelOdometry.java`, `HeadingFilter.java` | Two or three wheels, and one of them failing |
 | `localization/DriveWheelOdometry.java`, `CableCheck.java` | Robots without odometry wheels, and encoder cables that come off or are mixed up |
 | `localization/StandIn.java` | The drive wheels stand in when the Pinpoint fails |
