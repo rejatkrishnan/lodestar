@@ -78,6 +78,7 @@ FLOWER.
 ## Setup
 
 - `Mechanism check` tries the intake, the flywheel and both servos.
+- `Hub voltage` shows the battery's voltage as each hub measures it, and the lowest since START. Nothing moves.
 - All numbers are in `Robot.java`: servo places, speed, size, camera. The robot is 370 mm tall, so driver control also
   drives underneath the HIVEs. Change `HEIGHT` if something taller comes onto it. The autonomous programs always drive around them.
 - If `TIMES NOT AT SPEED` shows and balls are left over: set `feedPause` to 0.6 on the dashboard.
@@ -89,7 +90,7 @@ FLOWER.
 on, Run and Push in Android Studio take the programs in this folder, and not the ones in `TeamCode`. To try all of the autonomous programs on a
 computer, without a robot, use the terminal: `./gradlew simulator:autos -Probot=biobuzz-robot`.
 
-**In another project,** copy `Robot.java`, `DriverControl.java`, `SimpleDrive.java`, `Tuning.java`, `HiveWatch.java` and `TwoPlaceServo.java` into
+**In another project,** copy `Robot.java`, `DriverControl.java`, `SimpleDrive.java`, `HubVoltage.java`, `Tuning.java`, `HiveWatch.java` and `TwoPlaceServo.java` into
 `TeamCode/src/main/java/org/firstinspires/ftc/teamcode/`, and the others into `autos/` there. They replace the files with the same names.
 
 ## What is proven
