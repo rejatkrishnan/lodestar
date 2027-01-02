@@ -333,6 +333,62 @@ public class FindsItsCameraTest {
         assertFound(saved());
     }
 
+    /** In the middle of a match another robot hits the camera's holder. From then on it looks somewhere else. */
+    private void bump(CameraMount to) {
+        real = to;
+        hardware.cameras().get(hardware.cameras().size() - 1).bump(to); // the one of this program
+    }
+
+    @Test
+    public void noticesInDriverControlThatTheCameraWasBumped() {
+        start(unmeasured());
+        driveAround();
+        driveAround();
+        assertFound(mount());
+        bump(CameraMount.at(5.6, -0.4, 9.6).yawLeft(-7).pitchUp(30).rollClockwise(1));
+        double[] last = {hardware.sim.seconds()}, wrong = new double[1];
+        waitsForThat(() -> assertFalse("it goes on from where it was", robot.drive.isLost()));
+        Runnable notices = watch;
+        watch = () -> {
+            notices.run();
+            if (robot.pose().distanceTo(hardware.truePose()) > 4) wrong[0] += hardware.sim.seconds() - last[0];
+            last[0] = hardware.sim.seconds();
+        };
+        driveAround();
+        driveAround();
+        driveAround();
+        assertTrue("it has noticed that only after " + noticed + " s", noticed < 8);
+        assertTrue("for " + wrong[0] + " s it believed that it was more than 4 in elsewhere", wrong[0] < 1);
+        assertFound(mount());
+        assertFound(saved());
+        assertKnowsItsPlace(1.5);
+    }
+
+    @Test
+    public void anAutonomousGoesOnIfTheCameraIsBumped() {
+        start(unmeasured());
+        driveAround();
+        driveAround();
+        robot.close();
+
+        TestRobot.restartApp();
+        hardware.place(START);
+        double[] most = new double[1];
+        boolean[] bumped = new boolean[1];
+        double begins = hardware.sim.seconds() + 1;
+        watch = () -> {
+            most[0] = Math.max(most[0], robot.pose().distanceTo(hardware.truePose()));
+            if (bumped[0] || hardware.sim.seconds() < begins + 3) return;
+            bumped[0] = true;
+            bump(CameraMount.at(5.6, -0.4, 9.6).yawLeft(-7).pitchUp(30).rollClockwise(1));
+        };
+        runAuto();
+        assertTrue("it believed that it was " + most[0] + " in elsewhere", most[0] < 2);
+        assertFalse("it uses a camera again that it has found only in this program", mount().measured);
+        assertKnowsItsPlace(1.5);
+        assertFound(saved());
+    }
+
     /** Somebody lifts the robot and puts it down elsewhere, such as after it got stuck in practice. The odometry doesn't notice. */
     @Test
     public void findsItsPlaceAgainAfterSomebodyHasCarriedIt() {
@@ -340,7 +396,12 @@ public class FindsItsCameraTest {
         driveAround();
         assertKnowsItsPlace(1.5);
         drive(2);
-        hardware.place(Pose.of(-50, -20, 20));
+        Pose from = hardware.truePose();
+        for (int i = 1; i <= 200; i++) { // in two seconds, and it turns by half a turn on the way
+            double f = i / 200.0;
+            hardware.carry(new Pose(from.x + f * (-50 - from.x), from.y + f * (-20 - from.y), from.heading + f * Math.toRadians(-160)));
+            drive(0.010);
+        }
         drive(1);
         driveTo(-52, 20, 10);
         driveTo(-44, -14, -12);

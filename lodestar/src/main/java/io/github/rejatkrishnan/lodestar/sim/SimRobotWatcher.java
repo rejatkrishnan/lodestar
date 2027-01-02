@@ -32,6 +32,7 @@ final class SimRobotWatcher implements RobotWatcher {
     private final FloorWatcher floor;
     private final ArrayDeque<Picture> pictures = new ArrayDeque<>();
     private FloorScan real; // how the camera really sits, wherever the robot takes it to be
+    private CameraMount sits; // in the same way
     private double next;
 
     /** What was in front of the camera at some time, and where the robot was then. */
@@ -57,11 +58,12 @@ final class SimRobotWatcher implements RobotWatcher {
 
     /** The camera comes up when somebody asks for it the first time. */
     private FloorWatcher floor() {
-        if (real != null) return floor;
+        if (sits == camera.trueMount()) return floor;
         int height = (int) Math.round(WIDTH * camera.halfHeight / camera.halfWidth);
         double focal = WIDTH / 2.0 / camera.halfWidth;
-        floor.begin(WIDTH, height, focal);
-        real = new FloorScan(WIDTH, height, camera.trueMount(), focal);
+        if (sits == null) floor.begin(WIDTH, height, focal);
+        sits = camera.trueMount();
+        real = new FloorScan(WIDTH, height, sits, focal);
         return floor;
     }
 

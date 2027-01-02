@@ -59,22 +59,32 @@ public final class CameraFinder {
 
     /**
      * Each time that there are so many new views, but not more often than every so many seconds, it looks whether just these still fit to what it knows
-     * about the camera. If another one would explain them so much better, the camera counts for nothing until they fit again, which is the last number.
+     * about the camera.
      */
-    private static final int GROUP = Integer.getInteger("group", 8), FEW = Integer.getInteger("few", 4);
-    private static final int FIXES = Integer.getInteger("fixes", 3);
-    private static final double CHECKS = Double.parseDouble(System.getProperty("checks", "0.2")), DOUBTS = Double.parseDouble(System.getProperty("doubts", "12")),
-            AGREES = Double.parseDouble(System.getProperty("agrees", "6"));
+    private static final int GROUP = 8;
+    private static final double CHECKS = 0.2;
+
+    /** If the tags have just moved the robot, so many views since then are enough to tell that something is wrong, but not that all is well. */
+    private static final int FEW = 4;
+
+    /**
+     * If a camera that sits elsewhere would explain the newest views so much better, this one counts for nothing until they fit again, which is the
+     * second number. Before the camera counts for the first time, they have to fit still better, which is the third one.
+     */
+    private static final double DOUBTS = 12, AGREES = 6, FITS = 4;
 
     /**
      * Another robot that hits this one spoils that for a moment, and so does a HIVE that tips. If it has happened at least so many times in a row, for so
      * many seconds, somebody has moved the camera.
      */
-    private static final int AGAIN = Integer.getInteger("again", 3);
-    private static final double LASTS = Double.parseDouble(System.getProperty("lastsFor", "3"));
+    private static final int AGAIN = 3;
+    private static final double LASTS = 3;
+
+    /** A camera that has just been moved may still fit once or twice. So the robot goes back to where it was so many good groups of views ago. */
+    private static final int FIXES = 3;
 
     /** Where the robot faces is never known better than to so many radians. */
-    private static final double FACES_WITHIN = Double.parseDouble(System.getProperty("faces", "0.01"));
+    private static final double FACES_WITHIN = 0.01;
 
     /** After so many mistakes in its math, it stops looking. */
     private static final int MISTAKES = 3;
@@ -82,8 +92,6 @@ public final class CameraFinder {
     /** It knows where the robot is if that is right to so many inches and radians. */
     private static final double THERE = 3, FACING = 0.06;
 
-    private static final boolean LAB = Boolean.getBoolean("groups");
-    private static MountSearch LABSTILL;
     private final TagCamera camera;
     private final CameraMount before; // what the robot knew when its program began
     private final boolean waits;
@@ -103,7 +111,7 @@ public final class CameraFinder {
     private int unchecked; // so many of the newest views have not been compared with what it knows yet
     private int recoveries; // how often the tags had moved the robot by the last loop
     private boolean isStrange; // they have just done it once more
-    private double checkedAt = Double.NEGATIVE_INFINITY;
+    private double checkAfter = Double.NEGATIVE_INFINITY;
     private int doubts; // so many times in a row the newest views did not fit to what it knows
     private double doubtsSince;
     private final List<Fix> fixes = new ArrayList<>(); // where the robot was the last few times that everything was right
@@ -216,9 +224,10 @@ public final class CameraFinder {
         views.add(v);
         unchecked++;
         if (views.size() <= MOST) return;
-        // what it has seen from many places tells more than what it has seen last
+        // What it has seen from many places tells more than what it has seen last. But if so many views were not enough to find the camera, maybe
+        // somebody has moved it between the first ones and the last ones.
         int which = 0;
-        for (int i = 1; i < views.size(); i++) if (views.get(i).company > views.get(which).company) which = i;
+        for (int i = 1; i < views.size() && best != null; i++) if (views.get(i).company > views.get(which).company) which = i;
         if (which >= views.size() - unchecked) unchecked--;
         meets(views.remove(which), -1);
     }
@@ -248,7 +257,6 @@ public final class CameraFinder {
      */
     public boolean look(double now, Pose odometry, boolean pushes, PoseEstimator robot, boolean counts) {
         moved(now, odometry, pushes);
-        if (sure == null && !robot.isGuess()) fixes.add(sure = fix(now, odometry, robot));
         boolean isElsewhere = false;
         Answer a = answer;
         if (a != null) {
@@ -256,8 +264,8 @@ public final class CameraFinder {
             looks = false;
             boolean knew = believed() != null;
             isElsewhere = compares(a, now, odometry, robot, counts);
-            if (LAB && !Double.isNaN(a.worse)) System.out.printf("G %.2f worse %.1f doubt %d within %.2f %.2f%s%s%n", now, a.worse, doubts, LABSTILL.degreesWithin(), LABSTILL.inchesWithin(), knowsHeading ? " faces" : "", knew && believed() == null ? " MOVED" : "");
-            if (a.search != null && doubts == 0 && (believed() != null || !knew)) isElsewhere |= hears(a, now, odometry, robot, counts);
+            checkAfter = Math.max(checkAfter, now + RESTS * a.took);
+            if (a.search != null && !isPuzzled() && (believed() != null || !knew)) isElsewhere |= hears(a, now, odometry, robot, counts);
         }
         Throwable why = mistake;
         if (why != null) {
@@ -267,13 +275,13 @@ public final class CameraFinder {
             forget(); // maybe it was something in what it has seen
             failed.accept(camera.name(), why);
         }
-        boolean isTime = fresh > 0 && views.size() >= LEAST && now >= notBefore;
+        boolean isTime = fresh > 0 && views.size() >= LEAST && now >= notBefore && !isPuzzled();
         if (robot.recoveries() != recoveries) {
             // Has something hit the robot, or the camera? What the camera has seen since then tells.
             recoveries = robot.recoveries();
-            isStrange = FEW < GROUP;
+            isStrange = true;
         }
-        boolean checks = (unchecked >= GROUP || isStrange && since(robot.strangeSince()) >= FEW) && now - checkedAt >= CHECKS && believed() != null;
+        boolean checks = now >= checkAfter && believed() != null && (unchecked >= GROUP || isStrange && since(robot.strangeSince()) >= FEW);
         if (!looks && (isTime || checks)) think(now, odometry, robot, isTime, checks);
         return isElsewhere;
     }
@@ -302,13 +310,11 @@ public final class CameraFinder {
             }
         }
         if (!(a.worse > DOUBTS)) return false;
-        boolean isUsed = counts && camera.mount().measured, goesBack = isUsed && doubts == 0 && sure != null && !robot.isGuess();
+        boolean isUsed = counts && camera.mount().measured, goesBack = isUsed && doubts == 0 && !robot.isGuess();
         if (doubts++ == 0) doubtsSince = a.to;
         if (goesBack) {
-            if (LAB) System.out.printf("BACK at %.2f from %s to %s of %.2f, odometry then %s now %s%n", now, robot.pose(), sure.place, sure.time, sure.odometry, odometry);
-            robot.trusts(sure.place, sure.odometry, sure.time);
+            if (sure != null) robot.trusts(sure.place, sure.odometry, sure.time);
             robot.forgetCameras(odometry, now);
-            if (LAB) System.out.printf("BACK is at %s%n", robot.pose());
         }
         if (doubts < AGAIN || a.to - doubtsSince < LASTS) return goesBack;
         // Whatever it knew about this camera is over.
@@ -316,7 +322,7 @@ public final class CameraFinder {
         best = last = saved = null;
         agreed = true;
         wasElsewhere = knowsHeading = false;
-        doubts = 0;
+        doubts = unchecked = 0;
         forgetPlaces();
         pause = EACH;
         for (int i = views.size() - 1; i >= 0; i--) if (views.get(i).since <= doubtsSince) views.remove(i);
@@ -324,6 +330,11 @@ public final class CameraFinder {
         save.accept(camera.name(), null);
         if (camera.mount().measured) camera.setMount(camera.mount().forgotten());
         return goesBack;
+    }
+
+    /** True if what the camera has seen last does not fit to what it has found in this program. Then all of its views together tell nothing. */
+    private boolean isPuzzled() {
+        return doubts > 0 && best != null;
     }
 
     /** True if what the camera has seen last does not fit to where it sits. Then the robot must not go by it. */
@@ -351,6 +362,7 @@ public final class CameraFinder {
     /** Somebody has moved the camera since an earlier program has found it. The robot must not go by it any more. */
     private boolean hasMoved(double now, Pose odometry, PoseEstimator robot, boolean counts) {
         isMoved = true;
+        doubts = 0;
         if (best == null) save.accept(camera.name(), null);
         if (camera.mount() != before) return false; // it goes by the new place already
         camera.setMount(before.forgotten());
@@ -365,20 +377,15 @@ public final class CameraFinder {
         List<MountSearch.View> newest = checks ? copies(views.size() - Math.min(2 * GROUP, isGlimpse ? since(robot.strangeSince()) : unchecked)) : null;
         MountSearch search = null, still = null;
         if (checks) {
-            LABSTILL = null;
             still = check(now, robot);
             latest = robot.isGuess() ? null : fix(now, odometry, robot);
             if (!isGlimpse) unchecked = 0;
             isStrange = false;
-            checkedAt = now;
+            checkAfter = now + CHECKS;
         }
         if (isTime) {
             search = search(robot);
             fresh = 0;
-        }
-        if (LAB && checks && now > Double.parseDouble(System.getProperty("dumpFrom", "1e9")) && now < Double.parseDouble(System.getProperty("dumpTo", "1e9"))) {
-            System.out.printf("CHECK %.2f sure %s odometry %s at %.2f within %.2f deg, known %s, strange since %.2f recoveries %d%n", now, sure == null ? null : sure.place, sure == null ? null : sure.odometry, sure == null ? 0 : sure.time, sure == null ? 0 : Math.toDegrees(sure.facesWithin), believed(), robot.strangeSince(), recoveries);
-            for (MountSearch.View v : newest) System.out.printf("VIEW %.3f %s %.3f %.3f %.5f %.3f %.5f %.5f n %d v %.1f %.1f w %.2f since %.3f%n", v.time, v.tag.key.replace(' ', '_'), v.x, v.y, v.heading, v.ahead, v.left, v.up, v.pictures, v.vx, v.vy, v.turning, v.since);
         }
         begin(search, all, still, newest, isGlimpse, robot.drifts());
     }
@@ -391,21 +398,19 @@ public final class CameraFinder {
             try {
                 long began = System.nanoTime();
                 if (still != null) still.solve(newest);
-                LABSTILL = still;
                 boolean fits = true;
                 if (search != null && search.solve(all) && isFirst && search.isSure()) {
+                    // The camera may have been moved a moment ago. Then it doesn't fit to the newest views, or to the newer half.
                     for (int from : new int[] {Math.max(0, all.size() - 2 * GROUP), all.size() / 2}) {
                         List<MountSearch.View> some = new ArrayList<>();
                         for (MountSearch.View v : all.subList(from, all.size())) some.add(v.copy());
                         MountSearch alone = compare(search.mount(), knowsLens, drifts);
                         alone.solve(some);
-                        fits &= alone.worse() < AGREES;
-                        if (LAB) System.out.printf("FIRST %d views of %d worse %.1f%n", some.size(), all.size(), alone.worse());
+                        fits &= alone.worse() < FITS;
                     }
                 }
                 double took = waits ? 0 : (System.nanoTime() - began) * 1e-9;
                 double worse = still == null || isGlimpse && !(still.worse() > DOUBTS) ? Double.NaN : still.worse();
-                if (LAB && isGlimpse) System.out.printf("JUMP %d views from %.2f to %.2f worse %.1f within %.1f %.1f%n", newest.size(), newest.get(0).time, newest.get(newest.size() - 1).time, still.worse(), still.degreesWithin(), still.inchesWithin());
                 answer = new Answer(search, fits, worse, still == null ? 0 : newest.get(newest.size() - 1).time, itsStretch, took);
             } catch (Throwable e) { // the app must not end because of it
                 mistake = e;

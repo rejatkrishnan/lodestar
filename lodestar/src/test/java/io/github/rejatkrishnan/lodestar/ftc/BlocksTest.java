@@ -1125,7 +1125,7 @@ public class BlocksTest {
                 ExportToBlocks look = block.getAnnotation(ExportToBlocks.class);
                 Class<?>[] types = block.getParameterTypes();
                 assertNotNull(name, look);
-                assertTrue(name + " is there twice", names.add(block.getName()));
+                assertTrue(name + " is there twice with as many values", names.add(block.getName() + types.length));
                 assertTrue(name, Modifier.isStatic(block.getModifiers()));
                 assertEquals(name, "call", look.heading());
                 assertSame(name, LinearOpMode.class, types[0]);

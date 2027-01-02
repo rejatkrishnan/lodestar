@@ -178,6 +178,7 @@ public final class PoseEstimator {
         double seen = Double.NEGATIVE_INFINITY, believed = Double.NEGATIVE_INFINITY; // the last time
         double searched = Double.NEGATIVE_INFINITY;
         double since, x = Double.NaN, y, heading; // when the robot came to this spot, and where the spot is
+        double seenX = Double.NaN, seenY; // where the last picture showed the tag, in the odometry's frame
         double[] place; // where the tag was
         final double[] heights; // at which it can hang, going by what is known now
 
@@ -687,7 +688,8 @@ public final class PoseEstimator {
         double alongLevel = along * level / reach;
         double noiseAlong = alongLevel * alongLevel + motion * motion;
         double noiseAcross = across * across + level * level * angle * angle + motion * motion;
-        double va = again * noiseAlong + stale * 0.12, vc = again * noiseAcross + stale * 0.12;
+        double slow = SLOWLY * reach * level * SLOWLY * reach * level;
+        double va = again * noiseAlong + stale * (0.12 + slow), vc = again * noiseAcross + stale * 0.12;
 
         // How the difference would change with each unknown.
         rows = 0;
@@ -722,13 +724,22 @@ public final class PoseEstimator {
         double sxy = xy + (va - vc) * ux * uy, det = sxx * syy - sxy * sxy;
         double nxx = syy / det, nxy = -sxy / det, nyy = sxx / det;
 
+        // Now and then a single picture shows a tag quite wrong. Does this one show it where the last one did?
+        double ch = Math.cos(thenHeading), sh = Math.sin(thenHeading);
+        double seenX = thenX + zx * ch - zy * sh, seenY = thenY + zx * sh + zy * ch;
+        boolean isSeenAgain = Math.hypot(seenX - look.seenX, seenY - look.seenY) < 3 * Math.sqrt(2 * (noiseAlong + noiseAcross + 0.12));
+        look.seenX = seenX;
+        look.seenY = seenY;
+
         // Seen further ahead than expected means that the robot is further back than it thinks.
         double missX = -(ix * c - iy * sn), missY = -(ix * sn + iy * c);
         double surprise = ix * ix * nxx + 2 * ix * iy * nxy + iy * iy * nyy;
         // A true sighting is this far off 1 time in 90. When driver control sees its first tags, it doubts the robot's place before
         // it doubts the camera, because somebody may have carried the robot.
         boolean placeIsUnsure = farthest == Double.POSITIVE_INFINITY && camera.believed < 10;
-        if (!(surprise < (placeIsUnsure ? 4 : 9))) {
+        double most = placeIsUnsure ? 4 : 9;
+        if (surprise > 1 && surprise < most && !isSeenAgain) return false; // this would be news, so it only counts once a second picture shows it, too
+        if (!(surprise < most)) {
             rejected++;
             camera.ignore(t.time, seconds, Math.hypot(missX, missY), 0);
             if (checked && camera.ignored >= 6) searchAgain();
@@ -763,7 +774,7 @@ public final class PoseEstimator {
         pullX += 0.15 * (missX - pullX);
         pullY += 0.15 * (missY - pullY);
         double pull = pullX * pullX + pullY * pullY;
-        double fair = (0.25 + 1.1 * (xx + yy) + 3 * noiseAlong + noiseAcross) * Math.min(stale, 9);
+        double fair = (0.25 + 1.1 * (xx + yy) + 3 * noiseAlong + noiseAcross + slow) * Math.min(stale, 9);
         if (pull > fair) {
             double more = 0.25 * (pull - fair);
             p[X][X] += more;
@@ -809,6 +820,7 @@ public final class PoseEstimator {
         recovered = now;
         recoveries++;
         guess = false;
+        strangeSince = contradicted;
         contradicted = Double.NaN;
         return true;
     }
@@ -818,6 +830,9 @@ public final class PoseEstimator {
         h0[rows] = ahead;
         h1[rows++] = left;
     }
+
+    /** How far away a tag seems is off in the same way for a while, by so many times the square of that distance: an inch at 65 inches. */
+    private static final double SLOWLY = 0.00024;
 
     /** Camera time stamps are off by a different amount each time, by about this many seconds. */
     private static final double JITTER = 0.003;

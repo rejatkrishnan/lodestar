@@ -1,5 +1,6 @@
 package io.github.rejatkrishnan.lodestar.sim;
 
+import io.github.rejatkrishnan.lodestar.geometry.Angles;
 import io.github.rejatkrishnan.lodestar.geometry.Pose;
 import java.util.Random;
 
@@ -53,6 +54,12 @@ public final class SimPods {
     /** Call after moving the robot by hand with {@link MecanumSim#place}. */
     public void replaced() {
         last = sim.truePose();
+    }
+
+    /** Somebody has lifted the robot and turned it. Its wheels have not rolled. */
+    void carried() {
+        gyro += Angles.wrap(sim.truePose().heading - last.heading) * (1 + gyroScale);
+        replaced();
     }
 
     /** Counts from zero again. */

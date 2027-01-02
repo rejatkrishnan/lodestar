@@ -32,7 +32,7 @@ public final class SimCamera implements TagCamera {
     private final MecanumSim sim;
     private final SimField field;
     private final String name;
-    private final CameraMount trueMount;
+    private CameraMount trueMount;
     private CameraMount mount;
     private final Random random;
     private final ArrayDeque<Frame> frames = new ArrayDeque<>();
@@ -92,6 +92,11 @@ public final class SimCamera implements TagCamera {
     /** Where the camera really is, which the robot's code does not know. */
     public CameraMount trueMount() {
         return trueMount;
+    }
+
+    /** Something hits the camera or its holder. From now on it sits here, and nobody tells the robot. */
+    public void bump(CameraMount to) {
+        trueMount = to;
     }
 
     /** Takes pictures when it is time. */

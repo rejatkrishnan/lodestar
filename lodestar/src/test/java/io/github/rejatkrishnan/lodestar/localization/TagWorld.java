@@ -23,6 +23,7 @@ final class TagWorld {
     double lens; // everything is further away than the camera says, by this share
     double nonsense; // the share of all tags for which the camera is quite wrong
     boolean isMixedUp; // the odometry takes left for right
+    double gyroDrifts; // radians a second
     double speed = 30, turns = 1.2; // how fast somebody drives, in inches and radians a second
     double time;
     Pose at, odometry;
@@ -90,7 +91,7 @@ final class TagWorld {
         Pose step = next.relativeTo(at);
         double inches = 0.03 * Math.sqrt(Math.hypot(step.x, step.y)), radians = 0.004 * Math.sqrt(Math.abs(step.heading)) + 0.00004;
         odometry = odometry.plusLocal(new Pose(step.x + inches * random.nextGaussian(), (isMixedUp ? -step.y : step.y) + inches * random.nextGaussian(),
-                step.heading + radians * random.nextGaussian()));
+                step.heading + radians * random.nextGaussian() + gyroDrifts * STEP));
         at = next;
         step(each);
     }

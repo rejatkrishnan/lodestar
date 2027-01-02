@@ -16,6 +16,7 @@ import io.github.rejatkrishnan.lodestar.plan.Obstacle;
 import io.github.rejatkrishnan.lodestar.plan.RobotSighting;
 import io.github.rejatkrishnan.lodestar.plan.RobotWatcher;
 import io.github.rejatkrishnan.lodestar.plan.Solid;
+import io.github.rejatkrishnan.lodestar.plan.Traffic;
 import io.github.rejatkrishnan.lodestar.season.Biobuzz;
 import io.github.rejatkrishnan.lodestar.season.Game;
 import io.github.rejatkrishnan.lodestar.sim.SimConfig;
@@ -166,6 +167,18 @@ public class OtherRobotsTest {
         assertEquals(1, run.robot.traffic().others().size());
         assertEquals("inches along x", 54, run.robot.traffic().others().get(0).x, 3);
         assertEquals("inches along y", 15, run.robot.traffic().others().get(0).y, 3);
+    }
+
+    /** Something has hit the simulated camera, and now it looks further to the left. So whatever it sees seems to be further to the right. */
+    @Test
+    public void aBumpedCameraSeesItElsewhere() {
+        Run run = new Run(FROM, true);
+        run.hardware.cameras().get(0).bump(FRONT.yawLeft(15));
+        run.hardware.balls.add(Solid.box("crate", 54, 15, 14, 14).between(0, 12));
+        run.loops(0.5);
+        double nearest = 99; // it also sees the wall where there is none
+        for (Traffic.Other o : run.robot.traffic().others()) nearest = Math.min(nearest, Math.hypot(o.x - (54 - 30 * Math.sin(Math.toRadians(15))), o.y - 15));
+        assertTrue(nearest + " in", nearest < 4);
     }
 
     /** Balls lie on its way, and in rows in front of the HIVE's frame and the walls, where they look the most like a robot. */

@@ -25,6 +25,12 @@ final class PlaceSearch {
     /** Even the average of many sightings is off by about this much. Inches. */
     private static final double AT_BEST = 0.3;
 
+    /**
+     * The tags have to lie to each other as they do on the map, for each one after the first to so many times (squared) what may be wrong. If they
+     * don't, the camera doesn't sit where the robot believes, or something has moved the robot.
+     */
+    private static final double FITS = 10;
+
     // The sightings: when, which tag (its place on the map), and where that was in the odometry's frame and is on the field.
     private final double[] time = new double[SIZE], ox = new double[SIZE], oy = new double[SIZE];
     private final double[] fx = new double[SIZE], fy = new double[SIZE];
@@ -37,8 +43,8 @@ final class PlaceSearch {
     private int odd, sinceOdd;
     private double oddX, oddY;
 
-    // Each tag on average: where it was seen, how far apart its sightings are, how many there are, and the oldest and newest.
-    private final double[] x = new double[TAGS], y = new double[TAGS], apart = new double[TAGS], sum = new double[TAGS];
+    // Each tag on average: where it was seen, how far apart its sightings are, how much it counts, how many there are, and the oldest and newest.
+    private final double[] x = new double[TAGS], y = new double[TAGS], apart = new double[TAGS], sum = new double[TAGS], weight = new double[TAGS];
     private final int[] often = new int[TAGS], newest = new int[TAGS], oldest = new int[TAGS];
 
     /** The answer. To get from the odometry's frame to the field, turn by this and then move by this. Radians and inches. */
@@ -106,8 +112,7 @@ final class PlaceSearch {
         for (double back : BACK) {
             int n = 0;
             while (n < count && now - time[at(n)] < back) n++;
-            solve(n);
-            if (!(turnWithin < best)) continue;
+            if (!solve(n) || !(turnWithin < best)) continue;
             found = true;
             best = turnWithin;
             bestTurn = turn;
@@ -125,14 +130,16 @@ final class PlaceSearch {
         return found;
     }
 
-    private void solve(int sightings) {
-        int tags = average(sightings);
+    /** Lays what was seen on the map. False if it doesn't fit. */
+    private boolean solve(int sightings) {
+        int tags = average(sightings), good = 0;
         double all = 0, mx = 0, my = 0, mfx = 0, mfy = 0, along = 0, across = 0, squares = 0;
         for (int g = 0; g < tags; g++) {
             if (often[g] < OFTEN) continue;
             int k = newest[g];
             // What is wrong in one picture is still wrong in the next, for about half a second.
-            double looks = 1 + 2 * (time[k] - time[oldest[g]]), w = 1 / (AT_BEST * AT_BEST + apart[g] / looks);
+            double looks = 1 + 2 * (time[k] - time[oldest[g]]), w = weight[g] = 1 / (AT_BEST * AT_BEST + apart[g] / looks);
+            good++;
             all += w;
             mx += w * x[g];
             my += w * y[g];
@@ -149,6 +156,13 @@ final class PlaceSearch {
         moveX = middleX - (c * mx - s * my) / all;
         moveY = middleY - (s * mx + c * my) / all;
         turnWithin = 1 / Math.sqrt(squares - (mfx * mfx + mfy * mfy) / all);
+        double off = 0;
+        for (int g = 0; g < tags; g++) {
+            if (often[g] < OFTEN) continue;
+            double ex = c * x[g] - s * y[g] + moveX - fx[newest[g]], ey = s * x[g] + c * y[g] + moveY - fy[newest[g]];
+            off += weight[g] * (ex * ex + ey * ey);
+        }
+        return off < FITS * (good - 1);
     }
 
     /** Where each tag was seen on average. The further off a sighting is, the less it counts. Returns how many tags there are. */

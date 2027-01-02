@@ -76,13 +76,18 @@ public class MountSearchTest {
         return Math.max(Math.abs(Math.IEEEremainder(a.yaw - b.yaw, 360)), Math.abs(a.pitch - b.pitch));
     }
 
-    private void assertRight(MountSearch s, double inches, double degrees) {
+    private String assertFound(MountSearch s, double inches, double degrees) {
         CameraMount found = s.mount(), real = world.camera;
         String what = "found " + found + " instead of " + real + ", right to " + s.inchesWithin() + " in and " + s.degreesWithin() + " degrees";
         assertEquals(what, 0, inches(found, real), inches);
         assertEquals(what, 0, degrees(found, real), degrees);
         assertEquals(what, 0, Math.IEEEremainder(found.roll - real.roll, 360), 1.5);
         assertTrue(what, inches(found, real) < 0.3 + 3.5 * s.inchesWithin() && degrees(found, real) < 0.3 + 3.5 * s.degreesWithin());
+        return what;
+    }
+
+    private void assertRight(MountSearch s, double inches, double degrees) {
+        String what = assertFound(s, inches, degrees);
         Pose place = s.place(world.odometry);
         assertEquals(what + ", robot at " + place + " instead of " + world.at, 0, place.distanceTo(world.at), inches);
         assertEquals(what, 0, place.headingErrorDegrees(world.at), degrees);
@@ -217,29 +222,13 @@ public class MountSearchTest {
         assertTrue(s.placeWithin() < 2);
     }
 
-    /** Any camera, anywhere on the robot, and any drive. It may say that it isn't sure. But if it is, it has to be right. */
+    /** Whatever camera and drive it is, it may say that it isn't sure. But if it is, it has to be right. */
     @Test
     public void isRightWheneverItIsSure() {
         int sure = 0;
         double inches = 0, degrees = 0;
         for (int i = 0; i < 60; i++) {
-            knowsLens = random.nextInt(3) > 0;
-            double yaw = 90 * random.nextInt(4), roll = random.nextInt(3) > 0 ? 0 : 90 * random.nextInt(4);
-            double c = Math.cos(Math.toRadians(yaw)), s = Math.sin(Math.toRadians(yaw));
-            begin(CameraMount.at(6 * c + 2 * random.nextGaussian(), 6 * s + 2 * random.nextGaussian(), 5 + 10 * random.nextDouble())
-                .yawLeft(yaw + 3 * random.nextGaussian()).pitchUp(20 + 30 * random.nextDouble()).rollClockwise(roll + 1.5 * random.nextGaussian()));
-            world.lens = knowsLens ? 0 : 0.7 * random.nextDouble() - 0.3;
-            world.nonsense = 0.04 * random.nextDouble();
-            world.tip("RED", random.nextBoolean());
-            world.tip("BLUE", random.nextBoolean());
-            world.at = somewhere();
-            for (int leg = 1 + random.nextInt(4); leg > 0; leg--) {
-                int event = random.nextInt(8);
-                if (event == 0) world.tip(random.nextBoolean() ? "RED" : "BLUE", random.nextBoolean());
-                if (event == 1) carryTo(40 + 20 * random.nextDouble(), 100 * random.nextDouble() - 50, 15 * random.nextGaussian());
-                Pose to = somewhere();
-                world.driveTo(to.x, to.y, to.heading, this::look);
-            }
+            driveAnywhere(0);
             if (views.isEmpty()) continue;
             MountSearch search = solve();
             if (!search.isSure()) continue;
@@ -260,6 +249,46 @@ public class MountSearchTest {
         assertTrue(errors, inches / sure < 2 && degrees / sure < 2);
     }
 
+    /** Difficult drives, each of which needs another part of the search: see what it finds if you leave something out. */
+    @Test
+    public void findsItInDifficultDrives() {
+        for (int seed : new int[] {676, 936, 963, 964, 166, 579, 836}) {
+            random.setSeed(7919L * seed);
+            driveAnywhere(seed > 600 && seed != 836 ? 0 : 0.3);
+            MountSearch s = solve();
+            assertFound(s, 1.5, 1);
+            assertTrue(seed + ": " + s.mount(), s.isSure());
+        }
+    }
+
+    /**
+     * Any camera, anywhere on the robot, and any drive.
+     *
+     * @param hits in which share of its parts another robot pushes this one several inches aside, while its odometry wheels slide over the floor
+     */
+    private void driveAnywhere(double hits) {
+        knowsLens = random.nextInt(3) > 0;
+        double yaw = 90 * random.nextInt(4), roll = random.nextInt(3) > 0 ? 0 : 90 * random.nextInt(4);
+        double c = Math.cos(Math.toRadians(yaw)), s = Math.sin(Math.toRadians(yaw));
+        begin(CameraMount.at(6 * c + 2 * random.nextGaussian(), 6 * s + 2 * random.nextGaussian(), 5 + 10 * random.nextDouble())
+            .yawLeft(yaw + 3 * random.nextGaussian()).pitchUp(20 + 30 * random.nextDouble()).rollClockwise(roll + 1.5 * random.nextGaussian()));
+        world.lens = knowsLens ? 0 : 0.7 * random.nextDouble() - 0.3;
+        world.nonsense = 0.04 * random.nextDouble();
+        world.tip("RED", random.nextBoolean());
+        world.tip("BLUE", random.nextBoolean());
+        world.at = somewhere();
+        for (int leg = 1 + random.nextInt(4); leg > 0; leg--) {
+            int event = random.nextInt(8);
+            if (event == 0) world.tip(random.nextBoolean() ? "RED" : "BLUE", random.nextBoolean());
+            if (event == 1) carryTo(40 + 20 * random.nextDouble(), 100 * random.nextDouble() - 50, 15 * random.nextGaussian());
+            if (hits > 0 && random.nextDouble() < hits) {
+                world.odometry = world.odometry.plusLocal(new Pose(5 * random.nextGaussian(), 5 * random.nextGaussian(), 0));
+            }
+            Pose to = somewhere();
+            world.driveTo(to.x, to.y, to.heading, this::look);
+        }
+    }
+
     private Pose somewhere() {
         double x = 40 + 20 * random.nextDouble(), y = 100 * random.nextDouble() - 50;
         return new Pose(x, y, world.toward(x, y, 15 * random.nextGaussian()));
@@ -274,7 +303,8 @@ public class MountSearchTest {
             world.tip("BLUE", up > 5);
             world.driveAround(this::look);
             MountSearch s = solve();
-            System.out.println("SAY height " + up + " " + s.isSure() + " " + s.other() + " in " + s.inchesWithin() + " deg " + s.degreesWithin() + " off " + inches(s.mount(), world.camera) + " " + degrees(s.mount(), world.camera));
+            assertEquals(up + " in up, found " + s.mount(), up == 9.9, s.isSure());
+            if (s.isSure()) assertRight(s, 2, 2);
         }
     }
 
@@ -284,24 +314,7 @@ public class MountSearchTest {
         begin(USUAL.atHeight(22));
         world.driveAround(this::look);
         MountSearch s = solve();
-        System.out.println("SAY high " + s.isSure() + " " + s.other() + " in " + s.inchesWithin() + " deg " + s.degreesWithin() + " found " + s.mount());
-    }
-
-    /** Somebody has bumped into the camera in the middle of the drive, and it has turned. No answer fits to all of that. */
-    @Test
-    public void isNotSureIfTheCameraHasTurnedMeanwhile() {
-        for (int legs = 2; legs < 6; legs++) for (int turned = 0; turned < 3; turned++) {
-        begin(USUAL);
-        world.driveAround(this::look);
-        world.camera = turned == 0 ? USUAL.yawLeft(-9).pitchUp(30) : turned == 1 ? USUAL.yawLeft(20) : USUAL.pitchUp(22);
-        if (legs > 0) world.driveTo(54, -36, world.toward(54, -36, 12), this::look);
-        if (legs > 1) world.driveTo(45, -8, world.toward(45, -8, -14), this::look);
-        if (legs > 2) world.driveTo(57, 26, world.toward(57, 26, 18), this::look);
-        if (legs > 3) world.driveTo(46, 44, world.toward(46, 44, -10), this::look);
-        if (legs > 4) world.driveTo(58, 6, world.toward(58, 6, 5), this::look);
-        MountSearch s = solve();
-        System.out.println("SAY bumped " + legs + " " + turned + " " + s.isSure() + " " + s.other() + " in " + s.inchesWithin() + " deg " + s.degreesWithin() + " fits " + s.fits() + " usual " + s.usual() + " found " + s.mount());
-        }
+        assertFalse("found " + s.mount(), s.isSure());
     }
 
     /** Pictures from one moment share their mistakes, however many there are. So it mustn't be surer only because there are more of them. */
@@ -318,29 +331,8 @@ public class MountSearchTest {
         views.clear();
         views.addAll(twice);
         MountSearch again = solve();
-        System.out.println("SAY twice " + once.inchesWithin() + " " + again.inchesWithin() + " " + once.degreesWithin() + " " + again.degreesWithin());
-    }
-
-    /** It has seen tags from only two places, and how it got from one to the other, only the odometry knows. Another robot may have hit it on the way. */
-    @Test
-    public void isNotSureIfEverythingHangsOnOneDrive() {
-        for (int i = 0; i < 40; i++) {
-            begin(USUAL);
-            double by = i % 5 * 4, round = 0.1 * (i % 5);
-            world.at = somewhere();
-            world.driveTo(world.at.x + by, world.at.y + by, world.at.heading + round, this::look);
-            world.stand(1, this::look);
-            Pose to = somewhere();
-            world.driveTo(to.x, to.y, to.heading, () -> {
-                world.arrived.clear();
-                look();
-            });
-            world.driveTo(world.at.x - by, world.at.y + by, world.at.heading + round, this::look);
-            world.stand(1, this::look);
-            MountSearch s = solve();
-            System.out.println("SAY " + (s.degreesWithin() < 1.5 && s.inchesWithin() < 1.3 && s.usual() < 2 && s.fits() > 0.8 && s.other() > 12) + " " + s.isSure());
-            System.out.println("SAY one " + i + " " + s.isSure() + " " + s.inchesWithin() + " " + s.degreesWithin() + " off " + inches(s.mount(), world.camera) + " " + degrees(s.mount(), world.camera) + " other " + s.other() + " views " + views.size());
-        }
+        assertTrue(again.inchesWithin() + " instead of " + once.inchesWithin() + " in", again.inchesWithin() > 0.9 * once.inchesWithin());
+        assertTrue(again.degreesWithin() + " instead of " + once.degreesWithin() + " degrees", again.degreesWithin() > 0.9 * once.degreesWithin());
     }
 
     /** Another robot hits this one, and its odometry wheels slide over the floor. */
@@ -349,7 +341,7 @@ public class MountSearchTest {
         begin(USUAL);
         world.driveTo(54, -36, world.toward(54, -36, 12), this::look);
         world.driveTo(45, -8, world.toward(45, -8, -14), this::look);
-        world.odometry = world.odometry.plusLocal(new Pose(2.5, -3, 0.05));
+        world.odometry = world.odometry.plusLocal(new Pose(2.5, -3, 0)); // the gyro sees every turn
         world.driveTo(57, 26, world.toward(57, 26, 18), this::look);
         world.driveTo(46, 44, world.toward(46, 44, -10), this::look);
         world.driveTo(58, 6, world.toward(58, 6, 5), this::look);
@@ -374,6 +366,32 @@ public class MountSearchTest {
             s.solve(views);
             assertTrue(each + " is worse by " + s.worse(), s.worse() > 30);
             assertRight(s, 1.5, 1.5); // which does not depend on that
+        }
+    }
+
+    /** From a single spot, a camera that has turned to the side sees the same as a robot that has. Only the gyro can say which of the two it was. */
+    @Test
+    public void theGyroTellsWhetherTheCameraOrTheRobotHasTurned() {
+        double[][] places = {{54, -36}, {57, 26}, {46, 44}, {52, 10}}; // where it has both rows of tags in view
+        for (int i = 0; i < 2 * places.length; i++) {
+            begin(USUAL);
+            double x = places[i / 2][0], y = places[i / 2][1];
+            world.at = new Pose(x, y, world.toward(x, y, 0));
+            double turn = world.at.heading - world.odometry.heading;
+            world.camera = USUAL.yawLeft(USUAL.yaw + (i % 2 == 0 ? 8 : -8));
+            world.stand(0.3, this::look);
+            world.driveTo(x + 2, y + 2, world.at.heading, this::look);
+            world.stand(0.3, this::look);
+            double[] worse = new double[3];
+            for (int k = 0; k < 3; k++) {
+                MountSearch s = search();
+                s.check(USUAL.within(0.5, 0.5));
+                if (k > 0) s.faces(k == 1 ? turn : turn + Math.toRadians(world.camera.yaw - USUAL.yaw), 0.01);
+                assertTrue(s.solve(views));
+                worse[k] = s.worse();
+            }
+            String what = worse[0] + ", " + worse[1] + " and " + worse[2] + " worse";
+            assertTrue(what, worse[1] > 15 && worse[1] > worse[0] + 8 && worse[2] < 10);
         }
     }
 }

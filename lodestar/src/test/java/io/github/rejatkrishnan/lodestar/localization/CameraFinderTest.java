@@ -20,6 +20,7 @@ public class CameraFinderTest {
     private static final class Eye implements TagCamera {
         CameraMount mount;
         boolean knowsLens = true;
+        int asked; // how often somebody wanted to know that, which is once or twice for each time that the finder thinks
 
         Eye(CameraMount mount) {
             this.mount = mount;
@@ -45,6 +46,7 @@ public class CameraFinderTest {
 
         @Override
         public boolean knowsLens() {
+            asked++;
             return knowsLens;
         }
     }
@@ -57,9 +59,17 @@ public class CameraFinderTest {
     private boolean pushes, counts;
     private int elsewhere; // how often the robot was somewhere else than it thought
 
+    private double second; // since when it counts how often the finder thinks
+    private int askedBefore;
+
     private void begin(CameraMount known) {
-        world = new TagWorld(REAL, START, new Random(5));
+        begin(known, new Random(5));
+    }
+
+    private void begin(CameraMount known, Random random) {
+        world = new TagWorld(REAL, START, random);
         camera = new Eye(known);
+        second = askedBefore = 0;
         finder = new CameraFinder(camera, true, (name, mount) -> saved.add(mount), (name, why) -> mistakes.add(why));
         saved.clear();
         mistakes.clear();
@@ -71,11 +81,15 @@ public class CameraFinderTest {
     private void each() {
         for (TagSighting t : world.arrived) {
             finder.saw(t, world.robot);
-            if (camera.mount.measured && counts) {
+            if (camera.mount.measured && counts && !finder.isDoubted()) {
                 world.robot.see(new TagSighting(t.time, t.landmark, t.ahead, t.left, t.up, camera.mount, t.focalPixels));
             }
         }
         if (finder.look(world.time, world.odometry, pushes, world.robot, counts)) elsewhere++;
+        if (world.time - second < 1) return;
+        assertTrue("it thinks all the time: " + (camera.asked - askedBefore), camera.asked - askedBefore < 16);
+        askedBefore = camera.asked;
+        second = world.time;
     }
 
     private static double inches(CameraMount a, CameraMount b) {
@@ -149,7 +163,7 @@ public class CameraFinderTest {
         begin(CameraMount.at(6, -1, 10).pitchUp(35));
         camera.knowsLens = false;
         world.lens = 0.35;
-        world.driveAround(this::each);
+        for (int i = 0; i < 2; i++) world.driveAround(this::each);
         assertRight(camera.mount);
         assertEquals(0.35, camera.mount.stretch, 0.03);
         assertKnowsItsPlace(2);
@@ -308,6 +322,173 @@ public class CameraFinderTest {
         assertRight(camera.mount);
         assertRight(saved.get(saved.size() - 1));
         assertKnowsItsPlace(2);
+    }
+
+    /** In the middle of a match somebody bumps the camera, and from then on it looks elsewhere. */
+    @Test
+    public void noticesThatTheCameraWasBumped() {
+        CameraMount turned = REAL.yawLeft(REAL.yaw + 9).pitchUp(REAL.pitch - 7).movedBy(1, -0.5);
+        begin(CameraMount.unmeasured());
+        world.driveAround(this::each);
+        assertRight(camera.mount);
+        saved.clear();
+        world.camera = turned;
+        double bumped = world.time;
+        double[] most = new double[1], noticed = {Double.NaN}, over = {Double.NaN};
+        Runnable looking = () -> {
+            boolean doubted = finder.isDoubted();
+            each();
+            if (!doubted && finder.isDoubted() && Double.isNaN(noticed[0])) {
+                noticed[0] = world.time - bumped;
+                assertKnowsItsPlace(2); // it goes on from where it was before that, by its odometry
+            }
+            if (finder.wasMoved() && Double.isNaN(over[0])) over[0] = world.time - bumped;
+            most[0] = Math.max(most[0], world.robot.pose().distanceTo(world.at));
+        };
+        for (int i = 0; i < 3; i++) world.driveAround(looking);
+        assertTrue("noticed after " + noticed[0] + " s", noticed[0] < 2);
+        assertTrue("called moved after " + over[0] + " s", over[0] > 3 && over[0] < 8);
+        assertTrue("the robot was " + most[0] + " in off", most[0] < 3);
+        assertNull(saved.get(0)); // the next program must not go by the old place
+        for (CameraMount mount : new CameraMount[] {camera.mount, saved.get(saved.size() - 1)}) {
+            assertEquals(0, inches(mount, turned), 2);
+            assertEquals(0, degrees(mount, turned), 2);
+        }
+        assertKnowsItsPlace(2);
+    }
+
+    /**
+     * With a bad gyro only the tags tell the robot which way it faces. When somebody bumps the camera, it goes on from where they had it until then, and not
+     * from where the first wrong views have turned it.
+     */
+    @Test
+    public void goesOnFromWhereTheTagsHadItLast() {
+        begin(CameraMount.unmeasured());
+        world.gyroDrifts = 0.006;
+        for (int i = 0; i < 4; i++) world.driveAround(this::each);
+        world.camera = REAL.yawLeft(REAL.yaw - 8).pitchUp(REAL.pitch + 6);
+        double bumped = world.time;
+        boolean[] noticed = new boolean[1];
+        world.driveAround(() -> {
+            each();
+            if (!finder.isDoubted() || noticed[0]) return;
+            noticed[0] = true;
+            assertTrue("noticed after " + (world.time - bumped) + " s", world.time - bumped < 2);
+            assertEquals(world.robot.pose() + " instead of " + world.at, 0, world.robot.pose().headingErrorDegrees(world.at), 4);
+            assertEquals(world.robot.pose() + " instead of " + world.at, 0, world.robot.pose().distanceTo(world.at), 3);
+        });
+        assertTrue("noticed", noticed[0]);
+    }
+
+    /** What happens around a bump is a matter of luck. In each of these drives, another rule keeps the robot from going wrong. */
+    @Test
+    public void goesByNothingFromBeforeABump() {
+        for (int drive : new int[] {7, 14, 15, 28, 45}) goesByNothingFromBeforeABump(drive, true);
+        for (int drive : new int[] {3, 13, 14, 17, 22, 38}) goesByNothingFromBeforeABump(drive, false);
+    }
+
+    private void goesByNothingFromBeforeABump(int drive, boolean isEarly) {
+        Random luck = new Random(drive * 7919L + 77);
+        double degrees = 3 + 12 * luck.nextDouble(), way = 2 * Math.PI * luck.nextDouble();
+        CameraMount turned = REAL.yawLeft(REAL.yaw + degrees * Math.cos(way)).pitchUp(REAL.pitch + degrees * Math.sin(way));
+        begin(CameraMount.unmeasured(), new Random(drive));
+        if (!isEarly) world.driveAround(this::each); // now it knows the camera
+        double when = world.time + (isEarly ? 0.4 + 2.2 * luck.nextDouble() : 4 * luck.nextDouble());
+        boolean[] knew = {finder.found() != null};
+        for (int i = 0; i < 4; i++) {
+            world.driveAround(() -> {
+                each();
+                String what = "drive " + drive + ", " + (world.time - when) + " s after the bump";
+                if (!world.robot.isGuess()) assertEquals(what, 0, world.robot.pose().distanceTo(world.at), 3);
+                if (!knew[0] && finder.found() != null) assertEquals(what, 0, degrees(finder.found(), world.camera), 3);
+                knew[0] = finder.found() != null;
+                if (world.time >= when) world.camera = turned;
+            });
+        }
+        assertTrue("drive " + drive, camera.mount.measured);
+        assertEquals("drive " + drive, 0, inches(camera.mount, turned), 2);
+        assertEquals("drive " + drive, 0, degrees(camera.mount, turned), 2);
+        assertKnowsItsPlace(2);
+    }
+
+    /** Another robot pushes this one aside, and its odometry misses that. A HIVE tips. Neither means that somebody has moved the camera. */
+    @Test
+    public void aHitIsNoBump() {
+        begin(CameraMount.unmeasured());
+        world.driveAround(this::each);
+        saved.clear();
+        boolean[] isUp = {false};
+        Random random = new Random(3);
+        for (int i = 0; i < 4; i++) {
+            world.driveTo(54, -36, world.toward(54, -36, 12), this::each);
+            world.at = new Pose(world.at.x + 3 + 3 * random.nextDouble(), world.at.y - 4, world.at.heading);
+            world.driveTo(57, 26, world.toward(57, 26, 18), this::each);
+            isUp[0] = !isUp[0];
+            world.tip("RED", !isUp[0]);
+            world.driveTo(46, 44, world.toward(46, 44, -10), this::each);
+            world.at = new Pose(world.at.x + 4, world.at.y - 5 * random.nextDouble(), world.at.heading);
+            world.tip("BLUE", isUp[0]);
+            world.driveAround(this::each);
+            assertFalse("round " + i, finder.wasMoved() || finder.isDoubted());
+            assertRight(camera.mount);
+            assertKnowsItsPlace(4.5);
+        }
+        assertFalse(saved.contains(null));
+    }
+
+    /** It has not found the camera yet when somebody bumps it. What it has seen before that is good for nothing then. */
+    @Test
+    public void findsACameraThatWasBumpedWhileItLooked() {
+        CameraMount turned = REAL.yawLeft(REAL.yaw - 12).pitchUp(REAL.pitch + 6);
+        begin(CameraMount.unmeasured());
+        world.driveTo(54, -36, world.toward(54, -36, 12), this::each);
+        assertNull(finder.found());
+        assertTrue(finder.views() > 20);
+        world.camera = turned;
+        for (int i = 0; i < 4; i++) {
+            world.driveAround(() -> {
+                each();
+                if (camera.mount.measured) assertKnowsItsPlace(4);
+            });
+        }
+        assertEquals(0, inches(camera.mount, turned), 2);
+        assertEquals(0, degrees(camera.mount, turned), 2);
+        assertKnowsItsPlace(2);
+    }
+
+    /**
+     * The robot has no idea where it is, and somebody has turned its camera since the last program. So the tags tell a wrong place at first. Once the
+     * robot notices that, there is no better one to go back to, and it is lost again.
+     */
+    @Test
+    public void withoutAPlaceToGoBackToItIsLost() {
+        begin(REAL.yawLeft(REAL.yaw + 11).pitchUp(REAL.pitch + 5).within(0.5, 0.4));
+        int[] found = {0}, lost = {0};
+        boolean[] was = {true};
+        Runnable looking = () -> {
+            each();
+            if (world.robot.isGuess() != was[0]) (was[0] ? found : lost)[0]++;
+            if (!was[0] && world.robot.isGuess()) assertTrue(finder.isDoubted());
+            was[0] = world.robot.isGuess();
+        };
+        world.at = Pose.of(50, -50, 152); // with a single row in view there is nothing to notice
+        world.stand(0.6, looking);
+        assertFalse(world.robot.isGuess());
+        assertTrue(world.robot.pose().distanceTo(world.at) > 2.5);
+        world.driveAround(looking);
+        assertTrue(finder.wasMoved());
+        assertEquals("lost again", 1, lost[0]);
+        assertEquals("knew a place", 2, found[0]);
+        assertRight(camera.mount);
+        assertKnowsItsPlace(2);
+
+        // A camera that looks further to the side fits everything at first, because nobody knows either where the robot faces. So that doesn't count.
+        begin(REAL.yawLeft(REAL.yaw - 11.4).within(0.5, 0.4), new Random(43));
+        world.driveAround(() -> {
+            each();
+            if (!world.robot.isGuess()) assertEquals(0, world.robot.pose().distanceTo(world.at), 6);
+        });
+        assertRight(camera.mount);
     }
 
     @Test

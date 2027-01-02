@@ -67,6 +67,12 @@ public final class SimOtos implements OtosIO {
         last = sim.truePose();
     }
 
+    /** Somebody has lifted the robot and turned it. This sensor has not seen the floor. */
+    void carried() {
+        h += Angles.wrap(sim.truePose().heading - last.heading) * (1 + gyroScale);
+        replaced();
+    }
+
     /** What happens inside it. */
     void step(double dt) {
         Pose now = sim.truePose();
