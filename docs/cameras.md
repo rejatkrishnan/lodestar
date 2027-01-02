@@ -54,7 +54,7 @@ configuration.
 **3. For a Limelight,** open its web page. Make pipeline 0 an AprilTag pipeline for family 36h11, set the tag size to
 82.55 mm, and turn on Full 3D.
 
-**4. Drive around in front of the HIVE,** with your driver control or with **Lodestar 2: Test Drive**, and turn a little now and then. After about 10
+**4. Drive around in front of the HIVE,** with your driver control or with **Lodestar 2: Test Drive**, and turn a little now and then. After 10 to 30
 seconds the Driver Station says **"Webcam 1" found**, and where its lens is. Look at the robot: can that be true? From then on, all of your programs
 use this camera. In the [simulator](dashboard.md#the-simulator) it works right away.
 
@@ -74,14 +74,20 @@ one place is left where the camera can sit so that all of that fits. This also t
   meanwhile. Somebody may even lift the robot and put it down elsewhere.
 - **In driver control,** the robot uses the camera from that moment on. [What you notice then](#in-driver-control)
 - **An autonomous** only saves what it has found, and the next program begins with it. So no autonomous changes its mind half way through.
-- **Has somebody moved the camera since then?** The robot notices that after some seconds of driving with tags in view. From then on it doesn't use
-  this camera any more, says so, and looks for it again.
+- **Has somebody moved the camera since then?** Or has another robot bumped into it in the middle of a match? Mostly the robot notices that within a
+  few seconds with tags in view. From then on it doesn't use this camera any more, and says so. It goes on by its odometry from where it was when
+  everything still fit, and looks for the camera again while it drives. So an autonomous goes on, too.
 
-**How exact is that?** We simulated 160 minutes of driver control around the HIVE, each with another ordinary webcam at the front that nobody had
-measured. The robot found all of them, half of them within 10 seconds and 9 of 10 within 23. At the end of the minute, the place was right to within
-0.7 inches in 9 of 10, and each angle to within 0.5 degrees. A camera that looks back sees the HIVE less often. There it took the robot twice as long,
-and in 14 of 160 a minute was not enough. Nobody has tried this on a real robot yet. If you do, please
-[tell us how it went](https://github.com/rejatkrishnan/lodestar/issues), and attach [the file of the run](runs.md#the-table-behind-it).
+**How exact is that?** We simulated 320 minutes of driver control around the HIVE, each with another ordinary webcam at the front that nobody had
+measured. The robot found all of them, half of them within 11 seconds and 9 of 10 within 23. A Control Hub calculates more slowly than our computer,
+so add 2 to 5 seconds. At the end of the minute, the place was right to within 0.8 inches in 9 of 10, and each angle to within half a degree. A camera
+that looks back sees the HIVE less often. There it took the robot twice as long, and in 12 of 160 a minute was not enough.
+
+In 320 more matches, something hit the camera after 20 or 35 seconds and turned it, in most of them by 3 to 20 degrees. At the end, 45 to 60 seconds
+later, the robot knew again how its camera was turned, to within 2 degrees, in all but 8.
+
+Nobody has tried any of this on a real robot yet. If you do, please [tell us how it went](https://github.com/rejatkrishnan/lodestar/issues), and
+attach [the file of the run](runs.md#the-table-behind-it).
 
 ### If you would rather write the numbers yourself
 

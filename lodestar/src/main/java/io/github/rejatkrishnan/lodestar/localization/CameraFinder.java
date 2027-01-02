@@ -64,12 +64,16 @@ public final class CameraFinder {
     private static final int GROUP = 8;
     private static final double CHECKS = 0.2;
 
-    /** If the tags have just moved the robot, so many views since then are enough to tell that something is wrong, but not that all is well. */
+    /**
+     * If the tags have just moved the robot, so many views since then are enough to tell that something is wrong, but not that all is well. Less has to
+     * speak against the camera then. And an answer has to know at least so many views more than the one that it confirms.
+     */
     private static final int FEW = 4;
 
     /**
      * If a camera that sits elsewhere would explain the newest views so much better, this one counts for nothing until they fit again, which is the
-     * second number. Before the camera counts for the first time, they have to fit still better, which is the third one.
+     * second number. Right after the tags have moved the robot, that one decides both ways. Before the camera counts for the first time, the views have
+     * to fit still better, which is the third one.
      */
     private static final double DOUBTS = 12, AGREES = 6, FITS = 4;
 
@@ -103,9 +107,11 @@ public final class CameraFinder {
     private double lastX = Double.NaN, lastY, lastHeading, driven, turned;
     private double pushedAt = Double.NaN, restX = Double.NaN, restY, restHeading;
     private int fresh, stretch;
+    private int seen, lastSeen; // how many views it has had so far, and how many when that answer came which the next one has to confirm
     private boolean isCarried;
-    private double pause = EACH, notBefore = Double.NEGATIVE_INFINITY, savedAt = Double.NEGATIVE_INFINITY;
+    private double pause = EACH, notBefore = Double.NEGATIVE_INFINITY, soonest = notBefore, savedAt = Double.NEGATIVE_INFINITY;
     private CameraMount last, best, saved;
+    private boolean isOutdated; // somebody may have moved the camera a little since it was found
     private boolean wasElsewhere, isMoved, agreed = true; // what it knows about where an earlier program has found it
 
     private int unchecked; // so many of the newest views have not been compared with what it knows yet
@@ -135,15 +141,20 @@ public final class CameraFinder {
     private static final class Answer {
         final MountSearch search; // null if it was not time for one yet
         final boolean fits; // false if the newest views alone say something else than all of them together
+        final boolean isMixed; // true if the newer half of the views says something else than all of them together
+        final boolean isGlimpse; // true if there were only a few new views to compare
         final double worse, to; // how much better another camera would explain the newest views, or NaN, and when the last one was made
-        final int stretch;
+        final int seen, stretch;
         final double took;
 
-        Answer(MountSearch search, boolean fits, double worse, double to, int stretch, double took) {
+        Answer(MountSearch search, boolean fits, boolean isMixed, boolean isGlimpse, double worse, double to, int seen, int stretch, double took) {
             this.search = search;
             this.fits = fits;
+            this.isMixed = isMixed;
+            this.isGlimpse = isGlimpse;
             this.worse = worse;
             this.to = to;
+            this.seen = seen;
             this.stretch = stretch;
             this.took = took;
         }
@@ -222,6 +233,7 @@ public final class CameraFinder {
         v.add(t, then, COUNTS);
         v.company = meets(v, 1);
         views.add(v);
+        seen++;
         unchecked++;
         if (views.size() <= MOST) return;
         // What it has seen from many places tells more than what it has seen last. But if so many views were not enough to find the camera, maybe
@@ -301,6 +313,7 @@ public final class CameraFinder {
      * @return true if the robot is somewhere else than it thought
      */
     private boolean compares(Answer a, double now, Pose odometry, PoseEstimator robot, boolean counts) {
+        if (Double.isNaN(a.worse) || a.worse < AGREES && a.isGlimpse) return false;
         if (a.worse < AGREES) {
             doubts = 0;
             if (latest != null) {
@@ -308,8 +321,12 @@ public final class CameraFinder {
                 if (fixes.size() > FIXES) fixes.remove(0);
                 sure = fixes.get(0);
             }
+            return false;
         }
-        if (!(a.worse > DOUBTS)) return false;
+        // Maybe somebody has moved the camera just a little. All of its views together can tell, so it doesn't wait until it is time for that.
+        pause = EACH;
+        notBefore = Math.min(notBefore, soonest);
+        if (a.worse < DOUBTS && !a.isGlimpse) return false;
         boolean isUsed = counts && camera.mount().measured, goesBack = isUsed && doubts == 0 && !robot.isGuess();
         if (doubts++ == 0) doubtsSince = a.to;
         if (goesBack) {
@@ -342,20 +359,33 @@ public final class CameraFinder {
         return doubts > 0;
     }
 
-    /** An answer has come. It only counts if it is sure and fits to the one before. */
+    /** An answer has come. It only counts if it is sure and fits to one before, which knew less. */
     private boolean hears(Answer a, double now, Pose odometry, PoseEstimator robot, boolean counts) {
+        notBefore = soonest = now + Math.max(EACH, RESTS * a.took);
+        if (a.isMixed) {
+            // Somebody has moved the camera, maybe just a little. What it has seen before and after that together tells nothing.
+            views.clear();
+            unchecked = 0;
+            last = null;
+            isOutdated = true;
+            pause = EACH;
+            return false;
+        }
         CameraMount found = a.search.mount();
-        boolean isSame = a.search.isSure() && last != null && confirms(last, found);
-        last = found;
+        boolean isSame = a.search.isSure() && last != null && confirms(last, found), isNews = a.seen - lastSeen >= FEW;
+        if (!isSame || isNews) {
+            last = found;
+            lastSeen = a.seen;
+        }
         boolean isElsewhere = false;
         if (before.inchesWithin > 0 && !isMoved) {
             boolean isWrong = a.search.worse() > MOVED;
             if (isWrong && wasElsewhere) isElsewhere = hasMoved(now, odometry, robot, counts);
             wasElsewhere = isWrong;
         }
-        if (isSame && (best != null || a.fits)) isElsewhere |= use(found, a.search, a.stretch == stretch && !isCarried, now, odometry, robot, counts);
+        if (isSame && isNews && a.fits) isElsewhere |= use(found, a.search, a.stretch == stretch && !isCarried, now, odometry, robot, counts);
         pause = best == null || !isSame ? EACH : Math.min(LONGEST, 2 * pause);
-        notBefore = now + Math.max(pause, RESTS * a.took);
+        notBefore = Math.max(soonest, now + pause);
         return isElsewhere;
     }
 
@@ -392,32 +422,38 @@ public final class CameraFinder {
 
     private void begin(
             MountSearch search, List<MountSearch.View> all, MountSearch still, List<MountSearch.View> newest, boolean isGlimpse, PoseEstimator.Settings drifts) {
-        int itsStretch = views.get(views.size() - 1).stretch;
-        boolean isFirst = best == null, knowsLens = camera.knowsLens();
+        int itsStretch = views.get(views.size() - 1).stretch, itsViews = seen;
+        CameraMount known = best;
+        boolean knowsLens = camera.knowsLens();
         Runnable work = () -> {
             try {
                 long began = System.nanoTime();
                 if (still != null) still.solve(newest);
-                boolean fits = true;
-                if (search != null && search.solve(all) && isFirst && search.isSure()) {
-                    // The camera may have been moved a moment ago. Then it doesn't fit to the newest views, or to the newer half.
-                    for (int from : new int[] {Math.max(0, all.size() - 2 * GROUP), all.size() / 2}) {
-                        List<MountSearch.View> some = new ArrayList<>();
-                        for (MountSearch.View v : all.subList(from, all.size())) some.add(v.copy());
-                        MountSearch alone = compare(search.mount(), knowsLens, drifts);
-                        alone.solve(some);
-                        fits &= alone.worse() < FITS;
-                    }
+                boolean fits = true, isMixed = false;
+                if (search != null && search.solve(all) && search.isSure()) {
+                    // The camera may have been moved meanwhile. Then this doesn't fit to the newer half of the views, or to the newest ones.
+                    double worse = worse(search.mount(), all, all.size() / 2, knowsLens, drifts);
+                    isMixed = worse > AGREES;
+                    fits = worse < FITS && (known != null || worse(search.mount(), all, Math.max(0, all.size() - 2 * GROUP), knowsLens, drifts) < FITS);
                 }
                 double took = waits ? 0 : (System.nanoTime() - began) * 1e-9;
-                double worse = still == null || isGlimpse && !(still.worse() > DOUBTS) ? Double.NaN : still.worse();
-                answer = new Answer(search, fits, worse, still == null ? 0 : newest.get(newest.size() - 1).time, itsStretch, took);
+                double newer = still == null ? Double.NaN : still.worse(), to = still == null ? 0 : newest.get(newest.size() - 1).time;
+                answer = new Answer(search, fits, isMixed, isGlimpse, newer, to, itsViews, itsStretch, took);
             } catch (Throwable e) { // the app must not end because of it
                 mistake = e;
             }
         };
         if (waits) work.run();
         else Background.think(work);
+    }
+
+    /** How much better another camera than this one would explain the views from this one on, all by themselves. */
+    private static double worse(CameraMount known, List<MountSearch.View> all, int from, boolean knowsLens, PoseEstimator.Settings drifts) {
+        List<MountSearch.View> some = new ArrayList<>();
+        for (MountSearch.View v : all.subList(from, all.size())) some.add(v.copy());
+        MountSearch alone = compare(known, knowsLens, drifts);
+        alone.solve(some);
+        return alone.worse();
     }
 
     /** How many of the views have begun since then. */
@@ -503,8 +539,9 @@ public final class CameraFinder {
     private boolean use(
             CameraMount mount, MountSearch found, boolean isThere, double now, Pose odometry, PoseEstimator robot, boolean counts) {
         boolean agrees = before.inchesWithin > 0 && !isMoved && found.worse() < BOTH;
-        boolean isNew = best == null || contradict(mount, best) || agrees != agreed;
+        boolean isNew = best == null || isOutdated || contradict(mount, best) || agrees != agreed;
         if (!isNew && badly(mount) > badly(best)) return false;
+        isOutdated = false;
         best = mount;
         agreed = agrees;
         CameraMount known = agrees ? together(before, mount) : mount;
@@ -520,9 +557,7 @@ public final class CameraFinder {
         if (isThere && found.headingWithin() < FACING && !robot.isGuess()) knowsHeading = !facesElsewhere;
         if (!counts || !robot.goesAnywhere()) return false;
         CameraMount said = camera.mount();
-        if (!said.measured || said == before && !agrees || contradict(said, known) || badly(known) < BETTER * badly(said)) {
-            camera.setMount(said.measuredAs(known));
-        }
+        if (isNew && !agrees || badly(known) < BETTER * badly(said)) camera.setMount(said.measuredAs(known));
         if (!isThere || found.placeWithin() > THERE || found.headingWithin() > FACING) return false;
         double inches = Math.hypot(found.placeWithin(), robot.positionUncertainty());
         boolean isElsewhere = facesElsewhere || Math.hypot(place.x - thought.x, place.y - thought.y) > 1 + 3 * inches;

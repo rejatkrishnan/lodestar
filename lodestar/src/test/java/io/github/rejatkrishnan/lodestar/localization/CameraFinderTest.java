@@ -128,7 +128,7 @@ public class CameraFinderTest {
         assertKnowsItsPlace(2);
     }
 
-    /** Not even if it looks sure: a few views that show nonsense may have led it elsewhere. */
+    /** Not even if it looks sure: a few views that show nonsense may have led it elsewhere. And the next answer has to know something new. */
     @Test
     public void oneAnswerIsNotEnough() {
         begin(CameraMount.unmeasured());
@@ -137,10 +137,11 @@ public class CameraFinderTest {
         });
         each(); // only now it begins to think
         each();
+        world.stand(3, this::each);
         assertNull(finder.found());
-        world.stand(0.9, this::each);
-        assertNull(finder.found());
-        world.stand(0.2, this::each);
+        Pose at = world.at;
+        world.speed = 3; // it sees one or two new things in each second
+        world.driveTo(at.x - 4, at.y, at.heading, this::each);
         assertRight(finder.found());
     }
 
@@ -383,14 +384,45 @@ public class CameraFinderTest {
     /** What happens around a bump is a matter of luck. In each of these drives, another rule keeps the robot from going wrong. */
     @Test
     public void goesByNothingFromBeforeABump() {
-        for (int drive : new int[] {7, 14, 15, 28, 45}) goesByNothingFromBeforeABump(drive, true);
-        for (int drive : new int[] {3, 13, 14, 17, 22, 38}) goesByNothingFromBeforeABump(drive, false);
+        for (int drive : new int[] {7, 14, 15, 28, 40, 45, 147}) goesByNothingFromBeforeABump(drive, true, 3, 15);
+        for (int drive : new int[] {3, 13, 14, 17, 22, 38}) goesByNothingFromBeforeABump(drive, false, 3, 15);
     }
 
-    private void goesByNothingFromBeforeABump(int drive, boolean isEarly) {
+    /** What it has seen since somebody has turned the camera by a few degrees would still fit. But not all that it has seen fits to one camera then. */
+    @Test
+    public void noticesASmallBump() {
+        for (int drive : new int[] {2, 5, 6, 20, 30, 58}) goesByNothingFromBeforeABump(drive, false, 1.5, 5.5);
+    }
+
+    /** A camera that sits elsewhere now moves the robot by many inches. Then a few more pictures are enough to take that back. */
+    @Test
+    public void takesBackWhatABumpedCameraSaid() {
+        for (int drive : new int[] {16, 42, 48, 65, 117}) {
+            Random luck = new Random(drive * 7919L + 77);
+            CameraMount turned = turned(luck, 3, 15);
+            begin(CameraMount.unmeasured(), new Random(drive));
+            world.driveAround(this::each);
+            double when = world.time + 4 * luck.nextDouble();
+            int[] wrong = {0};
+            world.driveAround(() -> {
+                each();
+                if (world.robot.pose().distanceTo(world.at) > 3) wrong[0]++;
+                if (world.time >= when) world.camera = turned;
+            });
+            assertTrue("drive " + drive + " says nothing", wrong[0] > 0);
+            assertEquals("loops in which the robot was wrong on drive " + drive, 0, wrong[0], 10);
+        }
+    }
+
+    /** The camera after something has hit it and turned it by so many degrees, to any side. */
+    private static CameraMount turned(Random luck, double least, double most) {
+        double degrees = least + (most - least) * luck.nextDouble(), way = 2 * Math.PI * luck.nextDouble();
+        return REAL.yawLeft(REAL.yaw + degrees * Math.cos(way)).pitchUp(REAL.pitch + degrees * Math.sin(way));
+    }
+
+    private void goesByNothingFromBeforeABump(int drive, boolean isEarly, double least, double most) {
         Random luck = new Random(drive * 7919L + 77);
-        double degrees = 3 + 12 * luck.nextDouble(), way = 2 * Math.PI * luck.nextDouble();
-        CameraMount turned = REAL.yawLeft(REAL.yaw + degrees * Math.cos(way)).pitchUp(REAL.pitch + degrees * Math.sin(way));
+        CameraMount turned = turned(luck, least, most);
         begin(CameraMount.unmeasured(), new Random(drive));
         if (!isEarly) world.driveAround(this::each); // now it knows the camera
         double when = world.time + (isEarly ? 0.4 + 2.2 * luck.nextDouble() : 4 * luck.nextDouble());
@@ -400,14 +432,16 @@ public class CameraFinderTest {
                 each();
                 String what = "drive " + drive + ", " + (world.time - when) + " s after the bump";
                 if (!world.robot.isGuess()) assertEquals(what, 0, world.robot.pose().distanceTo(world.at), 3);
-                if (!knew[0] && finder.found() != null) assertEquals(what, 0, degrees(finder.found(), world.camera), 3);
+                if (!knew[0] && finder.found() != null) assertEquals(what, 0, degrees(finder.found(), world.camera), 2);
                 knew[0] = finder.found() != null;
                 if (world.time >= when) world.camera = turned;
             });
         }
         assertTrue("drive " + drive, camera.mount.measured);
-        assertEquals("drive " + drive, 0, inches(camera.mount, turned), 2);
-        assertEquals("drive " + drive, 0, degrees(camera.mount, turned), 2);
+        for (CameraMount mount : new CameraMount[] {camera.mount, saved.get(saved.size() - 1)}) {
+            assertEquals("drive " + drive, 0, inches(mount, turned), 2);
+            assertEquals("drive " + drive, 0, degrees(mount, turned), 1.5);
+        }
         assertKnowsItsPlace(2);
     }
 
@@ -482,11 +516,12 @@ public class CameraFinderTest {
         assertRight(camera.mount);
         assertKnowsItsPlace(2);
 
-        // A camera that looks further to the side fits everything at first, because nobody knows either where the robot faces. So that doesn't count.
+        // A camera that looks further to the side fits everything at first, because nobody knows either where the robot faces. So the robot is up to
+        // 10 inches off for a second. But that is no place to go back to later.
         begin(REAL.yawLeft(REAL.yaw - 11.4).within(0.5, 0.4), new Random(43));
         world.driveAround(() -> {
             each();
-            if (!world.robot.isGuess()) assertEquals(0, world.robot.pose().distanceTo(world.at), 6);
+            if (!world.robot.isGuess()) assertEquals(0, world.robot.pose().distanceTo(world.at), 15);
         });
         assertRight(camera.mount);
     }

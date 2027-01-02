@@ -13,13 +13,16 @@ Driver Station, and remembers it for all of your programs. You don't have to tun
 
 - **From then on it also knows where it stands.** So the [launch button](docs/teleport.md) works without an autonomous before it, and nobody has to put
   the robot into the corner and hold BACK.
-- **It notices when somebody has moved the camera.** It says so, goes on without it, and finds it again.
-- **How exact is that?** In 160 simulated minutes of driver control, it always found a webcam at the front, half of them within 10 seconds. At the end of
-  the minute, 9 of 10 were right to within 0.7 inches and 0.5 degrees.
+- **It notices when somebody has moved the camera,** also when another robot bumps into it in the middle of a match. It says so, goes on from where it
+  was before that, and finds the camera again while it drives.
+- **How exact is that?** In 320 simulated minutes of driver control, it always found a webcam at the front, half of them within 11 seconds. At the end
+  of the minute, 9 of 10 were right to within 0.8 inches and half a degree.
 - **The page after a run** says where the robot has found its camera, and whether somebody has moved it. The log keeps every tag that a camera has seen,
   in the new column `tagsSeen`.
 - **FTC Blocks:** there are two more blocks, `webcam` and `limelight` with only a name.
-- **Have you written down the camera's numbers,** or run Calibrate Camera before? Then nothing changes for you.
+- **Have you written down the camera's numbers,** or run Calibrate Camera before? Then you have nothing to do. But two things are better for you, too:
+  a single picture that shows a tag in a wrong place no longer moves the robot, because the next one has to show it there, too. And a robot that
+  doesn't know where it is only believes tags that lie to each other as they do on the field.
 
 ## 0.40.1, January 1, 2027
 

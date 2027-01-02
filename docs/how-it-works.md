@@ -170,7 +170,8 @@ wherever it has been. That is why a ruler is enough.
 - **A picture shows the past.** It is 30 to 80 ms old when it arrives. So the tag is compared with where the robot was when the
   picture was taken, which the filter looks up in the last 256 steps of the odometry.
 - **Bad sightings are thrown out.** Each tag may have several resting places, and its height picks one. A sighting that fits none
-  of them, or is further off than the filter's own uncertainty allows, does not count (a Mahalanobis gate).
+  of them, or is further off than the filter's own uncertainty allows, does not count (a Mahalanobis gate). And now and then a single picture shows
+  a tag several inches from where it is. So whatever is news only counts once a second picture shows it, too.
 - **The heights give away a wrong tilt.** Every sighting votes for each tilt that would put its tag at one of its heights. The
   real tilt gets the votes of all tags, and a wrong one only those of some.
 - **After a hit** good sightings keep pulling the same way. The filter then trusts the wheels less until they stop, and has caught
@@ -179,8 +180,8 @@ wherever it has been. That is why a ruler is enough.
   works out how it would have to be turned.
 - **In driver control nobody may have said where the robot is.** Then two tags tell. The odometry knows how they lie relative to
   each other, and so does the map. There is only one way to turn and move one picture so that it fits on the other, and that
-  gives the position and the heading. If a tag is suddenly somewhere else, somebody has lifted the robot, and the search starts
-  again.
+  gives the position and the heading. With more tags in view, all of them have to fit. If a tag is suddenly somewhere else,
+  somebody has lifted the robot, and the search starts again.
 
 **Where does the camera sit?** Nobody has to measure that. The robot works it out while somebody drives it around, as one large puzzle with all of its
 pictures at once. There are 8 unknown numbers for the camera: where it sits, how it is turned, how far off its lens is, and how late its pictures are.
@@ -194,12 +195,21 @@ the one before, as firmly as it is exact.
    nowhere hardly counts). Meanwhile it decides when each HIVE has tipped. That is the cheapest way through a table with one line for each picture
    (Viterbi).
 3. **How far off may that still be?** That shows in how quickly everything gets worse around the answer. The robot goes on collecting if it may be off
-   by more than 1.3 inches or 1.5 degrees, if a quite different answer fits nearly as well, or if everything hangs on a single part of the drive,
-   because another robot could have hit it right then.
-4. **The next answer has to agree,** with more pictures. Only then the robot believes it.
+   by more than 1.3 inches or 1.5 degrees, or if a quite different answer fits nearly as well.
+4. **The next answer has to agree,** and it has to know more than this one. The newest pictures have to fit by themselves, too. Only then the robot
+   believes it.
 
-It does this about once per second while tags are in view, in the background. The same puzzle also shows when somebody has moved the camera: if
-everything fits much worse with the camera where an earlier program has found it, twice in a row, it no longer sits there.
+It does this about once per second while tags are in view, in the background.
+
+**Does it still sit there?** Something may hit the camera, or somebody turns it between two programs. So the robot takes the newest pictures again and
+again, up to five times per second, and lays the same puzzle with these alone: once with the camera where it has found it, and once with any other
+place for it. They say by themselves where the robot is, so a robot that was pushed doesn't look like a camera that was moved. How much it has turned
+meanwhile, the gyro knows. If the pictures fit much better with the camera somewhere else, the robot stops using it at once. It goes back to where it
+was three good looks ago, and from there on by its odometry. After three bad looks and three seconds, the camera counts as moved, and the search
+begins anew.
+
+A camera that was turned by 2 or 3 degrees doesn't show in so few pictures. But then the newer half of all pictures says something else than all of
+them together. So the robot forgets them all, and the next answer replaces the one before.
 
 ## Where will I be?
 

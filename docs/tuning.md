@@ -11,7 +11,7 @@ robot measures the rest and saves it.
 | The same with servos | **Lodestar 5: Tune Mechanisms** | 1 minute | Move it to its ends with the stick |
 | Claw or other servo | **Lodestar 5: Tune Mechanisms** | 1 minute | Nudge it with the D-pad |
 | Intake or roller | **Lodestar 5: Tune Mechanisms** | 10 seconds | Say if it spins the right way |
-| Camera that looks at tags | None. Any program in which somebody drives will do | 10 seconds | Drive around in front of the HIVE, and turn a little |
+| Camera that looks at tags | None. Any program in which somebody drives will do | 10 to 30 seconds | Drive around in front of the HIVE, and turn a little |
 
 Results are saved on the robot and stay there when you download new code. **Tune again** after you change wheels, gears,
 motors, odometry wheels or the weight by more than about 5 pounds, and after you plug an encoder into another port.
